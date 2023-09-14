@@ -439,6 +439,70 @@ describe('Tooltip behavior', () => {
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
   });
 
+  // Regression test for https://github.com/radix-ui/primitives/issues/1944
+  it('does not close when focusing a trigger causes the page to scroll it into view', async () => {
+    const observers: Array<{
+      callback: IntersectionObserverCallback;
+      target: Element | null;
+    }> = [];
+    const OriginalIntersectionObserver = global.IntersectionObserver;
+
+    global.IntersectionObserver = class IntersectionObserver {
+      callback: IntersectionObserverCallback;
+      target: Element | null = null;
+      root = null;
+      rootMargin = '0px';
+      thresholds = [0];
+      constructor(callback: IntersectionObserverCallback) {
+        this.callback = callback;
+        observers.push(this);
+      }
+      observe(target: Element) {
+        this.target = target;
+      }
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    } as unknown as typeof IntersectionObserver;
+
+    try {
+      render(
+        <div data-testid="scroll-container">
+          <Tooltip.Provider>
+            <Tooltip.Root delayDuration={0}>
+              <Tooltip.Trigger>Trigger</Tooltip.Trigger>
+              <Tooltip.Content>Content</Tooltip.Content>
+            </Tooltip.Root>
+          </Tooltip.Provider>
+        </div>,
+      );
+
+      const trigger = screen.getByText('Trigger');
+      const scrollContainer = screen.getByTestId('scroll-container');
+      act(() => trigger.focus());
+      expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+      fireEvent.scroll(scrollContainer);
+      expect(screen.getByRole('tooltip')).toBeInTheDocument();
+
+      const observer = observers[0];
+      expect(observer?.target).toBe(trigger);
+      act(() => {
+        observer?.callback(
+          [{ isIntersecting: true, target: trigger } as unknown as IntersectionObserverEntry],
+          observer as unknown as IntersectionObserver,
+        );
+      });
+
+      fireEvent.scroll(scrollContainer);
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    } finally {
+      global.IntersectionObserver = OriginalIntersectionObserver;
+    }
+  });
+
   it('closes when the pointer leaves a trigger that was replaced while open', async () => {
     function Test(props: { triggerKey: string }) {
       return (

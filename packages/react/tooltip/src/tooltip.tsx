@@ -589,7 +589,8 @@ const TooltipContentImpl = /* @__PURE__ */ React.forwardRef<
     } = props;
     const context = useTooltipContext(CONTENT_NAME, __scopeTooltip);
     const popperScope = usePopperScope(__scopeTooltip);
-    const { onClose } = context;
+    const [hasIntersectedOnce, setHasIntersectedOnce] = React.useState(false);
+    const { onClose, triggerRef, subscribeToTriggerChange } = context;
 
     // When this `Tooltip` is nested inside a modal layer (eg. a `Dialog`) but
     // portalled outside of it, register its content with the ancestor layer so
@@ -600,24 +601,65 @@ const TooltipContentImpl = /* @__PURE__ */ React.forwardRef<
     const composedRefs = useComposedRefs(forwardedRef, setContentNode);
     useFocusScopeBranch(contentNode);
 
+    // Track whether the trigger has intersected the viewport at least once.
+    // Focusing a trigger that is outside the viewport causes the browser to
+    // scroll it into view, which would otherwise close the tooltip immediately.
+    // See: https://github.com/radix-ui/primitives/issues/1944
+    React.useEffect(() => {
+      let observer: IntersectionObserver | undefined;
+
+      const observeTrigger = (trigger: TooltipTriggerElement | null) => {
+        observer?.disconnect();
+        if (!trigger) {
+          return;
+        }
+
+        observer = new IntersectionObserver(
+          ([entry]) => {
+            if (entry?.isIntersecting) {
+              setHasIntersectedOnce(true);
+            }
+          },
+          {
+            root: null,
+            rootMargin: '0px',
+            threshold: 0.1,
+          },
+        );
+        observer.observe(trigger);
+      };
+
+      observeTrigger(triggerRef.current);
+      const unsubscribe = subscribeToTriggerChange(observeTrigger);
+      return () => {
+        unsubscribe();
+        observer?.disconnect();
+      };
+    }, [triggerRef, subscribeToTriggerChange]);
+
     // Close this tooltip if another one opens
     React.useEffect(() => {
       document.addEventListener(TOOLTIP_OPEN, onClose);
       return () => document.removeEventListener(TOOLTIP_OPEN, onClose);
     }, [onClose]);
 
-    // Close the tooltip if the trigger is scrolled
-    const { triggerRef } = context;
+    // Close the tooltip if the trigger is scrolled after it has already
+    // intersected with the viewport once
     React.useEffect(() => {
       const handleScroll = (event: Event) => {
         const trigger = triggerRef.current;
-        if (trigger && event.target instanceof Node && event.target.contains(trigger)) {
+        if (
+          trigger &&
+          event.target instanceof Node &&
+          event.target.contains(trigger) &&
+          hasIntersectedOnce
+        ) {
           onClose();
         }
       };
       window.addEventListener('scroll', handleScroll, { capture: true });
       return () => window.removeEventListener('scroll', handleScroll, { capture: true });
-    }, [triggerRef, onClose]);
+    }, [triggerRef, onClose, hasIntersectedOnce]);
 
     const { setContentId } = context;
     useLayoutEffect(() => {
