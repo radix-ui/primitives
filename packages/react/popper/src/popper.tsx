@@ -32,12 +32,18 @@ const Sticky = {
   Always: 'always',
 } as const;
 
+const CollisionStrategy = {
+  Flip: 'flip',
+  Shift: 'shift',
+} as const;
+
 const UpdatePositionStrategy = {
   Optimized: 'optimized',
   Always: 'always',
 } as const;
 
 type Sticky = (typeof Sticky)[keyof typeof Sticky];
+type CollisionStrategy = (typeof CollisionStrategy)[keyof typeof CollisionStrategy];
 type UpdatePositionStrategy = (typeof UpdatePositionStrategy)[keyof typeof UpdatePositionStrategy];
 
 /* -------------------------------------------------------------------------------------------------
@@ -172,6 +178,7 @@ interface PopperContentProps extends PrimitiveDivProps {
   avoidCollisions?: boolean | undefined;
   collisionBoundary?: Boundary | Boundary[] | undefined;
   collisionPadding?: number | Partial<Record<Side, number>> | undefined;
+  collisionStrategy?: CollisionStrategy | undefined;
   sticky?: Sticky | undefined;
   hideWhenDetached?: boolean | undefined;
   updatePositionStrategy?: UpdatePositionStrategy | undefined;
@@ -190,6 +197,7 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
       avoidCollisions = true,
       collisionBoundary = [],
       collisionPadding: collisionPaddingProp = 0,
+      collisionStrategy = CollisionStrategy.Flip,
       sticky = Sticky.Partial,
       hideWhenDetached = false,
       updatePositionStrategy = UpdatePositionStrategy.Optimized,
@@ -242,13 +250,13 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
         avoidCollisions &&
           shift({
             mainAxis: true,
-            crossAxis: false,
+            crossAxis: collisionStrategy === CollisionStrategy.Shift,
             // Spread rather than passing `limiter: undefined`, which
             // `exactOptionalPropertyTypes` rejects for Floating UI's optional option.
             ...(sticky === Sticky.Partial ? { limiter: limitShift() } : {}),
             ...detectOverflowOptions,
           }),
-        avoidCollisions && flip({ ...detectOverflowOptions }),
+        avoidCollisions && collisionStrategy === CollisionStrategy.Flip && flip({ ...detectOverflowOptions }),
         size({
           ...detectOverflowOptions,
           apply: ({ elements, rects, availableWidth, availableHeight }) => {
