@@ -444,6 +444,12 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
     }, [locateForm]);
 
     React.useEffect(() => {
+      if (autoFocus && firstInput) {
+        firstInput.focus();
+      }
+    }, [autoFocus, firstInput]);
+
+    React.useEffect(() => {
       const form = locateForm();
       if (form) {
         const reset = () => dispatch({ type: 'CLEAR', reason: 'Reset' });
