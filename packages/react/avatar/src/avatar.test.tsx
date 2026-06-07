@@ -402,6 +402,44 @@ describe('given an Avatar with multiple images (development)', () => {
   });
 });
 
+describe('given an Avatar with a native image', () => {
+  afterEach(cleanup);
+
+  const ui = (showImage: boolean) => (
+    <Avatar.Root data-testid={ROOT_TEST_ID}>
+      <Avatar.Fallback>{FALLBACK_TEXT}</Avatar.Fallback>
+      {showImage ? <Avatar.Image mode="native" src="/test.png" alt={IMAGE_ALT_TEXT} /> : null}
+    </Avatar.Root>
+  );
+
+  it('renders the image element unconditionally', () => {
+    const rendered = render(ui(true));
+    expect(rendered.queryByRole('img')).toBeInTheDocument();
+  });
+
+  it('should render the fallback again after a loaded image unmounts', async () => {
+    const completeSpy = vi
+      .spyOn(window.HTMLImageElement.prototype, 'complete', 'get')
+      .mockReturnValue(true);
+    const naturalWidthSpy = vi
+      .spyOn(window.HTMLImageElement.prototype, 'naturalWidth', 'get')
+      .mockReturnValue(300);
+
+    const rendered = render(ui(true));
+    const image = rendered.getByRole('img');
+
+    fireEvent.load(image);
+    await waitFor(() => expect(rendered.queryByText(FALLBACK_TEXT)).not.toBeInTheDocument());
+
+    rendered.rerender(ui(false));
+    expect(rendered.queryByRole('img')).not.toBeInTheDocument();
+    expect(rendered.queryByText(FALLBACK_TEXT)).toBeInTheDocument();
+
+    completeSpy.mockRestore();
+    naturalWidthSpy.mockRestore();
+  });
+});
+
 class MockImage extends EventTarget {
   _src: string = '';
 

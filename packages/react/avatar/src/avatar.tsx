@@ -1,6 +1,8 @@
 import * as React from 'react';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { warning } from '@radix-ui/utils/warning';
+import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
@@ -75,44 +77,193 @@ const IMAGE_NAME = 'AvatarImage';
 
 type AvatarImageElement = React.ComponentRef<typeof Primitive.img>;
 type PrimitiveImageProps = React.ComponentPropsWithoutRef<typeof Primitive.img>;
-interface AvatarImageProps extends PrimitiveImageProps {
+type AvatarImageMode = 'default' | 'native' | 'custom';
+interface AvatarImageCommonProps extends PrimitiveImageProps {
   onLoadingStatusChange?:
     | { bivarianceHack(status: ImageLoadingStatus): void }['bivarianceHack']
     | undefined;
 }
+interface AvatarImageDefaultModeProps extends AvatarImageCommonProps {
+  mode?: Exclude<AvatarImageMode, 'custom'> | undefined;
+  render?: never | undefined;
+}
+interface AvatarImageCustomModeProps extends AvatarImageCommonProps {
+  mode: 'custom';
+  render: (args: {
+    props: PrimitiveImageProps;
+    ref: React.Ref<HTMLImageElement> | undefined;
+    context: {
+      loadingStatus: ImageLoadingStatus;
+      onLoadingStatusChange: (status: ImageLoadingStatus) => void;
+    };
+  }) => React.ReactNode;
+}
+
+type AvatarImageProps = AvatarImageDefaultModeProps | AvatarImageCustomModeProps;
 
 const AvatarImage = /* @__PURE__ */ React.forwardRef<AvatarImageElement, AvatarImageProps>(
   function AvatarImage(props: ScopedProps<AvatarImageProps>, forwardedRef) {
-    const { __scopeAvatar, src, onLoadingStatusChange, ...imageProps } = props;
-    const context = useAvatarContext(IMAGE_NAME, __scopeAvatar);
-    useUpdateImageCount(context.setImageCount);
-
-    const imageLoadingStatus = useImageLoadingStatus(src, {
-      referrerPolicy: imageProps.referrerPolicy,
-      crossOrigin: imageProps.crossOrigin,
-      loadingStatus: context.imageLoadingStatus,
-      setLoadingStatus: context.setImageLoadingStatus,
-    });
-    const handleLoadingStatusChange = useCallbackRef((status: ImageLoadingStatus) => {
-      onLoadingStatusChange?.(status);
-    });
-
-    const loadingStatusRef = React.useRef<ImageLoadingStatus>(imageLoadingStatus);
-
-    useLayoutEffect(() => {
-      const previousLoadingStatus = loadingStatusRef.current;
-      loadingStatusRef.current = imageLoadingStatus;
-
-      if (imageLoadingStatus !== previousLoadingStatus) {
-        handleLoadingStatusChange(imageLoadingStatus);
+    const { mode = 'default', render, ...imageProps } = props;
+    switch (mode) {
+      case 'default': {
+        return <AvatarImageImpl ref={forwardedRef} {...imageProps} />;
       }
-    }, [imageLoadingStatus, handleLoadingStatusChange]);
+      case 'native': {
+        return <AvatarImageNative ref={forwardedRef} {...imageProps} />;
+      }
+      case 'custom': {
+        if (render == null) {
+          throw new Error('AvatarImage: `render` prop is required when mode is `custom`');
+        }
 
-    return imageLoadingStatus === ImageLoadingStatus.Loaded ? (
-      <Primitive.img {...imageProps} ref={forwardedRef} src={src} />
-    ) : null;
+        return <AvatarImageCustom ref={forwardedRef} {...imageProps} render={render} />;
+      }
+      default: {
+        mode satisfies never;
+        return <AvatarImageImpl ref={forwardedRef} {...imageProps} />;
+      }
+    }
   },
 );
+
+const AvatarImageImpl = /* @__PURE__ */ React.forwardRef<
+  AvatarImageElement,
+  Omit<AvatarImageDefaultModeProps, 'mode'>
+>(function AvatarImageImpl(
+  props: ScopedProps<Omit<AvatarImageDefaultModeProps, 'mode'>>,
+  forwardedRef,
+) {
+  const { __scopeAvatar, src, onLoadingStatusChange, ...imageProps } = props;
+  const context = useAvatarContext(IMAGE_NAME, __scopeAvatar);
+  useUpdateImageCount(context.setImageCount);
+
+  const imageLoadingStatus = useImageLoadingStatus(src, {
+    referrerPolicy: imageProps.referrerPolicy,
+    crossOrigin: imageProps.crossOrigin,
+    loadingStatus: context.imageLoadingStatus,
+    setLoadingStatus: context.setImageLoadingStatus,
+  });
+  const handleLoadingStatusChange = useCallbackRef((status: ImageLoadingStatus) => {
+    onLoadingStatusChange?.(status);
+  });
+
+  const loadingStatusRef = React.useRef<ImageLoadingStatus>(imageLoadingStatus);
+
+  useLayoutEffect(() => {
+    const previousLoadingStatus = loadingStatusRef.current;
+    loadingStatusRef.current = imageLoadingStatus;
+
+    if (imageLoadingStatus !== previousLoadingStatus) {
+      handleLoadingStatusChange(imageLoadingStatus);
+    }
+  }, [imageLoadingStatus, handleLoadingStatusChange]);
+
+  return imageLoadingStatus === ImageLoadingStatus.Loaded ? (
+    <Primitive.img {...imageProps} ref={forwardedRef} src={src} />
+  ) : null;
+});
+
+const AvatarImageNative = /* @__PURE__ */ React.forwardRef<
+  AvatarImageElement,
+  Omit<AvatarImageDefaultModeProps, 'mode'>
+>(function AvatarImageNative(
+  props: ScopedProps<Omit<AvatarImageDefaultModeProps, 'mode'>>,
+  forwardedRef,
+) {
+  const { __scopeAvatar, src, onLoadingStatusChange, ...imageProps } = props;
+  const context = useAvatarContext(IMAGE_NAME, __scopeAvatar);
+  useUpdateImageCount(context.setImageCount);
+
+  const { imageLoadingStatus, setImageLoadingStatus } = context;
+  const loadingStatusRef = React.useRef<ImageLoadingStatus>(imageLoadingStatus);
+
+  const handleLoadingStatusChange = useCallbackRef((status: ImageLoadingStatus) => {
+    onLoadingStatusChange?.(status);
+  });
+
+  useLayoutEffect(() => {
+    const previousLoadingStatus = loadingStatusRef.current;
+    loadingStatusRef.current = imageLoadingStatus;
+    if (imageLoadingStatus !== previousLoadingStatus) {
+      handleLoadingStatusChange(imageLoadingStatus);
+    }
+  }, [imageLoadingStatus, handleLoadingStatusChange]);
+
+  return (
+    <Primitive.img
+      {...imageProps}
+      data-radix-avatar-loading-status={imageLoadingStatus}
+      ref={useComposedRefs(
+        forwardedRef,
+        React.useCallback(
+          (node: HTMLImageElement | null) => {
+            if (!src) {
+              // an image without an src will never update its loading status from `error`
+              return;
+            }
+
+            if (Number.parseInt(React.version, 10) >= 19) {
+              return () => {
+                setImageLoadingStatus(ImageLoadingStatus.Idle);
+              };
+            } else if (!node) {
+              setImageLoadingStatus(ImageLoadingStatus.Idle);
+            }
+          },
+          [setImageLoadingStatus, src],
+        ),
+      )}
+      src={src}
+      onError={composeEventHandlers(imageProps.onError, () =>
+        context.setImageLoadingStatus(ImageLoadingStatus.Error),
+      )}
+      onLoad={composeEventHandlers(imageProps.onLoad, (event) => {
+        if (!src) {
+          // an image without an src will never update its loading status from `error`
+          return;
+        }
+
+        return context.setImageLoadingStatus(getImageLoadingStatus(event.currentTarget));
+      })}
+    />
+  );
+});
+
+const AvatarImageCustom = /* @__PURE__ */ React.forwardRef<
+  AvatarImageElement,
+  Omit<AvatarImageCustomModeProps, 'mode'>
+>(function AvatarImageCustom(
+  props: ScopedProps<Omit<AvatarImageCustomModeProps, 'mode'>>,
+  forwardedRef,
+) {
+  const { __scopeAvatar, render, onLoadingStatusChange, ...imageProps } = props;
+  const context = useAvatarContext(IMAGE_NAME, __scopeAvatar);
+  useUpdateImageCount(context.setImageCount);
+
+  const handleLoadingStatusChange = useCallbackRef((status: ImageLoadingStatus) => {
+    onLoadingStatusChange?.(status);
+  });
+
+  const { imageLoadingStatus, setImageLoadingStatus } = context;
+  const loadingStatusRef = React.useRef<ImageLoadingStatus>(imageLoadingStatus);
+
+  useLayoutEffect(() => {
+    const previousLoadingStatus = loadingStatusRef.current;
+    loadingStatusRef.current = imageLoadingStatus;
+    if (imageLoadingStatus !== previousLoadingStatus) {
+      handleLoadingStatusChange(imageLoadingStatus);
+    }
+  }, [imageLoadingStatus, handleLoadingStatusChange]);
+
+  return render({
+    context: {
+      loadingStatus: imageLoadingStatus,
+      onLoadingStatusChange: setImageLoadingStatus,
+    },
+    props: imageProps,
+    ref: forwardedRef,
+  });
+});
 
 /* -------------------------------------------------------------------------------------------------
  * AvatarFallback
