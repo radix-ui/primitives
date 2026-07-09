@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { AlertDialog, Dialog, DropdownMenu, HoverCard, Popover, Select } from 'radix-ui';
-import { DismissableLayer } from 'radix-ui/internal';
+import * as DismissableLayer from 'radix-ui/unstable/dismissable-layer';
 import Plot from 'react-plotly.js';
 import styles from './dialog.stories.module.css';
 import { ExternalOverlayTrigger } from './external-overlay';
