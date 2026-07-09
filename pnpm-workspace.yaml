@@ -4,6 +4,7 @@ packages:
   - 'packages/*/*'
 allowBuilds:
   '@swc/core': true
+  es5-ext: true
   esbuild: true
   sharp: true
 overrides:
@@ -15,5 +16,6 @@ overrides:
   react-dom: 19.3.0
   react-is: 19.3.0
   react-test-renderer: 19.3.0
+  es5-ext: 0.10.64
 patchedDependencies:
   '@changesets/apply-release-plan': patches/@changesets__apply-release-plan.patch
