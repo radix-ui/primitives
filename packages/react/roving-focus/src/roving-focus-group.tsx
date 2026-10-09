@@ -176,6 +176,20 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
     }
   }, [handleEntryFocus]);
 
+  React.useEffect(() => {
+    const node = ref.current;
+    const ownerWindow = node?.ownerDocument.defaultView;
+    if (node && ownerWindow) {
+      const handleWindowFocus = () => {
+        if (getRootActiveElement(node) !== node) {
+          isFocusedWhileDocumentBlurredRef.current = false;
+        }
+      };
+      ownerWindow.addEventListener('focus', handleWindowFocus);
+      return () => ownerWindow.removeEventListener('focus', handleWindowFocus);
+    }
+  }, []);
+
   return (
     <RovingFocusProvider
       scope={__scopeRovingFocusGroup}
@@ -244,7 +258,7 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
         onBlur={composeEventHandlers(props.onBlur, (event) => {
           isFocusedWhileDocumentBlurredRef.current =
             event.target === event.currentTarget &&
-            event.currentTarget.ownerDocument.activeElement === event.currentTarget;
+            getRootActiveElement(event.currentTarget) === event.currentTarget;
           setIsTabbingBackOut(false);
         })}
       />
