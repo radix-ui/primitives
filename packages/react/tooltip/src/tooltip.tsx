@@ -69,6 +69,43 @@ interface TooltipProviderProps {
   disableHoverableContent?: boolean | undefined;
 }
 
+interface InteractionTracker {
+  isPointer: boolean;
+  users: number;
+  handlePointerDown(): void;
+  handleKeyDown(): void;
+}
+
+const interactionTrackers = new WeakMap<Document, InteractionTracker>();
+
+function trackInteractions(ownerDocument: Document) {
+  let tracker = interactionTrackers.get(ownerDocument);
+  if (!tracker) {
+    const newTracker: InteractionTracker = {
+      isPointer: false,
+      users: 0,
+      handlePointerDown: () => (newTracker.isPointer = true),
+      handleKeyDown: () => (newTracker.isPointer = false),
+    };
+    ownerDocument.addEventListener('pointerdown', newTracker.handlePointerDown, true);
+    ownerDocument.addEventListener('keydown', newTracker.handleKeyDown, true);
+    interactionTrackers.set(ownerDocument, newTracker);
+    tracker = newTracker;
+  }
+  const current = tracker;
+  current.users++;
+  return () => {
+    current.users--;
+    if (current.users > 0) return;
+    ownerDocument.removeEventListener('pointerdown', current.handlePointerDown, true);
+    ownerDocument.removeEventListener('keydown', current.handleKeyDown, true);
+    interactionTrackers.delete(ownerDocument);
+  };
+}
+
+const isLastInteractionPointer = (ownerDocument: Document) =>
+  interactionTrackers.get(ownerDocument)?.isPointer ?? false;
+
 const TooltipProvider: React.FC<TooltipProviderProps> = (
   props: ScopedProps<TooltipProviderProps>,
 ) => {
@@ -86,6 +123,8 @@ const TooltipProvider: React.FC<TooltipProviderProps> = (
   React.useEffect(() => {
     return () => window.clearTimeout(skipDelayTimerRef.current);
   }, []);
+
+  React.useEffect(() => trackInteractions(getOwnerDocument(null)), []);
 
   return (
     <TooltipProviderContextProvider
@@ -331,6 +370,8 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
       return () => ownerDocument.removeEventListener('pointerup', handlePointerUp);
     }, [handlePointerUp]);
 
+    React.useEffect(() => trackInteractions(getOwnerDocument(triggerElementRef.current)), []);
+
     const { open, onClose } = context;
     const handleBlur = React.useCallback(
       function handleBlur() {
@@ -433,7 +474,14 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
               isWindowBlurredRef.current = false;
               return;
             }
-            if (!isPointerDownRef.current) context.onOpen();
+            // A popover moving focus here after a click is not a request to open.
+            if (
+              isPointerDownRef.current ||
+              isLastInteractionPointer(getOwnerDocument(triggerElementRef.current))
+            ) {
+              return;
+            }
+            context.onOpen();
           })}
           onBlur={composeEventHandlers(props.onBlur, handleBlur)}
           onClick={composeEventHandlers(props.onClick, context.onClose)}
