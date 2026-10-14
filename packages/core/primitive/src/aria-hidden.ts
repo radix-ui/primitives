@@ -36,7 +36,7 @@ const SKIPPED_ELEMENTS = new Set([
 // explicitly, and must stay stable since different versions of Radix may share
 // a page.
 //
-// TODO(2.0): Only exclude `aria-live` elements that are not set to `"off" since
+// TODO(2.0): Only exclude `aria-live` elements that are not set to "off" since
 // these are not live regions. Some users have used this as a workaround and we
 // don't want to break their apps.
 const EXCLUDED_SELECTOR = '[aria-live], [data-radix-aria-hidden-exclude]';
