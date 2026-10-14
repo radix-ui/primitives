@@ -1,10 +1,10 @@
 import * as React from 'react';
-import type { MergePropsFunction } from './merge-props.js';
+import type { unstable_MergePropsFunction } from './merge-props.js';
 import type { Slottable } from './slot.js';
 
 type SlotProps<Elem extends Element = HTMLElement, Props = React.HTMLAttributes<Elem>> = Props & {
   children?: React.ReactNode | undefined;
-  mergeProps?: MergePropsFunction | undefined;
+  unstableMergeProps?: unstable_MergePropsFunction | undefined;
 };
 
 const SLOTTABLE_IDENTIFIER = Symbol.for('radix.slottable');

@@ -11,14 +11,14 @@
  */
 
 import * as React from 'react';
-import type { MergePropsFunction } from './merge-props.js';
+import type { unstable_MergePropsFunction } from './merge-props.js';
 import { getSlottableIdentifier } from './slot-utils.js';
 import { useSlotContext } from './slot-context.js';
 import { useRenderSlot } from './render-slot.js';
 
 type SlotProps<Elem extends Element = HTMLElement, Props = React.HTMLAttributes<Elem>> = Props & {
   children?: React.ReactNode | undefined;
-  mergeProps?: MergePropsFunction | undefined;
+  unstableMergeProps?: unstable_MergePropsFunction | undefined;
 };
 
 /* @__NO_SIDE_EFFECTS__ */ function createSlot<
