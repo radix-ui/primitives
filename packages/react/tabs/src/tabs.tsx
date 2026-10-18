@@ -181,6 +181,7 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
     const triggerId = makeTriggerId(context.baseId, value);
     const contentId = makeContentId(context.baseId, value);
     const isSelected = value === context.value;
+    const isFocusingFromMouseDownRef = React.useRef(false);
     return (
       <RovingFocusGroup.Item
         asChild
@@ -214,7 +215,9 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
               // yet, so a bare `focus()` can match `:focus-visible` as if it
               // came from the keyboard.
               // See https://github.com/radix-ui/primitives/issues/4262
+              isFocusingFromMouseDownRef.current = true;
               event.currentTarget.focus({ focusVisible: false });
+              isFocusingFromMouseDownRef.current = false;
               context.onValueChange(value);
             } else {
               // prevent focus to avoid accidental activation
@@ -239,7 +242,12 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
             // handle "automatic" activation if necessary
             // ie. activate tab following focus
             const isAutomaticActivation = context.activationMode !== ActivationMode.Manual;
-            if (!isSelected && !disabled && isAutomaticActivation) {
+            if (
+              !isSelected &&
+              !disabled &&
+              isAutomaticActivation &&
+              !isFocusingFromMouseDownRef.current
+            ) {
               context.onValueChange(value);
             }
           })}
