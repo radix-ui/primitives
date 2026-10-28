@@ -115,6 +115,25 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
         return;
       }
 
+      // Guards the synchronous focus restoration below against re-entrancy:
+      // focusing the last focused element can synchronously trigger focus
+      // events of its own (for example via a blur handler on the element
+      // losing focus that refocuses itself), which would otherwise restore
+      // focus again, unboundedly. Events caused by the restoration itself
+      // are ignored so the trap wins in a single bounded pass.
+      let isRestoringFocus = false;
+      function restoreFocus() {
+        if (isRestoringFocus) {
+          return;
+        }
+        isRestoringFocus = true;
+        try {
+          focus(lastFocusedElementRef.current, { select: true });
+        } finally {
+          isRestoringFocus = false;
+        }
+      }
+
       function handleFocusIn(event: FocusEvent) {
         if (focusScope.paused || !container) {
           return;
@@ -124,7 +143,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
         if (isTargetInScope(target)) {
           lastFocusedElementRef.current = target;
         } else {
-          focus(lastFocusedElementRef.current, { select: true });
+          restoreFocus();
         }
       }
 
@@ -157,7 +176,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
         // registered branches), we move focus to the last valid focused
         // element inside.
         if (!isTargetInScope(relatedTarget)) {
-          focus(lastFocusedElementRef.current, { select: true });
+          restoreFocus();
         }
       }
 
