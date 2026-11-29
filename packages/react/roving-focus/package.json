@@ -52,6 +52,7 @@
     "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {
+    "@radix-ui/react-focus-scope": "workspace:*",
     "@repo/builder": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/react": "^19.3.0",
