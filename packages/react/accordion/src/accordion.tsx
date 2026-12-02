@@ -348,6 +348,7 @@ const AccordionImpl = /* @__PURE__ */ React.forwardRef<AccordionImplElement, Acc
         <Collection.Slot scope={__scopeAccordion}>
           <Primitive.div
             {...accordionProps}
+            dir={direction}
             data-orientation={orientation}
             ref={composedRefs}
             onKeyDown={disabled ? undefined : handleKeyDown}

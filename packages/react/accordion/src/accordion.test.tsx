@@ -2,6 +2,7 @@ import * as React from 'react';
 import { axe } from 'vitest-axe';
 import { act, cleanup, render, fireEvent, screen } from '@testing-library/react';
 import type { RenderResult } from '@testing-library/react';
+import { DirectionProvider } from '@radix-ui/react-direction';
 import * as Accordion from './accordion';
 import type { Mock } from 'vitest';
 import { afterEach, describe, it, beforeEach, vi, expect } from 'vitest';
@@ -384,6 +385,10 @@ describe('given a single Accordion', () => {
             ))}
           </Accordion.Root>,
         );
+      });
+
+      it('should set the `dir` attribute on the root element', () => {
+        expect(rendered.getByTestId('container')).toHaveAttribute('dir', 'rtl');
       });
 
       describe('when navigating by keyboard', () => {
@@ -1364,5 +1369,25 @@ describe('given an Accordion whose items change', () => {
     expect(screen.getByText('Trigger Inner Two')).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
     expect(screen.getByText('Trigger Inner One')).toHaveFocus();
+  });
+});
+
+describe('given an Accordion inside a DirectionProvider', () => {
+  afterEach(cleanup);
+
+  it('should set the inherited `dir` attribute on the root element', () => {
+    render(
+      <DirectionProvider dir="rtl">
+        <Accordion.Root data-testid="container" type="single">
+          <Accordion.Item value="One">
+            <Accordion.Header>
+              <Accordion.Trigger>Trigger One</Accordion.Trigger>
+            </Accordion.Header>
+          </Accordion.Item>
+        </Accordion.Root>
+      </DirectionProvider>,
+    );
+
+    expect(screen.getByTestId('container')).toHaveAttribute('dir', 'rtl');
   });
 });
