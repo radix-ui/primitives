@@ -118,13 +118,16 @@ function applyAttributeToOthers(
   markerMap.set(markerName, markerCounter);
 
   const hiddenNodes = new Set<Element>();
-  let keptTargets = new Set<Element>();
+  const keptTargets = new Set<Element>(targets);
+  for (const target of parentNode.querySelectorAll(EXCLUDED_SELECTOR)) {
+    keptTargets.add(target);
+  }
+
   let elementsToKeep = new Set<Node>();
   let elementsToStop = new Set<Node>();
   let isReleased = false;
-  let isRefreshScheduled = false;
 
-  apply();
+  hideOutsideKeptTargets(parentNode, keptTargets);
   lockCount++;
 
   parentNode.addEventListener(EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
@@ -134,7 +137,9 @@ function applyAttributeToOthers(
     isReleased = true;
     parentNode.removeEventListener(EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
     parentNode.removeEventListener(EXCLUDED_ELEMENT_UNMOUNT_EVENT, handleExcludedElementUnmount);
-    release();
+    for (const node of hiddenNodes) {
+      unhideNode(node);
+    }
 
     lockCount--;
 
@@ -146,77 +151,153 @@ function applyAttributeToOthers(
     }
   };
 
-  function apply() {
-    keptTargets = new Set(targets);
-    for (const target of parentNode.querySelectorAll(EXCLUDED_SELECTOR)) {
-      keptTargets.add(target);
-    }
-
+  function hideOutsideKeptTargets(root: DomParentNode, targetsToKeep: Iterable<Element>) {
     elementsToKeep = new Set();
     elementsToStop = new Set(keptTargets);
-    keptTargets.forEach(keep);
-    deep(parentNode);
+    for (const target of targetsToKeep) {
+      keep(target);
+    }
+    deep(root);
     elementsToKeep.clear();
     elementsToStop.clear();
   }
 
-  function release() {
-    for (const node of hiddenNodes) {
-      const counterValue = counterMap.get(node)! - 1;
-      const markerValue = markerCounter.get(node)! - 1;
+  function hideNode(node: Element) {
+    const attr = node.getAttribute(controlAttribute);
+    // `inert` is a boolean attribute, so `inert="false"` is still inert
+    const alreadyHidden =
+      controlAttribute === 'inert' ? attr !== null : attr !== null && attr !== 'false';
+    const counterValue = (counterMap.get(node) || 0) + 1;
+    const markerValue = (markerCounter.get(node) || 0) + 1;
 
-      counterMap.set(node, counterValue);
-      markerCounter.set(node, markerValue);
+    counterMap.set(node, counterValue);
+    markerCounter.set(node, markerValue);
+    hiddenNodes.add(node);
 
-      if (!counterValue) {
-        if (!uncontrolledNodes.has(node)) {
-          node.removeAttribute(controlAttribute);
-        }
-
-        uncontrolledNodes.delete(node);
-      }
-
-      if (!markerValue) {
-        node.removeAttribute(markerName);
-      }
+    if (counterValue === 1 && alreadyHidden) {
+      uncontrolledNodes.set(node, true);
     }
 
-    hiddenNodes.clear();
+    if (markerValue === 1) {
+      node.setAttribute(markerName, 'true');
+    }
+
+    if (!alreadyHidden) {
+      node.setAttribute(controlAttribute, 'true');
+    }
   }
 
+  function unhideNode(node: Element) {
+    const counterValue = counterMap.get(node)! - 1;
+    const markerValue = markerCounter.get(node)! - 1;
+
+    counterMap.set(node, counterValue);
+    markerCounter.set(node, markerValue);
+    hiddenNodes.delete(node);
+
+    if (!counterValue) {
+      if (!uncontrolledNodes.has(node)) {
+        node.removeAttribute(controlAttribute);
+      }
+
+      uncontrolledNodes.delete(node);
+    }
+
+    if (!markerValue) {
+      node.removeAttribute(markerName);
+    }
+  }
+
+  function containsKeptTarget(node: Element) {
+    for (const target of keptTargets) {
+      if (node.contains(target)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isInsideKeptTarget(node: Element) {
+    for (const target of keptTargets) {
+      if (target.contains(node)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // `deep` never descends into the nodes it hides, so an element that mounts
+  // later has at most one hidden ancestor, and nothing beneath that ancestor
+  // was hidden by this call. Revealing it and hiding the siblings along the
+  // path to the element avoids walking the rest of the tree again.
   function handleExcludedElementMount(event: Event) {
-    let node = event.target as Node | null;
+    const element = event.target as Element;
+    let hiddenAncestor: Element | null = null;
+    let node: Element | null = element;
     while (node && node !== parentNode) {
-      if (hiddenNodes.has(node as Element)) {
-        scheduleRefresh();
-        return;
+      if (hiddenNodes.has(node)) {
+        hiddenAncestor = node;
+        break;
       }
-      node = node.parentNode;
+      node = node.parentElement;
     }
-  }
 
-  function handleExcludedElementUnmount(event: Event) {
-    if (keptTargets.has(event.target as Element)) {
-      scheduleRefresh();
-    }
-  }
-
-  function scheduleRefresh() {
-    if (isRefreshScheduled) {
+    if (!hiddenAncestor) {
       return;
     }
 
-    isRefreshScheduled = true;
-    // An unmounting element is still connected when it notifies us, so the
-    // refresh must wait until it has been removed from the DOM
+    keptTargets.add(element);
+    unhideNode(hiddenAncestor);
+    hideOutsideKeptTargets(hiddenAncestor, [element]);
+  }
+
+  function handleExcludedElementUnmount(event: Event) {
+    const element = event.target as Element;
+    if (!keptTargets.has(element)) {
+      return;
+    }
+
+    // The element is still connected when it notifies us, so its ancestors must
+    // be collected now and acted on once it has been removed
+    const ancestors: Element[] = [];
+    let ancestor = element.parentElement;
+    while (ancestor && ancestor !== parentNode) {
+      ancestors.push(ancestor);
+      ancestor = ancestor.parentElement;
+    }
+
     queueMicrotask(() => {
-      isRefreshScheduled = false;
-      if (isReleased) {
+      // Still connected if it was remounted in place (eg. in StrictMode)
+      if (isReleased || element.isConnected) {
         return;
       }
 
-      release();
-      apply();
+      keptTargets.delete(element);
+
+      // The highest ancestor that no longer leads to a kept target is the node
+      // `deep` would have hidden had the element never been there
+      let nodeToHide: Element | null = null;
+      for (const ancestor of ancestors) {
+        // Removed along with the element
+        if (!ancestor.isConnected) {
+          continue;
+        }
+        if (containsKeptTarget(ancestor) || isInsideKeptTarget(ancestor)) {
+          break;
+        }
+        nodeToHide = ancestor;
+      }
+
+      if (!nodeToHide) {
+        return;
+      }
+
+      for (const node of hiddenNodes) {
+        if (nodeToHide.contains(node)) {
+          unhideNode(node);
+        }
+      }
+      hideNode(nodeToHide);
     });
   }
 
@@ -243,28 +324,7 @@ function applyAttributeToOthers(
         deep(node);
       } else {
         try {
-          const attr = node.getAttribute(controlAttribute);
-          // `inert` is a boolean attribute, so `inert="false"` is still inert
-          const alreadyHidden =
-            controlAttribute === 'inert' ? attr !== null : attr !== null && attr !== 'false';
-          const counterValue = (counterMap.get(node) || 0) + 1;
-          const markerValue = (markerCounter.get(node) || 0) + 1;
-
-          counterMap.set(node, counterValue);
-          markerCounter.set(node, markerValue);
-          hiddenNodes.add(node);
-
-          if (counterValue === 1 && alreadyHidden) {
-            uncontrolledNodes.set(node, true);
-          }
-
-          if (markerValue === 1) {
-            node.setAttribute(markerName, 'true');
-          }
-
-          if (!alreadyHidden) {
-            node.setAttribute(controlAttribute, 'true');
-          }
+          hideNode(node);
         } catch (e) {
           if (IS_DEVELOPMENT) {
             console.error('aria-hidden: cannot operate on ', node, e);

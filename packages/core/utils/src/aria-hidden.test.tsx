@@ -761,6 +761,144 @@ describe('excluded elements that mount or unmount while others are hidden', () =
 
     undo();
   });
+
+  it('does not touch hidden nodes outside the subtree of an excluded element that mounts later', async () => {
+    const app = document.createElement('div');
+    const sidebar = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(app, sidebar, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+    const setAttribute = vi.spyOn(sidebar, 'setAttribute');
+    const removeAttribute = vi.spyOn(sidebar, 'removeAttribute');
+
+    const excluded = document.createElement('div');
+    excluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    app.append(excluded);
+    notifyExcludedElementMounted(excluded);
+    await Promise.resolve();
+
+    expect(getNearestAttribute(excluded, 'aria-hidden', document.body)).toBe(null);
+    expect(sidebar.getAttribute('aria-hidden')).toBe('true');
+    expect(setAttribute).not.toHaveBeenCalled();
+    expect(removeAttribute).not.toHaveBeenCalled();
+
+    undo();
+  });
+
+  it('does not touch hidden nodes outside the subtree of an excluded element that unmounts', async () => {
+    const app = document.createElement('div');
+    const excluded = document.createElement('div');
+    excluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    const sidebar = document.createElement('div');
+    const modal = document.createElement('div');
+    app.append(excluded);
+    document.body.append(app, sidebar, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+    const setAttribute = vi.spyOn(sidebar, 'setAttribute');
+    const removeAttribute = vi.spyOn(sidebar, 'removeAttribute');
+
+    notifyExcludedElementUnmounting(excluded);
+    excluded.remove();
+    await Promise.resolve();
+
+    expect(app.getAttribute('aria-hidden')).toBe('true');
+    expect(sidebar.getAttribute('aria-hidden')).toBe('true');
+    expect(setAttribute).not.toHaveBeenCalled();
+    expect(removeAttribute).not.toHaveBeenCalled();
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(document.body.querySelector('[data-aria-hidden]')).toBe(null);
+  });
+
+  it('hides the remaining ancestors when an excluded element unmounts along with its wrapper', async () => {
+    const app = document.createElement('div');
+    const appContent = document.createElement('div');
+    const wrapper = document.createElement('div');
+    const excluded = document.createElement('div');
+    excluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    const modal = document.createElement('div');
+    wrapper.append(excluded);
+    app.append(appContent, wrapper);
+    document.body.append(app, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+    expect(app.hasAttribute('aria-hidden')).toBe(false);
+
+    notifyExcludedElementUnmounting(excluded);
+    wrapper.remove();
+    await Promise.resolve();
+
+    expect(app.getAttribute('aria-hidden')).toBe('true');
+    expect(appContent.hasAttribute('aria-hidden')).toBe(false);
+    expect(wrapper.hasAttribute('aria-hidden')).toBe(false);
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(document.body.querySelector('[data-aria-hidden]')).toBe(null);
+  });
+
+  it('keeps an excluded element visible when it unmounts and remounts in place', async () => {
+    const app = document.createElement('div');
+    const appContent = document.createElement('div');
+    const excluded = document.createElement('div');
+    excluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    const modal = document.createElement('div');
+    app.append(appContent, excluded);
+    document.body.append(app, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+
+    notifyExcludedElementUnmounting(excluded);
+    notifyExcludedElementMounted(excluded);
+    await Promise.resolve();
+
+    expect(getNearestAttribute(excluded, 'aria-hidden', document.body)).toBe(null);
+    expect(appContent.getAttribute('aria-hidden')).toBe('true');
+
+    notifyExcludedElementUnmounting(excluded);
+    excluded.remove();
+    await Promise.resolve();
+
+    expect(app.getAttribute('aria-hidden')).toBe('true');
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(document.body.querySelector('[data-aria-hidden]')).toBe(null);
+  });
+
+  it('preserves pre-existing aria-hidden attributes after an excluded element mounts and unmounts', async () => {
+    const app = document.createElement('div');
+    const appContent = document.createElement('div');
+    appContent.setAttribute('aria-hidden', 'true');
+    const modal = document.createElement('div');
+    app.append(appContent);
+    document.body.append(app, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+
+    const excluded = document.createElement('div');
+    excluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    app.append(excluded);
+    notifyExcludedElementMounted(excluded);
+
+    expect(appContent.getAttribute('aria-hidden')).toBe('true');
+
+    notifyExcludedElementUnmounting(excluded);
+    excluded.remove();
+    await Promise.resolve();
+
+    undo();
+
+    expect(appContent.getAttribute('aria-hidden')).toBe('true');
+    expect(app.hasAttribute('aria-hidden')).toBe(false);
+    expect(document.body.querySelector('[data-aria-hidden]')).toBe(null);
+  });
 });
 
 export function getNearestAttribute(
