@@ -138,7 +138,20 @@ function createEsmBuildConfig(esbuildConfig, bundle) {
   return esmBuildConfig;
 }
 
-const SCRIPT_MODULE_EXTENSION_REGEX = /\.(tsx|ts|mts|cts|jsx|js|mjs|cjs)$/;
+const SOURCE_MODULE_EXTENSION_REGEX = /\.(tsx|ts|jsx|js)$/;
+const PRESERVED_EXTENSION_REGEX = /\.(mjs|cjs|json|css|node)$/;
+
+/**
+ * Points a relative specifier at the `.mjs` build of a source module.
+ * Specifiers for files that aren't built from source are returned unchanged.
+ * @param {string} specifier
+ */
+function toEsmSpecifier(specifier) {
+  if (PRESERVED_EXTENSION_REGEX.test(specifier)) {
+    return specifier;
+  }
+  return `${specifier.replace(SOURCE_MODULE_EXTENSION_REGEX, '')}.mjs`;
+}
 
 /**
  * @returns {esbuild.Plugin}
@@ -152,16 +165,8 @@ function explicitRelativeEsmExtensionPlugin() {
           return null;
         }
 
-        const fileName = args.path.split('/').pop() ?? '';
-        const isScriptModule =
-          SCRIPT_MODULE_EXTENSION_REGEX.test(fileName) || !fileName.includes('.');
-        if (!isScriptModule) {
-          return { path: args.path, external: true };
-        }
-
-        const specifierWithoutExtension = args.path.replace(SCRIPT_MODULE_EXTENSION_REGEX, '');
         return {
-          path: `${specifierWithoutExtension}.mjs`,
+          path: toEsmSpecifier(args.path),
           external: true,
         };
       });
@@ -199,16 +204,7 @@ async function addExplicitExtensionsToDeclarationFile(declarationFilePath) {
   const declarationContents = await fs.promises.readFile(declarationFilePath, 'utf-8');
   const declarationContentsWithExtensions = declarationContents.replace(
     RELATIVE_SPECIFIER_PATTERN,
-    (match, quote, specifier) => {
-      const fileName = specifier.split('/').pop() ?? '';
-      if (fileName.endsWith('.js')) {
-        return `${quote}${specifier.slice(0, -'.js'.length)}.mjs${quote}`;
-      }
-      if (fileName.includes('.')) {
-        return match;
-      }
-      return `${quote}${specifier}.mjs${quote}`;
-    },
+    (_match, quote, specifier) => `${quote}${toEsmSpecifier(specifier)}${quote}`,
   );
 
   if (declarationContents === declarationContentsWithExtensions) {
