@@ -1,5 +1,10 @@
 # @radix-ui/react-tooltip
 
+## 1.4.2
+
+- Internal refactoring; no public-facing changes.
+- Updated dependencies: `@radix-ui/react-dismissable-layer@1.2.2`, `@radix-ui/react-use-controllable-state@1.3.1`, `@radix-ui/primitive@1.2.1`, `@radix-ui/react-focus-scope@1.3.2`, `@radix-ui/react-context@1.3.1`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-id@1.1.5`, `@radix-ui/react-popper@1.4.1`, `@radix-ui/react-portal@1.2.1`, `@radix-ui/react-presence@1.1.12`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-slot@1.5.1`, `@radix-ui/react-use-layout-effect@1.1.5`, `@radix-ui/react-visually-hidden@1.2.14`
+
 ## 1.4.1
 
 - Fixed a type regression where callback props that were previously declared as methods rejected handlers whose parameter is narrower than the prop's.

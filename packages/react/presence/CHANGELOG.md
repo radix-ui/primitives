@@ -1,5 +1,10 @@
 # @radix-ui/react-presence
 
+## 1.1.12
+
+- Internal refactoring; no public-facing changes.
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.5`
+
 ## 1.1.11
 
 - Internal refactoring only; no behavioral or API changes.

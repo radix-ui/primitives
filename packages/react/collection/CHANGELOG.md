@@ -1,5 +1,10 @@
 # @radix-ui/react-collection
 
+## 1.2.1
+
+- Internal refactoring; no public-facing changes.
+- Updated dependencies: `@radix-ui/react-context@1.3.1`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-slot@1.5.1`, `@radix-ui/react-use-layout-effect@1.1.5`
+
 ## 1.2.0
 
 - **Breaking:** Renamed `unstable_CollectionProps` to `unstable_CollectionSlotProps` and `unstable_CollectionItemMap` to `unstable_CollectionDict`.

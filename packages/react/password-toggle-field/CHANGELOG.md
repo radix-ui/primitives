@@ -1,5 +1,11 @@
 # @radix-ui/react-password-toggle-field
 
+## 0.2.2
+
+- Move development checks to a standalone package. This is an implementation detail and does not require any changes to your code.
+- Internal refactoring; no public-facing changes.
+- Updated dependencies: `@radix-ui/react-use-controllable-state@1.3.1`, `@radix-ui/env-check@0.0.2`, `@radix-ui/primitive@1.2.1`, `@radix-ui/react-context@1.3.1`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-id@1.1.5`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-effect-event@0.0.6`, `@radix-ui/react-use-is-hydrated@0.1.4`
+
 ## 0.2.1
 
 - Fixed a type regression where callback props that were previously declared as methods rejected handlers whose parameter is narrower than the prop's.

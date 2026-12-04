@@ -1,5 +1,10 @@
 # @radix-ui/react-announce
 
+## 0.3.1
+
+- Internal refactoring; no public-facing changes.
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-layout-effect@1.1.5`
+
 ## 0.3.0
 
 - Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.

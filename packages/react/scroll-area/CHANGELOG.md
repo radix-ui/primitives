@@ -1,5 +1,12 @@
 # @radix-ui/react-scroll-area
 
+## 1.4.1
+
+- Move development checks to a standalone package. This is an implementation detail and does not require any changes to your code.
+- Added explicit `presentation` role to `ScrollArea.Content` to prevent browsers from inferring `table` based on its display style.
+- Internal refactoring; no public-facing changes.
+- Updated dependencies: `@radix-ui/env-check@0.0.2`, `@radix-ui/primitive@1.2.1`, `@radix-ui/react-context@1.3.1`, `@radix-ui/number@1.1.4`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-direction@1.2.1`, `@radix-ui/react-presence@1.1.12`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-slot@1.5.1`, `@radix-ui/react-use-callback-ref@1.1.6`, `@radix-ui/react-use-layout-effect@1.1.5`
+
 ## 1.4.0
 
 - Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.
