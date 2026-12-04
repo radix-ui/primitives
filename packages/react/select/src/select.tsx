@@ -20,7 +20,7 @@ import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import { VISUALLY_HIDDEN_STYLES } from '@radix-ui/react-visually-hidden';
-import { hideOthers } from '@radix-ui/primitive';
+import { hideOthers } from '@radix-ui/utils/aria-hidden';
 import { RemoveScroll } from 'react-remove-scroll';
 
 import type { Scope } from '@radix-ui/react-context';

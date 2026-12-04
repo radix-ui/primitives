@@ -1,4 +1,4 @@
-import { hideOthers } from '../src/aria-hidden.js';
+import { hideOthers } from '@radix-ui/utils/aria-hidden';
 
 const TREE_DEPTH = 6;
 const TREE_BREADTH = 4;

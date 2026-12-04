@@ -39,7 +39,8 @@
     "@radix-ui/env-check": "workspace:*",
     "@radix-ui/primitive": "workspace:*",
     "@radix-ui/react-use-effect-event": "workspace:*",
-    "@radix-ui/react-use-layout-effect": "workspace:*"
+    "@radix-ui/react-use-layout-effect": "workspace:*",
+    "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {
     "@repo/builder": "workspace:*",
