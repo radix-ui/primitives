@@ -9,7 +9,6 @@
 const ALLOWED_EXTENSIONS = new Set([
   //
   'js',
-  'jsx',
   'mjs',
   'cjs',
   'css',
@@ -17,7 +16,7 @@ const ALLOWED_EXTENSIONS = new Set([
   'node',
 ]);
 
-const TYPESCRIPT_SOURCE_EXTENSIONS = new Set(['ts', 'tsx']);
+const SOURCE_EXTENSIONS = new Set(['ts', 'tsx', 'jsx']);
 
 /**
  * @param {string} specifier
@@ -36,7 +35,33 @@ function getExtension(specifier) {
  * @param {string} specifier
  */
 function isRelativeSpecifier(specifier) {
-  return specifier.startsWith('./') || specifier.startsWith('../');
+  return (
+    specifier === '.' ||
+    specifier === '..' ||
+    specifier.startsWith('./') ||
+    specifier.startsWith('../')
+  );
+}
+
+/**
+ * @param {string} specifier
+ */
+function isDirectorySpecifier(specifier) {
+  return specifier === '.' || specifier === '..' || specifier.endsWith('/');
+}
+
+/**
+ * @param {string} specifier
+ */
+function getReportMessage(specifier) {
+  if (isDirectorySpecifier(specifier)) {
+    const indexSpecifier = `${specifier.replace(/\/$/, '')}/index.js`;
+    return `Directory import "${specifier}" must reference a file, e.g. "${indexSpecifier}".`;
+  }
+  if (SOURCE_EXTENSIONS.has(getExtension(specifier) ?? '')) {
+    return `Import "${specifier}" with a .js extension. TypeScript resolves it to the TypeScript source.`;
+  }
+  return `Relative import "${specifier}" must include a .js extension.`;
 }
 
 /**
@@ -55,9 +80,7 @@ function checkSpecifier(context, source) {
 
   context.report({
     node: source,
-    message: TYPESCRIPT_SOURCE_EXTENSIONS.has(extension ?? '')
-      ? `Import "${source.value}" with a .js extension. TypeScript resolves it to the TypeScript source.`
-      : `Relative import "${source.value}" must include a .js extension.`,
+    message: getReportMessage(source.value),
   });
 }
 
