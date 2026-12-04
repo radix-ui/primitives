@@ -30,6 +30,44 @@ const SKIPPED_ELEMENTS = new Set([
   'template',
 ]);
 
+// Elements (and their ancestors) matching this selector are never hidden.
+// `aria-live` regions are preserved so announcements still reach assistive
+// technology. `data-radix-aria-hidden-exclude` lets components opt out
+// explicitly, and must stay stable since different versions of Radix may share
+// a page.
+//
+// TODO(2.0): Only exclude `aria-live` elements that are not set to "off" since
+// these are not live regions. Some users have used this as a workaround and we
+// don't want to break their apps.
+const EXCLUDED_SELECTOR = '[aria-live], [data-radix-aria-hidden-exclude]';
+
+// Like the attribute, these event names must stay stable across versions
+const EXCLUDED_ELEMENT_MOUNT_EVENT = 'radix-aria-hidden-exclude-mount';
+const EXCLUDED_ELEMENT_UNMOUNT_EVENT = 'radix-aria-hidden-exclude-unmount';
+
+/**
+ * Notifies active `hideOthers`, `inertOthers` and `suppressOthers` calls that
+ * an element with `data-radix-aria-hidden-exclude` has mounted after they ran,
+ * so it is not left inside a hidden subtree.
+ */
+function notifyExcludedElementMounted(element: Element): void {
+  element.dispatchEvent(new Event(EXCLUDED_ELEMENT_MOUNT_EVENT, { bubbles: true, composed: true }));
+}
+
+/**
+ * Notifies active `hideOthers`, `inertOthers` and `suppressOthers` calls that
+ * an element with `data-radix-aria-hidden-exclude` is unmounting, so ancestors
+ * kept visible on its behalf can be hidden again.
+ *
+ * Must be called while the element is still connected to the DOM (eg. in a
+ * layout effect cleanup) or the notification cannot reach them.
+ */
+function notifyExcludedElementUnmounting(element: Element): void {
+  element.dispatchEvent(
+    new Event(EXCLUDED_ELEMENT_UNMOUNT_EVENT, { bubbles: true, composed: true }),
+  );
+}
+
 function unwrapHost(node: DomParentNode): Element | null {
   return node && ((node as ShadowRoot).host || unwrapHost(node.parentNode as Element));
 }
@@ -76,48 +114,31 @@ function applyAttributeToOthers(
 ): Undo {
   const targets = correctTargets(parentNode, originalTargets);
 
-  // We should not hide aria-live elements
-  //
-  // See https://github.com/theKashey/aria-hidden/issues/10
-  const additionalTargets = parentNode.querySelectorAll('[aria-live]');
-  for (const target of additionalTargets) {
-    targets.add(target);
-  }
-
-  let markerCounter = markerMap.get(markerName);
-  if (!markerCounter) {
-    markerCounter = new WeakMap();
-    markerMap.set(markerName, markerCounter);
-  }
+  const markerCounter = markerMap.get(markerName) ?? new WeakMap<Element, number>();
+  markerMap.set(markerName, markerCounter);
 
   const hiddenNodes = new Set<Element>();
-  const elementsToKeep = new Set<Node>();
-  const elementsToStop = new Set<Node>(targets);
+  const keptTargets = new Set<Element>(targets);
+  for (const target of parentNode.querySelectorAll(EXCLUDED_SELECTOR)) {
+    keptTargets.add(target);
+  }
 
-  targets.forEach(keep);
-  deep(parentNode);
-  elementsToKeep.clear();
+  let elementsToKeep = new Set<Node>();
+  let elementsToStop = new Set<Node>();
+  let isReleased = false;
+
+  hideOutsideKeptTargets(parentNode, keptTargets);
   lockCount++;
 
+  parentNode.addEventListener(EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
+  parentNode.addEventListener(EXCLUDED_ELEMENT_UNMOUNT_EVENT, handleExcludedElementUnmount);
+
   return () => {
+    isReleased = true;
+    parentNode.removeEventListener(EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
+    parentNode.removeEventListener(EXCLUDED_ELEMENT_UNMOUNT_EVENT, handleExcludedElementUnmount);
     for (const node of hiddenNodes) {
-      const counterValue = counterMap.get(node)! - 1;
-      const markerValue = markerCounter.get(node)! - 1;
-
-      counterMap.set(node, counterValue);
-      markerCounter.set(node, markerValue);
-
-      if (!counterValue) {
-        if (!uncontrolledNodes.has(node)) {
-          node.removeAttribute(controlAttribute);
-        }
-
-        uncontrolledNodes.delete(node);
-      }
-
-      if (!markerValue) {
-        node.removeAttribute(markerName);
-      }
+      unhideNode(node);
     }
 
     lockCount--;
@@ -129,6 +150,156 @@ function applyAttributeToOthers(
       markerMap.clear();
     }
   };
+
+  function hideOutsideKeptTargets(root: DomParentNode, targetsToKeep: Iterable<Element>) {
+    elementsToKeep = new Set();
+    elementsToStop = new Set(keptTargets);
+    for (const target of targetsToKeep) {
+      keep(target);
+    }
+    deep(root);
+    elementsToKeep.clear();
+    elementsToStop.clear();
+  }
+
+  function hideNode(node: Element) {
+    const attr = node.getAttribute(controlAttribute);
+    // `inert` is a boolean attribute, so `inert="false"` is still inert
+    const alreadyHidden =
+      controlAttribute === 'inert' ? attr !== null : attr !== null && attr !== 'false';
+    const counterValue = (counterMap.get(node) || 0) + 1;
+    const markerValue = (markerCounter.get(node) || 0) + 1;
+
+    counterMap.set(node, counterValue);
+    markerCounter.set(node, markerValue);
+    hiddenNodes.add(node);
+
+    if (counterValue === 1 && alreadyHidden) {
+      uncontrolledNodes.set(node, true);
+    }
+
+    if (markerValue === 1) {
+      node.setAttribute(markerName, 'true');
+    }
+
+    if (!alreadyHidden) {
+      node.setAttribute(controlAttribute, 'true');
+    }
+  }
+
+  function unhideNode(node: Element) {
+    const counterValue = counterMap.get(node)! - 1;
+    const markerValue = markerCounter.get(node)! - 1;
+
+    counterMap.set(node, counterValue);
+    markerCounter.set(node, markerValue);
+    hiddenNodes.delete(node);
+
+    if (!counterValue) {
+      if (!uncontrolledNodes.has(node)) {
+        node.removeAttribute(controlAttribute);
+      }
+
+      uncontrolledNodes.delete(node);
+    }
+
+    if (!markerValue) {
+      node.removeAttribute(markerName);
+    }
+  }
+
+  function containsKeptTarget(node: Element) {
+    for (const target of keptTargets) {
+      if (node.contains(target)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isInsideKeptTarget(node: Element) {
+    for (const target of keptTargets) {
+      if (target.contains(node)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // `deep` never descends into the nodes it hides, so an element that mounts
+  // later has at most one hidden ancestor, and nothing beneath that ancestor
+  // was hidden by this call. Revealing it and hiding the siblings along the
+  // path to the element avoids walking the rest of the tree again.
+  function handleExcludedElementMount(event: Event) {
+    const element = event.target as Element;
+    let hiddenAncestor: Element | null = null;
+    let node: Element | null = element;
+    while (node && node !== parentNode) {
+      if (hiddenNodes.has(node)) {
+        hiddenAncestor = node;
+        break;
+      }
+      node = node.parentElement;
+    }
+
+    if (!hiddenAncestor) {
+      return;
+    }
+
+    keptTargets.add(element);
+    unhideNode(hiddenAncestor);
+    hideOutsideKeptTargets(hiddenAncestor, [element]);
+  }
+
+  function handleExcludedElementUnmount(event: Event) {
+    const element = event.target as Element;
+    if (!keptTargets.has(element)) {
+      return;
+    }
+
+    // The element is still connected when it notifies us, so its ancestors must
+    // be collected now and acted on once it has been removed
+    const ancestors: Element[] = [];
+    let ancestor = element.parentElement;
+    while (ancestor && ancestor !== parentNode) {
+      ancestors.push(ancestor);
+      ancestor = ancestor.parentElement;
+    }
+
+    queueMicrotask(() => {
+      // Still connected if it was remounted in place (eg. in StrictMode)
+      if (isReleased || element.isConnected) {
+        return;
+      }
+
+      keptTargets.delete(element);
+
+      // The highest ancestor that no longer leads to a kept target is the node
+      // `deep` would have hidden had the element never been there
+      let nodeToHide: Element | null = null;
+      for (const ancestor of ancestors) {
+        // Removed along with the element
+        if (!ancestor.isConnected) {
+          continue;
+        }
+        if (containsKeptTarget(ancestor) || isInsideKeptTarget(ancestor)) {
+          break;
+        }
+        nodeToHide = ancestor;
+      }
+
+      if (!nodeToHide) {
+        return;
+      }
+
+      for (const node of hiddenNodes) {
+        if (nodeToHide.contains(node)) {
+          unhideNode(node);
+        }
+      }
+      hideNode(nodeToHide);
+    });
+  }
 
   function keep(el: Node | undefined) {
     if (!el || elementsToKeep.has(el)) {
@@ -153,28 +324,7 @@ function applyAttributeToOthers(
         deep(node);
       } else {
         try {
-          const attr = node.getAttribute(controlAttribute);
-          // `inert` is a boolean attribute, so `inert="false"` is still inert
-          const alreadyHidden =
-            controlAttribute === 'inert' ? attr !== null : attr !== null && attr !== 'false';
-          const counterValue = (counterMap.get(node) || 0) + 1;
-          const markerValue = (markerCounter?.get(node) || 0) + 1;
-
-          counterMap.set(node, counterValue);
-          markerCounter?.set(node, markerValue);
-          hiddenNodes.add(node);
-
-          if (counterValue === 1 && alreadyHidden) {
-            uncontrolledNodes.set(node, true);
-          }
-
-          if (markerValue === 1) {
-            node.setAttribute(markerName, 'true');
-          }
-
-          if (!alreadyHidden) {
-            node.setAttribute(controlAttribute, 'true');
-          }
+          hideNode(node);
         } catch (e) {
           if (IS_DEVELOPMENT) {
             console.error('aria-hidden: cannot operate on ', node, e);
@@ -238,5 +388,12 @@ function suppressOthers(
   return (supportsInert() ? inertOthers : hideOthers)(originalTargets, parentNode, markerName);
 }
 
-export { hideOthers, inertOthers, supportsInert, suppressOthers };
+export {
+  hideOthers,
+  inertOthers,
+  notifyExcludedElementMounted,
+  notifyExcludedElementUnmounting,
+  supportsInert,
+  suppressOthers,
+};
 export type { Undo };
