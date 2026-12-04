@@ -17,7 +17,7 @@ export {
   Description,
   Action,
   Close,
-} from './toast';
+} from './toast.js';
 export type {
   ToastProviderProps,
   ToastViewportProps,
@@ -26,4 +26,4 @@ export type {
   ToastDescriptionProps,
   ToastActionProps,
   ToastCloseProps,
-} from './toast';
+} from './toast.js';

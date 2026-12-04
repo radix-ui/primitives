@@ -1,4 +1,4 @@
-import { hideOthers } from '../src/aria-hidden';
+import { hideOthers } from '../src/aria-hidden.js';
 
 const TREE_DEPTH = 6;
 const TREE_BREADTH = 4;

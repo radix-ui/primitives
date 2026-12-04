@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Slot } from 'radix-ui';
-import * as Client from './client';
+import * as Client from './client.js';
 
 export const Link = React.forwardRef<
   React.ComponentRef<'a'>,

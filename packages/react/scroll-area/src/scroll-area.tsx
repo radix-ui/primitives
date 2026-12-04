@@ -10,7 +10,7 @@ import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import { clamp } from '@radix-ui/number';
 import { composeEventHandlers } from '@radix-ui/primitive';
 import { IS_DEVELOPMENT } from '@radix-ui/env-check/is-development';
-import { useStateMachine } from './use-state-machine';
+import { useStateMachine } from './use-state-machine.js';
 
 import type { Scope } from '@radix-ui/react-context';
 

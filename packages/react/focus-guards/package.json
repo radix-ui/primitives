@@ -31,7 +31,8 @@
     "lint": "oxlint --max-warnings 0 src",
     "clean": "rm -rf dist",
     "reset": "rm -rf dist node_modules",
-    "typecheck": "tsc --noEmit",
+    "types:check:pkg": "tsc --noEmit -p tsconfig.lib.json",
+    "types:check:test": "tsc --noEmit -p tsconfig.test.json",
     "build": "radix-build"
   },
   "devDependencies": {

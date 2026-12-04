@@ -5,5 +5,5 @@ export {
   Root,
   //
   dispatchDiscreteCustomEvent,
-} from './primitive';
-export type { PrimitivePropsWithRef } from './primitive';
+} from './primitive.js';
+export type { PrimitivePropsWithRef } from './primitive.js';

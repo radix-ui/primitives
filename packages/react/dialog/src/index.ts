@@ -21,7 +21,7 @@ export {
   Close,
   /** @deprecated Noop component to avoid breaking changes. */
   WarningProvider,
-} from './dialog';
+} from './dialog.js';
 export type {
   DialogProps,
   DialogTriggerProps,
@@ -31,4 +31,4 @@ export type {
   DialogTitleProps,
   DialogDescriptionProps,
   DialogCloseProps,
-} from './dialog';
+} from './dialog.js';

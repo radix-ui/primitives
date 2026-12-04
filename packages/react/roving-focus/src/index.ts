@@ -7,5 +7,5 @@ export {
   //
   Root,
   Item,
-} from './roving-focus-group';
-export type { RovingFocusGroupProps, RovingFocusItemProps } from './roving-focus-group';
+} from './roving-focus-group.js';
+export type { RovingFocusGroupProps, RovingFocusItemProps } from './roving-focus-group.js';
