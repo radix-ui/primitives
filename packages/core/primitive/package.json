@@ -41,7 +41,7 @@
     "build": "radix-build"
   },
   "dependencies": {
-    "@radix-ui/env-check": "workspace:*"
+    "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {
     "@repo/builder": "workspace:*",

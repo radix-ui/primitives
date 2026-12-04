@@ -51,6 +51,7 @@
     "@radix-ui/react-roving-focus": "workspace:*",
     "@radix-ui/react-slot": "workspace:*",
     "@radix-ui/react-use-callback-ref": "workspace:*",
+    "@radix-ui/utils": "workspace:*",
     "react-remove-scroll": "^2.7.2"
   },
   "devDependencies": {

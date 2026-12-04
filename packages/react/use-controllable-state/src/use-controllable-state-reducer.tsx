@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { IS_DEVELOPMENT } from '@radix-ui/env-check/is-development';
+import { warning } from '@radix-ui/utils/warning';
 import { useEffectEvent } from '@radix-ui/react-use-effect-event';
 
 type ChangeHandler<T> = (state: T) => void;
@@ -54,13 +55,12 @@ export function useControllableStateReducer<T, S extends {}, A extends AnyAction
     const isControlledRef = React.useRef(controlledState !== undefined);
     React.useEffect(() => {
       const wasControlled = isControlledRef.current;
-      if (wasControlled !== isControlled) {
-        const from = wasControlled ? 'controlled' : 'uncontrolled';
-        const to = isControlled ? 'controlled' : 'uncontrolled';
-        console.warn(
-          `${caller} is changing from ${from} to ${to}. Components should not switch from controlled to uncontrolled (or vice versa). Decide between using a controlled or uncontrolled value for the lifetime of the component.`,
-        );
-      }
+      const from = wasControlled ? 'controlled' : 'uncontrolled';
+      const to = isControlled ? 'controlled' : 'uncontrolled';
+      warning(
+        wasControlled === isControlled,
+        `${caller} is changing from ${from} to ${to}. Components should not switch from controlled to uncontrolled (or vice versa). Decide between using a controlled or uncontrolled value for the lifetime of the component.`,
+      );
       isControlledRef.current = isControlled;
     }, [isControlled, caller]);
   }
