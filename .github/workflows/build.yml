@@ -24,14 +24,44 @@ jobs:
       - name: CI setup
         uses: ./.github/actions/ci-setup
 
+      - name: Run build
+        run: pnpm build:ci
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: CI setup
+        uses: ./.github/actions/ci-setup
+
       - name: Lint
         run: pnpm lint
 
+  types-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: CI setup
+        uses: ./.github/actions/ci-setup
+
+      - name: Type check
+        run: pnpm types:check:pkg
+
+  check-composed-refs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: CI setup
+        uses: ./.github/actions/ci-setup
+
       - name: Check composed refs
         run: node scripts/check-composed-refs.mjs
-
-      - name: Run build
-        run: pnpm build:ci
 
   unit-test:
     runs-on: ubuntu-latest
