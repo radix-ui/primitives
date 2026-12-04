@@ -2,6 +2,8 @@
 
 ## 1.2.1
 
+- Internal refactoring; no public-facing changes.
+
 ## 1.2.0
 
 - Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.

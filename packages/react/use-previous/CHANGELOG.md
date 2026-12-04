@@ -2,6 +2,8 @@
 
 ## 1.1.5
 
+- Internal refactoring; no public-facing changes.
+
 ## 1.1.4
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.

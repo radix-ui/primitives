@@ -2,6 +2,8 @@
 
 ## 0.1.4
 
+- Internal refactoring; no public-facing changes.
+
 ## 0.1.3
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.
