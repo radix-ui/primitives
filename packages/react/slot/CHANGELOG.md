@@ -1,5 +1,9 @@
 # @radix-ui/react-slot
 
+## 1.5.1
+
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.6`
+
 ## 1.5.0
 
 - Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.

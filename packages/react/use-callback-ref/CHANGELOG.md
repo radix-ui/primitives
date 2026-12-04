@@ -1,5 +1,9 @@
 # @radix-ui/react-use-callback-ref
 
+## 1.1.6
+
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.5`
+
 ## 1.1.5
 
 - Fixed timing bugs in `useCallbackRef`.

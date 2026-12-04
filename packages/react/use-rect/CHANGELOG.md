@@ -1,5 +1,9 @@
 # @radix-ui/react-use-rect
 
+## 1.1.5
+
+- Updated dependencies: `@radix-ui/rect@1.1.4`
+
 ## 1.1.4
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.
