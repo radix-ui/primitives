@@ -2,7 +2,6 @@
 
 ## 1.2.1
 
-- Internal refactoring; no public-facing changes.
 - Updated dependencies: `@radix-ui/react-visually-hidden@1.2.14`
 
 ## 1.2.0

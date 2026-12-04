@@ -2,7 +2,6 @@
 
 ## 1.1.18
 
-- Internal refactoring; no public-facing changes.
 - Updated dependencies: `@radix-ui/react-primitive@2.2.1`
 
 ## 1.1.17

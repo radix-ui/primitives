@@ -2,7 +2,6 @@
 
 ## 0.2.2
 
-- Internal refactoring; no public-facing changes.
 - Updated dependencies: `@radix-ui/react-use-controllable-state@1.3.1`, `@radix-ui/primitive@1.2.1`, `@radix-ui/react-context@1.3.1`, `@radix-ui/number@1.1.4`, `@radix-ui/react-collection@1.2.1`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-direction@1.2.1`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-roving-focus@1.2.2`, `@radix-ui/react-use-effect-event@0.0.6`, `@radix-ui/react-use-is-hydrated@0.1.4`, `@radix-ui/react-use-layout-effect@1.1.5`
 
 ## 0.2.1

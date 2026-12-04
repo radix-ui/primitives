@@ -2,7 +2,6 @@
 
 ## 1.1.5
 
-- Internal refactoring; no public-facing changes.
 - Updated dependencies: `@radix-ui/rect@1.1.4`
 
 ## 1.1.4

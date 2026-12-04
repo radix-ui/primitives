@@ -2,11 +2,8 @@
 
 ## 1.2.2
 
-- Fixed taps on `Dialog.Overlay` often not closing a modal `Dialog` on iOS Safari.
-- Defer outside interaction dispatch for programmatic clicks until React finishes the current passive effect commit.
-- Fixed `Escape` and `Tab` being handled while an [input method editor composition](https://developer.mozilla.org/en-US/docs/Glossary/Input_method_editor) is open.
-- Internal refactoring; no public-facing changes.
 - Fixed a regression where a layer with `disableOutsidePointerEvents` could be un-clickable on the first frame it appears. While imperceptible to users, this can surface in tests forcing users to use timeout hacks.
+- Moved to deferring outside interaction dispatch for programmatic clicks until React finishes the current passive effect commit.
 - Updated dependencies: `@radix-ui/primitive@1.2.1`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-callback-ref@1.1.6`, `@radix-ui/react-use-effect-event@0.0.6`
 
 ## 1.2.1

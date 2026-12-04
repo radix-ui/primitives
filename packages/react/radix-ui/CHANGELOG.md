@@ -2,30 +2,47 @@
 
 ## 1.8.2
 
-- Fixed taps on `Dialog.Overlay` often not closing a modal `Dialog` on iOS Safari.
-- Fixed a bug where a closed `DropdownMenu`, `ContextMenu` or `Menubar` moved focus when the pointer moved over it while animating out.
-- Move development checks to a standalone package. This is an implementation detail and does not require any changes to your code.
-- Fix nested context menu triggers opening on a single touch long press. Only the innermost trigger now starts the long press timer.
-- Fixed type resolution for subpath imports when using `"moduleResolution": "node"`.
-- Skip unnecessary build transformations.
-- Added `aria-disabled` to the root group element.
-- Improved the performance of hiding content outside of modal components. Elements that are never rendered are no longer marked, and `<script>` elements no longer prevent their ancestors from being hidden.
-- Removed `aria-disabled` attribute for enabled slider elements.
-- Replaced the `aria-hidden` dependency with an internal implementation. Behavior of modal components is unchanged.
-- Defer outside interaction dispatch for programmatic clicks until React finishes the current passive effect commit.
-- Fixed `Escape` and `Tab` being handled while an [input method editor composition](https://developer.mozilla.org/en-US/docs/Glossary/Input_method_editor) is open.
-- Added explicit `presentation` role to `ScrollArea.Content` to prevent browsers from inferring `table` based on its display style.
-- Fixed broken type references for libraries that re-export Radix context hooks.
-- Internal refactoring; no public-facing changes.
+### Context Menu
+
+- Fixed nested context menu triggers opening on a single touch long press. Only the innermost trigger now starts the long press timer.
+
+### Dialog
+
+- Fixed taps on `Dialog.Overlay` often not closing a modal dialog on iOS Safari.
+- Fixed broken aria attribute references for `Dialog.Title`, `Dialog.Description` and `Dialog.Content` elements with `id` props.
+
+### Dismissable Layer
+
 - Fixed a regression where a layer with `disableOutsidePointerEvents` could be un-clickable on the first frame it appears. While imperceptible to users, this can surface in tests forcing users to use timeout hacks.
-- Fix broken aria attribute references for `Dialog.Title`, `Dialog.Description` and `Dialog.Content` elements with `id` props.
+- Moved to deferring outside interaction dispatch for programmatic clicks until React finishes the current passive effect commit.
+
+### Radio Group
+
+- Added `aria-disabled` to the root group element.
+
+### Scroll Area
+
+- Added explicit `presentation` role to `ScrollArea.Content` to prevent browsers from inferring `table` based on its display style.
+
+### Select
+
+- Fixed React warning when composing `ScrollArea` inside `Select` due to conflicting inline `overflow` styles.
+
+### Slider
+
+- Removed `aria-disabled` attribute for enabled slider elements.
+
+### Other updates
+
+- Fixed a bug where a closed `DropdownMenu`, `ContextMenu` or `Menubar` moved focus when the pointer moved over it while animating out.
 - Fixed collision-flipped submenus closing before pointer clicks land in React 19.
-- Updated dependencies: `@radix-ui/react-dialog@1.3.2`, `@radix-ui/react-dismissable-layer@1.2.2`, `@radix-ui/react-menu@2.2.2`, `@radix-ui/react-use-controllable-state@1.3.1`, `@radix-ui/react-password-toggle-field@0.2.2`, `@radix-ui/react-context-menu@2.4.2`, `@radix-ui/react-scroll-area@1.4.1`, `@radix-ui/primitive@1.2.1`, `@radix-ui/react-avatar@1.3.2`, `@radix-ui/react-select@2.4.2`, `@radix-ui/react-radio-group@1.5.2`, `@radix-ui/react-alert-dialog@1.2.2`, `@radix-ui/react-dropdown-menu@2.2.2`, `@radix-ui/react-menubar@1.2.2`, `@radix-ui/react-popover@1.3.2`, `@radix-ui/react-slider@1.6.2`, `@radix-ui/react-focus-scope@1.3.2`, `@radix-ui/react-use-escape-keydown@1.1.7`, `@radix-ui/react-context@1.3.1`, `@radix-ui/react-accessible-icon@1.2.1`, `@radix-ui/react-accordion@1.3.2`, `@radix-ui/react-arrow@1.1.18`, `@radix-ui/react-aspect-ratio@1.2.1`, `@radix-ui/react-checkbox@1.4.2`, `@radix-ui/react-collapsible@1.2.2`, `@radix-ui/react-collection@1.2.1`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-direction@1.2.1`, `@radix-ui/react-focus-guards@1.2.1`, `@radix-ui/react-form@0.3.1`, `@radix-ui/react-hover-card@1.2.2`, `@radix-ui/react-label@2.1.18`, `@radix-ui/react-navigation-menu@1.4.2`, `@radix-ui/react-one-time-password-field@0.2.2`, `@radix-ui/react-popper@1.4.1`, `@radix-ui/react-portal@1.2.1`, `@radix-ui/react-presence@1.1.12`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-progress@1.2.2`, `@radix-ui/react-roving-focus@1.2.2`, `@radix-ui/react-separator@1.2.1`, `@radix-ui/react-slot@1.5.1`, `@radix-ui/react-switch@1.4.2`, `@radix-ui/react-tabs@1.2.2`, `@radix-ui/react-toast@1.3.2`, `@radix-ui/react-toggle@1.2.2`, `@radix-ui/react-toggle-group@1.2.2`, `@radix-ui/react-toolbar@1.2.2`, `@radix-ui/react-tooltip@1.4.2`, `@radix-ui/react-use-callback-ref@1.1.6`, `@radix-ui/react-use-effect-event@0.0.6`, `@radix-ui/react-use-is-hydrated@0.1.4`, `@radix-ui/react-use-layout-effect@1.1.5`, `@radix-ui/react-use-size@1.1.6`, `@radix-ui/react-visually-hidden@1.2.14`
+- Improved the performance of hiding content outside of modal components. Elements that are never rendered are no longer marked, and `<script>` elements no longer prevent their ancestors from being hidden.
+- Fixed type resolution for subpath imports when using `"moduleResolution": "node"`.
+- Fixed `Escape` and `Tab` being handled while an [input method editor composition](https://developer.mozilla.org/en-US/docs/Glossary/Input_method_editor) is open.
 
 ## 1.8.1
 
 - Fixed a type regression where callback props that were previously declared as methods rejected handlers whose parameter is narrower than the prop's.
-- Updated dependencies: `@radix-ui/react-accordion@1.3.1`, `@radix-ui/react-avatar@1.3.1`, `@radix-ui/react-checkbox@1.4.1`, `@radix-ui/react-collapsible@1.2.1`, `@radix-ui/react-context-menu@2.4.1`, `@radix-ui/react-dialog@1.3.1`, `@radix-ui/react-dismissable-layer@1.2.1`, `@radix-ui/react-dropdown-menu@2.2.1`, `@radix-ui/react-focus-scope@1.3.1`, `@radix-ui/react-hover-card@1.2.1`, `@radix-ui/react-menu@2.2.1`, `@radix-ui/react-menubar@1.2.1`, `@radix-ui/react-navigation-menu@1.4.1`, `@radix-ui/react-one-time-password-field@0.2.1`, `@radix-ui/react-password-toggle-field@0.2.1`, `@radix-ui/react-popover@1.3.1`, `@radix-ui/react-progress@1.2.1`, `@radix-ui/react-roving-focus@1.2.1`, `@radix-ui/react-select@2.4.1`, `@radix-ui/react-slider@1.6.1`, `@radix-ui/react-switch@1.4.1`, `@radix-ui/react-tabs@1.2.1`, `@radix-ui/react-toast@1.3.1`, `@radix-ui/react-toggle@1.2.1`, `@radix-ui/react-toggle-group@1.2.1`, `@radix-ui/react-tooltip@1.4.1`, `@radix-ui/react-alert-dialog@1.2.1`, `@radix-ui/react-radio-group@1.5.1`, `@radix-ui/react-toolbar@1.2.1`
 
 ## 1.8.0
 

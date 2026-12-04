@@ -2,7 +2,6 @@
 
 ## 1.5.1
 
-- Internal refactoring; no public-facing changes.
 - Updated dependencies: `@radix-ui/react-compose-refs@1.1.6`
 
 ## 1.5.0

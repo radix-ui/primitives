@@ -2,7 +2,6 @@
 
 ## 1.2.2
 
-- Internal refactoring; no public-facing changes.
 - Updated dependencies: `@radix-ui/react-use-controllable-state@1.3.1`, `@radix-ui/primitive@1.2.1`, `@radix-ui/react-context@1.3.1`, `@radix-ui/react-direction@1.2.1`, `@radix-ui/react-id@1.1.5`, `@radix-ui/react-presence@1.1.12`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-roving-focus@1.2.2`
 
 ## 1.2.1

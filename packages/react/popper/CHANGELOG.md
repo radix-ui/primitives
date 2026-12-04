@@ -2,7 +2,6 @@
 
 ## 1.4.1
 
-- Internal refactoring; no public-facing changes.
 - Updated dependencies: `@radix-ui/react-context@1.3.1`, `@radix-ui/react-arrow@1.1.18`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-callback-ref@1.1.6`, `@radix-ui/react-use-layout-effect@1.1.5`, `@radix-ui/react-use-rect@1.1.5`, `@radix-ui/react-use-size@1.1.6`, `@radix-ui/rect@1.1.4`
 
 ## 1.4.0

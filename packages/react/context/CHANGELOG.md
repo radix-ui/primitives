@@ -3,7 +3,6 @@
 ## 1.3.1
 
 - Fixed broken type references for libraries that re-export Radix context hooks.
-- Internal refactoring; no public-facing changes.
 
 ## 1.3.0
 

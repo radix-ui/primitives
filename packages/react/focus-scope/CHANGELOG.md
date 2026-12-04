@@ -3,7 +3,6 @@
 ## 1.3.2
 
 - Fixed `Escape` and `Tab` being handled while an [input method editor composition](https://developer.mozilla.org/en-US/docs/Glossary/Input_method_editor) is open.
-- Internal refactoring; no public-facing changes.
 - Updated dependencies: `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-callback-ref@1.1.6`
 
 ## 1.3.1

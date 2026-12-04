@@ -2,7 +2,6 @@
 
 ## 1.2.1
 
-- Internal refactoring; no public-facing changes.
 - Updated dependencies: `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-layout-effect@1.1.5`
 
 ## 1.2.0

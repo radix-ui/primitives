@@ -2,7 +2,6 @@
 
 ## 0.0.6
 
-- Internal refactoring; no public-facing changes.
 - Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.5`
 
 ## 0.0.5

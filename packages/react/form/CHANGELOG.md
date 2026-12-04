@@ -2,7 +2,6 @@
 
 ## 0.3.1
 
-- Internal refactoring; no public-facing changes.
 - Updated dependencies: `@radix-ui/primitive@1.2.1`, `@radix-ui/react-context@1.3.1`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-id@1.1.5`, `@radix-ui/react-label@2.1.18`, `@radix-ui/react-primitive@2.2.1`
 
 ## 0.3.0

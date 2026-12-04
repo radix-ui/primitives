@@ -2,7 +2,6 @@
 
 ## 1.4.2
 
-- Internal refactoring; no public-facing changes.
 - Updated dependencies: `@radix-ui/react-use-controllable-state@1.3.1`, `@radix-ui/primitive@1.2.1`, `@radix-ui/react-context@1.3.1`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-size@1.1.6`
 
 ## 1.4.1

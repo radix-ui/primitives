@@ -2,8 +2,6 @@
 
 ## 1.3.1
 
-- Move development checks to a standalone package. This is an implementation detail and does not require any changes to your code.
-- Internal refactoring; no public-facing changes.
 - Updated dependencies: `@radix-ui/env-check@0.0.2`, `@radix-ui/primitive@1.2.1`, `@radix-ui/react-use-effect-event@0.0.6`, `@radix-ui/react-use-layout-effect@1.1.5`
 
 ## 1.3.0

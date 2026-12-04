@@ -3,7 +3,6 @@
 ## 1.1.7
 
 - Fixed `Escape` and `Tab` being handled while an [input method editor composition](https://developer.mozilla.org/en-US/docs/Glossary/Input_method_editor) is open.
-- Internal refactoring; no public-facing changes.
 - Updated dependencies: `@radix-ui/react-use-callback-ref@1.1.6`
 
 ## 1.1.6
