@@ -138,6 +138,8 @@ function createEsmBuildConfig(esbuildConfig, bundle) {
   return esmBuildConfig;
 }
 
+const SCRIPT_MODULE_EXTENSION_REGEX = /\.(tsx|ts|mts|cts|jsx|js|mjs|cjs)$/;
+
 /**
  * @returns {esbuild.Plugin}
  */
@@ -150,10 +152,14 @@ function explicitRelativeEsmExtensionPlugin() {
           return null;
         }
 
-        const specifierWithoutExtension = args.path.replace(
-          /\.(tsx|ts|mts|cts|jsx|js|mjs|cjs)$/,
-          '',
-        );
+        const fileName = args.path.split('/').pop() ?? '';
+        const isScriptModule =
+          SCRIPT_MODULE_EXTENSION_REGEX.test(fileName) || !fileName.includes('.');
+        if (!isScriptModule) {
+          return { path: args.path, external: true };
+        }
+
+        const specifierWithoutExtension = args.path.replace(SCRIPT_MODULE_EXTENSION_REGEX, '');
         return {
           path: `${specifierWithoutExtension}.mjs`,
           external: true,
