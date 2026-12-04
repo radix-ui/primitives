@@ -15,7 +15,7 @@ export {
   Portal,
   Content,
   Arrow,
-} from './tooltip';
+} from './tooltip.js';
 export type {
   TooltipProps,
   TooltipProviderProps,
@@ -23,4 +23,4 @@ export type {
   TooltipPortalProps,
   TooltipContentProps,
   TooltipArrowProps,
-} from './tooltip';
+} from './tooltip.js';

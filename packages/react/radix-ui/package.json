@@ -55,7 +55,7 @@
     "lint": "oxlint --max-warnings 0 src",
     "clean": "rm -rf dist",
     "reset": "rm -rf dist node_modules",
-    "typecheck": "tsc --noEmit",
+    "types:check:pkg": "tsc --noEmit",
     "build:esm": "tsc",
     "build:cjs": "tsc --module commonjs --moduleResolution node --outDir dist/cjs",
     "// build": "pnpm run --parallel \"/^build:.*/\"",

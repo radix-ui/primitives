@@ -5,4 +5,4 @@ export {
   Provider,
   //
   DirectionProvider,
-} from './direction';
+} from './direction.js';

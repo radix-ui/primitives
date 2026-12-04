@@ -5,7 +5,9 @@
   "license": "MIT",
   "scripts": {
     "lint": "pnpm -r --no-bail run lint",
-    "types:check": "pnpm -r --no-bail --parallel run typecheck",
+    "types:check:pkg": "pnpm -r --no-bail --parallel run types:check:pkg",
+    "types:check:test": "pnpm -r --no-bail --parallel run types:check:test",
+    "types:check": "pnpm run types:check:pkg && pnpm run types:check:test",
     "test": "vitest",
     "storybook": "pnpm --filter=@repo/storybook run dev -p 9009 --no-open",
     "storybook:build": "BROWSER=none pnpm --filter=@repo/storybook run build",

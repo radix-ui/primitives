@@ -9,5 +9,5 @@ export {
   Root,
   Image,
   Fallback,
-} from './avatar';
-export type { AvatarProps, AvatarImageProps, AvatarFallbackProps } from './avatar';
+} from './avatar.js';
+export type { AvatarProps, AvatarImageProps, AvatarFallbackProps } from './avatar.js';

@@ -34,51 +34,50 @@ export async function build(relativePath) {
   const pkg = packageJson.name;
   const files = ['index.ts'];
 
-  if (pkg === 'radix-ui') {
-    // The `radix-ui` package exposes every module in `src` as its own subpath
-    // entry point (eg. `radix-ui/accordion`, `radix-ui/unstable/dismissable-layer`),
-    // so build all of them. `recursive` is used to pick up nested modules such as
-    // those under `src/unstable`.
-    const sourceDirectory = path.resolve(relativePath || '.', 'src');
-    const additionalEntryFiles = fs
-      .readdirSync(sourceDirectory, { recursive: true })
-      .map((entry) => entry.toString().split(path.sep).join('/'))
-      .filter((file) => file.endsWith('.ts') && !file.endsWith('.d.ts') && file !== 'index.ts')
-      .sort();
-    files.push(...additionalEntryFiles);
-  } else if (pkg === '@radix-ui/env-check') {
+  const PACKAGES_WITH_SUBPATH_EXPORTS = new Set(['radix-ui']);
+  const bundle = !PACKAGES_WITH_SUBPATH_EXPORTS.has(pkg);
+
+  if (pkg === '@radix-ui/env-check') {
     // Additional files exposed to consumers
     files.push(
       //
       'internal/is-development.false.ts',
       'internal/is-development.true.ts',
     );
+  } else if (PACKAGES_WITH_SUBPATH_EXPORTS.has(pkg)) {
+    // These packages expose every module in `src` as its own subpath entry
+    // point, so build all of them
+    files.push(...listAdditionalSourceEntryFiles(relativePath));
   }
 
-  const entryPoints = files.map((file) => `${relativePath || '.'}/src/${file}`);
-  const dist = `${relativePath || '.'}/dist`;
+  const packageDir = relativePath || '.';
+  const entryPoints = files.map((file) => `${packageDir}/src/${file}`);
+  const dist = `${packageDir}/dist`;
+  const tsconfigPath = path.join(packageDir, 'tsconfig.lib.json');
+  const tsconfig = fs.existsSync(tsconfigPath) ? tsconfigPath : undefined;
 
   /** @type {esbuild.BuildOptions} */
   const esbuildConfig = {
     entryPoints: entryPoints,
-    external: ['@radix-ui/*'],
-    packages: 'external',
-    bundle: true,
+    bundle,
     sourcemap: true,
     format: 'cjs',
     target: 'es2022',
     outdir: dist,
     keepNames: true,
+    tsconfig,
   };
+
+  if (bundle) {
+    // Left as imports so each package can be resolved by the consumer.
+    esbuildConfig.external = ['@radix-ui/*'];
+    esbuildConfig.packages = 'external';
+  }
 
   tasks.push(esbuild.build(esbuildConfig).then(() => console.log(`CJS: Built ${relativePath}`)));
   tasks.push(
     esbuild
-      .build({
-        ...esbuildConfig,
-        format: 'esm',
-        outExtension: { '.js': '.mjs' },
-      })
+      .build(createEsmBuildConfig(esbuildConfig, bundle))
       .then(() => console.log(`ESM: Built ${relativePath}`)),
   );
 
@@ -95,8 +94,10 @@ export async function build(relativePath) {
         entry: entryPoints,
         format: ['cjs', 'esm'],
         dts: { only: true },
+        tsconfig,
         outDir: dist,
         silent: true,
+        bundle,
         external: [/@radix-ui\/.+/],
       })
       .then(() => console.log(`TSC: Built ${relativePath}`)),
@@ -104,6 +105,137 @@ export async function build(relativePath) {
 
   await Promise.all(tasks);
   await stripLeakedReactModuleAugmentations(dist);
+  if (!bundle) {
+    await addExplicitExtensionsToEsmDeclarations(dist);
+  }
+}
+
+/**
+ * Source imports use a `.js` extension so TypeScript can resolve them to `.ts`.
+ * Published ESM files are `.mjs`, next to the CommonJS `.js` build, so those
+ * relative specifiers are rewritten to `.mjs`. Otherwise `react.mjs` would
+ * load the CommonJS sibling. Bundling is enabled only to perform that rewrite
+ * and mark the imports external, which keeps one output file per source module.
+ * @param {esbuild.BuildOptions} esbuildConfig
+ * @param {boolean} bundle
+ * @returns {esbuild.BuildOptions}
+ */
+function createEsmBuildConfig(esbuildConfig, bundle) {
+  /** @type {esbuild.BuildOptions} */
+  const esmBuildConfig = {
+    ...esbuildConfig,
+    format: 'esm',
+    outExtension: { '.js': '.mjs' },
+  };
+
+  if (!bundle) {
+    esmBuildConfig.bundle = true;
+    esmBuildConfig.packages = 'external';
+    esmBuildConfig.external = ['@radix-ui/*'];
+    esmBuildConfig.plugins = [explicitRelativeEsmExtensionPlugin()];
+  }
+
+  return esmBuildConfig;
+}
+
+const SOURCE_MODULE_EXTENSION_REGEX = /\.(tsx|ts|jsx|js)$/;
+const PRESERVED_EXTENSION_REGEX = /\.(mjs|cjs|json|css|node)$/;
+
+/**
+ * Points a relative specifier at the `.mjs` build of a source module.
+ * Specifiers for files that aren't built from source are returned unchanged.
+ * @param {string} specifier
+ */
+function toEsmSpecifier(specifier) {
+  if (PRESERVED_EXTENSION_REGEX.test(specifier)) {
+    return specifier;
+  }
+  return `${specifier.replace(SOURCE_MODULE_EXTENSION_REGEX, '')}.mjs`;
+}
+
+/**
+ * @returns {esbuild.Plugin}
+ */
+function explicitRelativeEsmExtensionPlugin() {
+  return {
+    name: 'explicit-relative-esm-extension',
+    setup(build) {
+      build.onResolve({ filter: /^\.{1,2}\// }, (args) => {
+        if (args.kind === 'entry-point') {
+          return null;
+        }
+
+        return {
+          path: toEsmSpecifier(args.path),
+          external: true,
+        };
+      });
+    },
+  };
+}
+
+const RELATIVE_SPECIFIER_PATTERN =
+  /(?<=(?:\bfrom\s*|\bimport\s*\(|\bimport\s+))(['"])(\.\.?\/[^'"]+)\1/g;
+
+/**
+ * TypeScript's Node16 resolution maps a `.mjs` specifier in a `.d.mts` file to
+ * the sibling `.d.mts`. Source `.js` specifiers stay `.js` in the declaration
+ * emit, which would resolve to the CommonJS `.d.ts` instead.
+ * @param {string} distDirectoryPath
+ */
+async function addExplicitExtensionsToEsmDeclarations(distDirectoryPath) {
+  const distEntries = await fs.promises.readdir(distDirectoryPath, { recursive: true });
+  const declarationFiles = distEntries
+    .map((entry) => entry.toString())
+    .filter((fileName) => fileName.endsWith('.d.mts'))
+    .map((fileName) => path.resolve(distDirectoryPath, fileName));
+
+  await Promise.all(
+    declarationFiles.map((declarationFilePath) =>
+      addExplicitExtensionsToDeclarationFile(declarationFilePath),
+    ),
+  );
+}
+
+/**
+ * @param {string} declarationFilePath
+ */
+async function addExplicitExtensionsToDeclarationFile(declarationFilePath) {
+  const declarationContents = await fs.promises.readFile(declarationFilePath, 'utf-8');
+  const declarationContentsWithExtensions = declarationContents.replace(
+    RELATIVE_SPECIFIER_PATTERN,
+    (_match, quote, specifier) => `${quote}${toEsmSpecifier(specifier)}${quote}`,
+  );
+
+  if (declarationContents === declarationContentsWithExtensions) {
+    return;
+  }
+
+  await fs.promises.writeFile(declarationFilePath, declarationContentsWithExtensions, 'utf-8');
+}
+
+/**
+ * Source modules exposed as subpath entry points, relative to `src`.
+ * `index.ts` is added separately by the caller.
+ * @param {string} relativePath
+ */
+function listAdditionalSourceEntryFiles(relativePath) {
+  const sourceDirectory = path.resolve(relativePath || '.', 'src');
+  return fs
+    .readdirSync(sourceDirectory, { recursive: true })
+    .map((entry) => entry.toString().split(path.sep).join('/'))
+    .filter((file) => isSourceEntryFile(file) && file !== 'index.ts')
+    .sort();
+}
+
+/**
+ * @param {string} file
+ */
+function isSourceEntryFile(file) {
+  const isTypeScriptModule =
+    (file.endsWith('.ts') || file.endsWith('.tsx')) && !file.endsWith('.d.ts');
+  const isTest = file.endsWith('.test.ts') || file.endsWith('.test.tsx');
+  return isTypeScriptModule && !isTest;
 }
 
 /**

@@ -1,5 +1,5 @@
 /* oxlint-disable no-restricted-properties */
-import { canUseDOM } from './can-use-dom';
+import { canUseDOM } from './can-use-dom.js';
 
 export function composeEventHandlers<E extends { defaultPrevented: boolean }>(
   originalEventHandler?: (event: E) => void,

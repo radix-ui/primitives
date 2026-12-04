@@ -35,7 +35,7 @@ export {
   Sub,
   SubTrigger,
   SubContent,
-} from './context-menu';
+} from './context-menu.js';
 export type {
   ContextMenuProps,
   ContextMenuTriggerProps,
@@ -53,4 +53,4 @@ export type {
   ContextMenuSubProps,
   ContextMenuSubTriggerProps,
   ContextMenuSubContentProps,
-} from './context-menu';
+} from './context-menu.js';

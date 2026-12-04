@@ -19,6 +19,17 @@ const config: StorybookConfig = {
     },
   },
 
+  webpackFinal: (config) => {
+    config.resolve = {
+      ...config.resolve,
+      extensionAlias: {
+        ...config.resolve?.extensionAlias,
+        '.js': ['.ts', '.tsx', '.js'],
+      },
+    };
+    return config;
+  },
+
   swc: (config: any) => ({
     ...config,
     jsc: {

@@ -6,9 +6,9 @@ export {
   useFocusScopeBranch,
   //
   Root,
-} from './focus-scope';
+} from './focus-scope.js';
 export type {
   FocusScopeProps,
   FocusScopeBranchProviderProps,
   FocusScopeBranchRegistry,
-} from './focus-scope';
+} from './focus-scope.js';

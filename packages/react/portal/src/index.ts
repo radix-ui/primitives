@@ -3,5 +3,5 @@ export {
   Portal,
   //
   Root,
-} from './portal';
-export type { PortalProps } from './portal';
+} from './portal.js';
+export type { PortalProps } from './portal.js';

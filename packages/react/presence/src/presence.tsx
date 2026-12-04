@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { useStateMachine } from './use-state-machine';
+import { useStateMachine } from './use-state-machine.js';
 
 interface PresenceProps {
   children: React.ReactElement | ((props: { present: boolean }) => React.ReactElement);

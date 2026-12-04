@@ -1,1 +1,1 @@
-export { useCallbackRef } from './use-callback-ref';
+export { useCallbackRef } from './use-callback-ref.js';

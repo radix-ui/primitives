@@ -1,6 +1,6 @@
 import * as React from 'react';
-import * as Client from './client';
-import * as Server from './server';
+import * as Client from './client.js';
+import * as Server from './server.js';
 
 export default function Page() {
   return (

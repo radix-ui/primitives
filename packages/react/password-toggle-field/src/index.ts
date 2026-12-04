@@ -5,7 +5,7 @@ export type {
   PasswordToggleFieldToggleProps,
   PasswordToggleFieldIconProps,
   PasswordToggleFieldSlotProps,
-} from './password-toggle-field';
+} from './password-toggle-field.js';
 export {
   PasswordToggleField,
   PasswordToggleFieldInput,
@@ -18,4 +18,4 @@ export {
   Toggle,
   Icon,
   Slot,
-} from './password-toggle-field';
+} from './password-toggle-field.js';

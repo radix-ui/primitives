@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "jsx-a11y"],
+  "jsPlugins": ["./internal/oxlint/require-js-extension.js"],
   "categories": {
     "correctness": "off"
   },
@@ -164,6 +165,8 @@
 
     "prefer-const": ["warn", { "destructuring": "all" }],
 
+    "radix/require-js-extension": "error",
+
     "react/jsx-key": "warn",
     "react/jsx-no-comment-textnodes": "warn",
     "react/jsx-no-target-blank": "warn",
@@ -234,6 +237,16 @@
         "no-useless-constructor": "warn",
         "typescript/consistent-type-assertions": "warn",
         "typescript/consistent-type-imports": "warn"
+      }
+    },
+    {
+      "files": [
+        "**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs}",
+        "**/*.stories.{ts,tsx,js,jsx}",
+        "apps/storybook/**"
+      ],
+      "rules": {
+        "radix/require-js-extension": "off"
       }
     }
   ]

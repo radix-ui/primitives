@@ -3,5 +3,5 @@ export {
   AspectRatio,
   //
   Root,
-} from './aspect-ratio';
-export type { AspectRatioProps } from './aspect-ratio';
+} from './aspect-ratio.js';
+export type { AspectRatioProps } from './aspect-ratio.js';

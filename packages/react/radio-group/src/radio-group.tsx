@@ -15,7 +15,7 @@ import {
   RadioIndicator,
   createRadioScope,
   useRadioContext,
-} from './radio';
+} from './radio.js';
 
 import type { Scope } from '@radix-ui/react-context';
 
