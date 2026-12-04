@@ -34,7 +34,7 @@ export async function build(relativePath) {
   const pkg = packageJson.name;
   const files = ['index.ts'];
 
-  const PACKAGES_WITH_SUBPATH_EXPORTS = new Set(['radix-ui']);
+  const PACKAGES_WITH_SUBPATH_EXPORTS = new Set(['radix-ui', '@radix-ui/utils']);
   const bundle = !PACKAGES_WITH_SUBPATH_EXPORTS.has(pkg);
 
   if (pkg === '@radix-ui/env-check') {

@@ -1,5 +1,4 @@
-/* oxlint-disable no-restricted-properties */
-import { canUseDOM } from './can-use-dom.js';
+import { canUseDOM } from '@radix-ui/utils/can-use-dom';
 
 export function composeEventHandlers<E extends { defaultPrevented: boolean }>(
   originalEventHandler?: (event: E) => void,

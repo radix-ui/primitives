@@ -1,11 +1,8 @@
 import * as React from 'react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
+import { isLazyComponent, useUnwrappedLazy } from '@radix-ui/utils/react';
 
-declare module 'react' {
-  interface ReactElement {
-    $$typeof?: symbol | string | undefined;
-  }
-}
+const use: typeof React.use | undefined = (React as any)[' use '.trim().toString()];
 
 /* -------------------------------------------------------------------------------------------------
  * Slot
@@ -220,42 +217,6 @@ function isSlottable(
   );
 }
 
-const REACT_LAZY_TYPE = Symbol.for('react.lazy');
-
-interface LazyReactElement extends React.ReactElement {
-  $$typeof: typeof REACT_LAZY_TYPE;
-  _payload: PromiseLike<Exclude<React.ReactNode, PromiseLike<any>>>;
-}
-
-function isLazyComponent(element: React.ReactNode): element is LazyReactElement {
-  return (
-    element != null &&
-    typeof element === 'object' &&
-    '$$typeof' in element &&
-    element.$$typeof === REACT_LAZY_TYPE &&
-    '_payload' in element &&
-    isPromiseLike(element._payload)
-  );
-}
-
-function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
-  return typeof value === 'object' && value !== null && 'then' in value;
-}
-
-/**
- * Unwraps React lazy references until a real element is reached. A reference can
- * resolve to another reference — e.g. a Flight chunk whose resolved element still
- * has unresolved dependencies — so unwrapping a single level is not enough.
- * Unlike other hooks, `use` may be called in a loop: it is not order-dependent.
- */
-function useUnwrappedLazy(value: React.ReactNode): React.ReactNode {
-  let unwrapped = value;
-  while (isLazyComponent(unwrapped) && typeof use === 'function') {
-    unwrapped = use(unwrapped._payload);
-  }
-  return unwrapped;
-}
-
 // TODO: Move to primitive once that package exposed individual sub-modules
 function concatAriaDescribedby(...values: unknown[]): string | undefined {
   const ids = new Set<string>();
@@ -276,8 +237,6 @@ const createSlotError = (ownerName: string) => {
 const createSlottableError = (ownerName: string) => {
   return `${ownerName} failed to slot onto its \`Slottable\`. Expected \`Slottable\` to receive a single React element child.`;
 };
-
-const use: typeof React.use | undefined = (React as any)[' use '.trim().toString()];
 
 export {
   Slot,

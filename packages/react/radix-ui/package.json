@@ -116,7 +116,8 @@
     "@radix-ui/react-use-is-hydrated": "workspace:*",
     "@radix-ui/react-use-layout-effect": "workspace:*",
     "@radix-ui/react-use-size": "workspace:*",
-    "@radix-ui/react-visually-hidden": "workspace:*"
+    "@radix-ui/react-visually-hidden": "workspace:*",
+    "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {
     "@repo/builder": "workspace:*",

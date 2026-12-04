@@ -16,7 +16,8 @@ import { Primitive } from '@radix-ui/react-primitive';
 import { useFocusGuards } from '@radix-ui/react-focus-guards';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import { RemoveScroll } from 'react-remove-scroll';
-import { hideOthers } from '@radix-ui/primitive';
+import { hideOthers } from '@radix-ui/utils/aria-hidden';
+import { warning } from '@radix-ui/utils/warning';
 import { createSlot } from '@radix-ui/react-slot';
 
 import type { Scope } from '@radix-ui/react-context';
@@ -95,11 +96,10 @@ const Dialog: React.FC<DialogProps> = (props: ScopedProps<DialogProps>) => {
     const hasMultipleTitles = titleCount > 1;
     // oxlint-disable-next-line react-hooks/rules-of-hooks
     React.useEffect(() => {
-      if (hasMultipleTitles) {
-        console.warn(
-          'Dialog has multiple titles. This is not supported and will lead to accessibility issues.',
-        );
-      }
+      warning(
+        !hasMultipleTitles,
+        'Dialog has multiple titles. This is not supported and will lead to accessibility issues.',
+      );
     }, [hasMultipleTitles]);
   }
 
