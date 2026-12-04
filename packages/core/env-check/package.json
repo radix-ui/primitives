@@ -39,6 +39,13 @@
           }
         }
       }
+    },
+    "typesVersions": {
+      "*": {
+        "is-development": [
+          "./dist/internal/is-development.false.d.ts"
+        ]
+      }
     }
   },
   "files": [
