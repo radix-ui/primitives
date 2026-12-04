@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   build:
+    name: Build packages
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -28,6 +29,7 @@ jobs:
         run: pnpm build:ci
 
   lint:
+    name: Lint
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -40,6 +42,7 @@ jobs:
         run: pnpm lint
 
   types-check:
+    name: Type check packages
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -51,7 +54,21 @@ jobs:
       - name: Type check
         run: pnpm types:check:pkg
 
+  types-check-test:
+    name: Type check tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: CI setup
+        uses: ./.github/actions/ci-setup
+
+      - name: Type check tests
+        run: pnpm types:check:test
+
   check-composed-refs:
+    name: Check ref composition patterns
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
