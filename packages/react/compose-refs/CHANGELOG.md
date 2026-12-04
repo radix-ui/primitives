@@ -1,5 +1,9 @@
 # @radix-ui/react-compose-refs
 
+## 1.1.6
+
+- Internal refactoring; no public-facing changes.
+
 ## 1.1.5
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.

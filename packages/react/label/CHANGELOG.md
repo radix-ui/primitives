@@ -1,5 +1,9 @@
 # @radix-ui/react-label
 
+## 2.1.18
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.1`
+
 ## 2.1.17
 
 - Updated dependencies: `@radix-ui/react-primitive@2.2.0`

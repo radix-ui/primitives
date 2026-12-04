@@ -1,5 +1,9 @@
 # @radix-ui/react-progress
 
+## 1.2.2
+
+- Updated dependencies: `@radix-ui/react-context@1.3.1`, `@radix-ui/react-primitive@2.2.1`
+
 ## 1.2.1
 
 - Fixed a type regression where callback props that were previously declared as methods rejected handlers whose parameter is narrower than the prop's.

@@ -1,5 +1,9 @@
 # @radix-ui/react-separator
 
+## 1.2.1
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.1`
+
 ## 1.2.0
 
 - Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.
