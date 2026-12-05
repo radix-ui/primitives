@@ -2040,6 +2040,9 @@ importers:
         specifier: workspace:*
         version: link:../use-layout-effect
     devDependencies:
+      '@radix-ui/react-focus-scope':
+        specifier: workspace:*
+        version: link:../focus-scope
       '@repo/builder':
         specifier: workspace:*
         version: link:../../../internal/builder

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import { composeEventHandlers } from '@radix-ui/primitive';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -159,7 +160,14 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
         (tabStopId) => setCurrentTabStopId(tabStopId),
         [setCurrentTabStopId],
       )}
-      onItemShiftTab={React.useCallback(() => setIsTabbingBackOut(true), [])}
+      onItemShiftTab={React.useCallback(
+        // Applied synchronously: an ancestor `FocusScope` (Dialog, Popover) computes its
+        // tabbable edges during this same keydown. With the root still at `tabIndex={0}` it
+        // was taken as the first tabbable, so Shift+Tab from an item did not wrap.
+        // See: https://github.com/radix-ui/primitives/issues/4313 (same class as #3077)
+        () => ReactDOM.flushSync(() => setIsTabbingBackOut(true)),
+        [],
+      )}
       onFocusableItemAdd={React.useCallback(
         () => setFocusableItemsCount((prevCount) => prevCount + 1),
         [],
