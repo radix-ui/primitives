@@ -1,5 +1,9 @@
 # @radix-ui/react-visually-hidden
 
+## 1.2.15
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.2`
+
 ## 1.2.14
 
 - Updated dependencies: `@radix-ui/react-primitive@2.2.1`

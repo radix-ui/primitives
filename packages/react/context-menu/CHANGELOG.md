@@ -1,5 +1,9 @@
 # @radix-ui/react-context-menu
 
+## 2.4.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-menu@2.2.3`, `@radix-ui/react-use-controllable-state@1.3.2`, `@radix-ui/react-primitive@2.2.2`
+
 ## 2.4.2
 
 - Fixed nested context menu triggers opening on a single touch long press. Only the innermost trigger now starts the long press timer.

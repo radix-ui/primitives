@@ -1,5 +1,9 @@
 # @radix-ui/react-dialog
 
+## 1.3.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-focus-scope@1.3.3`, `@radix-ui/react-dismissable-layer@1.2.3`, `@radix-ui/react-slot@1.5.2`, `@radix-ui/react-use-controllable-state@1.3.2`, `@radix-ui/react-primitive@2.2.2`, `@radix-ui/react-portal@1.2.2`
+
 ## 1.3.2
 
 - Fixed taps on `Dialog.Overlay` often not closing a modal `Dialog` on iOS Safari.

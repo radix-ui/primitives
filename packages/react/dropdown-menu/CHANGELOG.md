@@ -1,5 +1,9 @@
 # @radix-ui/react-dropdown-menu
 
+## 2.2.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-menu@2.2.3`, `@radix-ui/react-use-controllable-state@1.3.2`, `@radix-ui/react-primitive@2.2.2`
+
 ## 2.2.2
 
 - Improved the performance of hiding content outside of modal components. Elements that are never rendered are no longer marked, and `<script>` elements no longer prevent their ancestors from being hidden.

@@ -1,5 +1,9 @@
 # @radix-ui/react-scroll-area
 
+## 1.4.2
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-slot@1.5.2`, `@radix-ui/react-primitive@2.2.2`
+
 ## 1.4.1
 
 - Added explicit `presentation` role to `ScrollArea.Content` to prevent browsers from inferring `table` based on its display style.

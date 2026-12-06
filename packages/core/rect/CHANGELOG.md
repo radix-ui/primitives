@@ -1,5 +1,13 @@
 # @radix-ui/rect
 
+## 1.1.5
+
+### > [!WARNING]
+
+> This package is deprecated and no longer maintained. Do not use it internally or externally.
+
+### Other updates
+
 ## 1.1.4
 
 - Internal refactoring; no public-facing changes.

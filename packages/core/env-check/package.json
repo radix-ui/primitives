@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/env-check",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "license": "MIT",
   "exports": {
     "./is-development": "./src/internal/is-development.true.ts"
