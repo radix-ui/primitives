@@ -28,6 +28,8 @@
   "files": [
     "dist",
     "src",
+    "!src/**/*.test.*",
+    "!src/**/__snapshots__",
     "README.md"
   ],
   "sideEffects": false,

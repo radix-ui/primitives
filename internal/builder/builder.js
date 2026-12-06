@@ -2,9 +2,8 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import * as esbuild from 'esbuild';
-import * as tsup from 'tsup';
+import ts from 'typescript';
 
-const WORKSPACE_ROOT = path.resolve(import.meta.dirname, '../..');
 const DECLARATION_FILE_REGEX = /\.d\.(ts|mts)$/;
 const REACT_MODULE_AUGMENTATION_START_REGEX = /declare module ['"]react['"]\s*\{/g;
 
@@ -82,38 +81,98 @@ export async function build(relativePath) {
       .then(() => console.log(`ESM: Built ${relativePath}`)),
   );
 
-  // tsup is used to emit d.ts files only (esbuild can't do that).
-  //
-  // Notes:
-  // 1. Emitting d.ts files is super slow for whatever reason.
-  // 2. It could have fully replaced esbuild (as it uses that internally),
-  //    but at the moment its esbuild version is somewhat outdated.
-  //    It’s also harder to configure and esbuild docs are more thorough.
+  // Declarations are emitted per source module rather than bundled so that
+  // declaration maps can point "Go to Definition" at the published `src` files.
   tasks.push(
-    tsup
-      .build({
-        entry: entryPoints,
-        format: ['cjs', 'esm'],
-        dts: {
-          only: true,
-          compilerOptions: {
-            rootDir: WORKSPACE_ROOT,
-          },
-        },
-        tsconfig,
-        outDir: dist,
-        silent: true,
-        bundle,
-        external: [/@radix-ui\/.+/],
-      })
-      .then(() => console.log(`TSC: Built ${relativePath}`)),
+    emitDeclarations({
+      packageDirectoryPath: packageDir,
+      tsconfigPath: tsconfig ?? path.join(packageDir, 'tsconfig.json'),
+      distDirectoryPath: dist,
+    }).then(() => console.log(`TSC: Built ${relativePath}`)),
   );
 
   await Promise.all(tasks);
   await stripLeakedReactModuleAugmentations(dist);
-  if (!bundle) {
-    await addExplicitExtensionsToEsmDeclarations(dist);
+  await createEsmDeclarations(dist);
+}
+
+/**
+ * Emits a `.d.ts` file and `.d.ts.map` declaration map for each of the
+ * package's own source modules. Sibling workspace packages are resolved as
+ * external libraries, so their sources are type-checked but not emitted.
+ *
+ * @param {{ packageDirectoryPath: string, tsconfigPath: string, distDirectoryPath: string }} options
+ */
+async function emitDeclarations({ packageDirectoryPath, tsconfigPath, distDirectoryPath }) {
+  const sourceDirectoryPath = path.resolve(packageDirectoryPath, 'src');
+  const configFile = ts.readConfigFile(tsconfigPath, ts.sys.readFile);
+  if (configFile.error) {
+    throw new Error(formatDiagnostics([configFile.error]));
   }
+
+  const parsedConfig = ts.parseJsonConfigFileContent(
+    configFile.config,
+    ts.sys,
+    path.dirname(tsconfigPath),
+    {
+      noEmit: false,
+      declaration: true,
+      declarationMap: true,
+      emitDeclarationOnly: true,
+      rootDir: sourceDirectoryPath,
+      declarationDir: path.resolve(distDirectoryPath),
+    },
+    tsconfigPath,
+  );
+  if (parsedConfig.errors.length > 0) {
+    throw new Error(formatDiagnostics(parsedConfig.errors));
+  }
+
+  const program = ts.createProgram({
+    rootNames: parsedConfig.fileNames,
+    options: parsedConfig.options,
+    projectReferences: parsedConfig.projectReferences,
+  });
+  const packageSourceFiles = program
+    .getSourceFiles()
+    .filter(
+      (sourceFile) =>
+        !sourceFile.isDeclarationFile && isPathInside(sourceFile.fileName, sourceDirectoryPath),
+    );
+
+  /** @type {ts.Diagnostic[]} */
+  const diagnostics = [...program.getOptionsDiagnostics(), ...program.getGlobalDiagnostics()];
+  for (const sourceFile of packageSourceFiles) {
+    diagnostics.push(
+      ...program.getSyntacticDiagnostics(sourceFile),
+      ...program.getSemanticDiagnostics(sourceFile),
+      ...program.emit(sourceFile, undefined, undefined, true).diagnostics,
+    );
+  }
+
+  if (diagnostics.length > 0) {
+    throw new Error(formatDiagnostics(diagnostics));
+  }
+}
+
+/**
+ * @param {readonly ts.Diagnostic[]} diagnostics
+ */
+function formatDiagnostics(diagnostics) {
+  return ts.formatDiagnosticsWithColorAndContext(diagnostics, {
+    getCanonicalFileName: (fileName) => fileName,
+    getCurrentDirectory: ts.sys.getCurrentDirectory,
+    getNewLine: () => ts.sys.newLine,
+  });
+}
+
+/**
+ * @param {string} filePath
+ * @param {string} directoryPath
+ */
+function isPathInside(filePath, directoryPath) {
+  const relativePath = path.relative(directoryPath, path.resolve(filePath));
+  return relativePath !== '' && !relativePath.startsWith('..') && !path.isAbsolute(relativePath);
 }
 
 /**
@@ -183,22 +242,26 @@ function explicitRelativeEsmExtensionPlugin() {
 const RELATIVE_SPECIFIER_PATTERN =
   /(?<=(?:\bfrom\s*|\bimport\s*\(|\bimport\s+))(['"])(\.\.?\/[^'"]+)\1/g;
 
+const SOURCE_MAPPING_URL_PATTERN = /^\/\/# sourceMappingURL=(.+)\.d\.ts\.map$/m;
+
 /**
+ * Creates a `.d.mts` file and declaration map next to each emitted `.d.ts`.
+ *
  * TypeScript's Node16 resolution maps a `.mjs` specifier in a `.d.mts` file to
  * the sibling `.d.mts`. Source `.js` specifiers stay `.js` in the declaration
  * emit, which would resolve to the CommonJS `.d.ts` instead.
  * @param {string} distDirectoryPath
  */
-async function addExplicitExtensionsToEsmDeclarations(distDirectoryPath) {
+async function createEsmDeclarations(distDirectoryPath) {
   const distEntries = await fs.promises.readdir(distDirectoryPath, { recursive: true });
-  const declarationFiles = distEntries
+  const declarationFilePaths = distEntries
     .map((entry) => entry.toString())
-    .filter((fileName) => fileName.endsWith('.d.mts'))
+    .filter((fileName) => fileName.endsWith('.d.ts'))
     .map((fileName) => path.resolve(distDirectoryPath, fileName));
 
   await Promise.all(
-    declarationFiles.map((declarationFilePath) =>
-      addExplicitExtensionsToDeclarationFile(declarationFilePath),
+    declarationFilePaths.map((declarationFilePath) =>
+      createEsmDeclarationFile(declarationFilePath),
     ),
   );
 }
@@ -206,18 +269,30 @@ async function addExplicitExtensionsToEsmDeclarations(distDirectoryPath) {
 /**
  * @param {string} declarationFilePath
  */
-async function addExplicitExtensionsToDeclarationFile(declarationFilePath) {
+async function createEsmDeclarationFile(declarationFilePath) {
+  const esmDeclarationFilePath = declarationFilePath.replace(/\.d\.ts$/, '.d.mts');
   const declarationContents = await fs.promises.readFile(declarationFilePath, 'utf-8');
-  const declarationContentsWithExtensions = declarationContents.replace(
-    RELATIVE_SPECIFIER_PATTERN,
-    (_match, quote, specifier) => `${quote}${toEsmSpecifier(specifier)}${quote}`,
-  );
+  const esmDeclarationContents = declarationContents
+    .replace(
+      RELATIVE_SPECIFIER_PATTERN,
+      (_match, quote, specifier) => `${quote}${toEsmSpecifier(specifier)}${quote}`,
+    )
+    .replace(SOURCE_MAPPING_URL_PATTERN, '//# sourceMappingURL=$1.d.mts.map');
+  await fs.promises.writeFile(esmDeclarationFilePath, esmDeclarationContents, 'utf-8');
 
-  if (declarationContents === declarationContentsWithExtensions) {
+  const declarationMapFilePath = `${declarationFilePath}.map`;
+  if (!fs.existsSync(declarationMapFilePath)) {
     return;
   }
 
-  await fs.promises.writeFile(declarationFilePath, declarationContentsWithExtensions, 'utf-8');
+  /** @type {{ file: string }} */
+  const declarationMap = JSON.parse(await fs.promises.readFile(declarationMapFilePath, 'utf-8'));
+  declarationMap.file = path.basename(esmDeclarationFilePath);
+  await fs.promises.writeFile(
+    `${esmDeclarationFilePath}.map`,
+    JSON.stringify(declarationMap),
+    'utf-8',
+  );
 }
 
 /**
@@ -335,6 +410,11 @@ function removeReactModuleAugmentations(declarationContents) {
     ) {
       contentCursor += 1;
     }
+
+    // Line breaks are kept so declaration map line numbers stay accurate
+    strippedDeclarationContents += declarationContents
+      .slice(augmentationStartIndex, contentCursor)
+      .replace(/[^\n]/g, '');
 
     REACT_MODULE_AUGMENTATION_START_REGEX.lastIndex = contentCursor;
   }
