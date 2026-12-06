@@ -1,13 +1,12 @@
 import * as React from 'react';
-import { observeElementRect } from '@radix-ui/rect';
-
-import type { Measurable } from '@radix-ui/rect';
+import { observeElementRect, type Measurable } from '@radix-ui/rect';
 
 /**
- * Use this custom hook to get access to an element's rect (getBoundingClientRect)
- * and observe it along time.
+ * Use this custom hook to get access to an element's rect
+ * (getBoundingClientRect) and observe it along time.
+ * @deprecated
  */
-function useRect(measurable: Measurable | null) {
+export function useRect(measurable: Measurable | null) {
   const [rect, setRect] = React.useState<DOMRect>();
   React.useEffect(() => {
     if (measurable) {
@@ -21,5 +20,3 @@ function useRect(measurable: Measurable | null) {
   }, [measurable]);
   return rect;
 }
-
-export { useRect };
