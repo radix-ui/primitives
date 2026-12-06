@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "esbuild": "^0.25.11",
-    "tsup": "^8.5.0"
+    "typescript": "^5.9.3"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*"
