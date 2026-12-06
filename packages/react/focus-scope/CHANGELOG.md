@@ -1,5 +1,10 @@
 # @radix-ui/react-focus-scope
 
+## 1.3.3
+
+- Fixed a trapped `FocusScope` moving focus to its container when an element inside it was removed while focus was moving between two elements.
+- Updated dependencies: `@radix-ui/react-primitive@2.2.2`
+
 ## 1.3.2
 
 - Fixed `Escape` and `Tab` being handled while an [input method editor composition](https://developer.mozilla.org/en-US/docs/Glossary/Input_method_editor) is open.

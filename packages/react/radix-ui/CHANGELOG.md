@@ -1,5 +1,11 @@
 # radix-ui
 
+## 1.8.3
+
+- Improved the performance of mounting `Checkbox`, `RadioGroup` and `Switch` outside of forms. The hidden form input is no longer mounted and immediately removed on client renders.
+- Fixed a trapped `FocusScope` moving focus to its container when an element inside it was removed while focus was moving between two elements.
+- Updated dependencies: `@radix-ui/react-checkbox@1.4.3`, `@radix-ui/react-radio-group@1.5.3`, `@radix-ui/react-switch@1.4.3`, `@radix-ui/utils@0.0.4`, `@radix-ui/react-focus-scope@1.3.3`, `@radix-ui/react-accordion@1.3.3`, `@radix-ui/react-alert-dialog@1.2.3`, `@radix-ui/react-avatar@1.3.3`, `@radix-ui/react-collapsible@1.2.3`, `@radix-ui/react-context-menu@2.4.3`, `@radix-ui/react-dialog@1.3.3`, `@radix-ui/react-dismissable-layer@1.2.3`, `@radix-ui/react-dropdown-menu@2.2.3`, `@radix-ui/react-form@0.3.2`, `@radix-ui/react-hover-card@1.2.3`, `@radix-ui/react-menu@2.2.3`, `@radix-ui/react-menubar@1.2.3`, `@radix-ui/react-navigation-menu@1.4.3`, `@radix-ui/react-one-time-password-field@0.2.3`, `@radix-ui/react-password-toggle-field@0.2.3`, `@radix-ui/react-popover@1.3.3`, `@radix-ui/react-popper@1.4.2`, `@radix-ui/react-roving-focus@1.2.3`, `@radix-ui/react-scroll-area@1.4.2`, `@radix-ui/react-select@2.4.3`, `@radix-ui/react-slider@1.6.3`, `@radix-ui/react-slot@1.5.2`, `@radix-ui/react-tabs@1.2.3`, `@radix-ui/react-toast@1.3.3`, `@radix-ui/react-toggle@1.2.3`, `@radix-ui/react-toolbar@1.2.3`, `@radix-ui/react-tooltip@1.4.3`, `@radix-ui/react-use-controllable-state@1.3.2`, `@radix-ui/react-toggle-group@1.2.3`, `@radix-ui/react-collection@1.2.2`, `@radix-ui/react-primitive@2.2.2`, `@radix-ui/react-arrow@1.1.19`, `@radix-ui/react-aspect-ratio@1.2.2`, `@radix-ui/react-label@2.1.19`, `@radix-ui/react-portal@1.2.2`, `@radix-ui/react-progress@1.2.3`, `@radix-ui/react-separator@1.2.2`, `@radix-ui/react-visually-hidden@1.2.15`, `@radix-ui/react-accessible-icon@1.2.2`
+
 ## 1.8.2
 
 ### Context Menu

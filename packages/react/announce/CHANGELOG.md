@@ -1,5 +1,9 @@
 # @radix-ui/react-announce
 
+## 0.3.2
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.2`
+
 ## 0.3.1
 
 - Updated dependencies: `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-layout-effect@1.1.5`
