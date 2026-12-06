@@ -2,7 +2,7 @@ import * as React from 'react';
 import { createContextScope } from '@radix-ui/react-context';
 import { unstable_createCollection as createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { Primitive } from '@radix-ui/react-primitive';
 import * as CollapsiblePrimitive from '@radix-ui/react-collapsible';

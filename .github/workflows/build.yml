@@ -52,7 +52,7 @@ jobs:
         uses: ./.github/actions/ci-setup
 
       - name: Type check
-        run: pnpm types:check:pkg
+        run: pnpm types:check:pkg:ci
 
   types-check-test:
     name: Type check tests
@@ -65,7 +65,7 @@ jobs:
         uses: ./.github/actions/ci-setup
 
       - name: Type check tests
-        run: pnpm types:check:test
+        run: pnpm types:check:test:ci
 
   check-composed-refs:
     name: Check ref composition patterns

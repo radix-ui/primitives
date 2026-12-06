@@ -20,7 +20,6 @@ import { useSize } from '@radix-ui/react-use-size';
 
 import type { Placement, Middleware } from '@floating-ui/react-dom';
 import type { Scope } from '@radix-ui/react-context';
-import type { Measurable } from '@radix-ui/rect';
 
 const SIDE_OPTIONS = ['top', 'right', 'bottom', 'left'] as const;
 const ALIGN_OPTIONS = ['start', 'center', 'end'] as const;
@@ -430,6 +429,10 @@ const PopperArrow = /* @__PURE__ */ React.forwardRef<PopperArrowElement, PopperA
 );
 
 /* -----------------------------------------------------------------------------------------------*/
+
+interface Measurable {
+  getBoundingClientRect(): DOMRect;
+}
 
 function isNotNull<T>(value: T | null): value is T {
   return value !== null;

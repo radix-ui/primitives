@@ -37,15 +37,14 @@
     "build": "radix-build"
   },
   "dependencies": {
-    "@radix-ui/env-check": "workspace:*",
-    "@radix-ui/primitive": "workspace:*",
     "@radix-ui/react-compose-refs": "workspace:*",
     "@radix-ui/react-context": "workspace:*",
     "@radix-ui/react-id": "workspace:*",
     "@radix-ui/react-primitive": "workspace:*",
     "@radix-ui/react-use-controllable-state": "workspace:*",
     "@radix-ui/react-use-effect-event": "workspace:*",
-    "@radix-ui/react-use-is-hydrated": "workspace:*"
+    "@radix-ui/react-use-is-hydrated": "workspace:*",
+    "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {
     "@repo/builder": "workspace:*",

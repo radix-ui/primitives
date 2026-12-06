@@ -37,11 +37,10 @@
     "reset": "rm -rf dist node_modules",
     "types:check:pkg": "tsc --noEmit -p tsconfig.lib.json",
     "types:check:test": "tsc --noEmit -p tsconfig.test.json",
-    "bench": "node bench/aria-hidden.bench.mts",
     "build": "radix-build"
   },
   "dependencies": {
-    "@radix-ui/env-check": "workspace:*"
+    "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {
     "@repo/builder": "workspace:*",

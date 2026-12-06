@@ -1,0 +1,137 @@
+{
+  "name": "@radix-ui/utils",
+  "version": "0.0.3",
+  "license": "MIT",
+  "source": "./src/index.ts",
+  "main": "./src/index.ts",
+  "module": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./is-development": "./src/conditional/is-development.true.ts",
+    "./conditional/*": null,
+    "./*": "./src/*.ts"
+  },
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "module": "./dist/index.mjs",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "import": {
+          "types": "./dist/index.d.mts",
+          "default": "./dist/index.mjs"
+        },
+        "require": {
+          "types": "./dist/index.d.ts",
+          "default": "./dist/index.js"
+        }
+      },
+      "./is-development": {
+        "development": {
+          "import": {
+            "types": "./dist/conditional/is-development.true.d.mts",
+            "default": "./dist/conditional/is-development.true.mjs"
+          },
+          "require": {
+            "types": "./dist/conditional/is-development.true.d.ts",
+            "default": "./dist/conditional/is-development.true.js"
+          }
+        },
+        "production": {
+          "import": {
+            "types": "./dist/conditional/is-development.false.d.mts",
+            "default": "./dist/conditional/is-development.false.mjs"
+          },
+          "require": {
+            "types": "./dist/conditional/is-development.false.d.ts",
+            "default": "./dist/conditional/is-development.false.js"
+          }
+        },
+        "default": {
+          "import": {
+            "types": "./dist/conditional/is-development.false.d.mts",
+            "default": "./dist/conditional/is-development.false.mjs"
+          },
+          "require": {
+            "types": "./dist/conditional/is-development.false.d.ts",
+            "default": "./dist/conditional/is-development.false.js"
+          }
+        }
+      },
+      "./conditional/*": null,
+      "./*": {
+        "import": {
+          "types": "./dist/*.d.mts",
+          "default": "./dist/*.mjs"
+        },
+        "require": {
+          "types": "./dist/*.d.ts",
+          "default": "./dist/*.js"
+        }
+      }
+    },
+    "typesVersions": {
+      "*": {
+        "is-development": [
+          "./dist/conditional/is-development.false.d.ts"
+        ],
+        "*": [
+          "./dist/*.d.ts",
+          "./*"
+        ]
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "lint": "oxlint --max-warnings 0 src",
+    "clean": "rm -rf dist",
+    "reset": "rm -rf dist node_modules",
+    "types:check:pkg": "tsc --noEmit -p tsconfig.lib.json",
+    "types:check:test": "tsc --noEmit -p tsconfig.test.json",
+    "bench": "node bench/aria-hidden.bench.mts",
+    "build": "radix-build"
+  },
+  "devDependencies": {
+    "@repo/builder": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "typescript": "^5.9.3"
+  },
+  "peerDependencies": {
+    "@types/react": "*",
+    "@types/react-dom": "*",
+    "react": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc",
+    "react-dom": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    },
+    "@types/react-dom": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
+  "homepage": "https://radix-ui.com/primitives",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/radix-ui/primitives.git",
+    "directory": "packages/core/utils"
+  },
+  "bugs": {
+    "url": "https://github.com/radix-ui/primitives/issues"
+  }
+}

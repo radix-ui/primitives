@@ -7,6 +7,8 @@
     "lint": "pnpm -r --no-bail run lint",
     "types:check:pkg": "pnpm -r --no-bail --parallel run types:check:pkg",
     "types:check:test": "pnpm -r --no-bail --parallel run types:check:test",
+    "types:check:pkg:ci": "pnpm -r --no-bail --workspace-concurrency=4 run types:check:pkg",
+    "types:check:test:ci": "pnpm -r --no-bail --workspace-concurrency=4 run types:check:test",
     "types:check": "pnpm run types:check:pkg && pnpm run types:check:test",
     "test": "vitest",
     "storybook": "pnpm --filter=@repo/storybook run dev -p 9009 --no-open",

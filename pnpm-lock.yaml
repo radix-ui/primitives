@@ -269,9 +269,9 @@ importers:
 
   packages/core/primitive:
     dependencies:
-      '@radix-ui/env-check':
+      '@radix-ui/utils':
         specifier: workspace:*
-        version: link:../env-check
+        version: link:../utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -291,6 +291,30 @@ importers:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../../internal/typescript-config
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  packages/core/utils:
+    devDependencies:
+      '@repo/builder':
+        specifier: workspace:*
+        version: link:../../../internal/builder
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../../internal/typescript-config
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      react:
+        specifier: 19.3.0
+        version: 19.3.0
+      react-dom:
+        specifier: 19.3.0
+        version: 19.3.0(react@19.3.0)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -325,9 +349,6 @@ importers:
 
   packages/react/accordion:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-collapsible':
         specifier: workspace:*
         version: link:../collapsible
@@ -352,6 +373,9 @@ importers:
       '@radix-ui/react-use-controllable-state':
         specifier: workspace:*
         version: link:../use-controllable-state
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -377,9 +401,6 @@ importers:
 
   packages/react/alert-dialog:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
@@ -392,6 +413,9 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -507,12 +531,6 @@ importers:
 
   packages/react/avatar:
     dependencies:
-      '@radix-ui/env-check':
-        specifier: workspace:*
-        version: link:../../core/env-check
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-context':
         specifier: workspace:*
         version: link:../context
@@ -528,6 +546,9 @@ importers:
       '@radix-ui/react-use-layout-effect':
         specifier: workspace:*
         version: link:../use-layout-effect
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -553,9 +574,6 @@ importers:
 
   packages/react/checkbox:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
@@ -577,6 +595,9 @@ importers:
       '@radix-ui/react-use-size':
         specifier: workspace:*
         version: link:../use-size
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -602,9 +623,6 @@ importers:
 
   packages/react/collapsible:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
@@ -626,6 +644,9 @@ importers:
       '@radix-ui/react-use-layout-effect':
         specifier: workspace:*
         version: link:../use-layout-effect
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -739,12 +760,6 @@ importers:
 
   packages/react/context-menu:
     dependencies:
-      '@radix-ui/env-check':
-        specifier: workspace:*
-        version: link:../../core/env-check
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-context':
         specifier: workspace:*
         version: link:../context
@@ -757,6 +772,9 @@ importers:
       '@radix-ui/react-use-controllable-state':
         specifier: workspace:*
         version: link:../use-controllable-state
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -785,12 +803,6 @@ importers:
 
   packages/react/dialog:
     dependencies:
-      '@radix-ui/env-check':
-        specifier: workspace:*
-        version: link:../../core/env-check
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
@@ -827,6 +839,9 @@ importers:
       '@radix-ui/react-use-layout-effect':
         specifier: workspace:*
         version: link:../use-layout-effect
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
       react-remove-scroll:
         specifier: ^2.7.2
         version: 2.7.2(@types/react@19.3.0)(react@19.3.0)
@@ -879,9 +894,6 @@ importers:
 
   packages/react/dismissable-layer:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
@@ -894,6 +906,9 @@ importers:
       '@radix-ui/react-use-effect-event':
         specifier: workspace:*
         version: link:../use-effect-event
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -925,9 +940,6 @@ importers:
 
   packages/react/dropdown-menu:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
@@ -946,6 +958,9 @@ importers:
       '@radix-ui/react-use-controllable-state':
         specifier: workspace:*
         version: link:../use-controllable-state
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -1038,9 +1053,6 @@ importers:
 
   packages/react/form:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
@@ -1056,6 +1068,9 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -1081,9 +1096,6 @@ importers:
 
   packages/react/hover-card:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
@@ -1111,6 +1123,9 @@ importers:
       '@radix-ui/react-use-controllable-state':
         specifier: workspace:*
         version: link:../use-controllable-state
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -1192,9 +1207,6 @@ importers:
 
   packages/react/menu:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-collection':
         specifier: workspace:*
         version: link:../collection
@@ -1240,6 +1252,9 @@ importers:
       '@radix-ui/react-use-callback-ref':
         specifier: workspace:*
         version: link:../use-callback-ref
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
       react-remove-scroll:
         specifier: ^2.7.2
         version: 2.7.2(@types/react@19.3.0)(react@19.3.0)
@@ -1271,9 +1286,6 @@ importers:
 
   packages/react/menubar:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-collection':
         specifier: workspace:*
         version: link:../collection
@@ -1301,6 +1313,9 @@ importers:
       '@radix-ui/react-use-controllable-state':
         specifier: workspace:*
         version: link:../use-controllable-state
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -1329,9 +1344,6 @@ importers:
 
   packages/react/navigation-menu:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-collection':
         specifier: workspace:*
         version: link:../collection
@@ -1374,6 +1386,9 @@ importers:
       '@radix-ui/react-visually-hidden':
         specifier: workspace:*
         version: link:../visually-hidden
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -1402,12 +1417,6 @@ importers:
 
   packages/react/one-time-password-field:
     dependencies:
-      '@radix-ui/number':
-        specifier: workspace:*
-        version: link:../../core/number
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-collection':
         specifier: workspace:*
         version: link:../collection
@@ -1438,6 +1447,9 @@ importers:
       '@radix-ui/react-use-layout-effect':
         specifier: workspace:*
         version: link:../use-layout-effect
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -1463,12 +1475,6 @@ importers:
 
   packages/react/password-toggle-field:
     dependencies:
-      '@radix-ui/env-check':
-        specifier: workspace:*
-        version: link:../../core/env-check
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
@@ -1490,6 +1496,9 @@ importers:
       '@radix-ui/react-use-is-hydrated':
         specifier: workspace:*
         version: link:../use-is-hydrated
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -1515,9 +1524,6 @@ importers:
 
   packages/react/popover:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
@@ -1557,6 +1563,9 @@ importers:
       '@radix-ui/react-use-layout-effect':
         specifier: workspace:*
         version: link:../use-layout-effect
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
       react-remove-scroll:
         specifier: ^2.7.2
         version: 2.7.2(@types/react@19.3.0)(react@19.3.0)
@@ -1606,15 +1615,12 @@ importers:
       '@radix-ui/react-use-layout-effect':
         specifier: workspace:*
         version: link:../use-layout-effect
-      '@radix-ui/react-use-rect':
-        specifier: workspace:*
-        version: link:../use-rect
       '@radix-ui/react-use-size':
         specifier: workspace:*
         version: link:../use-size
-      '@radix-ui/rect':
+      '@radix-ui/utils':
         specifier: workspace:*
-        version: link:../../core/rect
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -1761,9 +1767,6 @@ importers:
 
   packages/react/radio-group:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
@@ -1791,6 +1794,9 @@ importers:
       '@radix-ui/react-use-size':
         specifier: workspace:*
         version: link:../use-size
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -1816,9 +1822,6 @@ importers:
 
   packages/react/radix-ui:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-accessible-icon':
         specifier: workspace:*
         version: link:../accessible-icon
@@ -1981,6 +1984,9 @@ importers:
       '@radix-ui/react-visually-hidden':
         specifier: workspace:*
         version: link:../visually-hidden
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -2006,9 +2012,6 @@ importers:
 
   packages/react/roving-focus:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-collection':
         specifier: workspace:*
         version: link:../collection
@@ -2039,6 +2042,9 @@ importers:
       '@radix-ui/react-use-layout-effect':
         specifier: workspace:*
         version: link:../use-layout-effect
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -2064,15 +2070,6 @@ importers:
 
   packages/react/scroll-area:
     dependencies:
-      '@radix-ui/env-check':
-        specifier: workspace:*
-        version: link:../../core/env-check
-      '@radix-ui/number':
-        specifier: workspace:*
-        version: link:../../core/number
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
@@ -2097,6 +2094,9 @@ importers:
       '@radix-ui/react-use-layout-effect':
         specifier: workspace:*
         version: link:../use-layout-effect
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -2125,12 +2125,6 @@ importers:
 
   packages/react/select:
     dependencies:
-      '@radix-ui/number':
-        specifier: workspace:*
-        version: link:../../core/number
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-collection':
         specifier: workspace:*
         version: link:../collection
@@ -2182,6 +2176,9 @@ importers:
       '@radix-ui/react-visually-hidden':
         specifier: workspace:*
         version: link:../visually-hidden
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
       react-remove-scroll:
         specifier: ^2.7.2
         version: 2.7.2(@types/react@19.3.0)(react@19.3.0)
@@ -2244,12 +2241,6 @@ importers:
 
   packages/react/slider:
     dependencies:
-      '@radix-ui/number':
-        specifier: workspace:*
-        version: link:../../core/number
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-collection':
         specifier: workspace:*
         version: link:../collection
@@ -2274,6 +2265,9 @@ importers:
       '@radix-ui/react-use-size':
         specifier: workspace:*
         version: link:../use-size
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -2305,6 +2299,9 @@ importers:
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -2330,9 +2327,6 @@ importers:
 
   packages/react/switch:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
@@ -2351,6 +2345,9 @@ importers:
       '@radix-ui/react-use-size':
         specifier: workspace:*
         version: link:../use-size
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -2376,9 +2373,6 @@ importers:
 
   packages/react/tabs:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-context':
         specifier: workspace:*
         version: link:../context
@@ -2400,6 +2394,9 @@ importers:
       '@radix-ui/react-use-controllable-state':
         specifier: workspace:*
         version: link:../use-controllable-state
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -2425,9 +2422,6 @@ importers:
 
   packages/react/toast:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-collection':
         specifier: workspace:*
         version: link:../collection
@@ -2461,6 +2455,9 @@ importers:
       '@radix-ui/react-visually-hidden':
         specifier: workspace:*
         version: link:../visually-hidden
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -2489,15 +2486,15 @@ importers:
 
   packages/react/toggle:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
       '@radix-ui/react-use-controllable-state':
         specifier: workspace:*
         version: link:../use-controllable-state
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -2523,9 +2520,6 @@ importers:
 
   packages/react/toggle-group:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-context':
         specifier: workspace:*
         version: link:../context
@@ -2569,9 +2563,6 @@ importers:
 
   packages/react/toolbar:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-context':
         specifier: workspace:*
         version: link:../context
@@ -2590,6 +2581,9 @@ importers:
       '@radix-ui/react-toggle-group':
         specifier: workspace:*
         version: link:../toggle-group
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -2615,9 +2609,6 @@ importers:
 
   packages/react/tooltip:
     dependencies:
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
@@ -2657,6 +2648,9 @@ importers:
       '@radix-ui/react-visually-hidden':
         specifier: workspace:*
         version: link:../visually-hidden
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -2710,18 +2704,15 @@ importers:
 
   packages/react/use-controllable-state:
     dependencies:
-      '@radix-ui/env-check':
-        specifier: workspace:*
-        version: link:../../core/env-check
-      '@radix-ui/primitive':
-        specifier: workspace:*
-        version: link:../../core/primitive
       '@radix-ui/react-use-effect-event':
         specifier: workspace:*
         version: link:../use-effect-event
       '@radix-ui/react-use-layout-effect':
         specifier: workspace:*
         version: link:../use-layout-effect
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -5987,6 +5978,7 @@ packages:
 
   node-abort-controller@3.1.1:
     resolution: {integrity: sha512-AGK2yQKIjRuqnc6VkX2Xj5d+QW8xZ87pa1UK6yA6ouUyuxfHuMP6umE5QK7UmTeOAymo+Zx1Fxiuw9rVx8taHQ==}
+    deprecated: This package is no longer needed on supported Node.js versions. Node.js 16+ includes AbortController and AbortSignal as built-in globals. All Node.js versions requiring this polyfill are end-of-life. Use the built-in globals instead.
 
   node-releases@2.0.46:
     resolution: {integrity: sha512-GYVXHE2KnrzAfsAjl4uP++evGFCrAU1jta4ubEjIG7YWt/64Gqv66a30yKwWczVjA6j3bM4nBwH7Pk1JmDHaxQ==}
