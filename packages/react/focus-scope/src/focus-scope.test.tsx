@@ -38,6 +38,13 @@ describe('FocusScope', () => {
       tabbableLast = rendered.getByText(INNER_SUBMIT_LABEL) as HTMLButtonElement;
     });
 
+    it('should move focus back into the scope when it moves to an outside element', async () => {
+      const outerInput = rendered.getByLabelText('other') as HTMLInputElement;
+      tabbableSecond.focus();
+      outerInput.focus();
+      await waitFor(() => expect(tabbableSecond).toHaveFocus());
+    });
+
     it('should focus the next element in the scope on tab', async () => {
       tabbableFirst.focus();
       await userEvent.tab();

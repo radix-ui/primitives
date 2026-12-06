@@ -81,13 +81,17 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
     });
     const isTargetInScope = React.useCallback(
       (target: EventTarget | null) => {
-        const branches = branchesRef.current;
-        if (!branches || !target) {
+        if (!target) {
           return false;
         }
 
         if (container?.contains(target as Node)) {
           return true;
+        }
+
+        const branches = branchesRef.current;
+        if (!branches) {
+          return false;
         }
 
         return branches.some((branch) => branch.contains(target as Node));
