@@ -24,6 +24,8 @@
   },
   "files": [
     "src",
+    "!src/**/*.test.*",
+    "!src/**/__snapshots__",
     "dist"
   ],
   "sideEffects": false,
