@@ -69,20 +69,28 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
     const lastFocusedElementRef = React.useRef<HTMLElement | null>(null);
     const composedRefs = useComposedRefs(forwardedRef, setContainer);
 
-    // Keep the latest branches in a ref so the trap effect below doesn't need to resubscribe its
-    // listeners whenever the branch list updates. We sync it in the commit phase (not during render)
-    // to stay safe under concurrent rendering, where a render can be discarded or replayed. The trap's
-    // focus event handlers only run in response to user interaction (well after commit), so reading
-    // the ref from them always sees the committed branch list.
+    // Keep the latest branches in a ref so the trap effect below doesn't need
+    // to resubscribe its listeners whenever the branch list updates. We sync it
+    // in the commit phase to stay safe under concurrent rendering, where a
+    // render can be discarded or replayed. The trap's focus event handlers only
+    // run in response to user interaction (well after commit), so reading the
+    // ref from them always sees the committed branch list.
     const branchesRef = React.useRef(branches);
     React.useEffect(() => {
       branchesRef.current = branches;
     });
     const isTargetInScope = React.useCallback(
-      (target: HTMLElement | null) => {
-        if (!target) return false;
-        if (container?.contains(target)) return true;
-        return Boolean(branchesRef.current?.some((branch) => branch.contains(target)));
+      (target: EventTarget | null) => {
+        const branches = branchesRef.current;
+        if (!branches || !target) {
+          return false;
+        }
+
+        if (container?.contains(target as Node)) {
+          return true;
+        }
+
+        return branches.some((branch) => branch.contains(target as Node));
       },
       [container],
     );
@@ -99,67 +107,94 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
 
     // Takes care of trapping focus if focus is moved outside programmatically for example
     React.useEffect(() => {
-      if (trapped) {
-        function handleFocusIn(event: FocusEvent) {
-          if (focusScope.paused || !container) return;
-          const target = event.target as HTMLElement | null;
-          if (isTargetInScope(target)) {
-            lastFocusedElementRef.current = target;
-          } else {
-            focus(lastFocusedElementRef.current, { select: true });
-          }
-        }
-
-        function handleFocusOut(event: FocusEvent) {
-          if (focusScope.paused || !container) return;
-          const relatedTarget = event.relatedTarget as HTMLElement | null;
-
-          // A `focusout` event with a `null` `relatedTarget` will happen in at
-          // least two cases:
-          // 1. When the user switches app/tabs/windows/the browser itself loses
-          //    focus.
-          // 2. In Google Chrome, when the focused element is removed from the
-          //    DOM.
-          //
-          // We let the browser do its thing here because:
-          // 1. The browser already keeps a memory of what's focused for when
-          //    the page gets refocused.
-          // 2. In Google Chrome, if we try to focus the deleted focused element
-          //    (as per below), it throws the CPU to 100%, so we avoid doing
-          //    anything for this reason here too.
-          if (relatedTarget === null) return;
-
-          // If the focus has moved to an actual legitimate element
-          // (`relatedTarget !== null`) that is outside the container (and any
-          // registered branches), we move focus to the last valid focused
-          // element inside.
-          if (!isTargetInScope(relatedTarget)) {
-            focus(lastFocusedElementRef.current, { select: true });
-          }
-        }
-
-        // When the focused element gets removed from the DOM, browsers move focus
-        // back to the document.body. In this case, we move focus to the container
-        // to keep focus trapped correctly.
-        function handleMutations(mutations: MutationRecord[]) {
-          const focusedElement = document.activeElement as HTMLElement | null;
-          if (focusedElement !== document.body) return;
-          for (const mutation of mutations) {
-            if (mutation.removedNodes.length > 0) focus(container);
-          }
-        }
-
-        document.addEventListener('focusin', handleFocusIn);
-        document.addEventListener('focusout', handleFocusOut);
-        const mutationObserver = new MutationObserver(handleMutations);
-        if (container) mutationObserver.observe(container, { childList: true, subtree: true });
-
-        return () => {
-          document.removeEventListener('focusin', handleFocusIn);
-          document.removeEventListener('focusout', handleFocusOut);
-          mutationObserver.disconnect();
-        };
+      if (!trapped) {
+        return;
       }
+
+      function handleFocusIn(event: FocusEvent) {
+        if (focusScope.paused || !container) {
+          return;
+        }
+
+        const target = event.target as HTMLElement | null;
+        if (isTargetInScope(target)) {
+          lastFocusedElementRef.current = target;
+        } else {
+          focus(lastFocusedElementRef.current, { select: true });
+        }
+      }
+
+      function handleFocusOut(event: FocusEvent) {
+        if (focusScope.paused || !container) {
+          return;
+        }
+
+        const relatedTarget = event.relatedTarget;
+
+        // A `focusout` event with a `null` `relatedTarget` will happen in at
+        // least two cases:
+        // 1. When the user switches app/tabs/windows/the browser itself loses
+        //    focus.
+        // 2. In Google Chrome, when the focused element is removed from the
+        //    DOM.
+        //
+        // We let the browser do its thing here because:
+        // 1. The browser already keeps a memory of what's focused for when
+        //    the page gets refocused.
+        // 2. In Google Chrome, if we try to focus the deleted focused element
+        //    (as per below), it throws the CPU to 100%, so we avoid doing
+        //    anything for this reason here too.
+        if (relatedTarget === null) {
+          return;
+        }
+
+        // If the focus has moved to an actual legitimate element
+        // (`relatedTarget !== null`) that is outside the container (and any
+        // registered branches), we move focus to the last valid focused
+        // element inside.
+        if (!isTargetInScope(relatedTarget)) {
+          focus(lastFocusedElementRef.current, { select: true });
+        }
+      }
+
+      // When the focused element gets removed from the DOM, browsers move
+      // focus back to the document.body. In this case, we move focus to the
+      // container to keep focus trapped correctly.
+      function handleMutations(mutations: MutationRecord[]) {
+        const focusedElement = document.activeElement;
+        if (focusedElement !== document.body) {
+          return;
+        }
+
+        // The body is also the active element while focus is moving between
+        // two elements, so if the last focused element is still in the scope,
+        // the focus wasn't lost and we leave it alone.
+        //
+        // See: https://github.com/radix-ui/primitives/issues/2436
+        if (isTargetInScope(lastFocusedElementRef.current)) {
+          return;
+        }
+
+        for (const mutation of mutations) {
+          if (mutation.removedNodes.length > 0) {
+            focus(container);
+            return;
+          }
+        }
+      }
+
+      document.addEventListener('focusin', handleFocusIn);
+      document.addEventListener('focusout', handleFocusOut);
+      const mutationObserver = new MutationObserver(handleMutations);
+      if (container) {
+        mutationObserver.observe(container, { childList: true, subtree: true });
+      }
+
+      return () => {
+        document.removeEventListener('focusin', handleFocusIn);
+        document.removeEventListener('focusout', handleFocusOut);
+        mutationObserver.disconnect();
+      };
     }, [trapped, container, focusScope.paused, isTargetInScope]);
 
     React.useEffect(() => {

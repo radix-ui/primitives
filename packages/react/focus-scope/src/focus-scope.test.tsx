@@ -165,6 +165,52 @@ describe('FocusScope', () => {
     });
   });
 
+  describe('given a trapped FocusScope whose content gets removed', () => {
+    function RemovableContentHarness() {
+      const [hasHint, setHasHint] = React.useState(true);
+      const [hasRemovableButton, setHasRemovableButton] = React.useState(true);
+      return (
+        <FocusScope.Root trapped data-testid="scope">
+          <TestField label={INNER_NAME_INPUT_LABEL} />
+          {hasHint && <p>hint</p>}
+          <button type="button" onClick={() => setHasHint(false)}>
+            remove hint
+          </button>
+          {hasRemovableButton && (
+            <button type="button" onClick={() => setHasRemovableButton(false)}>
+              remove me
+            </button>
+          )}
+        </FocusScope.Root>
+      );
+    }
+
+    it('moves focus to the container when the focused element is removed', async () => {
+      const rendered = render(<RemovableContentHarness />);
+      const scope = rendered.getByTestId('scope');
+      const removableButton = rendered.getByText('remove me');
+      removableButton.focus();
+      fireEvent.click(removableButton);
+      await waitFor(() => expect(scope).toHaveFocus());
+    });
+
+    // Regression test for https://github.com/radix-ui/primitives/issues/2436
+    it('does not move focus to the container when another element is removed while focus is on the body', async () => {
+      const rendered = render(<RemovableContentHarness />);
+      const scope = rendered.getByTestId('scope');
+      const input = rendered.getByLabelText(INNER_NAME_INPUT_LABEL) as HTMLInputElement;
+      input.focus();
+      // Browsers report the body as the active element while focus moves between two elements.
+      input.blur();
+      fireEvent.click(rendered.getByText('remove hint'));
+      await waitFor(() => expect(rendered.queryByText('hint')).not.toBeInTheDocument());
+      // Let the mutation observer callback run.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(scope).not.toHaveFocus();
+      expect(document.body).toHaveFocus();
+    });
+  });
+
   describe('given a FocusScope with internal focus handlers', () => {
     const handleLastFocusableElementBlur = vi.fn();
     let rendered: RenderResult;
