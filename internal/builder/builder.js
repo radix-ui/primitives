@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import * as esbuild from 'esbuild';
 import * as tsup from 'tsup';
 
+const WORKSPACE_ROOT = path.resolve(import.meta.dirname, '../..');
 const DECLARATION_FILE_REGEX = /\.d\.(ts|mts)$/;
 const REACT_MODULE_AUGMENTATION_START_REGEX = /declare module ['"]react['"]\s*\{/g;
 
@@ -93,7 +94,12 @@ export async function build(relativePath) {
       .build({
         entry: entryPoints,
         format: ['cjs', 'esm'],
-        dts: { only: true },
+        dts: {
+          only: true,
+          compilerOptions: {
+            rootDir: WORKSPACE_ROOT,
+          },
+        },
         tsconfig,
         outDir: dist,
         silent: true,

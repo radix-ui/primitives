@@ -7,7 +7,7 @@ import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useDirection } from '@radix-ui/react-direction';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { clamp } from '@radix-ui/utils/math';
 import { warning } from '@radix-ui/utils/warning';

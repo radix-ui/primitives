@@ -36,13 +36,13 @@
     "build": "radix-build"
   },
   "dependencies": {
-    "@radix-ui/primitive": "workspace:*",
     "@radix-ui/react-context": "workspace:*",
     "@radix-ui/react-direction": "workspace:*",
     "@radix-ui/react-primitive": "workspace:*",
     "@radix-ui/react-roving-focus": "workspace:*",
     "@radix-ui/react-separator": "workspace:*",
-    "@radix-ui/react-toggle-group": "workspace:*"
+    "@radix-ui/react-toggle-group": "workspace:*",
+    "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {
     "@repo/builder": "workspace:*",

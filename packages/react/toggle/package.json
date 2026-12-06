@@ -36,9 +36,9 @@
     "build": "radix-build"
   },
   "dependencies": {
-    "@radix-ui/primitive": "workspace:*",
     "@radix-ui/react-primitive": "workspace:*",
-    "@radix-ui/react-use-controllable-state": "workspace:*"
+    "@radix-ui/react-use-controllable-state": "workspace:*",
+    "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {
     "@repo/builder": "workspace:*",
