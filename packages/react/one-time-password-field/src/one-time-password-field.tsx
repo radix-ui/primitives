@@ -11,7 +11,7 @@ import { flushSync } from 'react-dom';
 import type { Scope } from '@radix-ui/react-context';
 import { createContextScope } from '@radix-ui/react-context';
 import { useDirection } from '@radix-ui/react-direction';
-import { clamp } from '@radix-ui/number';
+import { clamp } from '@radix-ui/utils/math';
 
 const InputValidationType = {
   Alpha: 'alpha',

@@ -1442,9 +1442,6 @@ importers:
 
   packages/react/one-time-password-field:
     dependencies:
-      '@radix-ui/number':
-        specifier: workspace:*
-        version: link:../../core/number
       '@radix-ui/primitive':
         specifier: workspace:*
         version: link:../../core/primitive
@@ -1478,6 +1475,9 @@ importers:
       '@radix-ui/react-use-layout-effect':
         specifier: workspace:*
         version: link:../use-layout-effect
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -2116,9 +2116,6 @@ importers:
       '@radix-ui/env-check':
         specifier: workspace:*
         version: link:../../core/env-check
-      '@radix-ui/number':
-        specifier: workspace:*
-        version: link:../../core/number
       '@radix-ui/primitive':
         specifier: workspace:*
         version: link:../../core/primitive
@@ -2177,9 +2174,6 @@ importers:
 
   packages/react/select:
     dependencies:
-      '@radix-ui/number':
-        specifier: workspace:*
-        version: link:../../core/number
       '@radix-ui/primitive':
         specifier: workspace:*
         version: link:../../core/primitive
@@ -2299,9 +2293,6 @@ importers:
 
   packages/react/slider:
     dependencies:
-      '@radix-ui/number':
-        specifier: workspace:*
-        version: link:../../core/number
       '@radix-ui/primitive':
         specifier: workspace:*
         version: link:../../core/primitive
@@ -2329,6 +2320,9 @@ importers:
       '@radix-ui/react-use-size':
         specifier: workspace:*
         version: link:../use-size
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -6048,6 +6042,7 @@ packages:
 
   node-abort-controller@3.1.1:
     resolution: {integrity: sha512-AGK2yQKIjRuqnc6VkX2Xj5d+QW8xZ87pa1UK6yA6ouUyuxfHuMP6umE5QK7UmTeOAymo+Zx1Fxiuw9rVx8taHQ==}
+    deprecated: This package is no longer needed on supported Node.js versions. Node.js 16+ includes AbortController and AbortSignal as built-in globals. All Node.js versions requiring this polyfill are end-of-life. Use the built-in globals instead.
 
   node-releases@2.0.46:
     resolution: {integrity: sha512-GYVXHE2KnrzAfsAjl4uP++evGFCrAU1jta4ubEjIG7YWt/64Gqv66a30yKwWczVjA6j3bM4nBwH7Pk1JmDHaxQ==}
