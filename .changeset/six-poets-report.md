@@ -1,4 +1,6 @@
 ---
+"@radix-ui/number": patch
+"@radix-ui/rect": patch
 "@radix-ui/react-use-controllable-state": patch
 "@radix-ui/react-use-escape-keydown": patch
 "@radix-ui/react-dismissable-layer": patch
@@ -52,6 +54,7 @@
 "@radix-ui/react-slot": patch
 "@radix-ui/react-tabs": patch
 "@radix-ui/react-id": patch
+"@radix-ui/react-use-rect": patch
 "radix-ui": patch
 ---
 
