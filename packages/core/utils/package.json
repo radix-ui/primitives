@@ -7,6 +7,8 @@
   "module": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./is-development": "./src/conditional/is-development.true.ts",
+    "./conditional/*": null,
     "./*": "./src/*.ts"
   },
   "publishConfig": {
@@ -24,6 +26,39 @@
           "default": "./dist/index.js"
         }
       },
+      "./is-development": {
+        "development": {
+          "import": {
+            "types": "./dist/conditional/is-development.true.d.mts",
+            "default": "./dist/conditional/is-development.true.mjs"
+          },
+          "require": {
+            "types": "./dist/conditional/is-development.true.d.ts",
+            "default": "./dist/conditional/is-development.true.js"
+          }
+        },
+        "production": {
+          "import": {
+            "types": "./dist/conditional/is-development.false.d.mts",
+            "default": "./dist/conditional/is-development.false.mjs"
+          },
+          "require": {
+            "types": "./dist/conditional/is-development.false.d.ts",
+            "default": "./dist/conditional/is-development.false.js"
+          }
+        },
+        "default": {
+          "import": {
+            "types": "./dist/conditional/is-development.false.d.mts",
+            "default": "./dist/conditional/is-development.false.mjs"
+          },
+          "require": {
+            "types": "./dist/conditional/is-development.false.d.ts",
+            "default": "./dist/conditional/is-development.false.js"
+          }
+        }
+      },
+      "./conditional/*": null,
       "./*": {
         "import": {
           "types": "./dist/*.d.mts",
@@ -37,6 +72,9 @@
     },
     "typesVersions": {
       "*": {
+        "is-development": [
+          "./dist/conditional/is-development.false.d.ts"
+        ],
         "*": [
           "./dist/*.d.ts",
           "./*"
@@ -56,9 +94,6 @@
     "types:check:pkg": "tsc --noEmit -p tsconfig.lib.json",
     "types:check:test": "tsc --noEmit -p tsconfig.test.json",
     "build": "radix-build"
-  },
-  "dependencies": {
-    "@radix-ui/env-check": "workspace:*"
   },
   "devDependencies": {
     "@repo/builder": "workspace:*",

@@ -296,10 +296,6 @@ importers:
         version: 5.9.3
 
   packages/core/utils:
-    dependencies:
-      '@radix-ui/env-check':
-        specifier: workspace:*
-        version: link:../env-check
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -535,9 +531,6 @@ importers:
 
   packages/react/avatar:
     dependencies:
-      '@radix-ui/env-check':
-        specifier: workspace:*
-        version: link:../../core/env-check
       '@radix-ui/primitive':
         specifier: workspace:*
         version: link:../../core/primitive
@@ -770,9 +763,6 @@ importers:
 
   packages/react/context-menu:
     dependencies:
-      '@radix-ui/env-check':
-        specifier: workspace:*
-        version: link:../../core/env-check
       '@radix-ui/primitive':
         specifier: workspace:*
         version: link:../../core/primitive
@@ -819,9 +809,6 @@ importers:
 
   packages/react/dialog:
     dependencies:
-      '@radix-ui/env-check':
-        specifier: workspace:*
-        version: link:../../core/env-check
       '@radix-ui/primitive':
         specifier: workspace:*
         version: link:../../core/primitive
@@ -1503,9 +1490,6 @@ importers:
 
   packages/react/password-toggle-field:
     dependencies:
-      '@radix-ui/env-check':
-        specifier: workspace:*
-        version: link:../../core/env-check
       '@radix-ui/primitive':
         specifier: workspace:*
         version: link:../../core/primitive
@@ -2110,9 +2094,6 @@ importers:
 
   packages/react/scroll-area:
     dependencies:
-      '@radix-ui/env-check':
-        specifier: workspace:*
-        version: link:../../core/env-check
       '@radix-ui/primitive':
         specifier: workspace:*
         version: link:../../core/primitive
@@ -2759,9 +2740,6 @@ importers:
 
   packages/react/use-controllable-state:
     dependencies:
-      '@radix-ui/env-check':
-        specifier: workspace:*
-        version: link:../../core/env-check
       '@radix-ui/primitive':
         specifier: workspace:*
         version: link:../../core/primitive

@@ -1,4 +1,5 @@
 ---
+"@radix-ui/env-check": patch
 "@radix-ui/number": patch
 "@radix-ui/rect": patch
 "@radix-ui/react-use-rect": patch

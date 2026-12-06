@@ -8,7 +8,7 @@ import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useDirection } from '@radix-ui/react-direction';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import { composeEventHandlers } from '@radix-ui/primitive';
-import { IS_DEVELOPMENT } from '@radix-ui/env-check/is-development';
+import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { clamp } from '@radix-ui/utils/math';
 import { warning } from '@radix-ui/utils/warning';
 import { useStateMachine } from './use-state-machine.js';
