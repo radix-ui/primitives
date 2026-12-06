@@ -1652,15 +1652,12 @@ importers:
       '@radix-ui/react-use-layout-effect':
         specifier: workspace:*
         version: link:../use-layout-effect
-      '@radix-ui/react-use-rect':
-        specifier: workspace:*
-        version: link:../use-rect
       '@radix-ui/react-use-size':
         specifier: workspace:*
         version: link:../use-size
-      '@radix-ui/rect':
+      '@radix-ui/utils':
         specifier: workspace:*
-        version: link:../../core/rect
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
