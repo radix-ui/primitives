@@ -1,5 +1,15 @@
 # @radix-ui/primitive
 
+## 1.2.2
+
+### > [!WARNING]
+
+> This package is deprecated and no longer maintained. Do not use it internally or externally.
+
+### Other updates
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`
+
 ## 1.2.1
 
 - Improved the performance of hiding content outside of modal components. Elements that are never rendered are no longer marked, and `<script>` elements no longer prevent their ancestors from being hidden.

@@ -1,5 +1,9 @@
 # @radix-ui/react-select
 
+## 2.4.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-focus-scope@1.3.3`, `@radix-ui/react-dismissable-layer@1.2.3`, `@radix-ui/react-popper@1.4.2`, `@radix-ui/react-slot@1.5.2`, `@radix-ui/react-use-controllable-state@1.3.2`, `@radix-ui/react-collection@1.2.2`, `@radix-ui/react-primitive@2.2.2`, `@radix-ui/react-portal@1.2.2`, `@radix-ui/react-visually-hidden@1.2.15`
+
 ## 2.4.2
 
 - Fixed React warning when composing `ScrollArea` inside `Select` due to conflicting inline `overflow` styles.

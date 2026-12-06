@@ -1,5 +1,9 @@
 # @radix-ui/react-progress
 
+## 1.2.3
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.2`
+
 ## 1.2.2
 
 - Updated dependencies: `@radix-ui/react-context@1.3.1`, `@radix-ui/react-primitive@2.2.1`

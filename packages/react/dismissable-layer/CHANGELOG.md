@@ -1,5 +1,9 @@
 # @radix-ui/react-dismissable-layer
 
+## 1.2.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-primitive@2.2.2`
+
 ## 1.2.2
 
 - Fixed a regression where a layer with `disableOutsidePointerEvents` could be un-clickable on the first frame it appears. While imperceptible to users, this can surface in tests forcing users to use timeout hacks.

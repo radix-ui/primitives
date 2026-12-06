@@ -1,5 +1,9 @@
 # @radix-ui/react-menu
 
+## 2.2.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-focus-scope@1.3.3`, `@radix-ui/react-dismissable-layer@1.2.3`, `@radix-ui/react-popper@1.4.2`, `@radix-ui/react-roving-focus@1.2.3`, `@radix-ui/react-slot@1.5.2`, `@radix-ui/react-collection@1.2.2`, `@radix-ui/react-primitive@2.2.2`, `@radix-ui/react-portal@1.2.2`
+
 ## 2.2.2
 
 - Fixed a bug where a closed `DropdownMenu`, `ContextMenu` or `Menubar` moved focus when the pointer moved over it while animating out.

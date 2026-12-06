@@ -1,5 +1,10 @@
 # radix-ui
 
+## 1.8.3
+
+- Improved the performance of mounting `Checkbox`, `RadioGroup` and `Switch` outside of forms. The hidden form input is no longer mounted and immediately removed on client renders.
+- Fixed a trapped `FocusScope` moving focus to its container when an element inside it was removed while focus was moving between two elements.
+
 ## 1.8.2
 
 ### Context Menu
