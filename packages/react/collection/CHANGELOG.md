@@ -1,5 +1,10 @@
 # @radix-ui/react-collection
 
+## 1.2.3
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/react-context@1.3.2`, `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-slot@1.5.3`, `@radix-ui/react-use-layout-effect@1.1.6`
+
 ## 1.2.2
 
 - Updated dependencies: `@radix-ui/react-slot@1.5.2`, `@radix-ui/react-primitive@2.2.2`

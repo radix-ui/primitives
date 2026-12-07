@@ -1,5 +1,16 @@
 # radix-ui
 
+## 1.8.4
+
+### Toast
+
+- Fixed toasts not rendering in React versions without `startTransition`.
+- Fixed `Toast.Viewport` being hidden from assistive technology while a modal popover is open.
+
+### Other updates
+
+- Added `src` directory to published files for improved sourcemap support.
+
 ## 1.8.3
 
 - Improved the performance of mounting `Checkbox`, `RadioGroup` and `Switch` outside of forms. The hidden form input is no longer mounted and immediately removed on client renders.

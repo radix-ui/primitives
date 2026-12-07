@@ -1,5 +1,10 @@
 # @radix-ui/react-dismissable-layer
 
+## 1.2.4
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-use-callback-ref@1.1.7`, `@radix-ui/utils@0.0.5`, `@radix-ui/react-use-effect-event@0.0.7`
+
 ## 1.2.3
 
 - Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-primitive@2.2.2`

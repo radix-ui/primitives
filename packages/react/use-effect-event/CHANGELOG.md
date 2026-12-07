@@ -1,5 +1,9 @@
 # @radix-ui/react-use-effect-event
 
+## 0.0.7
+
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.6`
+
 ## 0.0.6
 
 - Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.5`

@@ -1,5 +1,10 @@
 # @radix-ui/react-use-controllable-state
 
+## 1.3.3
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.6`, `@radix-ui/utils@0.0.5`, `@radix-ui/react-use-effect-event@0.0.7`
+
 ## 1.3.2
 
 - Updated dependencies: `@radix-ui/utils@0.0.4`
