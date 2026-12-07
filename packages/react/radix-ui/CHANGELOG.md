@@ -2,10 +2,14 @@
 
 ## 1.8.4
 
-- Added `src` directory to published files for sourcemap support.
+### Toast
+
 - Fixed toasts not rendering in React versions without `startTransition`.
 - Fixed `Toast.Viewport` being hidden from assistive technology while a modal popover is open.
-- Updated dependencies: `@radix-ui/react-accessible-icon@1.2.3`, `@radix-ui/react-accordion@1.3.4`, `@radix-ui/react-arrow@1.1.20`, `@radix-ui/react-aspect-ratio@1.2.3`, `@radix-ui/react-avatar@1.3.4`, `@radix-ui/react-checkbox@1.4.4`, `@radix-ui/react-collapsible@1.2.4`, `@radix-ui/react-collection@1.2.3`, `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/react-context-menu@2.4.4`, `@radix-ui/react-context@1.3.2`, `@radix-ui/react-dialog@1.3.4`, `@radix-ui/react-direction@1.2.2`, `@radix-ui/react-dismissable-layer@1.2.4`, `@radix-ui/react-dropdown-menu@2.2.4`, `@radix-ui/react-focus-guards@1.2.2`, `@radix-ui/react-focus-scope@1.3.4`, `@radix-ui/react-form@0.3.3`, `@radix-ui/react-hover-card@1.2.4`, `@radix-ui/react-label@2.1.20`, `@radix-ui/react-menu@2.2.4`, `@radix-ui/react-menubar@1.2.4`, `@radix-ui/react-navigation-menu@1.4.4`, `@radix-ui/react-popover@1.3.4`, `@radix-ui/react-popper@1.4.3`, `@radix-ui/react-portal@1.2.3`, `@radix-ui/react-presence@1.1.13`, `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-progress@1.2.4`, `@radix-ui/react-radio-group@1.5.4`, `@radix-ui/react-roving-focus@1.2.4`, `@radix-ui/react-scroll-area@1.4.3`, `@radix-ui/react-select@2.4.4`, `@radix-ui/react-separator@1.2.3`, `@radix-ui/react-slider@1.6.4`, `@radix-ui/react-slot@1.5.3`, `@radix-ui/react-switch@1.4.4`, `@radix-ui/react-tabs@1.2.4`, `@radix-ui/react-toast@1.3.4`, `@radix-ui/react-toggle-group@1.2.4`, `@radix-ui/react-toggle@1.2.4`, `@radix-ui/react-toolbar@1.2.4`, `@radix-ui/react-tooltip@1.4.4`, `@radix-ui/react-use-callback-ref@1.1.7`, `@radix-ui/react-use-controllable-state@1.3.3`, `@radix-ui/react-use-escape-keydown@1.1.8`, `@radix-ui/react-use-is-hydrated@0.1.5`, `@radix-ui/react-use-layout-effect@1.1.6`, `@radix-ui/react-use-size@1.1.7`, `@radix-ui/react-visually-hidden@1.2.16`, `@radix-ui/utils@0.0.5`, `@radix-ui/react-one-time-password-field@0.2.4`, `@radix-ui/react-alert-dialog@1.2.4`, `@radix-ui/react-password-toggle-field@0.2.4`, `@radix-ui/react-use-effect-event@0.0.7`
+
+### Other updates
+
+- Added `src` directory to published files for improved sourcemap support.
 
 ## 1.8.3
 
