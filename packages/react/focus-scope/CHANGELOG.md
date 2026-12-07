@@ -1,5 +1,10 @@
 # @radix-ui/react-focus-scope
 
+## 1.3.4
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-use-callback-ref@1.1.7`
+
 ## 1.3.3
 
 - Fixed a trapped `FocusScope` moving focus to its container when an element inside it was removed while focus was moving between two elements.

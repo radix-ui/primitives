@@ -1,5 +1,9 @@
 # @radix-ui/react-focus-guards
 
+## 1.2.2
+
+- Added `src` directory to published files for sourcemap support.
+
 ## 1.2.1
 
 - Internal refactoring; no public-facing changes.

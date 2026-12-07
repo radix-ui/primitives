@@ -1,5 +1,10 @@
 # @radix-ui/react-presence
 
+## 1.1.13
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.6`
+
 ## 1.1.12
 
 - Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.5`
