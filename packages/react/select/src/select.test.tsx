@@ -235,6 +235,33 @@ describe('given all select items are disabled', () => {
   });
 });
 
+describe('given `collisionStrategy` with item-aligned positioning', () => {
+  afterEach(cleanup);
+
+  it('does not render the Popper-only prop onto the content element', async () => {
+    render(
+      <Select.Root defaultOpen>
+        <Select.Trigger aria-label="Choice">
+          <Select.Value placeholder="Pick one" />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content position="item-aligned" collisionStrategy="shift">
+            <Select.Viewport>
+              <Select.Item value="a">
+                <Select.ItemText>Option A</Select.ItemText>
+              </Select.Item>
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+
+    const content = await waitFor(() => screen.getByRole('listbox'));
+    expect(content).not.toHaveAttribute('collisionstrategy');
+    expect(content).not.toHaveAttribute('collisionStrategy');
+  });
+});
+
 describe('disabled item', () => {
   afterEach(cleanup);
 
