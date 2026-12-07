@@ -698,6 +698,139 @@ describe('excluded elements that mount or unmount while others are hidden', () =
     undo();
   });
 
+  it('keeps ancestors visible when an excluded element mounts beside one that later unmounts', async () => {
+    const app = document.createElement('div');
+    const appContent = document.createElement('div');
+    const firstExcluded = document.createElement('div');
+    firstExcluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    const modal = document.createElement('div');
+    app.append(appContent, firstExcluded);
+    document.body.append(app, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+
+    const secondExcluded = document.createElement('div');
+    secondExcluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    app.append(secondExcluded);
+    notifyExcludedElementMounted(secondExcluded);
+
+    notifyExcludedElementUnmounting(firstExcluded);
+    firstExcluded.remove();
+    await Promise.resolve();
+
+    expect(app.hasAttribute('aria-hidden')).toBe(false);
+    expect(getNearestAttribute(secondExcluded, 'aria-hidden', document.body)).toBe(null);
+    expect(appContent.getAttribute('aria-hidden')).toBe('true');
+
+    notifyExcludedElementUnmounting(secondExcluded);
+    secondExcluded.remove();
+    await Promise.resolve();
+
+    expect(app.getAttribute('aria-hidden')).toBe('true');
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(document.body.querySelector('[data-aria-hidden]')).toBe(null);
+  });
+
+  it('keeps ancestors visible when an excluded element is replaced before its unmount refresh runs', async () => {
+    const app = document.createElement('div');
+    const appContent = document.createElement('div');
+    const firstExcluded = document.createElement('div');
+    firstExcluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    const modal = document.createElement('div');
+    app.append(appContent, firstExcluded);
+    document.body.append(app, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+
+    notifyExcludedElementUnmounting(firstExcluded);
+    firstExcluded.remove();
+    const secondExcluded = document.createElement('div');
+    secondExcluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    app.append(secondExcluded);
+    notifyExcludedElementMounted(secondExcluded);
+    await Promise.resolve();
+
+    expect(app.hasAttribute('aria-hidden')).toBe(false);
+    expect(getNearestAttribute(secondExcluded, 'aria-hidden', document.body)).toBe(null);
+    expect(appContent.getAttribute('aria-hidden')).toBe('true');
+
+    notifyExcludedElementUnmounting(secondExcluded);
+    secondExcluded.remove();
+    await Promise.resolve();
+
+    expect(app.getAttribute('aria-hidden')).toBe('true');
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(document.body.querySelector('[data-aria-hidden]')).toBe(null);
+  });
+
+  it('stops hiding the ancestors of an excluded element that mounts after another unmounted', async () => {
+    const app = document.createElement('div');
+    const appContent = document.createElement('div');
+    const wrapper = document.createElement('div');
+    const firstExcluded = document.createElement('div');
+    firstExcluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    const modal = document.createElement('div');
+    wrapper.append(firstExcluded);
+    app.append(appContent, wrapper);
+    document.body.append(app, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+
+    notifyExcludedElementUnmounting(firstExcluded);
+    firstExcluded.remove();
+    await Promise.resolve();
+
+    expect(app.getAttribute('aria-hidden')).toBe('true');
+
+    const secondExcluded = document.createElement('div');
+    secondExcluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    wrapper.append(secondExcluded);
+    notifyExcludedElementMounted(secondExcluded);
+
+    expect(getNearestAttribute(secondExcluded, 'aria-hidden', document.body)).toBe(null);
+    expect(appContent.getAttribute('aria-hidden')).toBe('true');
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(document.body.querySelector('[data-aria-hidden]')).toBe(null);
+  });
+
+  it('does not hide content added after it ran when an excluded element inside it unmounts', async () => {
+    const app = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(app, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+
+    const laterLayer = document.createElement('div');
+    const laterLayerContent = document.createElement('div');
+    const excluded = document.createElement('div');
+    excluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    laterLayer.append(laterLayerContent, excluded);
+    document.body.append(laterLayer);
+    notifyExcludedElementMounted(excluded);
+
+    notifyExcludedElementUnmounting(excluded);
+    excluded.remove();
+    await Promise.resolve();
+
+    expect(laterLayer.hasAttribute('aria-hidden')).toBe(false);
+    expect(laterLayerContent.hasAttribute('aria-hidden')).toBe(false);
+    expect(app.getAttribute('aria-hidden')).toBe('true');
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(document.body.querySelector('[data-aria-hidden]')).toBe(null);
+  });
+
   it('does not hide anything when undone before an unmount refresh runs', async () => {
     const app = document.createElement('div');
     const excluded = document.createElement('div');

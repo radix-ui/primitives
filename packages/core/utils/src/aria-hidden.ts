@@ -118,6 +118,9 @@ function applyAttributeToOthers(
   markerMap.set(markerName, markerCounter);
 
   const hiddenNodes = new Set<Element>();
+  // Nodes left visible because they lead to a kept target. Entries inside a
+  // node that is hidden again go stale, so hidden ancestors take precedence.
+  const visibleAncestors = new Set<Node>();
   const keptTargets = new Set<Element>(targets);
   for (const target of parentNode.querySelectorAll(EXCLUDED_SELECTOR)) {
     keptTargets.add(target);
@@ -140,6 +143,7 @@ function applyAttributeToOthers(
     for (const node of hiddenNodes) {
       unhideNode(node);
     }
+    visibleAncestors.clear();
 
     lockCount--;
 
@@ -230,25 +234,34 @@ function applyAttributeToOthers(
   // later has at most one hidden ancestor, and nothing beneath that ancestor
   // was hidden by this call. Revealing it and hiding the siblings along the
   // path to the element avoids walking the rest of the tree again.
+  //
+  // An element with no hidden ancestor is still tracked if it is inside a node
+  // this call left visible, since that node may be hidden once the kept target
+  // it leads to unmounts (eg. a viewport replaced by a remounted one). Anything
+  // else was added after this call ran and is left alone.
   function handleExcludedElementMount(event: Event) {
     const element = event.target as Element;
     let hiddenAncestor: Element | null = null;
+    let isInsideVisibleAncestor = false;
     let node: Element | null = element;
     while (node && node !== parentNode) {
       if (hiddenNodes.has(node)) {
         hiddenAncestor = node;
         break;
       }
+      if (visibleAncestors.has(node)) {
+        isInsideVisibleAncestor = true;
+      }
       node = node.parentElement;
     }
 
-    if (!hiddenAncestor) {
-      return;
+    if (hiddenAncestor) {
+      keptTargets.add(element);
+      unhideNode(hiddenAncestor);
+      hideOutsideKeptTargets(hiddenAncestor, [element]);
+    } else if (isInsideVisibleAncestor) {
+      keptTargets.add(element);
     }
-
-    keptTargets.add(element);
-    unhideNode(hiddenAncestor);
-    hideOutsideKeptTargets(hiddenAncestor, [element]);
   }
 
   function handleExcludedElementUnmount(event: Event) {
@@ -315,6 +328,7 @@ function applyAttributeToOthers(
       return;
     }
 
+    visibleAncestors.add(parent);
     for (const node of parent.children) {
       if (SKIPPED_ELEMENTS.has(node.localName)) {
         continue;

@@ -384,6 +384,37 @@ describe('Toast.Viewport', () => {
     undo();
   });
 
+  it('stays in the accessibility tree when it remounts during a modal layer', async () => {
+    function App({ viewportKey }: { viewportKey: string }) {
+      return (
+        <Toast.Provider>
+          <main>
+            <button type="button">Outside</button>
+            <Toast.Root open duration={Infinity}>
+              <Toast.Title>Saved</Toast.Title>
+              <Toast.Action altText="Undo the save">Undo</Toast.Action>
+            </Toast.Root>
+            <Toast.Viewport key={viewportKey} />
+          </main>
+          <div data-testid="modal-content">
+            <button type="button">Inside</button>
+          </div>
+        </Toast.Provider>
+      );
+    }
+
+    const { rerender } = render(<App viewportKey="first" />);
+    const undo = hideOthers(new Set([screen.getByTestId('modal-content')]), document.body);
+
+    await act(async () => rerender(<App viewportKey="second" />));
+
+    expect(screen.queryByRole('button', { name: 'Outside' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /Notifications/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+
+    undo();
+  });
+
   it('lets the rest of the page be hidden again when it unmounts during a modal layer', async () => {
     function App({ hasViewport }: { hasViewport: boolean }) {
       return (
