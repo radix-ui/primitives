@@ -1,5 +1,6 @@
 import * as React from 'react';
 import * as VisuallyHiddenPrimitive from '@radix-ui/react-visually-hidden';
+import { useUnwrappedLazy } from '@radix-ui/utils/react';
 
 interface AccessibleIconProps {
   children?: React.ReactNode | undefined;
@@ -23,38 +24,6 @@ const AccessibleIcon: React.FC<AccessibleIconProps> = ({ children, label }) => {
     </>
   );
 };
-
-const REACT_LAZY_TYPE = Symbol.for('react.lazy');
-
-interface LazyReference {
-  $$typeof: typeof REACT_LAZY_TYPE;
-  _payload: PromiseLike<React.ReactNode>;
-}
-
-function isLazyReference(value: unknown): value is LazyReference {
-  return (
-    value != null &&
-    typeof value === 'object' &&
-    '$$typeof' in value &&
-    value.$$typeof === REACT_LAZY_TYPE &&
-    '_payload' in value &&
-    isPromiseLike(value._payload)
-  );
-}
-
-function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
-  return typeof value === 'object' && value !== null && 'then' in value;
-}
-
-function useUnwrappedLazy(value: React.ReactNode): React.ReactNode {
-  let unwrapped: unknown = value;
-  while (isLazyReference(unwrapped) && typeof use === 'function') {
-    unwrapped = use(unwrapped._payload);
-  }
-  return unwrapped as React.ReactNode;
-}
-
-const use: typeof React.use | undefined = (React as any)[' use '.trim().toString()];
 
 export {
   AccessibleIcon,

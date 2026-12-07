@@ -324,6 +324,9 @@ importers:
       '@radix-ui/react-visually-hidden':
         specifier: workspace:*
         version: link:../visually-hidden
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
