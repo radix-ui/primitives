@@ -120,7 +120,7 @@ function applyAttributeToOthers(
   const hiddenNodes = new Set<Element>();
   // Nodes left visible because they lead to a kept target. Entries inside a
   // node that is hidden again go stale, so hidden ancestors take precedence.
-  const visibleAncestors = new Set<Node>();
+  const visibleAncestors = new WeakSet<Node>();
   const keptTargets = new Set<Element>(targets);
   for (const target of parentNode.querySelectorAll(EXCLUDED_SELECTOR)) {
     keptTargets.add(target);
@@ -143,7 +143,6 @@ function applyAttributeToOthers(
     for (const node of hiddenNodes) {
       unhideNode(node);
     }
-    visibleAncestors.clear();
 
     lockCount--;
 
@@ -298,7 +297,9 @@ function applyAttributeToOthers(
         if (containsKeptTarget(ancestor) || isInsideKeptTarget(ancestor)) {
           break;
         }
-        nodeToHide = ancestor;
+        if (visibleAncestors.has(ancestor)) {
+          nodeToHide = ancestor;
+        }
       }
 
       if (!nodeToHide) {

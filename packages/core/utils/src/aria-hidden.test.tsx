@@ -831,6 +831,33 @@ describe('excluded elements that mount or unmount while others are hidden', () =
     expect(document.body.querySelector('[data-aria-hidden]')).toBe(null);
   });
 
+  it('does not hide a wrapper added after it ran under a kept ancestor', async () => {
+    const app = document.createElement('div');
+    const modal = document.createElement('div');
+    app.append(modal);
+    document.body.append(app);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+
+    const wrapper = document.createElement('div');
+    const sibling = document.createElement('div');
+    const excluded = document.createElement('div');
+    excluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    wrapper.append(sibling, excluded);
+    app.append(wrapper);
+    notifyExcludedElementMounted(excluded);
+
+    notifyExcludedElementUnmounting(excluded);
+    excluded.remove();
+    await Promise.resolve();
+
+    expect(getNearestAttribute(sibling, 'aria-hidden', document.body)).toBe(null);
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+
   it('does not hide anything when undone before an unmount refresh runs', async () => {
     const app = document.createElement('div');
     const excluded = document.createElement('div');
