@@ -1,5 +1,10 @@
 # @radix-ui/react-portal
 
+## 1.2.3
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-use-layout-effect@1.1.6`
+
 ## 1.2.2
 
 - Updated dependencies: `@radix-ui/react-primitive@2.2.2`

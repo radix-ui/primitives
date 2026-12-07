@@ -1,5 +1,16 @@
 # @radix-ui/utils
 
+## 0.0.5
+
+### ### `aria-hidden`
+
+- `hideOthers`, `inertOthers`, and `suppressOthers` no longer hide elements with a `data-radix-aria-hidden-exclude` attribute or their ancestors.
+- Add `notifyExcludedElementMounted` and `notifyExcludedElementUnmounting` so excluded elements that mount or unmount while the rest of the page is hidden are kept visible.
+
+### Other updates
+
+- Added `src` directory to published files for sourcemap support.
+
 ## 0.0.4
 
 ### **Reminder:** this package is an internal package and is not subject to semver guarantees.

@@ -1,5 +1,9 @@
 # @radix-ui/react-compose-refs
 
+## 1.1.7
+
+- Added `src` directory to published files for sourcemap support.
+
 ## 1.1.6
 
 - Internal refactoring; no public-facing changes.

@@ -1,5 +1,9 @@
 # @radix-ui/react-context
 
+## 1.3.2
+
+- Added `src` directory to published files for sourcemap support.
+
 ## 1.3.1
 
 - Fixed broken type references for libraries that re-export Radix context hooks.
