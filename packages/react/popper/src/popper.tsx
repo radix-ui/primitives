@@ -256,7 +256,9 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
             ...(sticky === Sticky.Partial ? { limiter: limitShift() } : {}),
             ...detectOverflowOptions,
           }),
-        avoidCollisions && collisionStrategy === CollisionStrategy.Flip && flip({ ...detectOverflowOptions }),
+        avoidCollisions &&
+          collisionStrategy === CollisionStrategy.Flip &&
+          flip({ ...detectOverflowOptions }),
         size({
           ...detectOverflowOptions,
           apply: ({ elements, rects, availableWidth, availableHeight }) => {

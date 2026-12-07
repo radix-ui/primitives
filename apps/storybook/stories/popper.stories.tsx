@@ -603,51 +603,51 @@ export const Chromatic = () => {
 };
 Chromatic.parameters = { chromatic: { disable: false } };
 
-export const CollisionStrategy = () => {
-  const [flipOpen, setFlipOpen] = React.useState(false);
-  const [shiftOpen, setShiftOpen] = React.useState(false);
+// Both anchors sit at the bottom of the viewport with no room for the content
+// below them. The default `collisionStrategy` (`"flip"`) moves the content to the
+// opposite side, while `collisionStrategy="shift"` keeps it on the requested side
+// and shifts it back into view.
+export const CollisionStrategy = () => (
+  <div
+    style={{
+      position: 'fixed',
+      bottom: 20,
+      left: 0,
+      right: 0,
+      display: 'flex',
+      justifyContent: 'space-around',
+    }}
+  >
+    <Popper.Root>
+      <Popper.Anchor data-testid="flip-anchor" className={anchorClass({ size: 'small' })}>
+        flip
+      </Popper.Anchor>
+      <Popper.Content
+        data-testid="flip-content"
+        className={contentClass({ size: 'large' })}
+        sideOffset={5}
+      >
+        flip
+        <Popper.Arrow className={styles.arrow} width={20} height={10} />
+      </Popper.Content>
+    </Popper.Root>
 
-  return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-around',
-        gap: '16px',
-        height: '200vh',
-      }}
-    >
-      <Popper.Root>
-        <Popper.Anchor className={anchorClass()} onClick={() => setFlipOpen(true)}>
-          open (flip)
-        </Popper.Anchor>
-
-        {flipOpen && (
-          <Portal asChild>
-            <Popper.Content className={contentClass()} sideOffset={5}>
-              <button onClick={() => setFlipOpen(false)}>close</button>
-              <Popper.Arrow className={arrowClass()} width={20} height={10} offset={25} />
-            </Popper.Content>
-          </Portal>
-        )}
-      </Popper.Root>
-      <Popper.Root>
-        <Popper.Anchor className={anchorClass()} onClick={() => setShiftOpen(true)}>
-          open (shift)
-        </Popper.Anchor>
-
-        {shiftOpen && (
-          <Portal asChild>
-            <Popper.Content className={contentClass()} sideOffset={5} collisionStrategy="shift">
-              <button onClick={() => setShiftOpen(false)}>close</button>
-              <Popper.Arrow className={arrowClass()} width={20} height={10} offset={25} />
-            </Popper.Content>
-          </Portal>
-        )}
-      </Popper.Root>
-    </div>
-  );
-};
+    <Popper.Root>
+      <Popper.Anchor data-testid="shift-anchor" className={anchorClass({ size: 'small' })}>
+        shift
+      </Popper.Anchor>
+      <Popper.Content
+        data-testid="shift-content"
+        className={contentClass({ size: 'large' })}
+        sideOffset={5}
+        collisionStrategy="shift"
+      >
+        shift
+        <Popper.Arrow className={styles.arrow} width={20} height={10} />
+      </Popper.Content>
+    </Popper.Root>
+  </div>
+);
 
 const Scrollable = (props: any) => (
   <div
