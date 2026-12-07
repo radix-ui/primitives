@@ -53,6 +53,7 @@
     "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {
+    "@radix-ui/react-dialog": "workspace:*",
     "@repo/builder": "workspace:*",
     "@repo/test-utils": "workspace:*",
     "@repo/typescript-config": "workspace:*",

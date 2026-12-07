@@ -2459,6 +2459,9 @@ importers:
         specifier: workspace:*
         version: link:../../core/utils
     devDependencies:
+      '@radix-ui/react-dialog':
+        specifier: workspace:*
+        version: link:../dialog
       '@repo/builder':
         specifier: workspace:*
         version: link:../../../internal/builder
