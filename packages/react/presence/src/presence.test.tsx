@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, it, expect } from 'vitest';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { Presence } from './presence';
 
 // Regression tests for https://github.com/radix-ui/primitives/issues/3664
@@ -105,6 +105,61 @@ describe('mount/unmount behavior', () => {
       </Presence>,
     );
     expect(queryByRole('button')).not.toBeNull();
+  });
+});
+
+describe('exit animation', () => {
+  beforeEach(() => {
+    // Browsers keep the declaration returned by `getComputedStyle` live, and
+    // `Presence` relies on that. jsdom returns a snapshot.
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(
+      (element) => (element as HTMLElement).style,
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the child mounted until its exit animation ends', () => {
+    function Test({ present }: { present: boolean }) {
+      return (
+        <Presence present={present}>
+          <div data-testid="content" style={{ animationName: present ? 'enter' : 'exit' }} />
+        </Presence>
+      );
+    }
+    const { rerender } = render(<Test present />);
+    rerender(<Test present={false} />);
+    const content = screen.getByTestId('content');
+
+    act(() => {
+      content.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'exit' }));
+    });
+
+    expect(screen.queryByTestId('content')).toBeNull();
+  });
+
+  it('stays mounted when present again before its exit animation ends', () => {
+    function Test({ present }: { present: boolean }) {
+      return (
+        <Presence present={present}>
+          <div data-testid="content" style={{ animationName: present ? 'enter' : 'exit' }} />
+        </Presence>
+      );
+    }
+    const { rerender } = render(<Test present />);
+    rerender(<Test present={false} />);
+    rerender(<Test present />);
+    const content = screen.getByTestId('content');
+
+    act(() => {
+      content.dispatchEvent(Object.assign(new Event('animationcancel'), { animationName: 'exit' }));
+      content.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'enter' }));
+    });
+
+    expect(screen.getByTestId('content')).toBe(content);
   });
 });
 
