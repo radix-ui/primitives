@@ -1,6 +1,6 @@
 import * as React from 'react';
 import type { RenderResult } from '@testing-library/react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import * as Popover from './popover';
 
@@ -258,7 +258,6 @@ describe('Popover.Anchor', () => {
     rendered.rerender(<Test mode="visible" />);
 
     fireEvent.click(screen.getByText(TRIGGER_TEXT));
-    await act(async () => {});
 
     await waitFor(() =>
       expect(
