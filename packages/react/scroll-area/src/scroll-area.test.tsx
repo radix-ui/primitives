@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { afterEach, describe, it, vi, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, vi, expect } from 'vitest';
 import { cleanup, fireEvent, screen, render } from '@testing-library/react';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
 import * as ScrollArea from './scroll-area';
@@ -547,5 +547,92 @@ describe('ScrollArea.Content', () => {
 
     fireEvent.click(content);
     expect(onClick).toHaveBeenCalled();
+  });
+});
+
+describe('ScrollArea.Scrollbar drag', () => {
+  const pointerCapturePrototypes = {
+    setPointerCapture: Element.prototype.setPointerCapture,
+    releasePointerCapture: Element.prototype.releasePointerCapture,
+    hasPointerCapture: Element.prototype.hasPointerCapture,
+  };
+
+  beforeEach(() => {
+    // jsdom does not implement pointer capture
+    Element.prototype.setPointerCapture = vi.fn();
+    Element.prototype.releasePointerCapture = vi.fn();
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+  });
+
+  afterEach(() => {
+    cleanup();
+    // a failed assertion can leave the drag half-finished (pointerup never
+    // fires), so always restore the baseline before the next attempt
+    document.body.style.webkitUserSelect = '';
+    for (const [name, value] of Object.entries(pointerCapturePrototypes)) {
+      if (value) {
+        Object.assign(Element.prototype, { [name]: value });
+      } else {
+        delete (Element.prototype as any)[name];
+      }
+    }
+  });
+
+  function renderDraggableScrollArea() {
+    return render(
+      <ScrollArea.Root type="always">
+        <ScrollArea.Viewport disableImplicitContentElement>
+          <ScrollArea.Content>Content</ScrollArea.Content>
+        </ScrollArea.Viewport>
+        <ScrollArea.Scrollbar orientation="vertical" data-testid="scrollbar">
+          <ScrollArea.Thumb />
+        </ScrollArea.Scrollbar>
+      </ScrollArea.Root>,
+    );
+  }
+
+  it('does not mutate document.body.style while dragging', () => {
+    renderDraggableScrollArea();
+    const scrollbar = screen.getByTestId('scrollbar');
+    const initialBodyWebkitUserSelect = document.body.style.webkitUserSelect;
+
+    fireEvent.pointerDown(scrollbar, { button: 0, pointerId: 1 });
+
+    // Mutating an inherited style on <body> invalidates style for the entire
+    // document and forces a full style recalculation on large DOMs.
+    expect(document.body.style.webkitUserSelect).toBe(initialBodyWebkitUserSelect);
+
+    fireEvent.pointerUp(scrollbar, { pointerId: 1 });
+
+    expect(document.body.style.webkitUserSelect).toBe(initialBodyWebkitUserSelect);
+  });
+
+  it('prevents selectstart while dragging and stops preventing after pointerup', () => {
+    renderDraggableScrollArea();
+    const scrollbar = screen.getByTestId('scrollbar');
+
+    fireEvent.pointerDown(scrollbar, { button: 0, pointerId: 1 });
+
+    const duringDrag = new Event('selectstart', { bubbles: true, cancelable: true });
+    document.dispatchEvent(duringDrag);
+    expect(duringDrag.defaultPrevented).toBe(true);
+
+    fireEvent.pointerUp(scrollbar, { pointerId: 1 });
+
+    const afterDrag = new Event('selectstart', { bubbles: true, cancelable: true });
+    document.dispatchEvent(afterDrag);
+    expect(afterDrag.defaultPrevented).toBe(false);
+  });
+
+  it('removes the selection guard when unmounted mid-drag', () => {
+    const { unmount } = renderDraggableScrollArea();
+    const scrollbar = screen.getByTestId('scrollbar');
+
+    fireEvent.pointerDown(scrollbar, { button: 0, pointerId: 1 });
+    unmount();
+
+    const afterUnmount = new Event('selectstart', { bubbles: true, cancelable: true });
+    document.dispatchEvent(afterUnmount);
+    expect(afterUnmount.defaultPrevented).toBe(false);
   });
 });

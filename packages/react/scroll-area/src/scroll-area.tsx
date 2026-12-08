@@ -792,7 +792,7 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
   const [scrollbar, setScrollbar] = React.useState<ScrollAreaScrollbarElement | null>(null);
   const composeRefs = useComposedRefs(forwardedRef, setScrollbar);
   const rectRef = React.useRef<DOMRect | null>(null);
-  const prevWebkitUserSelectRef = React.useRef<string>('');
+  const selectionGuardRef = React.useRef<((event: Event) => void) | null>(null);
   const viewport = context.viewport;
   const maxScrollPos = sizes.content - sizes.viewport;
   const handleWheelScroll = useCallbackRef(onWheelScroll);
@@ -820,6 +820,19 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
     document.addEventListener('wheel', handleWheel, { passive: false });
     return () => document.removeEventListener('wheel', handleWheel, { passive: false } as any);
   }, [viewport, scrollbar, maxScrollPos, handleWheelScroll]);
+
+  /**
+   * Ensure the selection guard never outlives the component, e.g. when it is
+   * unmounted mid-drag before `pointerup` fires.
+   */
+  React.useEffect(() => {
+    return () => {
+      if (selectionGuardRef.current) {
+        document.removeEventListener('selectstart', selectionGuardRef.current, { capture: true });
+        selectionGuardRef.current = null;
+      }
+    };
+  }, []);
 
   /**
    * Update thumb position on sizes change
@@ -850,9 +863,12 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
             element.setPointerCapture(event.pointerId);
             rectRef.current = scrollbar!.getBoundingClientRect();
             // pointer capture doesn't prevent text selection in Safari
-            // so we remove text selection manually when scrolling
-            prevWebkitUserSelectRef.current = document.body.style.webkitUserSelect;
-            document.body.style.webkitUserSelect = 'none';
+            // so we block selection from starting while dragging.
+            // we deliberately don't write `document.body.style` for this: changing an
+            // inherited style on <body> invalidates style for the entire document and
+            // forces a full style recalculation, which stalls the main thread on large DOMs.
+            selectionGuardRef.current = (guardEvent) => guardEvent.preventDefault();
+            document.addEventListener('selectstart', selectionGuardRef.current, { capture: true });
             if (context.viewport) context.viewport.style.scrollBehavior = 'auto';
             handleDragScroll(event);
           }
@@ -863,7 +879,12 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
           if (element.hasPointerCapture(event.pointerId)) {
             element.releasePointerCapture(event.pointerId);
           }
-          document.body.style.webkitUserSelect = prevWebkitUserSelectRef.current;
+          if (selectionGuardRef.current) {
+            document.removeEventListener('selectstart', selectionGuardRef.current, {
+              capture: true,
+            });
+            selectionGuardRef.current = null;
+          }
           if (context.viewport) context.viewport.style.scrollBehavior = '';
           rectRef.current = null;
         })}
