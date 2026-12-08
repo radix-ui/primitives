@@ -92,39 +92,81 @@ describe('PopperAnchor DOM node', () => {
     vi.restoreAllMocks();
   });
 
-  it('is measured when the content mounts after it', async () => {
+  it('positions the content when the content mounts after the anchor', async () => {
     function Test() {
       const [open, setOpen] = React.useState(false);
       return (
         <Popper.Root>
           <Popper.Anchor data-testid="anchor" />
-          {open ? <Popper.Content>content</Popper.Content> : null}
+          {open ? <Popper.Content avoidCollisions={false}>content</Popper.Content> : null}
           <button onClick={() => setOpen(true)}>open</button>
         </Popper.Root>
       );
     }
 
     render(<Test />);
-    const getBoundingClientRect = vi.spyOn(screen.getByTestId('anchor'), 'getBoundingClientRect');
+    vi.spyOn(screen.getByTestId('anchor'), 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 }),
+    );
     await act(async () => {
       fireEvent.click(screen.getByText('open'));
     });
     await act(async () => {});
 
-    expect(getBoundingClientRect).toHaveBeenCalled();
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
   });
 
-  it('is measured when it mounts together with the content', async () => {
-    const getBoundingClientRect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
+  it('positions the content when both mount together', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        return this.dataset.testid === 'anchor'
+          ? DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 })
+          : DOMRect.fromRect();
+      },
+    );
     render(
       <Popper.Root>
         <Popper.Anchor data-testid="anchor" />
-        <Popper.Content>content</Popper.Content>
+        <Popper.Content avoidCollisions={false}>content</Popper.Content>
       </Popper.Root>,
     );
     await act(async () => {});
 
-    expect(getBoundingClientRect.mock.contexts).toContain(screen.getByTestId('anchor'));
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+  });
+
+  it('moves the content when the anchor element changes', async () => {
+    function Test() {
+      const [anchor, setAnchor] = React.useState('first');
+      return (
+        <Popper.Root>
+          <Popper.Anchor key={anchor} data-testid={anchor} />
+          <Popper.Content avoidCollisions={false}>content</Popper.Content>
+          <button onClick={() => setAnchor('second')}>swap</button>
+        </Popper.Root>
+      );
+    }
+
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        return this.dataset.testid === 'second'
+          ? DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 })
+          : DOMRect.fromRect();
+      },
+    );
+    render(<Test />);
+    await act(async () => {});
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(0px, 0px)');
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('swap'));
+    });
+    await act(async () => {});
+
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
   });
 });
 
