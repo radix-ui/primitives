@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, it, expect } from 'vitest';
 import { Presence } from './presence';
 
@@ -141,5 +141,56 @@ describe('render function children', () => {
       </Presence>,
     );
     expect(receivedPresent).toBe(true);
+  });
+});
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/4339
+describe('mounting when not present', () => {
+  afterEach(cleanup);
+
+  it('mounts in a single commit', () => {
+    let commitCount = 0;
+    render(
+      <React.Profiler
+        id="presence"
+        onRender={() => {
+          commitCount++;
+        }}
+      >
+        <Presence present={false}>
+          <div />
+        </Presence>
+      </React.Profiler>,
+    );
+    expect(commitCount).toBe(1);
+  });
+
+  it('does not exceed the update depth limit in a list that grows from an effect', () => {
+    function Item() {
+      return (
+        <div role="listitem">
+          <Presence present={false}>
+            <div />
+          </Presence>
+        </div>
+      );
+    }
+    function List({ total }: { total: number }) {
+      const [count, setCount] = React.useState(1);
+      React.useEffect(() => {
+        if (count < total) {
+          setCount(count + 1);
+        }
+      }, [count, total]);
+      return (
+        <div role="list">
+          {Array.from({ length: count }, (_, index) => (
+            <Item key={index} />
+          ))}
+        </div>
+      );
+    }
+    render(<List total={100} />);
+    expect(screen.getAllByRole('listitem')).toHaveLength(100);
   });
 });

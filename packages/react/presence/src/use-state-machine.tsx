@@ -13,8 +13,21 @@ export function useStateMachine<M>(
   initialState: MachineState<M>,
   machine: M & Machine<MachineState<M>>,
 ) {
-  return React.useReducer((state: MachineState<M>, event: MachineEvent<M>): MachineState<M> => {
-    const nextState = (machine[state] as any)[event];
-    return nextState ?? state;
-  }, initialState);
+  const [state, setState] = React.useState(initialState);
+  const stateRef = React.useRef(state);
+  const machineRef = React.useRef(machine);
+
+  // Events without a transition must not touch state: even a no-op update
+  // from a layout effect counts toward React's nested update limit.
+  // https://github.com/radix-ui/primitives/issues/4339
+  const send = React.useCallback((event: MachineEvent<M>) => {
+    const transitions = machineRef.current[stateRef.current] as any;
+    const nextState: MachineState<M> | undefined = transitions[event];
+    if (nextState !== undefined) {
+      stateRef.current = nextState;
+      setState(nextState);
+    }
+  }, []);
+
+  return [state, send] as const;
 }
