@@ -635,4 +635,52 @@ describe('ScrollArea.Scrollbar drag', () => {
     document.dispatchEvent(afterUnmount);
     expect(afterUnmount.defaultPrevented).toBe(false);
   });
+
+  it.each([
+    ['pointercancel', () => fireEvent.pointerCancel],
+    ['lostpointercapture', () => fireEvent.lostPointerCapture],
+  ])('removes the selection guard on %s', (_name, getFire) => {
+    renderDraggableScrollArea();
+    const scrollbar = screen.getByTestId('scrollbar');
+    const viewport = document.querySelector('[data-radix-scroll-area-viewport]') as HTMLElement;
+
+    fireEvent.pointerDown(scrollbar, { button: 0, pointerId: 1 });
+
+    const duringDrag = new Event('selectstart', { bubbles: true, cancelable: true });
+    document.dispatchEvent(duringDrag);
+    expect(duringDrag.defaultPrevented).toBe(true);
+    expect(viewport.style.scrollBehavior).toBe('auto');
+
+    getFire()(scrollbar, { pointerId: 1 });
+
+    const afterAbort = new Event('selectstart', { bubbles: true, cancelable: true });
+    document.dispatchEvent(afterAbort);
+    expect(afterAbort.defaultPrevented).toBe(false);
+    expect(viewport.style.scrollBehavior).toBe('');
+  });
+
+  it('ignores a second pointer while a drag is active', () => {
+    renderDraggableScrollArea();
+    const scrollbar = screen.getByTestId('scrollbar');
+
+    fireEvent.pointerDown(scrollbar, { button: 0, pointerId: 1 });
+    // second touch pointer: must not overwrite the first pointer's state
+    fireEvent.pointerDown(scrollbar, { button: 0, pointerId: 2 });
+
+    const duringDrag = new Event('selectstart', { bubbles: true, cancelable: true });
+    document.dispatchEvent(duringDrag);
+    expect(duringDrag.defaultPrevented).toBe(true);
+
+    fireEvent.pointerUp(scrollbar, { pointerId: 1 });
+
+    const afterRelease = new Event('selectstart', { bubbles: true, cancelable: true });
+    document.dispatchEvent(afterRelease);
+    expect(afterRelease.defaultPrevented).toBe(false);
+
+    // releasing the ignored pointer must not resurrect or leak anything
+    fireEvent.pointerUp(scrollbar, { pointerId: 2 });
+    const afterSecondRelease = new Event('selectstart', { bubbles: true, cancelable: true });
+    document.dispatchEvent(afterSecondRelease);
+    expect(afterSecondRelease.defaultPrevented).toBe(false);
+  });
 });

@@ -793,6 +793,8 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
   const composeRefs = useComposedRefs(forwardedRef, setScrollbar);
   const rectRef = React.useRef<DOMRect | null>(null);
   const selectionGuardRef = React.useRef<((event: Event) => void) | null>(null);
+  const guardDocumentRef = React.useRef<Document | null>(null);
+  const activePointerIdRef = React.useRef<number | null>(null);
   const viewport = context.viewport;
   const maxScrollPos = sizes.content - sizes.viewport;
   const handleWheelScroll = useCallbackRef(onWheelScroll);
@@ -805,6 +807,27 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
       const y = event.clientY - rectRef.current.top;
       onDragScroll({ x, y });
     }
+  }
+
+  /**
+   * Idempotent cleanup for the drag started in `pointerdown`. It runs on
+   * `pointerup`, `pointercancel`, `lostpointercapture` and unmount, so the
+   * selection guard can never outlive the drag even when pointer capture is
+   * lost or released externally mid-drag.
+   */
+  function releaseSelectionGuard() {
+    if (selectionGuardRef.current) {
+      (guardDocumentRef.current ?? document).removeEventListener(
+        'selectstart',
+        selectionGuardRef.current,
+        { capture: true },
+      );
+      selectionGuardRef.current = null;
+    }
+    guardDocumentRef.current = null;
+    activePointerIdRef.current = null;
+    if (context.viewport) context.viewport.style.scrollBehavior = '';
+    rectRef.current = null;
   }
 
   /**
@@ -828,9 +851,15 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
   React.useEffect(() => {
     return () => {
       if (selectionGuardRef.current) {
-        document.removeEventListener('selectstart', selectionGuardRef.current, { capture: true });
+        (guardDocumentRef.current ?? document).removeEventListener(
+          'selectstart',
+          selectionGuardRef.current,
+          { capture: true },
+        );
         selectionGuardRef.current = null;
       }
+      guardDocumentRef.current = null;
+      activePointerIdRef.current = null;
     };
   }, []);
 
@@ -858,8 +887,11 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
         style={{ position: 'absolute', ...scrollbarProps.style }}
         onPointerDown={composeEventHandlers(props.onPointerDown, (event) => {
           const mainPointer = 0;
-          if (event.button === mainPointer) {
+          // ignore additional pointers while a drag is already active, otherwise
+          // the second pointerdown would overwrite the refs of the first one
+          if (event.button === mainPointer && activePointerIdRef.current === null) {
             const element = event.target as HTMLElement;
+            activePointerIdRef.current = event.pointerId;
             element.setPointerCapture(event.pointerId);
             rectRef.current = scrollbar!.getBoundingClientRect();
             // pointer capture doesn't prevent text selection in Safari
@@ -867,26 +899,30 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
             // we deliberately don't write `document.body.style` for this: changing an
             // inherited style on <body> invalidates style for the entire document and
             // forces a full style recalculation, which stalls the main thread on large DOMs.
+            const ownerDocument = element.ownerDocument;
+            guardDocumentRef.current = ownerDocument;
             selectionGuardRef.current = (guardEvent) => guardEvent.preventDefault();
-            document.addEventListener('selectstart', selectionGuardRef.current, { capture: true });
+            ownerDocument.addEventListener('selectstart', selectionGuardRef.current, {
+              capture: true,
+            });
             if (context.viewport) context.viewport.style.scrollBehavior = 'auto';
             handleDragScroll(event);
           }
         })}
         onPointerMove={composeEventHandlers(props.onPointerMove, handleDragScroll)}
         onPointerUp={composeEventHandlers(props.onPointerUp, (event) => {
+          if (activePointerIdRef.current !== event.pointerId) return;
           const element = event.target as HTMLElement;
           if (element.hasPointerCapture(event.pointerId)) {
             element.releasePointerCapture(event.pointerId);
           }
-          if (selectionGuardRef.current) {
-            document.removeEventListener('selectstart', selectionGuardRef.current, {
-              capture: true,
-            });
-            selectionGuardRef.current = null;
-          }
-          if (context.viewport) context.viewport.style.scrollBehavior = '';
-          rectRef.current = null;
+          releaseSelectionGuard();
+        })}
+        onPointerCancel={composeEventHandlers(props.onPointerCancel, (event) => {
+          if (activePointerIdRef.current === event.pointerId) releaseSelectionGuard();
+        })}
+        onLostPointerCapture={composeEventHandlers(props.onLostPointerCapture, (event) => {
+          if (activePointerIdRef.current === event.pointerId) releaseSelectionGuard();
         })}
       />
     </ScrollbarProvider>
