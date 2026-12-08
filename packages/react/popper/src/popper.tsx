@@ -56,8 +56,7 @@ type ScopedProps<P> = P & { __scopePopper?: Scope | undefined };
 const [createPopperContext, createPopperScope] = createContextScope(POPPER_NAME);
 
 type PopperContextValue = {
-  anchor: Measurable | null;
-  onAnchorChange(anchor: Measurable | null): void;
+  anchorStore: AnchorStore;
   placementState: Placement | undefined;
   setPlacementState: React.Dispatch<React.SetStateAction<Placement | undefined>>;
 };
@@ -68,13 +67,15 @@ interface PopperProps {
 }
 const Popper: React.FC<PopperProps> = (props: ScopedProps<PopperProps>) => {
   const { __scopePopper, children } = props;
-  const [anchor, setAnchor] = React.useState<Measurable | null>(null);
+  // The anchor lives outside React state so that registering it doesn't
+  // re-render a closed popper. Only `PopperContent` subscribes to it.
+  // https://github.com/radix-ui/primitives/issues/4339
+  const [anchorStore] = React.useState(createAnchorStore);
   const [placementState, setPlacementState] = React.useState<Placement | undefined>(undefined);
   return (
     <PopperProvider
       scope={__scopePopper}
-      anchor={anchor}
-      onAnchorChange={setAnchor}
+      anchorStore={anchorStore}
       placementState={placementState}
       setPlacementState={setPlacementState}
     >
@@ -100,13 +101,12 @@ const PopperAnchor = /* @__PURE__ */ React.forwardRef<PopperAnchorElement, Poppe
     const { __scopePopper, virtualRef, ...anchorProps } = props;
     const context = usePopperContext(ANCHOR_NAME, __scopePopper);
     const ref = React.useRef<PopperAnchorElement>(null);
-    const onAnchorChange = context.onAnchorChange;
+    const onAnchorChange = context.anchorStore.set;
 
     // For DOM anchors, set the anchor from a callback ref rather than an
-    // effect. React invokes callback refs during the commit phase which does
-    // not count toward the nested update depth limit, so mounting many
-    // Popper-based components at once doesn't trigger "Maximum update depth
-    // exceeded"
+    // effect, so it is registered once per node instead of after every
+    // commit, and mounting many Popper-based components at once doesn't
+    // trigger "Maximum update depth exceeded"
     // see https://github.com/radix-ui/primitives/issues/3858
     const callbackRef = React.useCallback(
       (node: PopperAnchorElement | null) => {
@@ -206,6 +206,7 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
     } = props;
 
     const context = usePopperContext(CONTENT_NAME, __scopePopper);
+    const anchor = useAnchor(context.anchorStore);
 
     const [content, setContent] = React.useState<HTMLDivElement | null>(null);
     const composedRefs = useComposedRefs(forwardedRef, setContent);
@@ -243,7 +244,7 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
         return cleanup;
       },
       elements: {
-        reference: context.anchor,
+        reference: anchor,
       },
       middleware: [
         offset({ mainAxis: sideOffset + arrowHeight, alignmentAxis: alignOffset }),
@@ -443,6 +444,56 @@ const PopperArrow = /* @__PURE__ */ React.forwardRef<PopperArrowElement, PopperA
 interface Measurable {
   getBoundingClientRect(): DOMRect;
 }
+
+type AnchorStore = {
+  get: () => Measurable | null;
+  set: (anchor: Measurable | null) => void;
+  subscribe: (onChange: () => void) => () => void;
+};
+
+function createAnchorStore(): AnchorStore {
+  let anchor: Measurable | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => anchor,
+    set: (nextAnchor) => {
+      if (nextAnchor !== anchor) {
+        anchor = nextAnchor;
+        for (const listener of listeners) {
+          listener();
+        }
+      }
+    },
+    subscribe: (onChange) => {
+      listeners.add(onChange);
+      return () => {
+        listeners.delete(onChange);
+      };
+    },
+  };
+}
+
+const useReactSyncExternalStore: typeof React.useSyncExternalStore | undefined = (React as any)[
+  ' useSyncExternalStore '.trim().toString()
+];
+
+function useAnchorModern(store: AnchorStore) {
+  return useReactSyncExternalStore!(store.subscribe, store.get, store.get);
+}
+
+function useAnchorLegacy(store: AnchorStore) {
+  const [anchor, setAnchor] = React.useState(store.get);
+  useLayoutEffect(() => {
+    const updateAnchor = () => setAnchor(store.get());
+    updateAnchor();
+    return store.subscribe(updateAnchor);
+  }, [store]);
+  return anchor;
+}
+
+// `useSyncExternalStore` is only available in React 18 and later
+const useAnchor =
+  typeof useReactSyncExternalStore === 'function' ? useAnchorModern : useAnchorLegacy;
 
 function isNotNull<T>(value: T | null): value is T {
   return value !== null;

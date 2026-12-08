@@ -86,6 +86,48 @@ describe('PopperAnchor virtualRef', () => {
   });
 });
 
+describe('PopperAnchor DOM node', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('is measured when the content mounts after it', async () => {
+    function Test() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <Popper.Root>
+          <Popper.Anchor data-testid="anchor" />
+          {open ? <Popper.Content>content</Popper.Content> : null}
+          <button onClick={() => setOpen(true)}>open</button>
+        </Popper.Root>
+      );
+    }
+
+    render(<Test />);
+    const getBoundingClientRect = vi.spyOn(screen.getByTestId('anchor'), 'getBoundingClientRect');
+    await act(async () => {
+      fireEvent.click(screen.getByText('open'));
+    });
+    await act(async () => {});
+
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
+
+  it('is measured when it mounts together with the content', async () => {
+    const getBoundingClientRect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
+    render(
+      <Popper.Root>
+        <Popper.Anchor data-testid="anchor" />
+        <Popper.Content>content</Popper.Content>
+      </Popper.Root>,
+    );
+    await act(async () => {});
+
+    expect(getBoundingClientRect.mock.contexts).toContain(screen.getByTestId('anchor'));
+  });
+});
+
 // Regression test for https://github.com/radix-ui/primitives/issues/3963
 describe('PopperContent ref stability', () => {
   afterEach(cleanup);
@@ -97,6 +139,55 @@ describe('PopperContent ref stability', () => {
         <Popper.Content ref={ref}>content</Popper.Content>
       </Popper.Root>
     ));
+  });
+});
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/4339
+describe('Popper without content', () => {
+  afterEach(cleanup);
+
+  it('mounts in a single commit', () => {
+    let commitCount = 0;
+    render(
+      <React.Profiler
+        id="popper"
+        onRender={() => {
+          commitCount++;
+        }}
+      >
+        <Popper.Root>
+          <Popper.Anchor />
+        </Popper.Root>
+      </React.Profiler>,
+    );
+    expect(commitCount).toBe(1);
+  });
+
+  it('does not exceed the update depth limit in a list that grows from an effect', () => {
+    function Item() {
+      return (
+        <Popper.Root>
+          <Popper.Anchor role="listitem" />
+        </Popper.Root>
+      );
+    }
+    function List({ total }: { total: number }) {
+      const [count, setCount] = React.useState(1);
+      React.useEffect(() => {
+        if (count < total) {
+          setCount(count + 1);
+        }
+      }, [count, total]);
+      return (
+        <div role="list">
+          {Array.from({ length: count }, (_, index) => (
+            <Item key={index} />
+          ))}
+        </div>
+      );
+    }
+    render(<List total={100} />);
+    expect(screen.getAllByRole('listitem')).toHaveLength(100);
   });
 });
 
