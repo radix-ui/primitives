@@ -7,7 +7,7 @@ import { useId } from './id';
 describe('useId', () => {
   afterEach(cleanup);
 
-  it('re-renders in a single commit', () => {
+  it('mounts and re-renders in a single commit each', () => {
     function Item() {
       return <div id={useId()} />;
     }
@@ -20,6 +20,7 @@ describe('useId', () => {
         <Item />
       </React.Profiler>,
     );
+    expect(commitCount).toBe(1);
     commitCount = 0;
     rerender(
       <React.Profiler id="item" onRender={onRender}>
