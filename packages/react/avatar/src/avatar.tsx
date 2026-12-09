@@ -88,6 +88,8 @@ const AvatarImage = /* @__PURE__ */ React.forwardRef<AvatarImageElement, AvatarI
     useUpdateImageCount(context.setImageCount);
 
     const imageLoadingStatus = useImageLoadingStatus(src, {
+      srcSet: imageProps.srcSet,
+      sizes: imageProps.sizes,
       referrerPolicy: imageProps.referrerPolicy,
       crossOrigin: imageProps.crossOrigin,
       loadingStatus: context.imageLoadingStatus,
@@ -149,11 +151,15 @@ const AvatarFallback = /* @__PURE__ */ React.forwardRef<AvatarFallbackElement, A
 function useImageLoadingStatus(
   src: string | undefined,
   {
+    srcSet,
+    sizes,
     loadingStatus,
     setLoadingStatus,
     referrerPolicy,
     crossOrigin,
   }: {
+    srcSet: string | undefined;
+    sizes: string | undefined;
     referrerPolicy: React.HTMLAttributeReferrerPolicy | undefined;
     crossOrigin: string | undefined;
     loadingStatus: ImageLoadingStatus;
@@ -161,7 +167,7 @@ function useImageLoadingStatus(
   },
 ) {
   useLayoutEffect(() => {
-    if (!src) {
+    if (!src && !srcSet) {
       setLoadingStatus(ImageLoadingStatus.Error);
       return;
     }
@@ -178,7 +184,16 @@ function useImageLoadingStatus(
       image.referrerPolicy = referrerPolicy;
     }
     image.crossOrigin = crossOrigin ?? null;
-    image.src = src;
+    // Set sizes first so the browser evaluates srcSet with the rendered image's sizes.
+    if (sizes !== undefined) {
+      image.sizes = sizes;
+    }
+    if (srcSet !== undefined) {
+      image.srcset = srcSet;
+    }
+    if (src) {
+      image.src = src;
+    }
 
     setLoadingStatus(getImageLoadingStatus(image));
     return () => {
@@ -186,7 +201,7 @@ function useImageLoadingStatus(
       image.removeEventListener('error', handleError);
       setLoadingStatus(ImageLoadingStatus.Idle);
     };
-  }, [src, crossOrigin, referrerPolicy, setLoadingStatus]);
+  }, [src, srcSet, sizes, crossOrigin, referrerPolicy, setLoadingStatus]);
 
   return loadingStatus;
 }
