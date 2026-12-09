@@ -534,6 +534,9 @@ importers:
 
   packages/react/avatar:
     dependencies:
+      '@radix-ui/react-compose-refs':
+        specifier: workspace:*
+        version: link:../compose-refs
       '@radix-ui/react-context':
         specifier: workspace:*
         version: link:../context
