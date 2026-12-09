@@ -86,80 +86,87 @@ describe('PopperAnchor virtualRef', () => {
   });
 });
 
-describe('PopperAnchor registration', () => {
-  afterEach(cleanup);
-
-  it('does not re-render when anchors register while content is not mounted', () => {
-    const onRender = vi.fn();
-
-    render(
-      <React.Profiler id="poppers" onRender={onRender}>
-        {Array.from({ length: 100 }, (_, index) => (
-          <Popper.Root key={index}>
-            <Popper.Anchor />
-          </Popper.Root>
-        ))}
-      </React.Profiler>,
-    );
-
-    expect(onRender).toHaveBeenCalledTimes(1);
-    expect(onRender.mock.calls[0]?.[1]).toBe('mount');
+describe('PopperAnchor DOM node', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
   });
 
-  it('positions against an anchor that registered before content mounted', async () => {
+  it('positions the content when the content mounts after the anchor', async () => {
     function Test() {
       const [open, setOpen] = React.useState(false);
       return (
         <Popper.Root>
           <Popper.Anchor data-testid="anchor" />
-          {open ? <Popper.Content>content</Popper.Content> : null}
+          {open ? <Popper.Content avoidCollisions={false}>content</Popper.Content> : null}
           <button onClick={() => setOpen(true)}>open</button>
         </Popper.Root>
       );
     }
 
     render(<Test />);
-    const getBoundingClientRect = vi.spyOn(screen.getByTestId('anchor'), 'getBoundingClientRect');
-
+    vi.spyOn(screen.getByTestId('anchor'), 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 }),
+    );
     await act(async () => {
-      screen.getByText('open').click();
+      fireEvent.click(screen.getByText('open'));
     });
     await act(async () => {});
 
-    expect(getBoundingClientRect).toHaveBeenCalled();
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
   });
 
-  it('positions against a new anchor element that mounts while content is mounted', async () => {
+  it('positions the content when both mount together', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        return this.dataset.testid === 'anchor'
+          ? DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 })
+          : DOMRect.fromRect();
+      },
+    );
+    render(
+      <Popper.Root>
+        <Popper.Anchor data-testid="anchor" />
+        <Popper.Content avoidCollisions={false}>content</Popper.Content>
+      </Popper.Root>,
+    );
+    await act(async () => {});
+
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+  });
+
+  it('moves the content when the anchor element changes', async () => {
     function Test() {
-      const [anchorKey, setAnchorKey] = React.useState('first');
+      const [anchor, setAnchor] = React.useState('first');
       return (
         <Popper.Root>
-          <Popper.Anchor key={anchorKey} data-testid={anchorKey} />
-          <Popper.Content>content</Popper.Content>
-          <button onClick={() => setAnchorKey('second')}>swap</button>
+          <Popper.Anchor key={anchor} data-testid={anchor} />
+          <Popper.Content avoidCollisions={false}>content</Popper.Content>
+          <button onClick={() => setAnchor('second')}>swap</button>
         </Popper.Root>
       );
     }
 
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        return this.dataset.testid === 'second'
+          ? DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 })
+          : DOMRect.fromRect();
+      },
+    );
     render(<Test />);
     await act(async () => {});
-
-    const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
-    const measuredElements = new Set<Element>();
-    const getBoundingClientRect = vi
-      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockImplementation(function (this: HTMLElement) {
-        measuredElements.add(this);
-        return originalGetBoundingClientRect.call(this);
-      });
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(0px, 0px)');
 
     await act(async () => {
-      screen.getByText('swap').click();
+      fireEvent.click(screen.getByText('swap'));
     });
     await act(async () => {});
 
-    expect(measuredElements.has(screen.getByTestId('second'))).toBe(true);
-    getBoundingClientRect.mockRestore();
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
   });
 });
 
@@ -174,6 +181,55 @@ describe('PopperContent ref stability', () => {
         <Popper.Content ref={ref}>content</Popper.Content>
       </Popper.Root>
     ));
+  });
+});
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/4339
+describe('Popper without content', () => {
+  afterEach(cleanup);
+
+  it('mounts in a single commit', () => {
+    let commitCount = 0;
+    render(
+      <React.Profiler
+        id="popper"
+        onRender={() => {
+          commitCount++;
+        }}
+      >
+        <Popper.Root>
+          <Popper.Anchor />
+        </Popper.Root>
+      </React.Profiler>,
+    );
+    expect(commitCount).toBe(1);
+  });
+
+  it('does not exceed the update depth limit in a list that grows from an effect', () => {
+    function Item() {
+      return (
+        <Popper.Root>
+          <Popper.Anchor role="listitem" />
+        </Popper.Root>
+      );
+    }
+    function List({ total }: { total: number }) {
+      const [count, setCount] = React.useState(1);
+      React.useEffect(() => {
+        if (count < total) {
+          setCount(count + 1);
+        }
+      }, [count, total]);
+      return (
+        <div role="list">
+          {Array.from({ length: count }, (_, index) => (
+            <Item key={index} />
+          ))}
+        </div>
+      );
+    }
+    render(<List total={100} />);
+    expect(screen.getAllByRole('listitem')).toHaveLength(100);
   });
 });
 
