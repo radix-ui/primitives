@@ -112,6 +112,22 @@ describe('given an Avatar with fallback and an image', () => {
     expect(image).toBeInTheDocument();
   });
 
+  it('should render an image whose source is provided only by srcSet', async () => {
+    rendered.rerender(
+      <Avatar.Root>
+        <Avatar.Fallback>{FALLBACK_TEXT}</Avatar.Fallback>
+        <Avatar.Image srcSet="/responsive.png 128w" sizes="32px" alt={IMAGE_ALT_TEXT} />
+      </Avatar.Root>,
+    );
+    expect(rendered.queryByText(FALLBACK_TEXT)).toBeInTheDocument();
+
+    const responsiveImage = await rendered.findByRole('img');
+    expect(responsiveImage).not.toHaveAttribute('src');
+    expect(responsiveImage).toHaveAttribute('srcset', '/responsive.png 128w');
+    expect(responsiveImage).toHaveAttribute('sizes', '32px');
+    expect(rendered.queryByText(FALLBACK_TEXT)).not.toBeInTheDocument();
+  });
+
   it('should not render image with no src', async () => {
     rendered.rerender(ui());
     image = rendered.queryByRole('img');
@@ -293,7 +309,7 @@ describe('given an Avatar with an image that only works when referrerPolicy=no-r
         setTimeout(() => {
           if (this.referrerPolicy === 'no-referrer') {
             // Mirror real browsers: mark the image complete before `load` fires.
-            cache.add(this.src);
+            cache.add(this.source);
             this.dispatchEvent(new Event('load'));
           } else {
             this.dispatchEvent(new Event('error'));
@@ -404,6 +420,22 @@ describe('given an Avatar with multiple images (development)', () => {
 
 class MockImage extends EventTarget {
   _src: string = '';
+  _srcset: string = '';
+
+  get srcset() {
+    return this._srcset;
+  }
+
+  set srcset(srcset: string) {
+    this._srcset = srcset;
+    if (srcset) {
+      this.onSrcChange();
+    }
+  }
+
+  get source() {
+    return this.srcset || this.src;
+  }
 
   constructor() {
     super();
@@ -423,7 +455,7 @@ class MockImage extends EventTarget {
   }
 
   get complete() {
-    return !this.src || cache.has(this.src);
+    return !this.source || cache.has(this.source);
   }
 
   get naturalWidth() {
@@ -434,7 +466,7 @@ class MockImage extends EventTarget {
     setTimeout(() => {
       // Mirror real browsers: the image is `complete` (and `naturalWidth` is
       // populated) before the `load` event fires.
-      cache.add(this.src);
+      cache.add(this.source);
       this.dispatchEvent(new Event('load'));
     }, DELAY);
   }
