@@ -369,6 +369,37 @@ describe('given a closed Tooltip', () => {
 describe('Tooltip behavior', () => {
   afterEach(cleanup);
 
+  it('closes when the pointer leaves a trigger that was replaced while open', async () => {
+    function Test(props: { triggerKey: string }) {
+      return (
+        <Tooltip.Provider>
+          <Tooltip.Root delayDuration={0}>
+            <Tooltip.Trigger key={props.triggerKey}>Trigger</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Content</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+        </Tooltip.Provider>
+      );
+    }
+
+    const { rerender } = render(<Test triggerKey="a" />);
+    await userEvent.hover(screen.getByText('Trigger'));
+    await waitFor(() => {
+      expect(screen.getByText('Content')).toBeVisible();
+    });
+
+    rerender(<Test triggerKey="b" />);
+    const replacedTrigger = screen.getByText('Trigger');
+
+    fireEvent.pointerLeave(replacedTrigger, { clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(document, { clientX: 100, clientY: 100 });
+
+    await waitFor(() => {
+      expect(screen.queryByText('Content')).not.toBeInTheDocument();
+    });
+  });
+
   // Regression test for https://github.com/radix-ui/primitives/issues/2375
   it('hovering one tooltip does not re-render sibling tooltips', async () => {
     const commitCounts: Record<string, number> = {};

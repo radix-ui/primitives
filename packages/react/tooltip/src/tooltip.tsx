@@ -116,11 +116,15 @@ const TooltipProvider: React.FC<TooltipProviderProps> = (
 
 const TOOLTIP_NAME = 'Tooltip';
 
+type TriggerChangeListener = (trigger: TooltipTriggerElement | null) => void;
+
 interface TooltipContextValue {
   contentId: string;
   open: boolean;
   stateAttribute: 'closed' | 'delayed-open' | 'instant-open';
   triggerRef: React.RefObject<TooltipTriggerElement | null>;
+  onTriggerChange(trigger: TooltipTriggerElement | null): void;
+  subscribeToTriggerChange(listener: TriggerChangeListener): () => void;
   onTriggerEnter(): void;
   onTriggerLeave(): void;
   onOpen(): void;
@@ -163,9 +167,29 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
   const providerContext = useTooltipProviderContext(TOOLTIP_NAME, props.__scopeTooltip);
   const popperScope = usePopperScope(__scopeTooltip);
   // The trigger is stored in a ref rather than state so that mounting a
-  // trigger never schedules a render. It is only read by the content once open.
+  // trigger never schedules a render. Mounted hoverable content subscribes to
+  // node changes so it can rebind listeners without rendering while closed.
   // see https://github.com/radix-ui/primitives/issues/3858
   const triggerRef = React.useRef<TooltipTriggerElement>(null);
+  const [triggerChangeListeners] = React.useState(() => new Set<TriggerChangeListener>());
+  const onTriggerChange = React.useCallback(
+    (trigger: TooltipTriggerElement | null) => {
+      triggerRef.current = trigger;
+      for (const listener of triggerChangeListeners) {
+        listener(trigger);
+      }
+    },
+    [triggerChangeListeners],
+  );
+  const subscribeToTriggerChange = React.useCallback(
+    (listener: TriggerChangeListener) => {
+      triggerChangeListeners.add(listener);
+      return () => {
+        triggerChangeListeners.delete(listener);
+      };
+    },
+    [triggerChangeListeners],
+  );
   const [contentIdState, setContentId] = React.useState<string | undefined>(undefined);
   const generatedContentId = useId();
   const openTimerRef = React.useRef(0);
@@ -236,6 +260,8 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
         open={open}
         stateAttribute={stateAttribute}
         triggerRef={triggerRef}
+        onTriggerChange={onTriggerChange}
+        subscribeToTriggerChange={subscribeToTriggerChange}
         onTriggerEnter={React.useCallback(() => {
           if (providerContext.isOpenDelayedRef.current) handleDelayedOpen();
           else handleOpen();
@@ -275,7 +301,18 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
     const context = useTooltipContext(TRIGGER_NAME, __scopeTooltip);
     const providerContext = useTooltipProviderContext(TRIGGER_NAME, __scopeTooltip);
     const popperScope = usePopperScope(__scopeTooltip);
-    const composedRefs = useComposedRefs(forwardedRef, context.triggerRef);
+    const onTriggerChange = context.onTriggerChange;
+    const triggerRef = React.useCallback(
+      (node: TooltipTriggerElement | null) => {
+        // A replaced trigger calls this with null before the next node.
+        // Publishing only the next node keeps the previous trigger until then.
+        if (node) {
+          onTriggerChange(node);
+        }
+      },
+      [onTriggerChange],
+    );
+    const composedRefs = useComposedRefs(forwardedRef, triggerRef);
     const isPointerDownRef = React.useRef(false);
     const hasPointerMoveOpenedRef = React.useRef(false);
     const handlePointerUp = React.useCallback(() => (isPointerDownRef.current = false), []);
@@ -417,8 +454,16 @@ const TooltipContentHoverable = /* @__PURE__ */ React.forwardRef<
   const composedRefs = useComposedRefs(forwardedRef, ref);
   const [pointerGraceArea, setPointerGraceArea] = React.useState<Polygon | null>(null);
 
-  const { triggerRef, onClose } = context;
+  const { triggerRef, subscribeToTriggerChange, onClose } = context;
   const content = ref.current;
+  // Track the trigger node only while this content is mounted. A replaced
+  // trigger must rebind `pointerleave`; doing that from state on the root
+  // would render again while the tooltip is closed.
+  const [trigger, setTrigger] = React.useState<TooltipTriggerElement | null>(null);
+  useLayoutEffect(() => {
+    setTrigger(triggerRef.current);
+    return subscribeToTriggerChange(setTrigger);
+  }, [triggerRef, subscribeToTriggerChange]);
 
   const { onPointerInTransitChange } = providerContext;
 
@@ -446,7 +491,6 @@ const TooltipContentHoverable = /* @__PURE__ */ React.forwardRef<
   }, [handleRemoveGraceArea]);
 
   React.useEffect(() => {
-    const trigger = triggerRef.current;
     if (trigger && content) {
       const handleTriggerLeave = (event: PointerEvent) => handleCreateGraceArea(event, content);
       const handleContentLeave = (event: PointerEvent) => handleCreateGraceArea(event, trigger);
@@ -458,7 +502,7 @@ const TooltipContentHoverable = /* @__PURE__ */ React.forwardRef<
         content.removeEventListener('pointerleave', handleContentLeave);
       };
     }
-  }, [triggerRef, content, handleCreateGraceArea, handleRemoveGraceArea]);
+  }, [trigger, content, handleCreateGraceArea, handleRemoveGraceArea]);
 
   React.useEffect(() => {
     if (pointerGraceArea) {
