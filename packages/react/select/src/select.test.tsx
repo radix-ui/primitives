@@ -74,6 +74,25 @@ describe('aria-controls', () => {
   });
 });
 
+describe('given a closed Select with popper positioning', () => {
+  afterEach(cleanup);
+
+  it('positions the content against the trigger once it opens', async () => {
+    const { rerender } = render(<SelectTest open={false} />);
+    await act(async () => {});
+    const getBoundingClientRect = vi.spyOn(
+      screen.getByRole('combobox', { name: 'Choice' }),
+      'getBoundingClientRect',
+    );
+
+    rerender(<SelectTest open />);
+    await act(async () => {});
+
+    expect(screen.getByRole('listbox')).toBeVisible();
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
+});
+
 describe('clearing an optional value (#2706)', () => {
   afterEach(cleanup);
 
