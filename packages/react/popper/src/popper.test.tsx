@@ -86,6 +86,83 @@ describe('PopperAnchor virtualRef', () => {
   });
 });
 
+describe('PopperAnchor registration', () => {
+  afterEach(cleanup);
+
+  it('does not re-render when anchors register while content is not mounted', () => {
+    const onRender = vi.fn();
+
+    render(
+      <React.Profiler id="poppers" onRender={onRender}>
+        {Array.from({ length: 100 }, (_, index) => (
+          <Popper.Root key={index}>
+            <Popper.Anchor />
+          </Popper.Root>
+        ))}
+      </React.Profiler>,
+    );
+
+    expect(onRender).toHaveBeenCalledTimes(1);
+    expect(onRender.mock.calls[0]?.[1]).toBe('mount');
+  });
+
+  it('positions against an anchor that registered before content mounted', async () => {
+    function Test() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <Popper.Root>
+          <Popper.Anchor data-testid="anchor" />
+          {open ? <Popper.Content>content</Popper.Content> : null}
+          <button onClick={() => setOpen(true)}>open</button>
+        </Popper.Root>
+      );
+    }
+
+    render(<Test />);
+    const getBoundingClientRect = vi.spyOn(screen.getByTestId('anchor'), 'getBoundingClientRect');
+
+    await act(async () => {
+      screen.getByText('open').click();
+    });
+    await act(async () => {});
+
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
+
+  it('positions against a new anchor element that mounts while content is mounted', async () => {
+    function Test() {
+      const [anchorKey, setAnchorKey] = React.useState('first');
+      return (
+        <Popper.Root>
+          <Popper.Anchor key={anchorKey} data-testid={anchorKey} />
+          <Popper.Content>content</Popper.Content>
+          <button onClick={() => setAnchorKey('second')}>swap</button>
+        </Popper.Root>
+      );
+    }
+
+    render(<Test />);
+    await act(async () => {});
+
+    const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+    const measuredElements = new Set<Element>();
+    const getBoundingClientRect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        measuredElements.add(this);
+        return originalGetBoundingClientRect.call(this);
+      });
+
+    await act(async () => {
+      screen.getByText('swap').click();
+    });
+    await act(async () => {});
+
+    expect(measuredElements.has(screen.getByTestId('second'))).toBe(true);
+    getBoundingClientRect.mockRestore();
+  });
+});
+
 // Regression test for https://github.com/radix-ui/primitives/issues/3963
 describe('PopperContent ref stability', () => {
   afterEach(cleanup);
