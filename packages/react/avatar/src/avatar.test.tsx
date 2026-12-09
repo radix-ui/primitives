@@ -36,6 +36,66 @@ describe('given an Avatar with fallback and no image', () => {
   });
 });
 
+describe('given an Avatar with lazy auto-sized sources', () => {
+  afterEach(cleanup);
+
+  const renderAvatar = (srcSet: string, onLoad = vi.fn()) => {
+    const ref = React.createRef<HTMLImageElement>();
+    const onLoadingStatusChange = vi.fn();
+    const rendered = render(
+      <Avatar.Root>
+        <Avatar.Fallback>{FALLBACK_TEXT}</Avatar.Fallback>
+        <Avatar.Image
+          ref={ref}
+          alt={IMAGE_ALT_TEXT}
+          loading="lazy"
+          sizes="auto, 100vw"
+          srcSet={srcSet}
+          style={{ width: 48 }}
+          onLoad={onLoad}
+          onLoadingStatusChange={onLoadingStatusChange}
+        />
+      </Avatar.Root>,
+    );
+    return { ...rendered, ref, onLoad, onLoadingStatusChange };
+  };
+
+  it('allows the mounted image to select a source while keeping the fallback visible', () => {
+    const { ref, onLoad, onLoadingStatusChange } = renderAvatar(
+      '/small.png 256w, /large.png 1024w',
+    );
+    const img = ref.current;
+    if (!img) throw new Error('Expected a mounted lazy image');
+    expect(img).toBeInTheDocument();
+    expect(img).toHaveStyle({ width: '48px', visibility: 'hidden' });
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByText(FALLBACK_TEXT)).toBeInTheDocument();
+
+    Object.defineProperties(img, { complete: { value: true }, naturalWidth: { value: 256 } });
+    fireEvent.load(img);
+
+    expect(screen.getByRole('img')).toBe(img);
+    expect(img).toHaveStyle({ width: '48px' });
+    expect(img.style.visibility).toBe('');
+    expect(screen.queryByText(FALLBACK_TEXT)).toBeNull();
+    expect(onLoad).toHaveBeenCalledOnce();
+    expect(onLoadingStatusChange).toHaveBeenCalledWith('loaded');
+  });
+
+  it('retains the fallback when the chosen source fails', () => {
+    const { ref, onLoadingStatusChange } = renderAvatar('/broken.png 256w');
+    expect(ref.current).toBeInTheDocument();
+
+    const img = ref.current;
+    if (!img) throw new Error('Expected a mounted lazy image');
+    fireEvent.error(img);
+
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByText(FALLBACK_TEXT)).toBeInTheDocument();
+    expect(onLoadingStatusChange).toHaveBeenCalledWith('error');
+  });
+});
+
 describe('given an Avatar with fallback and an image', () => {
   let rendered: RenderResult;
   let image: HTMLElement | null = null;

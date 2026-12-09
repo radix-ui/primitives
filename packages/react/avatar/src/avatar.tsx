@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { warning } from '@radix-ui/utils/warning';
+import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
@@ -87,11 +88,19 @@ const AvatarImage = /* @__PURE__ */ React.forwardRef<AvatarImageElement, AvatarI
     const context = useAvatarContext(IMAGE_NAME, __scopeAvatar);
     useUpdateImageCount(context.setImageCount);
 
+    const { srcSet, sizes, loading, crossOrigin, referrerPolicy } = imageProps;
+    // Automatic source sizing needs the layout box of the actual lazy image.
+    const useNativeSizing = Boolean(
+      srcSet && loading === 'lazy' && /^\s*auto\s*(?:,|$)/i.test(sizes ?? ''),
+    );
+    const nativeImageRef = React.useRef<AvatarImageElement>(null);
+    const composedRefs = useComposedRefs(forwardedRef, nativeImageRef);
     const imageLoadingStatus = useImageLoadingStatus(src, {
-      srcSet: imageProps.srcSet,
-      sizes: imageProps.sizes,
-      referrerPolicy: imageProps.referrerPolicy,
-      crossOrigin: imageProps.crossOrigin,
+      nativeImageRef: useNativeSizing ? nativeImageRef : undefined,
+      srcSet,
+      sizes,
+      referrerPolicy,
+      crossOrigin,
       loadingStatus: context.imageLoadingStatus,
       setLoadingStatus: context.setImageLoadingStatus,
     });
@@ -110,6 +119,19 @@ const AvatarImage = /* @__PURE__ */ React.forwardRef<AvatarImageElement, AvatarI
       }
     }, [imageLoadingStatus, handleLoadingStatusChange]);
 
+    if (useNativeSizing) {
+      const loaded = imageLoadingStatus === ImageLoadingStatus.Loaded;
+      return (
+        <Primitive.img
+          key={JSON.stringify([src, srcSet, sizes, crossOrigin, referrerPolicy])}
+          {...imageProps}
+          ref={composedRefs}
+          src={src}
+          aria-hidden={loaded ? imageProps['aria-hidden'] : true}
+          style={loaded ? imageProps.style : { ...imageProps.style, visibility: 'hidden' }}
+        />
+      );
+    }
     return imageLoadingStatus === ImageLoadingStatus.Loaded ? (
       <Primitive.img {...imageProps} ref={forwardedRef} src={src} />
     ) : null;
@@ -151,6 +173,7 @@ const AvatarFallback = /* @__PURE__ */ React.forwardRef<AvatarFallbackElement, A
 function useImageLoadingStatus(
   src: string | undefined,
   {
+    nativeImageRef,
     srcSet,
     sizes,
     loadingStatus,
@@ -158,6 +181,7 @@ function useImageLoadingStatus(
     referrerPolicy,
     crossOrigin,
   }: {
+    nativeImageRef: React.RefObject<AvatarImageElement | null> | undefined;
     srcSet: string | undefined;
     sizes: string | undefined;
     referrerPolicy: React.HTMLAttributeReferrerPolicy | undefined;
@@ -172,36 +196,47 @@ function useImageLoadingStatus(
       return;
     }
 
-    const image = new window.Image();
+    const image = nativeImageRef ? nativeImageRef.current : new window.Image();
+    if (!image) return;
     const handleLoad = (event: Event) => {
       const image = event.currentTarget as HTMLImageElement;
-      setLoadingStatus(getImageLoadingStatus(image));
+      // For an auto-sized image, naturalWidth can round to zero while its
+      // layout box is still constrained by the fallback. The load event
+      // already confirms the browser decoded the selected resource.
+      setLoadingStatus(nativeImageRef ? ImageLoadingStatus.Loaded : getImageLoadingStatus(image));
     };
     const handleError = () => setLoadingStatus(ImageLoadingStatus.Error);
     image.addEventListener('load', handleLoad);
     image.addEventListener('error', handleError);
-    if (referrerPolicy) {
-      image.referrerPolicy = referrerPolicy;
-    }
-    image.crossOrigin = crossOrigin ?? null;
-    // Set sizes first so the browser evaluates srcSet with the rendered image's sizes.
-    if (sizes !== undefined) {
-      image.sizes = sizes;
-    }
-    if (srcSet !== undefined) {
-      image.srcset = srcSet;
-    }
-    if (src) {
-      image.src = src;
+    if (!nativeImageRef) {
+      if (referrerPolicy) {
+        image.referrerPolicy = referrerPolicy;
+      }
+      image.crossOrigin = crossOrigin ?? null;
+      // Assign sizes before srcSet so the detached image uses the same sizing rule.
+      if (sizes !== undefined) {
+        image.sizes = sizes;
+      }
+      if (srcSet !== undefined) {
+        image.srcset = srcSet;
+      }
+      if (src) {
+        image.src = src;
+      }
     }
 
-    setLoadingStatus(getImageLoadingStatus(image));
+    const initialStatus = getImageLoadingStatus(image);
+    setLoadingStatus(
+      nativeImageRef && !image.currentSrc && initialStatus === ImageLoadingStatus.Error
+        ? ImageLoadingStatus.Loading
+        : initialStatus,
+    );
     return () => {
       image.removeEventListener('load', handleLoad);
       image.removeEventListener('error', handleError);
       setLoadingStatus(ImageLoadingStatus.Idle);
     };
-  }, [src, srcSet, sizes, crossOrigin, referrerPolicy, setLoadingStatus]);
+  }, [src, srcSet, sizes, crossOrigin, referrerPolicy, setLoadingStatus, nativeImageRef]);
 
   return loadingStatus;
 }
