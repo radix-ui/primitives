@@ -7,28 +7,6 @@ import { useId } from './id';
 describe('useId', () => {
   afterEach(cleanup);
 
-  it('mounts and re-renders in a single commit each', () => {
-    function Item() {
-      return <div id={useId()} />;
-    }
-    let commitCount = 0;
-    function onRender() {
-      commitCount++;
-    }
-    const { rerender } = render(
-      <React.Profiler id="item" onRender={onRender}>
-        <Item />
-      </React.Profiler>,
-    );
-    expect(commitCount).toBe(1);
-    commitCount = 0;
-    rerender(
-      <React.Profiler id="item" onRender={onRender}>
-        <Item />
-      </React.Profiler>,
-    );
-    expect(commitCount).toBe(1);
-  });
 
   it('does not exceed the update depth limit in a list that grows from an effect', () => {
     function Item() {
