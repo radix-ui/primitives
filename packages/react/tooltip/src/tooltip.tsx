@@ -120,8 +120,7 @@ interface TooltipContextValue {
   contentId: string;
   open: boolean;
   stateAttribute: 'closed' | 'delayed-open' | 'instant-open';
-  trigger: TooltipTriggerElement | null;
-  onTriggerChange(trigger: TooltipTriggerElement | null): void;
+  triggerRef: React.RefObject<TooltipTriggerElement | null>;
   onTriggerEnter(): void;
   onTriggerLeave(): void;
   onOpen(): void;
@@ -163,7 +162,10 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
   } = props;
   const providerContext = useTooltipProviderContext(TOOLTIP_NAME, props.__scopeTooltip);
   const popperScope = usePopperScope(__scopeTooltip);
-  const [trigger, setTrigger] = React.useState<HTMLButtonElement | null>(null);
+  // The trigger is stored in a ref rather than state so that mounting a
+  // trigger never schedules a render. It is only read by the content once open.
+  // see https://github.com/radix-ui/primitives/issues/3858
+  const triggerRef = React.useRef<TooltipTriggerElement>(null);
   const [contentIdState, setContentId] = React.useState<string | undefined>(undefined);
   const generatedContentId = useId();
   const openTimerRef = React.useRef(0);
@@ -233,8 +235,7 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
         setContentId={setContentId}
         open={open}
         stateAttribute={stateAttribute}
-        trigger={trigger}
-        onTriggerChange={setTrigger}
+        triggerRef={triggerRef}
         onTriggerEnter={React.useCallback(() => {
           if (providerContext.isOpenDelayedRef.current) handleDelayedOpen();
           else handleOpen();
@@ -274,8 +275,7 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
     const context = useTooltipContext(TRIGGER_NAME, __scopeTooltip);
     const providerContext = useTooltipProviderContext(TRIGGER_NAME, __scopeTooltip);
     const popperScope = usePopperScope(__scopeTooltip);
-    const ref = React.useRef<TooltipTriggerElement>(null);
-    const composedRefs = useComposedRefs(forwardedRef, ref, context.onTriggerChange);
+    const composedRefs = useComposedRefs(forwardedRef, context.triggerRef);
     const isPointerDownRef = React.useRef(false);
     const hasPointerMoveOpenedRef = React.useRef(false);
     const handlePointerUp = React.useCallback(() => (isPointerDownRef.current = false), []);
@@ -417,7 +417,7 @@ const TooltipContentHoverable = /* @__PURE__ */ React.forwardRef<
   const composedRefs = useComposedRefs(forwardedRef, ref);
   const [pointerGraceArea, setPointerGraceArea] = React.useState<Polygon | null>(null);
 
-  const { trigger, onClose } = context;
+  const { triggerRef, onClose } = context;
   const content = ref.current;
 
   const { onPointerInTransitChange } = providerContext;
@@ -446,6 +446,7 @@ const TooltipContentHoverable = /* @__PURE__ */ React.forwardRef<
   }, [handleRemoveGraceArea]);
 
   React.useEffect(() => {
+    const trigger = triggerRef.current;
     if (trigger && content) {
       const handleTriggerLeave = (event: PointerEvent) => handleCreateGraceArea(event, content);
       const handleContentLeave = (event: PointerEvent) => handleCreateGraceArea(event, trigger);
@@ -457,14 +458,14 @@ const TooltipContentHoverable = /* @__PURE__ */ React.forwardRef<
         content.removeEventListener('pointerleave', handleContentLeave);
       };
     }
-  }, [trigger, content, handleCreateGraceArea, handleRemoveGraceArea]);
+  }, [triggerRef, content, handleCreateGraceArea, handleRemoveGraceArea]);
 
   React.useEffect(() => {
     if (pointerGraceArea) {
       const handleTrackPointerGrace = (event: PointerEvent) => {
         const target = event.target as HTMLElement;
         const pointerPosition = { x: event.clientX, y: event.clientY };
-        const hasEnteredTarget = trigger?.contains(target) || content?.contains(target);
+        const hasEnteredTarget = triggerRef.current?.contains(target) || content?.contains(target);
         const isPointerOutsideGraceArea = !isPointInPolygon(pointerPosition, pointerGraceArea);
 
         if (hasEnteredTarget) {
@@ -477,7 +478,7 @@ const TooltipContentHoverable = /* @__PURE__ */ React.forwardRef<
       document.addEventListener('pointermove', handleTrackPointerGrace);
       return () => document.removeEventListener('pointermove', handleTrackPointerGrace);
     }
-  }, [trigger, content, pointerGraceArea, onClose, handleRemoveGraceArea]);
+  }, [triggerRef, content, pointerGraceArea, onClose, handleRemoveGraceArea]);
 
   return <TooltipContentImpl {...props} ref={composedRefs} />;
 });
@@ -540,17 +541,17 @@ const TooltipContentImpl = /* @__PURE__ */ React.forwardRef<
     }, [onClose]);
 
     // Close the tooltip if the trigger is scrolled
+    const { triggerRef } = context;
     React.useEffect(() => {
-      if (context.trigger) {
-        const handleScroll = (event: Event) => {
-          if (event.target instanceof Node && event.target.contains(context.trigger)) {
-            onClose();
-          }
-        };
-        window.addEventListener('scroll', handleScroll, { capture: true });
-        return () => window.removeEventListener('scroll', handleScroll, { capture: true });
-      }
-    }, [context.trigger, onClose]);
+      const handleScroll = (event: Event) => {
+        const trigger = triggerRef.current;
+        if (trigger && event.target instanceof Node && event.target.contains(trigger)) {
+          onClose();
+        }
+      };
+      window.addEventListener('scroll', handleScroll, { capture: true });
+      return () => window.removeEventListener('scroll', handleScroll, { capture: true });
+    }, [triggerRef, onClose]);
 
     const { setContentId } = context;
     useLayoutEffect(() => {
