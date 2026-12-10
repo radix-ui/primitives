@@ -7,7 +7,6 @@ import { useId } from './id';
 describe('useId', () => {
   afterEach(cleanup);
 
-
   it('does not exceed the update depth limit in a list that grows from an effect', () => {
     function Item() {
       return <div role="listitem" id={useId()} />;
