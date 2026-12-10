@@ -1044,7 +1044,14 @@ function roundValue(value: number, decimalCount: number) {
  * addValues(0.425, -0.1);
  */
 function addValues(a: number, b: number) {
-  return roundValue(a + b, Math.max(getDecimalCount(a), getDecimalCount(b)));
+  const sum = a + b;
+  const decimalCount = Math.max(getDecimalCount(a), getDecimalCount(b));
+  // Doubles only hold 15 significant digits reliably. Rounding a sum that needs
+  // more digits than that would shift it instead of removing the error.
+  if (Math.abs(sum) * Math.pow(10, decimalCount) >= 1e15) {
+    return sum;
+  }
+  return roundValue(sum, decimalCount);
 }
 
 function getNextStepValue(

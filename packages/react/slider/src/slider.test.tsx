@@ -524,6 +524,55 @@ describe('Slider', () => {
 
       expect(getThumbValues()).toEqual([6.6, 6.6]);
     });
+
+    it('stops a thumb exactly at a high-precision neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root
+          defaultValue={[0, 14 / 137]}
+          min={0}
+          max={1}
+          step={0.1}
+          preserveThumbOrder={true}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{End}');
+
+      expect(getThumbValues()).toEqual([14 / 137, 14 / 137]);
+    });
+
+    it('stops a thumb `minStepsBetweenThumbs` short of a high-precision neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root
+          defaultValue={[0, 17 / 6]}
+          min={0}
+          max={10}
+          step={1}
+          minStepsBetweenThumbs={1}
+          preserveThumbOrder={true}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{End}');
+
+      expect(getThumbValues()).toEqual([17 / 6 - 1, 17 / 6]);
+    });
   });
 
   describe('minStepsBetweenThumbs', () => {
