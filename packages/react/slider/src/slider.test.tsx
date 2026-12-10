@@ -477,6 +477,53 @@ describe('Slider', () => {
 
       expect(getThumbValues()).toEqual([0.325, 0.425]);
     });
+
+    it('stops a thumb exactly `minStepsBetweenThumbs` short of an off-grid neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root
+          defaultValue={[1, 2]}
+          min={0}
+          max={2.6}
+          step={1}
+          minStepsBetweenThumbs={1}
+          preserveThumbOrder={true}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.tab();
+      await user.keyboard('{End}');
+      expect(getThumbValues()).toEqual([1, 2.6]);
+
+      await user.tab({ shift: true });
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValues()).toEqual([1.6, 2.6]);
+    });
+
+    it('does not cross an off-grid neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root defaultValue={[3, 6.6]} min={0} max={10} step={1} preserveThumbOrder={true}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{End}');
+
+      expect(getThumbValues()).toEqual([6.6, 6.6]);
+    });
   });
 
   describe('minStepsBetweenThumbs', () => {
@@ -504,6 +551,46 @@ describe('Slider', () => {
 
       await user.keyboard('{ArrowRight}');
       expect(getThumbValues()).toEqual([0.325, 0.425]);
+    });
+
+    it('does not allow a thumb to step closer than the minimum distance from an off-grid neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root defaultValue={[1, 2]} min={0} max={2.6} step={1} minStepsBetweenThumbs={1}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.tab();
+      await user.keyboard('{End}');
+      expect(getThumbValues()).toEqual([1, 2.6]);
+
+      await user.tab({ shift: true });
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValues()).toEqual([1, 2.6]);
+    });
+
+    it('respects a fractional `minStepsBetweenThumbs`', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root defaultValue={[3, 4]} min={0} max={10} step={1} minStepsBetweenThumbs={0.4}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{ArrowRight}');
+
+      expect(getThumbValues()).toEqual([3, 4]);
     });
   });
 
