@@ -2122,3 +2122,113 @@ describe('disabling an open select', () => {
     expect(onValueChange).toHaveBeenCalledWith('banana');
   });
 });
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/4318
+// `SelectProvider` passed a new `onUserSelect` callback to context on every
+// render, which busted the context memo and re-rendered every item whenever
+// a parent of the `Select` re-rendered.
+describe('stable `onUserSelect` identity (#4318)', () => {
+  afterEach(cleanup);
+
+  it('keeps the context `onUserSelect` identity stable across re-renders', async () => {
+    const captured: Array<(value: string) => void> = [];
+    const onValueChange = vi.fn();
+
+    // Capture the context handed to consumers via the same internal render
+    // prop `Select.Root` uses, so the test can observe `onUserSelect`
+    // without an exported context hook.
+    type CapturingProviderProps = React.ComponentProps<typeof Select.Provider> & {
+      internal_do_not_use_render: (context: {
+        onUserSelect: (value: string) => void;
+      }) => React.ReactNode;
+    };
+    const CapturingProvider = Select.Provider as unknown as React.FC<CapturingProviderProps>;
+
+    function Probe() {
+      return (
+        <CapturingProvider
+          defaultOpen
+          defaultValue="apple"
+          onValueChange={onValueChange}
+          internal_do_not_use_render={(context) => {
+            captured.push(context.onUserSelect);
+            return (
+              <>
+                <Select.Trigger aria-label="Choice">
+                  <Select.Value placeholder={PLACEHOLDER_TEXT} />
+                </Select.Trigger>
+                <Select.Portal>
+                  <Select.Content position="popper">
+                    <Select.Viewport>
+                      <Select.Item value="apple">
+                        <Select.ItemText>Apple</Select.ItemText>
+                      </Select.Item>
+                      <Select.Item value="banana">
+                        <Select.ItemText>Banana</Select.ItemText>
+                      </Select.Item>
+                    </Select.Viewport>
+                  </Select.Content>
+                </Select.Portal>
+              </>
+            );
+          }}
+        />
+      );
+    }
+
+    const { rerender } = render(<Probe />);
+    await waitFor(() => screen.getByRole('option', { name: 'Banana', hidden: true }));
+    rerender(<Probe />);
+    rerender(<Probe />);
+
+    expect(captured.length).toBeGreaterThan(1);
+    expect(new Set(captured).size).toBe(1);
+
+    // Semantics preserved: selecting an item still reports the new value.
+    fireEvent.click(screen.getByRole('option', { name: 'Banana', hidden: true }));
+    expect(onValueChange).toHaveBeenCalledWith('banana');
+  });
+
+  it('does not re-render memoized items when the parent re-renders', async () => {
+    let itemRenderCount = 0;
+    let bump!: () => void;
+
+    const MemoizedItem = React.memo(function MemoizedItem() {
+      itemRenderCount++;
+      return (
+        <Select.Item value="banana">
+          <Select.ItemText>Banana</Select.ItemText>
+        </Select.Item>
+      );
+    });
+
+    function Probe() {
+      const [, forceRender] = React.useReducer((count: number) => count + 1, 0);
+      bump = forceRender;
+      return (
+        <Select.Root defaultOpen defaultValue="apple">
+          <Select.Trigger aria-label="Choice">
+            <Select.Value placeholder={PLACEHOLDER_TEXT} />
+          </Select.Trigger>
+          <Select.Portal>
+            <Select.Content position="popper">
+              <Select.Viewport>
+                <MemoizedItem />
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>
+      );
+    }
+
+    render(<Probe />);
+    await waitFor(() => screen.getByRole('option', { name: 'Banana', hidden: true }));
+    await act(async () => {});
+    const countAfterMount = itemRenderCount;
+
+    act(() => bump());
+    act(() => bump());
+
+    expect(itemRenderCount).toBe(countAfterMount);
+  });
+});

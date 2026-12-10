@@ -210,13 +210,20 @@ function SelectProvider(props: ScopedProps<SelectProviderProps>) {
   //
   // See https://github.com/radix-ui/primitives/issues/4102
   const [userSelection, setUserSelection] = React.useState<SelectUserSelection | null>(null);
-  const handleUserSelect = (nextValue: string) => {
-    setUserSelection({
-      value: nextValue,
-      hasConsumerStoppedPropagation: hasConsumerStoppedPropagationRef.current,
-    });
-    setValue(nextValue);
-  };
+  // Memoized so the context value below keeps a stable `onUserSelect`
+  // identity across renders (see #4318). `setValue` and
+  // `hasConsumerStoppedPropagationRef` are stable, so the callback identity
+  // never changes while still reading the latest ref value on invocation.
+  const handleUserSelect = React.useCallback(
+    (nextValue: string) => {
+      setUserSelection({
+        value: nextValue,
+        hasConsumerStoppedPropagation: hasConsumerStoppedPropagationRef.current,
+      });
+      setValue(nextValue);
+    },
+    [setValue],
+  );
 
   const initialValueRef = React.useRef(value);
   React.useEffect(() => {
