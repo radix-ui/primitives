@@ -161,10 +161,51 @@ describe('exit animation', () => {
 
     expect(screen.getByTestId('content')).toBe(content);
   });
+
+  it('only responds to the current node when the child changes during exit', async () => {
+    function Test({ present, contentKey }: { present: boolean; contentKey: string }) {
+      return (
+        <Presence present={present}>
+          <div
+            key={contentKey}
+            data-testid="content"
+            style={{ animationName: present ? 'enter' : 'exit' }}
+          />
+        </Presence>
+      );
+    }
+
+    const { rerender } = render(<Test present contentKey="first" />);
+    const previous = screen.getByTestId('content');
+    rerender(<Test present={false} contentKey="first" />);
+    await act(async () => rerender(<Test present={false} contentKey="second" />));
+    const current = screen.getByTestId('content');
+    expect(current).not.toBe(previous);
+
+    act(() => {
+      previous.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'exit' }));
+    });
+    expect(screen.getByTestId('content')).toBe(current);
+
+    act(() => {
+      current.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'exit' }));
+    });
+    expect(screen.queryByTestId('content')).toBeNull();
+  });
 });
 
 describe('render function children', () => {
   afterEach(cleanup);
+
+  it('mounts a closed render-function child in a single commit', () => {
+    let commits = 0;
+    render(
+      <React.Profiler id="presence" onRender={() => commits++}>
+        <Presence present={false}>{() => <div />}</Presence>
+      </React.Profiler>,
+    );
+    expect(commits).toBe(1);
+  });
 
   it('always renders the child when using a render function', () => {
     const { queryByRole, rerender } = render(
