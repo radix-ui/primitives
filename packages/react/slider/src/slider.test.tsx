@@ -1167,6 +1167,14 @@ describe('Slider.Range', () => {
       expect(renderRange({ defaultValue: [-50] }, 0)).toEqual(['25%', '50%']);
     });
 
+    it('has no width when the thumb is at `origin`', () => {
+      expect(renderRange({ defaultValue: [0] }, 0)).toEqual(['50%', '50%']);
+    });
+
+    it('clamps an `origin` outside of `min` and `max`', () => {
+      expect(renderRange({ defaultValue: [50] }, 200)).toEqual(['75%', '0%']);
+    });
+
     it('follows `inverted`', () => {
       expect(renderRange({ defaultValue: [50], inverted: true }, 0)).toEqual(['25%', '50%']);
     });
