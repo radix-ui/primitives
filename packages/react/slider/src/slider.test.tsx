@@ -554,15 +554,14 @@ describe('Slider', () => {
         </Slider.Root>,
       );
 
-  screen.getAllByRole('slider')[1]!.focus();
+      screen.getAllByRole('slider')[1]!.focus();
 
-  for (let i = 0; i < 20; i++) {
-    await user.keyboard('{ArrowLeft}');
-  }
+      for (let i = 0; i < 20; i++) {
+        await user.keyboard('{ArrowLeft}');
+      }
 
-  expect(getThumbValues()).toEqual([10, 10]);
-});
-
+      expect(getThumbValues()).toEqual([10, 10]);
+    });
 
     it('prevents a thumb from crossing its neighbor when set', async () => {
       const user = userEvent.setup();
