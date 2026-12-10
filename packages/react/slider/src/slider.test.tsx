@@ -267,6 +267,86 @@ describe('Slider', () => {
     });
   });
 
+  // Regression tests for https://github.com/radix-ui/primitives/issues/1760
+  describe('when pointer capture is lost during a drag', () => {
+    it('calls `onValueCommit` when capture is lost before `pointerup`', () => {
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[50]} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // With a width of 100 over the [0, 100] range, each pixel equals one unit
+      // of value.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      shimPointerCapture(slider);
+
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 50 });
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 70 });
+      // Browsers can revoke capture without ever firing `pointerup` when the
+      // pointer is released outside of the window.
+      fireEvent.lostPointerCapture(slider, { pointerId: 1 });
+
+      expect(handleValueCommit).toHaveBeenCalledExactlyOnceWith([70]);
+    });
+
+    it('calls `onValueCommit` when a touch drag is cancelled', () => {
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[50]} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // With a width of 100 over the [0, 100] range, each pixel equals one unit
+      // of value.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      shimPointerCapture(slider);
+
+      fireEvent.pointerDown(slider, { pointerId: 1, pointerType: 'touch', clientX: 50 });
+      fireEvent.pointerMove(slider, { pointerId: 1, pointerType: 'touch', clientX: 70 });
+      fireEvent.pointerCancel(slider, { pointerId: 1, pointerType: 'touch' });
+      fireEvent.lostPointerCapture(slider, { pointerId: 1, pointerType: 'touch' });
+
+      expect(handleValueCommit).toHaveBeenCalledExactlyOnceWith([70]);
+    });
+
+    it('calls `onValueCommit` once when capture is lost after `pointerup`', () => {
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[50]} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // With a width of 100 over the [0, 100] range, each pixel equals one unit
+      // of value.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      shimPointerCapture(slider);
+
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 50 });
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 70 });
+      fireEvent.pointerUp(slider, { pointerId: 1, clientX: 70 });
+      // Releasing capture in `pointerup` makes browsers fire `lostpointercapture` afterwards.
+      fireEvent.lostPointerCapture(slider, { pointerId: 1 });
+
+      expect(handleValueCommit).toHaveBeenCalledExactlyOnceWith([70]);
+    });
+  });
+
   // Regression tests for https://github.com/radix-ui/primitives/issues/4280
   describe('Home and End keys on a range slider', () => {
     it('moves the focused second thumb to the minimum and follows it with focus', async () => {
