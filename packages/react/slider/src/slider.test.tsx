@@ -93,6 +93,65 @@ describe('Slider', () => {
     expect(getThumbValue()).toBe(0.1);
   });
 
+  it.each([
+    { min: -0.5, step: 1, expected: 0.5 },
+    { min: 1.5e-7, step: 1e-7, expected: 2.5e-7 },
+  ])(
+    'steps from $min by $step without losing the minimum precision',
+    async ({ min, step, expected }) => {
+      const user = userEvent.setup();
+      const onValueChange = vi.fn();
+      const onValueCommit = vi.fn();
+
+      render(
+        <form data-testid="form">
+          <Slider.Root
+            min={min}
+            max={min + step * 10}
+            step={step}
+            name="amount"
+            defaultValue={[min]}
+            onValueChange={onValueChange}
+            onValueCommit={onValueCommit}
+          >
+            <Slider.Thumb />
+          </Slider.Root>
+        </form>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+
+      expect(getThumbValue()).toBe(expected);
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith([expected]);
+      expect(onValueCommit).toHaveBeenCalledExactlyOnceWith([expected]);
+      expect(new FormData(screen.getByTestId('form') as HTMLFormElement).get('amount')).toBe(
+        String(expected),
+      );
+
+      await user.keyboard('{ArrowLeft}');
+      expect(getThumbValue()).toBe(min);
+    },
+  );
+
+  it('keeps fractional bounds for Home, End and large keyboard steps', async () => {
+    const user = userEvent.setup();
+    render(
+      <Slider.Root min={0.5} max={20.5} step={1} defaultValue={[1.5]}>
+        <Slider.Thumb />
+      </Slider.Root>,
+    );
+    screen.getByRole('slider').focus();
+    await user.keyboard('{Home}{ArrowLeft}');
+    expect(getThumbValue()).toBe(0.5);
+    await user.keyboard('{PageUp}');
+    expect(getThumbValue()).toBe(10.5);
+    await user.keyboard('{End}{ArrowRight}');
+    expect(getThumbValue()).toBe(20.5);
+    await user.keyboard('{Shift>}{ArrowLeft}{/Shift}');
+    expect(getThumbValue()).toBe(10.5);
+  });
+
   // https://github.com/radix-ui/primitives/issues/3041
   describe('when the value is off the step grid', () => {
     it('snaps to the next aligned value on arrow up without skipping a step', async () => {
