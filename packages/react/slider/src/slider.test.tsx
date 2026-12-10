@@ -34,6 +34,65 @@ describe('Slider', () => {
     expect(getThumbValue()).toBeCloseTo(0.1, 10);
   });
 
+  it('preserves a fractional minimum when stepping with arrow keys', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <Slider.Root defaultValue={[0.025]} min={0.025} max={0.525} step={0.05}>
+        <Slider.Track>
+          <Slider.Range />
+        </Slider.Track>
+        <Slider.Thumb />
+      </Slider.Root>,
+    );
+
+    await user.tab();
+    await user.keyboard('{ArrowRight}');
+    expect(getThumbValue()).toBe(0.075);
+
+    await user.keyboard('{ArrowRight}');
+    expect(getThumbValue()).toBe(0.125);
+
+    await user.keyboard('{ArrowLeft}');
+    expect(getThumbValue()).toBe(0.075);
+  });
+
+  it('snaps a track click to a step offset from a fractional minimum', () => {
+    render(
+      <Slider.Root data-testid="root" defaultValue={[0.025]} min={0.025} max={0.525} step={0.05}>
+        <Slider.Track>
+          <Slider.Range />
+        </Slider.Track>
+        <Slider.Thumb />
+      </Slider.Root>,
+    );
+
+    const root = screen.getByTestId('root');
+    shimBoundingClientRect(root, { width: 100, height: 10, right: 100, bottom: 10 });
+    shimPointerCapture(root);
+    fireEvent.pointerDown(root, { pointerId: 1, clientX: 10 });
+    fireEvent.pointerUp(root, { pointerId: 1, clientX: 10 });
+
+    expect(getThumbValue()).toBe(0.075);
+  });
+
+  it('keeps finite steps when scaling by the minimum precision would overflow', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <Slider.Root defaultValue={[1e-309]} min={1e-309} max={1} step={0.1}>
+        <Slider.Track>
+          <Slider.Range />
+        </Slider.Track>
+        <Slider.Thumb />
+      </Slider.Root>,
+    );
+
+    await user.tab();
+    await user.keyboard('{ArrowRight}');
+    expect(getThumbValue()).toBe(0.1);
+  });
+
   // https://github.com/radix-ui/primitives/issues/3041
   describe('when the value is off the step grid', () => {
     it('snaps to the next aligned value on arrow up without skipping a step', async () => {
@@ -205,6 +264,121 @@ describe('Slider', () => {
       fireEvent.pointerUp(slider, { pointerId: 1, clientX: 70 });
 
       expect(handleValueCommit).not.toHaveBeenCalled();
+    });
+  });
+
+  // Regression tests for https://github.com/radix-ui/primitives/issues/4280
+  describe('Home and End keys on a range slider', () => {
+    it('moves the focused second thumb to the minimum and follows it with focus', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root defaultValue={[20, 80]} min={0} max={100} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      const [firstThumb, secondThumb] = screen.getAllByRole('slider');
+      await user.tab();
+      await user.tab();
+      expect(secondThumb).toHaveFocus();
+
+      await user.keyboard('{Home}');
+
+      expect(getThumbValues()).toEqual([0, 20]);
+      expect(firstThumb).toHaveFocus();
+      expect(handleValueCommit).toHaveBeenCalledExactlyOnceWith([0, 20]);
+    });
+
+    it('moves the focused first thumb to the maximum and follows it with focus', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root defaultValue={[20, 80]} min={0} max={100} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      const [firstThumb, secondThumb] = screen.getAllByRole('slider');
+      await user.tab();
+      expect(firstThumb).toHaveFocus();
+
+      await user.keyboard('{End}');
+
+      expect(getThumbValues()).toEqual([80, 100]);
+      expect(secondThumb).toHaveFocus();
+      expect(handleValueCommit).toHaveBeenCalledExactlyOnceWith([80, 100]);
+    });
+
+    it('keeps focus on the second thumb and respects the minimum gap on Home', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root
+          defaultValue={[20, 80]}
+          min={0}
+          max={100}
+          minStepsBetweenThumbs={5}
+          preserveThumbOrder
+          onValueCommit={handleValueCommit}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      const [, secondThumb] = screen.getAllByRole('slider');
+      await user.tab();
+      await user.tab();
+      expect(secondThumb).toHaveFocus();
+
+      await user.keyboard('{Home}');
+
+      expect(getThumbValues()).toEqual([20, 25]);
+      expect(secondThumb).toHaveFocus();
+      expect(handleValueCommit).toHaveBeenCalledExactlyOnceWith([20, 25]);
+    });
+
+    it('keeps focus on the first thumb and respects the minimum gap on End', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root
+          defaultValue={[20, 80]}
+          min={0}
+          max={100}
+          minStepsBetweenThumbs={5}
+          preserveThumbOrder
+          onValueCommit={handleValueCommit}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      const [firstThumb] = screen.getAllByRole('slider');
+      await user.tab();
+      expect(firstThumb).toHaveFocus();
+
+      await user.keyboard('{End}');
+
+      expect(getThumbValues()).toEqual([75, 80]);
+      expect(firstThumb).toHaveFocus();
+      expect(handleValueCommit).toHaveBeenCalledExactlyOnceWith([75, 80]);
     });
   });
 

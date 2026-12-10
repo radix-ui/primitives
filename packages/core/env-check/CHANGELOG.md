@@ -1,5 +1,9 @@
 # @radix-ui/env-check
 
+## 0.0.4
+
+- Added `src` directory to published files for sourcemap support.
+
 ## 0.0.3
 
 ### > [!WARNING]

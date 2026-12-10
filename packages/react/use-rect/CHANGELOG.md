@@ -1,5 +1,10 @@
 # @radix-ui/react-use-rect
 
+## 1.1.7
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/rect@1.1.6`
+
 ## 1.1.6
 
 ### > [!WARNING]

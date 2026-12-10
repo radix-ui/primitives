@@ -1,5 +1,10 @@
 # @radix-ui/react-slot
 
+## 1.5.3
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/utils@0.0.5`
+
 ## 1.5.2
 
 - Updated dependencies: `@radix-ui/utils@0.0.4`

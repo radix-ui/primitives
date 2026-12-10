@@ -1,5 +1,10 @@
 # @radix-ui/react-accessible-icon
 
+## 1.2.3
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-visually-hidden@1.2.16`
+
 ## 1.2.2
 
 - Updated dependencies: `@radix-ui/react-visually-hidden@1.2.15`

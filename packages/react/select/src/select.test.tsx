@@ -74,6 +74,25 @@ describe('aria-controls', () => {
   });
 });
 
+describe('given a closed Select with popper positioning', () => {
+  afterEach(cleanup);
+
+  it('positions the content against the trigger once it opens', async () => {
+    const { rerender } = render(<SelectTest open={false} />);
+    await act(async () => {});
+    const getBoundingClientRect = vi.spyOn(
+      screen.getByRole('combobox', { name: 'Choice' }),
+      'getBoundingClientRect',
+    );
+
+    rerender(<SelectTest open />);
+    await act(async () => {});
+
+    expect(screen.getByRole('listbox')).toBeVisible();
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
+});
+
 describe('clearing an optional value (#2706)', () => {
   afterEach(cleanup);
 
@@ -232,6 +251,33 @@ describe('given all select items are disabled', () => {
     await waitFor(() => {
       expect(content.parentElement?.style.minWidth).not.toBe('');
     });
+  });
+});
+
+describe('given `collisionStrategy` with item-aligned positioning', () => {
+  afterEach(cleanup);
+
+  it('does not render the Popper-only prop onto the content element', async () => {
+    render(
+      <Select.Root defaultOpen>
+        <Select.Trigger aria-label="Choice">
+          <Select.Value placeholder="Pick one" />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content position="item-aligned" collisionStrategy="shift">
+            <Select.Viewport>
+              <Select.Item value="a">
+                <Select.ItemText>Option A</Select.ItemText>
+              </Select.Item>
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+
+    const content = await waitFor(() => screen.getByRole('listbox'));
+    expect(content).not.toHaveAttribute('collisionstrategy');
+    expect(content).not.toHaveAttribute('collisionStrategy');
   });
 });
 
@@ -2044,3 +2090,35 @@ function cleanupModal() {
   // restores it on close.
   document.body.style.pointerEvents = '';
 }
+
+describe('disabling an open select', () => {
+  afterEach(cleanup);
+
+  it.each([false, true])('disables options with controlled open = %s', async (controlledOpen) => {
+    const onValueChange = vi.fn();
+    const openProps = controlledOpen ? { open: true } : { defaultOpen: true };
+    const { rerender } = render(
+      <SelectTest {...openProps} defaultValue="apple" onValueChange={onValueChange} />,
+    );
+    const banana = await waitFor(() =>
+      screen.getByRole('option', { name: 'Banana', hidden: true }),
+    );
+
+    rerender(
+      <SelectTest {...openProps} defaultValue="apple" disabled onValueChange={onValueChange} />,
+    );
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(banana).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(banana);
+    fireEvent.pointerDown(banana, { pointerType: 'mouse' });
+    fireEvent.pointerUp(banana, { pointerType: 'mouse' });
+    fireEvent.keyDown(banana, { key: 'Enter' });
+    expect(onValueChange).not.toHaveBeenCalled();
+
+    rerender(<SelectTest {...openProps} defaultValue="apple" onValueChange={onValueChange} />);
+    expect(banana).not.toHaveAttribute('aria-disabled');
+    fireEvent.pointerDown(banana, { pointerType: 'mouse' });
+    fireEvent.pointerUp(banana, { pointerType: 'mouse' });
+    expect(onValueChange).toHaveBeenCalledWith('banana');
+  });
+});

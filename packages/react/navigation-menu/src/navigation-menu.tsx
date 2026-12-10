@@ -147,7 +147,7 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
     const openTimerRef = React.useRef(0);
     const closeTimerRef = React.useRef(0);
     const skipDelayTimerRef = React.useRef(0);
-    const [isOpenDelayed, setIsOpenDelayed] = React.useState(true);
+    const isOpenDelayedRef = React.useRef(true);
     const [value, setValue] = useControllableState({
       prop: valueProp,
       onChange: (value) => {
@@ -156,11 +156,13 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
 
         if (isOpen) {
           window.clearTimeout(skipDelayTimerRef.current);
-          if (hasSkipDelayDuration) setIsOpenDelayed(false);
+          if (hasSkipDelayDuration) {
+            isOpenDelayedRef.current = false;
+          }
         } else {
           window.clearTimeout(skipDelayTimerRef.current);
           skipDelayTimerRef.current = window.setTimeout(
-            () => setIsOpenDelayed(true),
+            () => (isOpenDelayedRef.current = true),
             skipDelayDuration,
           );
         }
@@ -221,7 +223,7 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
         onTriggerEnter={(itemValue) => {
           if (activationMode === ActivationMode.Automatic) {
             window.clearTimeout(openTimerRef.current);
-            if (isOpenDelayed) {
+            if (isOpenDelayedRef.current) {
               handleDelayedOpen(itemValue);
             } else {
               handleOpen(itemValue);

@@ -180,7 +180,7 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
     }
 
     function updateValues(value: number, atIndex: number, { commit } = { commit: false }) {
-      const decimalCount = getDecimalCount(step);
+      const decimalCount = Math.max(getDecimalCount(min), getDecimalCount(step));
       const snapToStep = roundValue(Math.round((value - min) / step) * step + min, decimalCount);
       const nextValue = clamp(snapToStep, [min, max]);
       const minStepsDistance = minStepsBetweenThumbs * step;
@@ -267,13 +267,13 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
               onHomeKeyDown={() => {
                 if (!disabled) {
                   isKeyboardInteractionRef.current = true;
-                  updateValues(min, 0, { commit: true });
+                  updateValues(min, valueIndexToChangeRef.current, { commit: true });
                 }
               }}
               onEndKeyDown={() => {
                 if (!disabled) {
                   isKeyboardInteractionRef.current = true;
-                  updateValues(max, values.length - 1, { commit: true });
+                  updateValues(max, valueIndexToChangeRef.current, { commit: true });
                 }
               }}
               onStepKeyDown={({ event, direction: stepDirection }) => {
@@ -1029,7 +1029,8 @@ function getDecimalCount(value: number) {
 
 function roundValue(value: number, decimalCount: number) {
   const rounder = Math.pow(10, decimalCount);
-  return Math.round(value * rounder) / rounder;
+  const scaled = value * rounder;
+  return Number.isFinite(scaled) ? Math.round(scaled) / rounder : value;
 }
 
 function getNextStepValue(
@@ -1046,7 +1047,7 @@ function getNextStepValue(
     multiplier: number;
   },
 ) {
-  const decimalCount = getDecimalCount(step);
+  const decimalCount = Math.max(getDecimalCount(min), getDecimalCount(step));
   const stepsFromMin = (value - min) / step;
   const nearestSteps = Math.round(stepsFromMin);
   const isAligned =

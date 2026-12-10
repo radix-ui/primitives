@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/react-id",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -34,7 +34,8 @@
     "lint": "oxlint --max-warnings 0 src",
     "clean": "rm -rf dist",
     "reset": "rm -rf dist node_modules",
-    "types:check:pkg": "tsc --noEmit",
+    "types:check:pkg": "tsc --noEmit -p tsconfig.lib.json",
+    "types:check:test": "tsc --noEmit -p tsconfig.test.json",
     "build": "radix-build"
   },
   "devDependencies": {

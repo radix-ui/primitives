@@ -47,4 +47,36 @@ test.describe('Popper', () => {
         .toBeGreaterThan(300);
     });
   });
+  // Regression test for https://github.com/radix-ui/primitives/issues/2842
+  test.describe('given content that collides with the bottom of the viewport', () => {
+    test.beforeEach(async ({ page }) => {
+      await visitPopperStory(page, 'collision-strategy');
+    });
+
+    test('flips the content to the opposite side by default', async ({ page }) => {
+      const anchor = page.getByTestId('flip-anchor');
+      const content = page.getByTestId('flip-content');
+
+      await expect(content).toHaveAttribute('data-side', 'top');
+
+      const anchorBox = await anchor.boundingBox();
+      const contentBox = await content.boundingBox();
+      expect(contentBox!.y + contentBox!.height).toBeLessThanOrEqual(anchorBox!.y);
+    });
+
+    test('keeps the content on its side and shifts it into view when `collisionStrategy` is "shift"', async ({
+      page,
+    }) => {
+      const anchor = page.getByTestId('shift-anchor');
+      const content = page.getByTestId('shift-content');
+
+      await expect(content).toHaveAttribute('data-side', 'bottom');
+
+      const viewport = page.viewportSize()!;
+      const anchorBox = await anchor.boundingBox();
+      const contentBox = await content.boundingBox();
+      expect(contentBox!.y + contentBox!.height).toBeLessThanOrEqual(viewport.height);
+      expect(contentBox!.y).toBeLessThan(anchorBox!.y + anchorBox!.height);
+    });
+  });
 });

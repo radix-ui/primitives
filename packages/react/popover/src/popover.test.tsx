@@ -1,6 +1,6 @@
 import * as React from 'react';
 import type { RenderResult } from '@testing-library/react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import * as Popover from './popover';
 
@@ -173,6 +173,43 @@ describe('given a Popover with `asChild` on the Content', () => {
       expect(onClick).toHaveBeenCalledTimes(1);
     },
   );
+});
+
+describe('given a closed Popover', () => {
+  afterEach(cleanupModal);
+
+  it('positions the content against the trigger once it opens', async () => {
+    render(<PopoverTest />);
+    await act(async () => {});
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    const getBoundingClientRect = vi.spyOn(trigger, 'getBoundingClientRect');
+
+    fireEvent.click(trigger);
+    await act(async () => {});
+
+    expect(screen.getByText(CONTENT_TEXT)).toBeVisible();
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
+
+  it('positions the content against a custom anchor once it opens', async () => {
+    render(
+      <Popover.Root>
+        <Popover.Trigger>{TRIGGER_TEXT}</Popover.Trigger>
+        <Popover.Anchor>Anchor</Popover.Anchor>
+        <Popover.Portal>
+          <Popover.Content>{CONTENT_TEXT}</Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+    const getBoundingClientRect = vi.spyOn(screen.getByText('Anchor'), 'getBoundingClientRect');
+
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    await act(async () => {});
+
+    expect(screen.getByText(CONTENT_TEXT)).toBeVisible();
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
 });
 
 describe('Popover.Anchor', () => {

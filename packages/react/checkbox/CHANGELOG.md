@@ -1,5 +1,10 @@
 # @radix-ui/react-checkbox
 
+## 1.4.4
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/react-context@1.3.2`, `@radix-ui/react-presence@1.1.13`, `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-use-controllable-state@1.3.3`, `@radix-ui/react-use-is-hydrated@0.1.5`, `@radix-ui/react-use-size@1.1.7`, `@radix-ui/utils@0.0.5`
+
 ## 1.4.3
 
 - Improved the performance of mounting `Checkbox`, `RadioGroup` and `Switch` outside of forms. The hidden form input is no longer mounted and immediately removed on client renders.

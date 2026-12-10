@@ -1,5 +1,10 @@
 # @radix-ui/react-primitive
 
+## 2.2.3
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-slot@1.5.3`
+
 ## 2.2.2
 
 - Updated dependencies: `@radix-ui/react-slot@1.5.2`
