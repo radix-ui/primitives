@@ -126,10 +126,6 @@ const PopperAnchor = /* @__PURE__ */ React.forwardRef<PopperAnchorElement, Poppe
       }
     });
 
-    // Forget the registered virtual anchor when effects are torn down (e.g. an
-    // `<Activity>` hide), so it is registered again when they re-run. Another
-    // anchor may have taken over in between.
-    // see https://github.com/radix-ui/primitives/issues/4331
     React.useEffect(() => {
       return () => {
         anchorRef.current = null;
