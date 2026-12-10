@@ -15,7 +15,7 @@ export {
   ItemTrigger as unstable_ItemTrigger,
   ItemBubbleInput as unstable_ItemBubbleInput,
   Indicator,
-} from './radio-group';
+} from './radio-group.js';
 export type {
   RadioGroupProps,
   RadioGroupItemProps,
@@ -23,4 +23,4 @@ export type {
   RadioGroupItemTriggerProps as unstable_RadioGroupItemTriggerProps,
   RadioGroupItemBubbleInputProps as unstable_RadioGroupItemBubbleInputProps,
   RadioGroupIndicatorProps,
-} from './radio-group';
+} from './radio-group.js';

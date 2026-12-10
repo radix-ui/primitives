@@ -1,5 +1,14 @@
 # @radix-ui/react-id
 
+## 1.1.6
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.6`
+
+## 1.1.5
+
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.5`
+
 ## 1.1.4
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.

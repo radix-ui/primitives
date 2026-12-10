@@ -1,6 +1,6 @@
 {
   "name": "radix-ui",
-  "version": "1.8.1",
+  "version": "1.8.4",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -35,11 +35,21 @@
         }
       },
       "./package.json": "./package.json"
+    },
+    "typesVersions": {
+      "*": {
+        "*": [
+          "./dist/*.d.ts",
+          "./*"
+        ]
+      }
     }
   },
   "files": [
     "dist",
     "src",
+    "!src/**/*.test.*",
+    "!src/**/__snapshots__",
     "README.md"
   ],
   "sideEffects": false,
@@ -47,14 +57,13 @@
     "lint": "oxlint --max-warnings 0 src",
     "clean": "rm -rf dist",
     "reset": "rm -rf dist node_modules",
-    "typecheck": "tsc --noEmit",
+    "types:check:pkg": "tsc --noEmit",
     "build:esm": "tsc",
     "build:cjs": "tsc --module commonjs --moduleResolution node --outDir dist/cjs",
     "// build": "pnpm run --parallel \"/^build:.*/\"",
     "build": "radix-build"
   },
   "dependencies": {
-    "@radix-ui/primitive": "workspace:*",
     "@radix-ui/react-accessible-icon": "workspace:*",
     "@radix-ui/react-accordion": "workspace:*",
     "@radix-ui/react-alert-dialog": "workspace:*",
@@ -108,7 +117,8 @@
     "@radix-ui/react-use-is-hydrated": "workspace:*",
     "@radix-ui/react-use-layout-effect": "workspace:*",
     "@radix-ui/react-use-size": "workspace:*",
-    "@radix-ui/react-visually-hidden": "workspace:*"
+    "@radix-ui/react-visually-hidden": "workspace:*",
+    "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {
     "@repo/builder": "workspace:*",

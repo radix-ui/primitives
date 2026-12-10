@@ -17,7 +17,7 @@ export {
   ThumbProvider as unstable_ThumbProvider,
   ThumbTrigger as unstable_ThumbTrigger,
   BubbleInput as unstable_BubbleInput,
-} from './slider';
+} from './slider.js';
 export type {
   SliderProps,
   SliderTrackProps,
@@ -26,4 +26,4 @@ export type {
   SliderThumbProviderProps as unstable_SliderThumbProviderProps,
   SliderThumbTriggerProps as unstable_SliderThumbTriggerProps,
   SliderBubbleInputProps as unstable_SliderBubbleInputProps,
-} from './slider';
+} from './slider.js';

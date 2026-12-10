@@ -7,5 +7,5 @@ export {
   //
   Root,
   Indicator,
-} from './progress';
-export type { ProgressProps, ProgressIndicatorProps } from './progress';
+} from './progress.js';
+export type { ProgressProps, ProgressIndicatorProps } from './progress.js';

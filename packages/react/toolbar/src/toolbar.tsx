@@ -1,5 +1,4 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/primitive';
 import { createContextScope } from '@radix-ui/react-context';
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
 import { createRovingFocusGroupScope } from '@radix-ui/react-roving-focus';
@@ -8,8 +7,8 @@ import * as SeparatorPrimitive from '@radix-ui/react-separator';
 import * as ToggleGroupPrimitive from '@radix-ui/react-toggle-group';
 import { createToggleGroupScope } from '@radix-ui/react-toggle-group';
 import { useDirection } from '@radix-ui/react-direction';
-
 import type { Scope } from '@radix-ui/react-context';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 
 /* -------------------------------------------------------------------------------------------------
  * Toolbar

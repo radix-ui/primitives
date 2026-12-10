@@ -1,5 +1,18 @@
 # @radix-ui/react-tabs
 
+## 1.2.4
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-context@1.3.2`, `@radix-ui/react-direction@1.2.2`, `@radix-ui/react-id@1.1.6`, `@radix-ui/react-presence@1.1.13`, `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-roving-focus@1.2.4`, `@radix-ui/react-use-controllable-state@1.3.3`, `@radix-ui/utils@0.0.5`
+
+## 1.2.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-roving-focus@1.2.3`, `@radix-ui/react-use-controllable-state@1.3.2`, `@radix-ui/react-primitive@2.2.2`
+
+## 1.2.2
+
+- Updated dependencies: `@radix-ui/react-use-controllable-state@1.3.1`, `@radix-ui/primitive@1.2.1`, `@radix-ui/react-context@1.3.1`, `@radix-ui/react-direction@1.2.1`, `@radix-ui/react-id@1.1.5`, `@radix-ui/react-presence@1.1.12`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-roving-focus@1.2.2`
+
 ## 1.2.1
 
 - Fixed a type regression where callback props that were previously declared as methods rejected handlers whose parameter is narrower than the prop's.

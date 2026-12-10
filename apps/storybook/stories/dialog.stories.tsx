@@ -517,6 +517,7 @@ export const Cypress = () => {
   const [animated, setAnimated] = React.useState(false);
   const [count, setCount] = React.useState(0);
   const [hasDestroyButton, setHasDestroyButton] = React.useState(true);
+  const [isHintVisible, setIsHintVisible] = React.useState(false);
 
   return (
     <>
@@ -542,6 +543,14 @@ export const Cypress = () => {
                 </button>
               </div>
             )}
+            <input
+              type="text"
+              aria-label="field with hint"
+              onFocus={() => setIsHintVisible(true)}
+              onBlur={() => setIsHintVisible(false)}
+            />
+            {isHintVisible && <p>hint</p>}
+            <input type="text" aria-label="next field" />
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>

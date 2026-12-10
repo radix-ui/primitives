@@ -1,5 +1,18 @@
 # @radix-ui/react-use-controllable-state
 
+## 1.3.3
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.6`, `@radix-ui/utils@0.0.5`, `@radix-ui/react-use-effect-event@0.0.7`
+
+## 1.3.2
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`
+
+## 1.3.1
+
+- Updated dependencies: `@radix-ui/env-check@0.0.2`, `@radix-ui/primitive@1.2.1`, `@radix-ui/react-use-effect-event@0.0.6`, `@radix-ui/react-use-layout-effect@1.1.5`
+
 ## 1.3.0
 
 - Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.

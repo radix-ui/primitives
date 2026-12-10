@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/env-check",
-  "version": "0.0.1",
+  "version": "0.0.4",
   "license": "MIT",
   "exports": {
     "./is-development": "./src/internal/is-development.true.ts"
@@ -39,11 +39,20 @@
           }
         }
       }
+    },
+    "typesVersions": {
+      "*": {
+        "is-development": [
+          "./dist/internal/is-development.false.d.ts"
+        ]
+      }
     }
   },
   "files": [
     "dist",
     "src",
+    "!src/**/*.test.*",
+    "!src/**/__snapshots__",
     "README.md"
   ],
   "sideEffects": false,
@@ -51,7 +60,7 @@
     "lint": "oxlint --max-warnings 0 src",
     "clean": "rm -rf dist",
     "reset": "rm -rf dist node_modules",
-    "typecheck": "tsc --noEmit",
+    "types:check:pkg": "tsc --noEmit",
     "build": "radix-build"
   },
   "devDependencies": {

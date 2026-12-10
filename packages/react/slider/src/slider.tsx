@@ -1,6 +1,5 @@
 import * as React from 'react';
-import { clamp } from '@radix-ui/number';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
@@ -8,8 +7,8 @@ import { useDirection } from '@radix-ui/react-direction';
 import { useSize } from '@radix-ui/react-use-size';
 import { Primitive } from '@radix-ui/react-primitive';
 import { createCollection } from '@radix-ui/react-collection';
-
 import type { Scope } from '@radix-ui/react-context';
+import { clamp } from '@radix-ui/utils/math';
 
 const Orientation = {
   Vertical: 'vertical',
@@ -268,13 +267,13 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
               onHomeKeyDown={() => {
                 if (!disabled) {
                   isKeyboardInteractionRef.current = true;
-                  updateValues(min, 0, { commit: true });
+                  updateValues(min, valueIndexToChangeRef.current, { commit: true });
                 }
               }}
               onEndKeyDown={() => {
                 if (!disabled) {
                   isKeyboardInteractionRef.current = true;
-                  updateValues(max, values.length - 1, { commit: true });
+                  updateValues(max, valueIndexToChangeRef.current, { commit: true });
                 }
               }}
               onStepKeyDown={({ event, direction: stepDirection }) => {

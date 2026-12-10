@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Portal } from 'radix-ui';
-import { CustomPortalContainer } from './custom-portal-container';
-import { ConditionalPortal } from './conditional-portal';
+import { CustomPortalContainer } from './custom-portal-container.js';
+import { ConditionalPortal } from './conditional-portal.js';
 
 export default function Page() {
   return (

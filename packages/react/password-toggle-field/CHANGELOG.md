@@ -1,5 +1,17 @@
 # @radix-ui/react-password-toggle-field
 
+## 0.2.4
+
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/react-context@1.3.2`, `@radix-ui/react-id@1.1.6`, `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-use-controllable-state@1.3.3`, `@radix-ui/react-use-is-hydrated@0.1.5`, `@radix-ui/utils@0.0.5`, `@radix-ui/react-use-effect-event@0.0.7`
+
+## 0.2.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-use-controllable-state@1.3.2`, `@radix-ui/react-primitive@2.2.2`
+
+## 0.2.2
+
+- Updated dependencies: `@radix-ui/react-use-controllable-state@1.3.1`, `@radix-ui/env-check@0.0.2`, `@radix-ui/primitive@1.2.1`, `@radix-ui/react-context@1.3.1`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-id@1.1.5`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-effect-event@0.0.6`, `@radix-ui/react-use-is-hydrated@0.1.4`
+
 ## 0.2.1
 
 - Fixed a type regression where callback props that were previously declared as methods rejected handlers whose parameter is narrower than the prop's.

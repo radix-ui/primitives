@@ -11,5 +11,5 @@ export {
   List,
   Trigger,
   Content,
-} from './tabs';
-export type { TabsProps, TabsListProps, TabsTriggerProps, TabsContentProps } from './tabs';
+} from './tabs.js';
+export type { TabsProps, TabsListProps, TabsTriggerProps, TabsContentProps } from './tabs.js';

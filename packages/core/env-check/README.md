@@ -1,3 +1,4 @@
 # `env-check`
 
-This is an internal utility, not intended for public usage.
+> [!WARNING]
+> This package is deprecated and no longer maintained. Do not use it internally or externally.

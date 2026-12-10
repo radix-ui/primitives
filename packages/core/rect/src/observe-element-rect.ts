@@ -1,14 +1,16 @@
 // Adapted from https://github.com/reach/observe-rect/tree
 // MIT license, React Training
 
-type Measurable = { getBoundingClientRect(): DOMRect };
+/** @deprecated */
+export type Measurable = { getBoundingClientRect(): DOMRect };
 
 /**
  * Observes an element's rectangle on screen (getBoundingClientRect)
  * This is useful to track elements on the screen and attach other elements
  * that might be in different layers, etc.
+ * @deprecated
  */
-function observeElementRect(
+export function observeElementRect(
   /** The element whose rect to observe */
   elementToObserve: Measurable,
   /** The callback which will be called when the rect changes */
@@ -104,6 +106,3 @@ function rectEquals(rect1: DOMRect, rect2: DOMRect) {
     rect1.left === rect2.left
   );
 }
-
-export { observeElementRect };
-export type { Measurable };

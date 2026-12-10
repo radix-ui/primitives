@@ -5,4 +5,4 @@ export {
   Root,
   //
   useFocusGuards,
-} from './focus-guards';
+} from './focus-guards.js';

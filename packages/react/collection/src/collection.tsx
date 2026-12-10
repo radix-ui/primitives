@@ -3,8 +3,8 @@ import { createContextScope } from '@radix-ui/react-context';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createSlot, type Slot } from '@radix-ui/react-slot';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import type { EntryOf } from './ordered-dictionary';
-import { OrderedDict, type ReadOnlyOrderedDict } from './ordered-dictionary';
+import type { EntryOf } from './ordered-dictionary.js';
+import { OrderedDict, type ReadOnlyOrderedDict } from './ordered-dictionary.js';
 
 type SlotProps = React.ComponentPropsWithoutRef<typeof Slot>;
 type CollectionElement = HTMLElement;

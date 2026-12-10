@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useIsHydrated as useIsHydratedLegacy } from './use-is-hydrated-legacy';
+import { useIsHydrated as useIsHydratedLegacy } from './use-is-hydrated-legacy.js';
 
 const useReactSyncExternalStore: typeof React.useSyncExternalStore | undefined = (React as any)[
   ' useSyncExternalStore '.trim().toString()

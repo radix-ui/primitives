@@ -20,7 +20,6 @@ import { useSize } from '@radix-ui/react-use-size';
 
 import type { Placement, Middleware } from '@floating-ui/react-dom';
 import type { Scope } from '@radix-ui/react-context';
-import type { Measurable } from '@radix-ui/rect';
 
 const SIDE_OPTIONS = ['top', 'right', 'bottom', 'left'] as const;
 const ALIGN_OPTIONS = ['start', 'center', 'end'] as const;
@@ -33,12 +32,18 @@ const Sticky = {
   Always: 'always',
 } as const;
 
+const CollisionStrategy = {
+  Flip: 'flip',
+  Shift: 'shift',
+} as const;
+
 const UpdatePositionStrategy = {
   Optimized: 'optimized',
   Always: 'always',
 } as const;
 
 type Sticky = (typeof Sticky)[keyof typeof Sticky];
+type CollisionStrategy = (typeof CollisionStrategy)[keyof typeof CollisionStrategy];
 type UpdatePositionStrategy = (typeof UpdatePositionStrategy)[keyof typeof UpdatePositionStrategy];
 
 /* -------------------------------------------------------------------------------------------------
@@ -50,9 +55,12 @@ const POPPER_NAME = 'Popper';
 type ScopedProps<P> = P & { __scopePopper?: Scope | undefined };
 const [createPopperContext, createPopperScope] = createContextScope(POPPER_NAME);
 
+type AnchorChangeListener = (anchor: Measurable | null) => void;
+
 type PopperContextValue = {
-  anchor: Measurable | null;
+  anchorRef: React.RefObject<Measurable | null>;
   onAnchorChange(anchor: Measurable | null): void;
+  subscribeToAnchorChange(listener: AnchorChangeListener): () => void;
   placementState: Placement | undefined;
   setPlacementState: React.Dispatch<React.SetStateAction<Placement | undefined>>;
 };
@@ -63,13 +71,40 @@ interface PopperProps {
 }
 const Popper: React.FC<PopperProps> = (props: ScopedProps<PopperProps>) => {
   const { __scopePopper, children } = props;
-  const [anchor, setAnchor] = React.useState<Measurable | null>(null);
+  // The anchor is stored in a ref rather than state so that registering an
+  // anchor never schedules a render. Only a mounted `PopperContent` needs the
+  // anchor.
+  // see https://github.com/radix-ui/primitives/issues/3858
+  const anchorRef = React.useRef<Measurable | null>(null);
+  const [anchorChangeListeners] = React.useState(() => new Set<AnchorChangeListener>());
   const [placementState, setPlacementState] = React.useState<Placement | undefined>(undefined);
+
+  const onAnchorChange = React.useCallback(
+    (anchor: Measurable | null) => {
+      anchorRef.current = anchor;
+      for (const listener of anchorChangeListeners) {
+        listener(anchor);
+      }
+    },
+    [anchorChangeListeners],
+  );
+
+  const subscribeToAnchorChange = React.useCallback(
+    (listener: AnchorChangeListener) => {
+      anchorChangeListeners.add(listener);
+      return () => {
+        anchorChangeListeners.delete(listener);
+      };
+    },
+    [anchorChangeListeners],
+  );
+
   return (
     <PopperProvider
       scope={__scopePopper}
-      anchor={anchor}
-      onAnchorChange={setAnchor}
+      anchorRef={anchorRef}
+      onAnchorChange={onAnchorChange}
+      subscribeToAnchorChange={subscribeToAnchorChange}
       placementState={placementState}
       setPlacementState={setPlacementState}
     >
@@ -97,12 +132,6 @@ const PopperAnchor = /* @__PURE__ */ React.forwardRef<PopperAnchorElement, Poppe
     const ref = React.useRef<PopperAnchorElement>(null);
     const onAnchorChange = context.onAnchorChange;
 
-    // For DOM anchors, set the anchor from a callback ref rather than an
-    // effect. React invokes callback refs during the commit phase which does
-    // not count toward the nested update depth limit, so mounting many
-    // Popper-based components at once doesn't trigger "Maximum update depth
-    // exceeded"
-    // see https://github.com/radix-ui/primitives/issues/3858
     const callbackRef = React.useCallback(
       (node: PopperAnchorElement | null) => {
         ref.current = node;
@@ -173,6 +202,7 @@ interface PopperContentProps extends PrimitiveDivProps {
   avoidCollisions?: boolean | undefined;
   collisionBoundary?: Boundary | Boundary[] | undefined;
   collisionPadding?: number | Partial<Record<Side, number>> | undefined;
+  collisionStrategy?: CollisionStrategy | undefined;
   sticky?: Sticky | undefined;
   hideWhenDetached?: boolean | undefined;
   updatePositionStrategy?: UpdatePositionStrategy | undefined;
@@ -191,6 +221,7 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
       avoidCollisions = true,
       collisionBoundary = [],
       collisionPadding: collisionPaddingProp = 0,
+      collisionStrategy = CollisionStrategy.Flip,
       sticky = Sticky.Partial,
       hideWhenDetached = false,
       updatePositionStrategy = UpdatePositionStrategy.Optimized,
@@ -199,6 +230,13 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
     } = props;
 
     const context = usePopperContext(CONTENT_NAME, __scopePopper);
+
+    const [anchor, setAnchor] = React.useState<Measurable | null>(null);
+    const { anchorRef, subscribeToAnchorChange } = context;
+    useLayoutEffect(() => {
+      setAnchor(anchorRef.current);
+      return subscribeToAnchorChange(setAnchor);
+    }, [anchorRef, subscribeToAnchorChange]);
 
     const [content, setContent] = React.useState<HTMLDivElement | null>(null);
     const composedRefs = useComposedRefs(forwardedRef, setContent);
@@ -236,20 +274,22 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
         return cleanup;
       },
       elements: {
-        reference: context.anchor,
+        reference: anchor,
       },
       middleware: [
         offset({ mainAxis: sideOffset + arrowHeight, alignmentAxis: alignOffset }),
         avoidCollisions &&
           shift({
             mainAxis: true,
-            crossAxis: false,
+            crossAxis: collisionStrategy === CollisionStrategy.Shift,
             // Spread rather than passing `limiter: undefined`, which
             // `exactOptionalPropertyTypes` rejects for Floating UI's optional option.
             ...(sticky === Sticky.Partial ? { limiter: limitShift() } : {}),
             ...detectOverflowOptions,
           }),
-        avoidCollisions && flip({ ...detectOverflowOptions }),
+        avoidCollisions &&
+          collisionStrategy === CollisionStrategy.Flip &&
+          flip({ ...detectOverflowOptions }),
         size({
           ...detectOverflowOptions,
           apply: ({ elements, rects, availableWidth, availableHeight }) => {
@@ -430,6 +470,10 @@ const PopperArrow = /* @__PURE__ */ React.forwardRef<PopperArrowElement, PopperA
 );
 
 /* -----------------------------------------------------------------------------------------------*/
+
+interface Measurable {
+  getBoundingClientRect(): DOMRect;
+}
 
 function isNotNull<T>(value: T | null): value is T {
   return value !== null;

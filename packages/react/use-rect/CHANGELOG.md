@@ -1,5 +1,24 @@
 # @radix-ui/react-use-rect
 
+## 1.1.7
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/rect@1.1.6`
+
+## 1.1.6
+
+### > [!WARNING]
+
+> This package is deprecated and no longer maintained. Do not use it internally or externally.
+
+### Other updates
+
+- Updated dependencies: `@radix-ui/rect@1.1.5`
+
+## 1.1.5
+
+- Updated dependencies: `@radix-ui/rect@1.1.4`
+
 ## 1.1.4
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.

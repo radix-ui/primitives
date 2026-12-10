@@ -1,1 +1,1 @@
-export { useSize } from './use-size';
+export { useSize } from './use-size.js';

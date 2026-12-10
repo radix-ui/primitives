@@ -9,7 +9,7 @@
   },
   "scripts": {
     "lint": "oxlint --max-warnings 0 .",
-    "typecheck": "tsc --noEmit"
+    "types:check:pkg": "tsc --noEmit"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

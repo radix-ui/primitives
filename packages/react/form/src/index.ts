@@ -17,7 +17,7 @@ export {
   Message,
   ValidityState,
   Submit,
-} from './form';
+} from './form.js';
 
 export type {
   FormProps,
@@ -27,4 +27,4 @@ export type {
   FormMessageProps,
   FormValidityStateProps,
   FormSubmitProps,
-} from './form';
+} from './form.js';

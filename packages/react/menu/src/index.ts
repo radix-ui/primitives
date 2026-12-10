@@ -35,7 +35,7 @@ export {
   Sub,
   SubTrigger,
   SubContent,
-} from './menu';
+} from './menu.js';
 export type {
   MenuProps,
   MenuAnchorProps,
@@ -53,4 +53,4 @@ export type {
   MenuSubProps,
   MenuSubTriggerProps,
   MenuSubContentProps,
-} from './menu';
+} from './menu.js';

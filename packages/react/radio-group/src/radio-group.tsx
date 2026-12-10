@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { Primitive } from '@radix-ui/react-primitive';
@@ -15,7 +15,7 @@ import {
   RadioIndicator,
   createRadioScope,
   useRadioContext,
-} from './radio';
+} from './radio.js';
 
 import type { Scope } from '@radix-ui/react-context';
 

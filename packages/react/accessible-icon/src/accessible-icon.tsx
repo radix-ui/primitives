@@ -1,5 +1,6 @@
 import * as React from 'react';
 import * as VisuallyHiddenPrimitive from '@radix-ui/react-visually-hidden';
+import { useUnwrappedLazy } from '@radix-ui/utils/react';
 
 interface AccessibleIconProps {
   children?: React.ReactNode | undefined;
@@ -11,7 +12,7 @@ interface AccessibleIconProps {
 }
 
 const AccessibleIcon: React.FC<AccessibleIconProps> = ({ children, label }) => {
-  const child = React.Children.only(children);
+  const child = React.Children.only(useUnwrappedLazy(children));
   return (
     <>
       {React.cloneElement(child as React.ReactElement<React.SVGAttributes<SVGElement>>, {

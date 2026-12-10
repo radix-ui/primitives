@@ -1,5 +1,18 @@
 # @radix-ui/react-portal
 
+## 1.2.3
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-use-layout-effect@1.1.6`
+
+## 1.2.2
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.2`
+
+## 1.2.1
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-layout-effect@1.1.5`
+
 ## 1.2.0
 
 - Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.

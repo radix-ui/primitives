@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { useStateMachine } from './use-state-machine';
+import { useStateMachine } from './use-state-machine.js';
 
 interface PresenceProps {
   children: React.ReactElement | ((props: { present: boolean }) => React.ReactElement);
@@ -26,6 +26,20 @@ const Presence: React.FC<PresenceProps> = (props) => {
  * usePresence
  * -----------------------------------------------------------------------------------------------*/
 
+const PRESENCE_MACHINE = {
+  mounted: {
+    UNMOUNT: 'unmounted',
+    ANIMATION_OUT: 'unmountSuspended',
+  },
+  unmountSuspended: {
+    MOUNT: 'mounted',
+    ANIMATION_END: 'unmounted',
+  },
+  unmounted: {
+    MOUNT: 'mounted',
+  },
+} as const;
+
 function usePresence(present: boolean) {
   const [node, setNode] = React.useState<HTMLElement>();
   const stylesRef = React.useRef<CSSStyleDeclaration | null>(null);
@@ -33,19 +47,7 @@ function usePresence(present: boolean) {
   const prevAnimationNameRef = React.useRef<string>('none');
   const mountAnimationNameRef = React.useRef<string | undefined>(undefined);
   const initialState = present ? 'mounted' : 'unmounted';
-  const [state, send] = useStateMachine(initialState, {
-    mounted: {
-      UNMOUNT: 'unmounted',
-      ANIMATION_OUT: 'unmountSuspended',
-    },
-    unmountSuspended: {
-      MOUNT: 'mounted',
-      ANIMATION_END: 'unmounted',
-    },
-    unmounted: {
-      MOUNT: 'mounted',
-    },
-  });
+  const [state, send] = useStateMachine(initialState, PRESENCE_MACHINE);
 
   React.useEffect(() => {
     if (state === 'mounted') {

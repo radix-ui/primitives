@@ -64,6 +64,19 @@ describe('rendering and opening', () => {
     expect(fireEvent.mouseDown(innerItem, { button: 0 })).toBe(true);
   });
 
+  it('positions the content at the pointer once it opens', async () => {
+    render(<ContextMenuTest />);
+    await act(async () => {});
+
+    fireEvent.contextMenu(screen.getByText(TRIGGER_TEXT), { clientX: 100, clientY: 50 });
+    await act(async () => {});
+
+    expect(screen.getByRole('menu')).toBeVisible();
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    // Un-positioned content is parked offscreen with `translate(0, -200%)`.
+    expect(wrapper?.style.transform).toMatch(/^translate\(\d+px, 50px\)$/);
+  });
+
   it('re-anchors the content when re-triggered in a new location while open', async () => {
     render(<ContextMenuTest />);
     const trigger = screen.getByText(TRIGGER_TEXT);

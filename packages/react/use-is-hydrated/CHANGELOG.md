@@ -1,5 +1,13 @@
 # @radix-ui/react-use-is-hydrated
 
+## 0.1.5
+
+- Added `src` directory to published files for sourcemap support.
+
+## 0.1.4
+
+- Internal refactoring; no public-facing changes.
+
 ## 0.1.3
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.

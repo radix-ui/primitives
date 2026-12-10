@@ -21,7 +21,7 @@ export {
   Description,
   Close,
   Arrow,
-} from './popover';
+} from './popover.js';
 export type {
   PopoverProps,
   PopoverAnchorProps,
@@ -32,4 +32,4 @@ export type {
   PopoverDescriptionProps,
   PopoverCloseProps,
   PopoverArrowProps,
-} from './popover';
+} from './popover.js';

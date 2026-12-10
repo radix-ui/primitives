@@ -1,1 +1,1 @@
-export { useRect } from './use-rect';
+export { useRect } from './use-rect.js';

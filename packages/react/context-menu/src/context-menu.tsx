@@ -1,6 +1,7 @@
 import * as React from 'react';
-import { IS_DEVELOPMENT } from '@radix-ui/env-check/is-development';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
+import { warning } from '@radix-ui/utils/warning';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { createContextScope } from '@radix-ui/react-context';
 import { Primitive } from '@radix-ui/react-primitive';
 import * as MenuPrimitive from '@radix-ui/react-menu';
@@ -61,16 +62,16 @@ const ContextMenu: React.FC<ContextMenuProps> = (props: ScopedProps<ContextMenuP
   if (IS_DEVELOPMENT) {
     const hasWarnedRef = React.useRef(false);
     React.useEffect(() => {
-      if (openProp === true && !hasInteractedRef.current && !hasWarnedRef.current) {
+      // `open` is controllable so the menu can be read or closed programmatically,
+      // but opening it before the trigger has been interacted with leaves its
+      // position indeterminate and anchors it to the top-left of the viewport.
+      const openedBeforeInteraction = openProp === true && !hasInteractedRef.current;
+      warning(
+        !openedBeforeInteraction || hasWarnedRef.current,
+        'ContextMenu: The `open` prop has been set to `true` before the user has interacted with the trigger, so its position is indeterminate. This is likely unintended and will result in the menu being anchored to the top-left corner of the viewport.',
+      );
+      if (openedBeforeInteraction) {
         hasWarnedRef.current = true;
-        // dev warning: open prop is controllable but its position has not been set
-        // because the user has not interacted with the trigger. The controllable
-        // state is only enabled so that the user can read or programatically close
-        // the menu. Programatically opening the menu will anchor it to the most
-        // recently interacted position.
-        console.warn(
-          'ContextMenu: The `open` prop has been set to `true` before the user has interacted with the trigger, so its position is indeterminate. This is likely unintended and will result in the menu being anchored to the top-left corner of the viewport.',
-        );
       }
     }, [openProp]);
   }
