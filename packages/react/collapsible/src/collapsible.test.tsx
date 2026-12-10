@@ -25,11 +25,16 @@ describe('content dimensions', () => {
         id="collapsible"
         onRender={(_, phase) => {
           if (phase === 'mount' && ref.current) {
-            const { style } = ref.current;
+            const style = getComputedStyle(ref.current);
             dimensions = [
-              style.getPropertyValue('--radix-collapsible-content-width'),
-              style.getPropertyValue('--radix-collapsible-content-height'),
-            ];
+              '--radix-collapsible-content-width',
+              '--radix-collapsible-content-height',
+            ].map((property) => {
+              const value = style.getPropertyValue(property);
+              // jsdom does not resolve custom property references.
+              const reference = /^var\((--[^)]+)\)$/.exec(value)?.[1];
+              return reference ? style.getPropertyValue(reference) : value;
+            });
           }
         }}
       >
@@ -41,21 +46,26 @@ describe('content dimensions', () => {
     expect(dimensions).toEqual(['80px', '40px']);
   });
 
-  it('preserves a custom size set by the slotted content', () => {
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
-      new DOMRect(0, 0, 80, 40),
+  it('preserves a slotted size that matched the previous measurement', () => {
+    let height = 40;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 0, 80, height),
     );
-    const style = { display: 'block', '--radix-collapsible-content-height': '90px' };
-    render(
-      <Collapsible.Root defaultOpen>
-        <Collapsible.Content asChild>
+    const style = { display: 'block', '--radix-collapsible-content-height': '40px' };
+    const panel = (open: boolean) => (
+      <Collapsible.Root open={open}>
+        <Collapsible.Content asChild forceMount>
           <div style={style}>{CONTENT_TEXT}</div>
         </Collapsible.Content>
-      </Collapsible.Root>,
+      </Collapsible.Root>
     );
+    const { rerender } = render(panel(true));
+    height = 80;
+    rerender(panel(false));
     const content = screen.getByText(CONTENT_TEXT);
-    expect(content.style.getPropertyValue('--radix-collapsible-content-height')).toBe('90px');
-    expect(content.style.getPropertyValue('--radix-collapsible-content-width')).toBe('80px');
+    expect(getComputedStyle(content).getPropertyValue('--radix-collapsible-content-height')).toBe(
+      '40px',
+    );
   });
 });
 

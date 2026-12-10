@@ -114,8 +114,12 @@ const CollapsibleTrigger = /* @__PURE__ */ React.forwardRef<
  * -----------------------------------------------------------------------------------------------*/
 
 const CONTENT_NAME = 'CollapsibleContent';
-const CONTENT_HEIGHT = '--radix-collapsible-content-height';
-const CONTENT_WIDTH = '--radix-collapsible-content-width';
+const MEASURED_HEIGHT = '--radix-collapsible-measured-height';
+const MEASURED_WIDTH = '--radix-collapsible-measured-width';
+const contentDimensions = {
+  '--radix-collapsible-content-height': `var(${MEASURED_HEIGHT})`,
+  '--radix-collapsible-content-width': `var(${MEASURED_WIDTH})`,
+};
 
 type CollapsibleContentElement = CollapsibleContentImplElement;
 interface CollapsibleContentProps extends Omit<CollapsibleContentImplProps, 'present'> {
@@ -160,12 +164,6 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   const [isPresent, setIsPresent] = React.useState(present);
   const ref = React.useRef<CollapsibleContentImplElement>(null);
   const composedRefs = useComposedRefs(forwardedRef, ref);
-  const heightRef = React.useRef<number | undefined>(0);
-  const height = heightRef.current;
-  const widthRef = React.useRef<number | undefined>(0);
-  const width = widthRef.current;
-  const hasHeightOverride = Object.hasOwn(contentProps.style ?? {}, CONTENT_HEIGHT);
-  const hasWidthOverride = Object.hasOwn(contentProps.style ?? {}, CONTENT_WIDTH);
   // when opening we want it to immediately open to retrieve dimensions
   // when closing we delay `present` to retrieve dimensions before closing
   const isOpen = context.open || isPresent;
@@ -190,22 +188,8 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
 
       // get width and height from full dimensions
       const rect = node.getBoundingClientRect();
-      // Publish the measurement in this commit, while preserving inline overrides.
-      for (const [property, previous, measured, hasOverride] of [
-        [CONTENT_HEIGHT, heightRef.current, rect.height, hasHeightOverride],
-        [CONTENT_WIDTH, widthRef.current, rect.width, hasWidthOverride],
-      ] as const) {
-        const current = node.style.getPropertyValue(property);
-        if (!hasOverride && (!current || current === (previous ? `${previous}px` : ''))) {
-          if (measured) {
-            node.style.setProperty(property, `${measured}px`);
-          } else {
-            node.style.removeProperty(property);
-          }
-        }
-      }
-      heightRef.current = rect.height;
-      widthRef.current = rect.width;
+      node.style.setProperty(MEASURED_HEIGHT, rect.height ? `${rect.height}px` : 'initial');
+      node.style.setProperty(MEASURED_WIDTH, rect.width ? `${rect.width}px` : 'initial');
 
       // kick off any animations/transitions that were originally set up if it isn't the initial mount
       if (!isMountAnimationPreventedRef.current) {
@@ -219,7 +203,7 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
      * animation end (so when close finishes). This allows us to
      * retrieve the dimensions *before* closing.
      */
-  }, [context.open, present, hasHeightOverride, hasWidthOverride]);
+  }, [context.open, present]);
 
   useLayoutEffect(() => {
     if (ref.current && isPresent !== present) {
@@ -236,8 +220,7 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
       {...contentProps}
       ref={composedRefs}
       style={{
-        [CONTENT_HEIGHT as any]: height ? `${height}px` : undefined,
-        [CONTENT_WIDTH as any]: width ? `${width}px` : undefined,
+        ...contentDimensions,
         ...props.style,
       }}
     >
