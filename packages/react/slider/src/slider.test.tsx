@@ -484,7 +484,7 @@ describe('Slider', () => {
       expect(getThumbValues()).toEqual([30, 35]);
     });
 
-    it('prevents a thumb from crossing its neighbour when set', async () => {
+    it('prevents a thumb from crossing its neighbor when set', async () => {
       const user = userEvent.setup();
       render(
         <Slider.Root defaultValue={[10, 30]} min={0} max={100} step={1} preserveThumbOrder={true}>
@@ -531,6 +531,245 @@ describe('Slider', () => {
 
       // The first thumb stops 5 steps short of the second thumb.
       expect(getThumbValues()).toEqual([25, 30]);
+    });
+
+    it('stops a fractional thumb exactly `minStepsBetweenThumbs` short of its neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root
+          defaultValue={[0.125, 0.425]}
+          min={0.025}
+          max={0.525}
+          step={0.05}
+          minStepsBetweenThumbs={2}
+          preserveThumbOrder={true}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{End}');
+
+      expect(getThumbValues()).toEqual([0.325, 0.425]);
+    });
+
+    it('stops a thumb exactly `minStepsBetweenThumbs` short of an off-grid neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root
+          defaultValue={[1, 2]}
+          min={0}
+          max={2.6}
+          step={1}
+          minStepsBetweenThumbs={1}
+          preserveThumbOrder={true}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.tab();
+      await user.keyboard('{End}');
+      expect(getThumbValues()).toEqual([1, 2.6]);
+
+      await user.tab({ shift: true });
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValues()).toEqual([1.6, 2.6]);
+    });
+
+    it('does not cross an off-grid neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root defaultValue={[3, 6.6]} min={0} max={10} step={1} preserveThumbOrder={true}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{End}');
+
+      expect(getThumbValues()).toEqual([6.6, 6.6]);
+    });
+
+    it('stops a thumb exactly at a high-precision neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root
+          defaultValue={[0, 14 / 137]}
+          min={0}
+          max={1}
+          step={0.1}
+          preserveThumbOrder={true}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{End}');
+
+      expect(getThumbValues()).toEqual([14 / 137, 14 / 137]);
+    });
+
+    it('stops a thumb `minStepsBetweenThumbs` short of a high-precision neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root
+          defaultValue={[0, 17 / 6]}
+          min={0}
+          max={10}
+          step={1}
+          minStepsBetweenThumbs={1}
+          preserveThumbOrder={true}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{End}');
+
+      expect(getThumbValues()).toEqual([17 / 6 - 1, 17 / 6]);
+    });
+
+    it('stops a thumb a fractional `minStepsBetweenThumbs` short of a high-precision neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root
+          defaultValue={[0, 5 / 18]}
+          min={0}
+          max={1}
+          step={0.2}
+          minStepsBetweenThumbs={1}
+          preserveThumbOrder={true}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{End}');
+
+      expect(getThumbValues()).toEqual([5 / 18 - 0.2, 5 / 18]);
+    });
+
+    it('stops a thumb a fractional `minStepsBetweenThumbs` short of a neighbor with 15 significant digits', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root
+          defaultValue={[0, 0.611111111100082]}
+          min={0}
+          max={1}
+          step={0.2}
+          minStepsBetweenThumbs={1}
+          preserveThumbOrder={true}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{End}');
+
+      expect(getThumbValues()).toEqual([0.411111111100082, 0.611111111100082]);
+    });
+  });
+
+  describe('minStepsBetweenThumbs', () => {
+    it('allows a fractional thumb to step to exactly the minimum distance from its neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root
+          defaultValue={[0.275, 0.425]}
+          min={0.025}
+          max={0.525}
+          step={0.05}
+          minStepsBetweenThumbs={2}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValues()).toEqual([0.325, 0.425]);
+
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValues()).toEqual([0.325, 0.425]);
+    });
+
+    it('does not allow a thumb to step closer than the minimum distance from an off-grid neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root defaultValue={[1, 2]} min={0} max={2.6} step={1} minStepsBetweenThumbs={1}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.tab();
+      await user.keyboard('{End}');
+      expect(getThumbValues()).toEqual([1, 2.6]);
+
+      await user.tab({ shift: true });
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValues()).toEqual([1, 2.6]);
+    });
+
+    it('respects a fractional `minStepsBetweenThumbs`', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root defaultValue={[3, 4]} min={0} max={10} step={1} minStepsBetweenThumbs={0.4}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{ArrowRight}');
+
+      expect(getThumbValues()).toEqual([3, 4]);
     });
   });
 
