@@ -183,10 +183,7 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
       const decimalCount = Math.max(getDecimalCount(min), getDecimalCount(step));
       const snapToStep = roundValue(Math.round((value - min) / step) * step + min, decimalCount);
       const nextValue = clamp(snapToStep, [min, max]);
-      const minStepsDistance = roundValue(
-        minStepsBetweenThumbs * step,
-        getDecimalCount(minStepsBetweenThumbs) + getDecimalCount(step),
-      );
+      const minStepsDistance = multiplyValues(minStepsBetweenThumbs, step);
 
       function getNextValues(prevValues: number[]) {
         const prev = prevValues[atIndex - 1];
@@ -976,7 +973,7 @@ function getThumbInBoundsOffset(width: number, left: number, direction: number) 
  * getStepsBetweenValues([10, 11, 20]);
  */
 function getStepsBetweenValues(values: number[]) {
-  return values.slice(0, -1).map((value, index) => addValues(values[index + 1]!, -value));
+  return values.slice(0, -1).map((value, index) => values[index + 1]! - value);
 }
 
 /**
@@ -995,7 +992,10 @@ function hasMinStepsBetweenValues(values: number[], minStepsBetweenValues: numbe
   if (minStepsBetweenValues > 0) {
     const stepsBetweenValues = getStepsBetweenValues(values);
     const actualMinStepsBetweenValues = Math.min(...stepsBetweenValues);
-    return actualMinStepsBetweenValues >= minStepsBetweenValues;
+    // Allow a few units of floating-point error, which grows with the
+    // magnitude of the values.
+    const tolerance = Math.max(...values.map(Math.abs), minStepsBetweenValues) * Number.EPSILON * 4;
+    return actualMinStepsBetweenValues >= minStepsBetweenValues - tolerance;
   }
   return true;
 }
@@ -1044,14 +1044,33 @@ function roundValue(value: number, decimalCount: number) {
  * addValues(0.425, -0.1);
  */
 function addValues(a: number, b: number) {
-  const sum = a + b;
   const decimalCount = Math.max(getDecimalCount(a), getDecimalCount(b));
-  // Doubles only hold 15 significant digits reliably. Rounding a sum that needs
-  // more digits than that would shift it instead of removing the error.
-  if (Math.abs(sum) * Math.pow(10, decimalCount) >= 1e15) {
-    return sum;
+  return roundToOperandPrecision(a + b, decimalCount, Math.abs(a) + Math.abs(b));
+}
+
+/**
+ * Multiplies two numbers, rounding the result to the precision of its operands
+ * so that it doesn't carry floating-point error.
+ *
+ * @example
+ * // returns 0.3 rather than 0.30000000000000004
+ * multiplyValues(3, 0.1);
+ */
+function multiplyValues(a: number, b: number) {
+  const decimalCount = getDecimalCount(a) + getDecimalCount(b);
+  return roundToOperandPrecision(a * b, decimalCount, Math.abs(a * b));
+}
+
+/**
+ * Rounds the result of an operation to `decimalCount` places when `magnitude`
+ * fits in the 15 significant digits that doubles hold reliably. Beyond that,
+ * rounding would shift the result instead of removing floating-point error.
+ */
+function roundToOperandPrecision(value: number, decimalCount: number, magnitude: number) {
+  if (magnitude * Math.pow(10, decimalCount) >= 1e15) {
+    return value;
   }
-  return roundValue(sum, decimalCount);
+  return roundValue(value, decimalCount);
 }
 
 function getNextStepValue(

@@ -573,6 +573,56 @@ describe('Slider', () => {
 
       expect(getThumbValues()).toEqual([17 / 6 - 1, 17 / 6]);
     });
+
+    it('stops a thumb a fractional `minStepsBetweenThumbs` short of a high-precision neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root
+          defaultValue={[0, 5 / 18]}
+          min={0}
+          max={1}
+          step={0.2}
+          minStepsBetweenThumbs={1}
+          preserveThumbOrder={true}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{End}');
+
+      expect(getThumbValues()).toEqual([5 / 18 - 0.2, 5 / 18]);
+    });
+
+    it('stops a thumb a fractional `minStepsBetweenThumbs` short of a neighbor with 15 significant digits', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root
+          defaultValue={[0, 0.611111111100082]}
+          min={0}
+          max={1}
+          step={0.2}
+          minStepsBetweenThumbs={1}
+          preserveThumbOrder={true}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{End}');
+
+      expect(getThumbValues()).toEqual([0.411111111100082, 0.611111111100082]);
+    });
   });
 
   describe('minStepsBetweenThumbs', () => {
