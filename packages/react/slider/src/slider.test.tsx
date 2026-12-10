@@ -404,7 +404,7 @@ describe('Slider', () => {
       expect(getThumbValues()).toEqual([30, 35]);
     });
 
-    it('prevents a thumb from crossing its neighbour when set', async () => {
+    it('prevents a thumb from crossing its neighbor when set', async () => {
       const user = userEvent.setup();
       render(
         <Slider.Root defaultValue={[10, 30]} min={0} max={100} step={1} preserveThumbOrder={true}>
@@ -451,6 +451,59 @@ describe('Slider', () => {
 
       // The first thumb stops 5 steps short of the second thumb.
       expect(getThumbValues()).toEqual([25, 30]);
+    });
+
+    it('stops a fractional thumb exactly `minStepsBetweenThumbs` short of its neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root
+          defaultValue={[0.125, 0.425]}
+          min={0.025}
+          max={0.525}
+          step={0.05}
+          minStepsBetweenThumbs={2}
+          preserveThumbOrder={true}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{End}');
+
+      expect(getThumbValues()).toEqual([0.325, 0.425]);
+    });
+  });
+
+  describe('minStepsBetweenThumbs', () => {
+    it('allows a fractional thumb to step to exactly the minimum distance from its neighbor', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root
+          defaultValue={[0.275, 0.425]}
+          min={0.025}
+          max={0.525}
+          step={0.05}
+          minStepsBetweenThumbs={2}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValues()).toEqual([0.325, 0.425]);
+
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValues()).toEqual([0.325, 0.425]);
     });
   });
 

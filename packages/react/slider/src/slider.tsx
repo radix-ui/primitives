@@ -183,7 +183,7 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
       const decimalCount = Math.max(getDecimalCount(min), getDecimalCount(step));
       const snapToStep = roundValue(Math.round((value - min) / step) * step + min, decimalCount);
       const nextValue = clamp(snapToStep, [min, max]);
-      const minStepsDistance = minStepsBetweenThumbs * step;
+      const minStepsDistance = roundValue(minStepsBetweenThumbs * step, decimalCount);
 
       function getNextValues(prevValues: number[]) {
         // When thumb order is preserved, constrain the thumb to its neighbors
@@ -193,15 +193,15 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
           ? clamp(nextValue, [
               prevValues[atIndex - 1] === undefined
                 ? min
-                : prevValues[atIndex - 1]! + minStepsDistance,
+                : roundValue(prevValues[atIndex - 1]! + minStepsDistance, decimalCount),
               prevValues[atIndex + 1] === undefined
                 ? max
-                : prevValues[atIndex + 1]! - minStepsDistance,
+                : roundValue(prevValues[atIndex + 1]! - minStepsDistance, decimalCount),
             ])
           : nextValue;
 
         const nextValues = getNextSortedValues(prevValues, constrainedValue, atIndex);
-        if (!hasMinStepsBetweenValues(nextValues, minStepsDistance)) {
+        if (!hasMinStepsBetweenValues(nextValues, minStepsDistance, decimalCount)) {
           return null;
         }
         return {
@@ -971,10 +971,12 @@ function getThumbInBoundsOffset(width: number, left: number, direction: number) 
  *
  * @example
  * // returns [1, 9]
- * getStepsBetweenValues([10, 11, 20]);
+ * getStepsBetweenValues([10, 11, 20], 0);
  */
-function getStepsBetweenValues(values: number[]) {
-  return values.slice(0, -1).map((value, index) => values[index + 1]! - value);
+function getStepsBetweenValues(values: number[], decimalCount: number) {
+  return values
+    .slice(0, -1)
+    .map((value, index) => roundValue(values[index + 1]! - value, decimalCount));
 }
 
 /**
@@ -983,15 +985,19 @@ function getStepsBetweenValues(values: number[]) {
  *
  * @example
  * // returns false
- * hasMinStepsBetweenValues([1,2,3], 2);
+ * hasMinStepsBetweenValues([1,2,3], 2, 0);
  *
  * @example
  * // returns true
- * hasMinStepsBetweenValues([1,2,3], 1);
+ * hasMinStepsBetweenValues([1,2,3], 1, 0);
  */
-function hasMinStepsBetweenValues(values: number[], minStepsBetweenValues: number) {
+function hasMinStepsBetweenValues(
+  values: number[],
+  minStepsBetweenValues: number,
+  decimalCount: number,
+) {
   if (minStepsBetweenValues > 0) {
-    const stepsBetweenValues = getStepsBetweenValues(values);
+    const stepsBetweenValues = getStepsBetweenValues(values, decimalCount);
     const actualMinStepsBetweenValues = Math.min(...stepsBetweenValues);
     return actualMinStepsBetweenValues >= minStepsBetweenValues;
   }
