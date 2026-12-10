@@ -1,6 +1,6 @@
 import * as React from 'react';
 import type { RenderResult } from '@testing-library/react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import * as Popover from './popover';
 
@@ -267,6 +267,40 @@ describe('Popover.Anchor', () => {
 
     fireEvent.click(anchor);
     expect(onClick).toHaveBeenCalled();
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4331
+  it('keeps a `virtualRef` anchor after an `<Activity>` hide and show', async () => {
+    const virtualAnchor = {
+      getBoundingClientRect: () => DOMRect.fromRect({ x: 280, y: 200, width: 160, height: 40 }),
+    };
+
+    function Test({ mode }: { mode: 'visible' | 'hidden' }) {
+      const virtualRef = React.useRef(virtualAnchor);
+      return (
+        <React.Activity mode={mode}>
+          <Popover.Root>
+            <Popover.Trigger>{TRIGGER_TEXT}</Popover.Trigger>
+            <Popover.Anchor virtualRef={virtualRef} />
+            <Popover.Portal>
+              <Popover.Content>{CONTENT_TEXT}</Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+        </React.Activity>
+      );
+    }
+
+    const rendered = render(<Test mode="visible" />);
+    rendered.rerender(<Test mode="hidden" />);
+    rendered.rerender(<Test mode="visible" />);
+
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+
+    await waitFor(() =>
+      expect(
+        document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]')?.style.transform,
+      ).toBe('translate(280px, 200px)'),
+    );
   });
 });
 

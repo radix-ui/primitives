@@ -156,6 +156,12 @@ const PopperAnchor = /* @__PURE__ */ React.forwardRef<PopperAnchorElement, Poppe
       }
     });
 
+    React.useEffect(() => {
+      return () => {
+        anchorRef.current = null;
+      };
+    }, []);
+
     const sideAndAlign =
       context.placementState && getSideAndAlignFromPlacement(context.placementState);
     const placedSide = sideAndAlign?.[0];
