@@ -33,7 +33,7 @@ test.describe('Toast', () => {
       await page.getByText('Add toast', { exact: true }).click();
     });
 
-    test('should have no acessibility issues', async ({ page }) => {
+    test('should have no accessibility issues', async ({ page }) => {
       const results = await new AxeBuilder({ page })
         .include('[aria-label="Notifications (F8)"]')
         .analyze();
