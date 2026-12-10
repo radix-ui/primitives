@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { flushSync } from 'react-dom';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { Presence } from './presence';
@@ -191,6 +192,45 @@ describe('exit animation', () => {
       current.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'exit' }));
     });
     expect(screen.queryByTestId('content')).toBeNull();
+  });
+
+  it('restores the original fill mode when the same node is reattached during animationend', async () => {
+    const Content = React.forwardRef<HTMLDivElement, { present: boolean }>(function Content(
+      { present },
+      forwardedRef,
+    ) {
+      const [, rerender] = React.useReducer((count) => count + 1, 0);
+      return (
+        <div
+          data-testid="content"
+          style={{ animationName: present ? 'enter' : 'exit', animationFillMode: 'backwards' }}
+          onAnimationEnd={() => flushSync(rerender)}
+          ref={(node) => {
+            if (typeof forwardedRef === 'function') {
+              forwardedRef(node);
+            } else if (forwardedRef) {
+              forwardedRef.current = node;
+            }
+          }}
+        />
+      );
+    });
+
+    function Test({ present }: { present: boolean }) {
+      return <Presence present={present}>{() => <Content present={present} />}</Presence>;
+    }
+
+    const { rerender } = render(<Test present />);
+    rerender(<Test present={false} />);
+    const content = screen.getByTestId('content');
+    await act(async () => {
+      content.dispatchEvent(
+        Object.assign(new Event('animationend', { bubbles: true }), { animationName: 'exit' }),
+      );
+    });
+
+    expect(screen.getByTestId('content')).toBe(content);
+    expect(content.style.animationFillMode).toBe('backwards');
   });
 });
 

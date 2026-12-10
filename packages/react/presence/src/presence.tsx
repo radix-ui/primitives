@@ -41,6 +41,7 @@ const PRESENCE_MACHINE = {
 } as const;
 
 function usePresence(present: boolean) {
+  const mountedRef = React.useRef(false);
   const animationCleanupRef = React.useRef<(() => void) | undefined>(undefined);
   const stylesRef = React.useRef<CSSStyleDeclaration | null>(null);
   const prevPresentRef = React.useRef(present);
@@ -48,6 +49,13 @@ function usePresence(present: boolean) {
   const mountAnimationNameRef = React.useRef<string | undefined>(undefined);
   const initialState = present ? 'mounted' : 'unmounted';
   const [state, send] = useStateMachine(initialState, PRESENCE_MACHINE);
+
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   React.useEffect(() => {
     if (state === 'mounted') {
@@ -108,6 +116,7 @@ function usePresence(present: boolean) {
   const subscribeToAnimation = React.useCallback(
     (node: HTMLElement) => {
       let timeoutId: number;
+      let restoreFillMode: (() => void) | undefined;
       const ownerWindow = node.ownerDocument.defaultView ?? window;
       /**
        * Triggering an ANIMATION_OUT during an ANIMATION_IN will fire an `animationcancel`
@@ -132,16 +141,23 @@ function usePresence(present: boolean) {
           // https://github.com/radix-ui/primitives/pull/1849
           send('ANIMATION_END');
           if (!prevPresentRef.current) {
-            const currentFillMode = node.style.animationFillMode;
+            if (!restoreFillMode) {
+              const originalFillMode = node.style.animationFillMode;
+              restoreFillMode = () => {
+                if (node.style.animationFillMode === 'forwards') {
+                  node.style.animationFillMode = originalFillMode;
+                }
+              };
+            }
             node.style.animationFillMode = 'forwards';
             // Reset the style after the node had time to unmount (for cases
             // where the component chooses not to unmount). Doing this any
             // sooner than `setTimeout` (e.g. with `requestAnimationFrame`)
             // still causes a flash.
+            ownerWindow.clearTimeout(timeoutId);
             timeoutId = ownerWindow.setTimeout(() => {
-              if (node.style.animationFillMode === 'forwards') {
-                node.style.animationFillMode = currentFillMode;
-              }
+              restoreFillMode?.();
+              restoreFillMode = undefined;
             });
           }
         }
@@ -157,6 +173,7 @@ function usePresence(present: boolean) {
       node.addEventListener('animationend', handleAnimationEnd);
       return () => {
         ownerWindow.clearTimeout(timeoutId);
+        restoreFillMode?.();
         node.removeEventListener('animationstart', handleAnimationStart);
         node.removeEventListener('animationcancel', handleAnimationEnd);
         node.removeEventListener('animationend', handleAnimationEnd);
@@ -185,7 +202,7 @@ function usePresence(present: boolean) {
           stylesRef.current = null;
           // A replacement may attach in the same commit.
           queueMicrotask(() => {
-            if (!animationCleanupRef.current) {
+            if (mountedRef.current && !animationCleanupRef.current) {
               send('ANIMATION_END');
             }
           });
