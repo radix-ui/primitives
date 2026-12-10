@@ -8,6 +8,57 @@ import { afterEach, describe, it, beforeEach, vi, expect } from 'vitest';
 const TRIGGER_TEXT = 'Trigger';
 const CONTENT_TEXT = 'Content';
 
+describe('content dimensions', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('makes the measured dimensions available in the first commit', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 80, 40),
+    );
+    const ref = React.createRef<HTMLDivElement>();
+    let dimensions: string[] | undefined;
+    render(
+      <React.Profiler
+        id="collapsible"
+        onRender={(_, phase) => {
+          if (phase === 'mount' && ref.current) {
+            const { style } = ref.current;
+            dimensions = [
+              style.getPropertyValue('--radix-collapsible-content-width'),
+              style.getPropertyValue('--radix-collapsible-content-height'),
+            ];
+          }
+        }}
+      >
+        <Collapsible.Root defaultOpen>
+          <Collapsible.Content ref={ref}>{CONTENT_TEXT}</Collapsible.Content>
+        </Collapsible.Root>
+      </React.Profiler>,
+    );
+    expect(dimensions).toEqual(['80px', '40px']);
+  });
+
+  it('preserves a custom size set by the slotted content', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 80, 40),
+    );
+    const style = { display: 'block', '--radix-collapsible-content-height': '90px' };
+    render(
+      <Collapsible.Root defaultOpen>
+        <Collapsible.Content asChild>
+          <div style={style}>{CONTENT_TEXT}</div>
+        </Collapsible.Content>
+      </Collapsible.Root>,
+    );
+    const content = screen.getByText(CONTENT_TEXT);
+    expect(content.style.getPropertyValue('--radix-collapsible-content-height')).toBe('90px');
+    expect(content.style.getPropertyValue('--radix-collapsible-content-width')).toBe('80px');
+  });
+});
+
 describe('given a default Collapsible', () => {
   let rendered: RenderResult;
   let trigger: HTMLElement;
