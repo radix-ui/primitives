@@ -54,6 +54,31 @@ export const CustomContainer = () => {
   );
 };
 
+export const Provider = () => {
+  const [portalContainer, setPortalContainer] = React.useState<HTMLDivElement | null>(null);
+
+  return (
+    <Portal.Provider container={portalContainer}>
+      <div style={{ maxWidth: 300, padding: 10, margin: 10, border: '1px solid' }}>
+        <h1>Container A</h1>
+        <Portal.Root asChild>
+          <p>
+            This content is rendered in a portal inside Container A but appears inside Container B
+            because Container B is the container provided by `Portal.Provider`.
+          </p>
+        </Portal.Root>
+      </div>
+
+      <div
+        ref={setPortalContainer}
+        style={{ maxWidth: 300, padding: 10, margin: 10, border: '1px solid' }}
+      >
+        <h1>Container B</h1>
+      </div>
+    </Portal.Provider>
+  );
+};
+
 export const Chromatic = () => {
   const [portalContainer, setPortalContainer] = React.useState<HTMLDivElement | null>(null);
 

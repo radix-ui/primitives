@@ -5,6 +5,7 @@ import type { RenderResult } from '@testing-library/react';
 import { act, render, fireEvent, cleanup, screen } from '@testing-library/react';
 import { DismissableLayer } from '@radix-ui/react-dismissable-layer';
 import { useFocusScopeBranch } from '@radix-ui/react-focus-scope';
+import * as Portal from '@radix-ui/react-portal';
 import * as Dialog from './dialog';
 import type { MockInstance } from 'vitest';
 import { describe, it, afterEach, beforeEach, vi, expect } from 'vitest';
@@ -750,6 +751,59 @@ describe('given a modal Dialog with an Overlay', () => {
       expect(onOpenChange).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('given a Dialog inside a `Portal.Provider`', () => {
+  afterEach(cleanupModal);
+
+  it('portals the overlay and content into the provided `container`', () => {
+    const container = document.createElement('section');
+    document.body.append(container);
+
+    render(
+      <Portal.Provider container={container}>
+        <Dialog.Root defaultOpen>
+          <Dialog.Portal>
+            <Dialog.Overlay data-testid="overlay" />
+            <Dialog.Content data-testid="content">
+              <Dialog.Title>{TITLE_TEXT}</Dialog.Title>
+              <Dialog.Close>{CLOSE_TEXT}</Dialog.Close>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </Portal.Provider>,
+    );
+
+    expect(container).toContainElement(screen.getByTestId('overlay'));
+    expect(container).toContainElement(screen.getByTestId('content'));
+
+    container.remove();
+  });
+
+  it('prefers the `container` prop of `Dialog.Portal` over the provided `container`', () => {
+    const providerContainer = document.createElement('section');
+    const portalContainer = document.createElement('section');
+    document.body.append(providerContainer, portalContainer);
+
+    render(
+      <Portal.Provider container={providerContainer}>
+        <Dialog.Root defaultOpen>
+          <Dialog.Portal container={portalContainer}>
+            <Dialog.Content data-testid="content">
+              <Dialog.Title>{TITLE_TEXT}</Dialog.Title>
+              <Dialog.Close>{CLOSE_TEXT}</Dialog.Close>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </Portal.Provider>,
+    );
+
+    expect(portalContainer).toContainElement(screen.getByTestId('content'));
+    expect(providerContainer).toBeEmptyDOMElement();
+
+    providerContainer.remove();
+    portalContainer.remove();
+  });
 });
 
 describe('Dialog.Trigger', () => {

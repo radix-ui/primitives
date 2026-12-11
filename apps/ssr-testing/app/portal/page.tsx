@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Portal } from 'radix-ui';
 import { CustomPortalContainer } from './custom-portal-container.js';
 import { ConditionalPortal } from './conditional-portal.js';
+import { ProvidedPortalContainer } from './provided-portal-container.js';
 
 export default function Page() {
   return (
@@ -35,6 +36,9 @@ export default function Page() {
 
       <br />
       <ConditionalPortal />
+
+      <br />
+      <ProvidedPortalContainer />
     </div>
   );
 }

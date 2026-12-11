@@ -8,13 +8,12 @@ import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
  * -----------------------------------------------------------------------------------------------*/
 
 const PortalContext = React.createContext<Element | DocumentFragment | null>(null);
-PortalContext.displayName = 'PortalContext';
 
 interface PortalProviderProps {
-  children: React.ReactNode;
+  children?: React.ReactNode | undefined;
   /**
-   * The default container element for portaled content.
-   * @defaultValue document.body
+   * The default container for portaled content that doesn't specify its own
+   * `container`. Falls back to `document.body` when `null` or `undefined`.
    */
   container: Element | DocumentFragment | null | undefined;
 }
@@ -40,9 +39,12 @@ const Portal = /* @__PURE__ */ React.forwardRef<PortalElement, PortalProps>(
   function Portal(props, forwardedRef) {
     const { container: containerProp, ...portalProps } = props;
     const contextContainer = React.useContext(PortalContext);
-    const [mounted, setMounted] = React.useState(false);
-    useLayoutEffect(() => setMounted(true), []);
-    const container = containerProp || contextContainer || (mounted && globalThis?.document?.body);
+    const isHydrated = useIsHydrated();
+    if (!isHydrated) {
+      return null;
+    }
+
+    const container = containerProp || contextContainer || globalThis?.document?.body || null;
     return container
       ? ReactDOM.createPortal(<Primitive.div {...portalProps} ref={forwardedRef} />, container)
       : null;
@@ -50,6 +52,39 @@ const Portal = /* @__PURE__ */ React.forwardRef<PortalElement, PortalProps>(
 );
 
 /* -----------------------------------------------------------------------------------------------*/
+
+// This implementation of useIsHydrated varies slightly from the one in
+// use-is-hydrated. It uses `useLayoutEffect` instead of `useEffect` for the
+// legacy path. We want to render portal content immediately during hydration to
+// avoid flashing.
+
+const useSyncExternalStore: typeof React.useSyncExternalStore | undefined = (React as any)[
+  ' useSyncExternalStore '.trim().toString()
+];
+
+function subscribe() {
+  return () => {};
+}
+
+/**
+ * Determines whether or not the component tree has been hydrated.
+ */
+function useIsHydratedModern() {
+  return useSyncExternalStore!(
+    subscribe,
+    () => true,
+    () => false,
+  );
+}
+
+function useIsHydratedLegacy() {
+  const [isHydrated, setIsHydrated] = React.useState(false);
+  useLayoutEffect(() => setIsHydrated(true), []);
+  return isHydrated;
+}
+
+const useIsHydrated =
+  typeof useSyncExternalStore === 'function' ? useIsHydratedModern : useIsHydratedLegacy;
 
 export {
   Portal,

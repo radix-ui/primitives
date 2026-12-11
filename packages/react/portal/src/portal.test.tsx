@@ -1,5 +1,7 @@
 import * as React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Portal from './portal';
 
@@ -90,5 +92,181 @@ describe('Portal.Root', () => {
     expect(onClick).toHaveBeenCalled();
 
     container.remove();
+  });
+
+  it('hydrates without errors when the `container` exists before hydration', async () => {
+    const portalContainer = document.createElement('section');
+    const root = document.createElement('div');
+    document.body.append(portalContainer, root);
+
+    function App({ container }: { container: Element | null }) {
+      return (
+        <main>
+          <Portal.Root container={container} data-testid="portal">
+            Portalled
+          </Portal.Root>
+          <p>Main content</p>
+        </main>
+      );
+    }
+
+    root.innerHTML = renderToString(<App container={null} />);
+
+    const errors: unknown[] = [];
+    const consoleError = vi.spyOn(console, 'error').mockImplementation((...args) => {
+      errors.push(args);
+    });
+    let hydratedRoot: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      await act(async () => {
+        hydratedRoot = hydrateRoot(root, <App container={portalContainer} />, {
+          onRecoverableError(error) {
+            errors.push(error);
+          },
+        });
+      });
+
+      expect(errors).toEqual([]);
+      expect(screen.getByTestId('portal').parentElement).toBe(portalContainer);
+    } finally {
+      consoleError.mockRestore();
+      act(() => hydratedRoot?.unmount());
+      portalContainer.remove();
+      root.remove();
+    }
+  });
+});
+
+describe('Portal.Provider', () => {
+  afterEach(cleanup);
+
+  it('renders portals into the provided `container`', () => {
+    const container = document.createElement('section');
+    document.body.append(container);
+
+    render(
+      <Portal.Provider container={container}>
+        <Portal.Root data-testid="portal">Portalled</Portal.Root>
+      </Portal.Provider>,
+    );
+
+    expect(screen.getByTestId('portal').parentElement).toBe(container);
+
+    container.remove();
+  });
+
+  it('prefers the `container` prop of a portal over the provided `container`', () => {
+    const providerContainer = document.createElement('section');
+    const portalContainer = document.createElement('section');
+    document.body.append(providerContainer, portalContainer);
+
+    render(
+      <Portal.Provider container={providerContainer}>
+        <Portal.Root container={portalContainer} data-testid="portal">
+          Portalled
+        </Portal.Root>
+      </Portal.Provider>,
+    );
+
+    expect(screen.getByTestId('portal').parentElement).toBe(portalContainer);
+
+    providerContainer.remove();
+    portalContainer.remove();
+  });
+
+  it('uses the `container` of the nearest provider', () => {
+    const outerContainer = document.createElement('section');
+    const innerContainer = document.createElement('section');
+    document.body.append(outerContainer, innerContainer);
+
+    render(
+      <Portal.Provider container={outerContainer}>
+        <Portal.Root data-testid="outer-portal">Outer</Portal.Root>
+        <Portal.Provider container={innerContainer}>
+          <Portal.Root data-testid="inner-portal">Inner</Portal.Root>
+        </Portal.Provider>
+      </Portal.Provider>,
+    );
+
+    expect(screen.getByTestId('outer-portal').parentElement).toBe(outerContainer);
+    expect(screen.getByTestId('inner-portal').parentElement).toBe(innerContainer);
+
+    outerContainer.remove();
+    innerContainer.remove();
+  });
+
+  it('falls back to `document.body` when a nested provider has a `null` container', () => {
+    const container = document.createElement('section');
+    document.body.append(container);
+
+    render(
+      <Portal.Provider container={container}>
+        <Portal.Provider container={null}>
+          <Portal.Root data-testid="portal">Portalled</Portal.Root>
+        </Portal.Provider>
+      </Portal.Provider>,
+    );
+
+    expect(screen.getByTestId('portal').parentElement).toBe(document.body);
+
+    container.remove();
+  });
+
+  it('renders portals into a `container` set from a ref', () => {
+    function App() {
+      const [container, setContainer] = React.useState<HTMLElement | null>(null);
+      return (
+        <Portal.Provider container={container}>
+          <section ref={setContainer} data-testid="container" />
+          <Portal.Root data-testid="portal">Portalled</Portal.Root>
+        </Portal.Provider>
+      );
+    }
+
+    render(<App />);
+
+    expect(screen.getByTestId('portal').parentElement).toBe(screen.getByTestId('container'));
+  });
+
+  it('hydrates without errors when the provided `container` exists before hydration', async () => {
+    const portalContainer = document.createElement('section');
+    const root = document.createElement('div');
+    document.body.append(portalContainer, root);
+
+    function App({ container }: { container: Element | null }) {
+      return (
+        <Portal.Provider container={container}>
+          <main>
+            <Portal.Root data-testid="portal">Portalled</Portal.Root>
+            <p>Main content</p>
+          </main>
+        </Portal.Provider>
+      );
+    }
+
+    root.innerHTML = renderToString(<App container={null} />);
+
+    const errors: unknown[] = [];
+    const consoleError = vi.spyOn(console, 'error').mockImplementation((...args) => {
+      errors.push(args);
+    });
+    let hydratedRoot: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      await act(async () => {
+        hydratedRoot = hydrateRoot(root, <App container={portalContainer} />, {
+          onRecoverableError(error) {
+            errors.push(error);
+          },
+        });
+      });
+
+      expect(errors).toEqual([]);
+      expect(screen.getByTestId('portal').parentElement).toBe(portalContainer);
+    } finally {
+      consoleError.mockRestore();
+      act(() => hydratedRoot?.unmount());
+      portalContainer.remove();
+      root.remove();
+    }
   });
 });
