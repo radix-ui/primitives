@@ -826,9 +826,11 @@ Chromatic.parameters = { chromatic: { disable: false } };
 export const ThumbAlignment = () => (
   <React.StrictMode>
     <h1>Thumb Alignment</h1>
-    <h2>Contained within slider (default)</h2>
+    <h2>
+      <code>"edge-proportional"</code> (default)
+    </h2>
     <div style={{ padding: 20 }}>
-      <Slider.Root className={styles.root}>
+      <Slider.Root className={styles.root} thumbAlignment="edge-proportional">
         <Slider.Track className={styles.track}>
           <Slider.Range className={styles.range} />
         </Slider.Track>
@@ -836,9 +838,23 @@ export const ThumbAlignment = () => (
       </Slider.Root>
     </div>
 
-    <h2>Extending beyond slider edges</h2>
+    <h2>
+      <code>"edge"</code>
+    </h2>
     <div style={{ padding: 20 }}>
-      <Slider.Root className={styles.root} thumbAlignment="overflow">
+      <Slider.Root className={styles.root} thumbAlignment="edge">
+        <Slider.Track className={styles.track}>
+          <Slider.Range className={styles.range} />
+        </Slider.Track>
+        <Slider.Thumb className={styles.thumb} />
+      </Slider.Root>
+    </div>
+
+    <h2>
+      <code>"center"</code>
+    </h2>
+    <div style={{ padding: 20 }}>
+      <Slider.Root className={styles.root} thumbAlignment="center">
         <Slider.Track className={styles.track}>
           <Slider.Range className={styles.range} />
         </Slider.Track>
@@ -858,9 +874,20 @@ export const ThumbAlignment = () => (
       </Slider.Root>
     </div>
 
+    <h3>Contained within slider, staying under the pointer</h3>
+    <div style={{ padding: 20 }}>
+      <Slider.Root className={styles.root} defaultValue={[20, 80]} thumbAlignment="edge">
+        <Slider.Track className={styles.track}>
+          <Slider.Range className={styles.range} />
+        </Slider.Track>
+        <Slider.Thumb className={styles.thumb} />
+        <Slider.Thumb className={styles.thumb} style={{ width: 50, height: 50 }} />
+      </Slider.Root>
+    </div>
+
     <h3>Extending beyond slider edges</h3>
     <div style={{ padding: 20 }}>
-      <Slider.Root className={styles.root} defaultValue={[20, 80]} thumbAlignment="overflow">
+      <Slider.Root className={styles.root} defaultValue={[20, 80]} thumbAlignment="center">
         <Slider.Track className={styles.track}>
           <Slider.Range className={styles.range} />
         </Slider.Track>
@@ -895,8 +922,18 @@ export const ThumbAlignment = () => (
       </div>
 
       <div style={{ flex: 1 }}>
+        <h3>Contained within slider, staying under the pointer</h3>
+        <Slider.Root className={styles.root} orientation="vertical" thumbAlignment="edge">
+          <Slider.Track className={styles.track}>
+            <Slider.Range className={styles.range} />
+          </Slider.Track>
+          <Slider.Thumb className={styles.thumb} />
+        </Slider.Root>
+      </div>
+
+      <div style={{ flex: 1 }}>
         <h3>Extending beyond slider edges</h3>
-        <Slider.Root className={styles.root} orientation="vertical" thumbAlignment="overflow">
+        <Slider.Root className={styles.root} orientation="vertical" thumbAlignment="center">
           <Slider.Track className={styles.track}>
             <Slider.Range className={styles.range} />
           </Slider.Track>
