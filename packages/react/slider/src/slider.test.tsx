@@ -542,10 +542,11 @@ describe('Slider', () => {
       // The first thumb crosses the second and they swap positions.
       expect(getThumbValues()).toEqual([30, 35]);
     });
-    it('keeps the active thumb when its value matches another thumb', async () => {
+
+    it('keeps focus on the moving thumb when it reaches the value of another thumb', async () => {
       const user = userEvent.setup();
       render(
-        <Slider.Root defaultValue={[10, 30]} min={0} max={100} step={1}>
+        <Slider.Root defaultValue={[10, 11]} min={0} max={100} step={1}>
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -554,13 +555,34 @@ describe('Slider', () => {
         </Slider.Root>,
       );
 
-      screen.getAllByRole('slider')[1]!.focus();
-
-      for (let i = 0; i < 20; i++) {
-        await user.keyboard('{ArrowLeft}');
-      }
+      const [, secondThumb] = screen.getAllByRole('slider');
+      secondThumb!.focus();
+      await user.keyboard('{ArrowLeft}');
 
       expect(getThumbValues()).toEqual([10, 10]);
+      expect(secondThumb).toHaveFocus();
+    });
+
+    it('keeps focus next to the crossed thumb when the moving thumb lands on the value of another thumb', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root defaultValue={[0, 10, 20]} min={0} max={100} step={1}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      const [, secondThumb, thirdThumb] = screen.getAllByRole('slider');
+      thirdThumb!.focus();
+      await user.keyboard('{Home}');
+
+      // The third thumb crosses the second and lands on the first thumb's value
+      expect(getThumbValues()).toEqual([0, 0, 10]);
+      expect(secondThumb).toHaveFocus();
     });
 
     it('prevents a thumb from crossing its neighbor when set', async () => {

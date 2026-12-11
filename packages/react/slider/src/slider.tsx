@@ -205,10 +205,12 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
         }
         return {
           nextValues,
-          changedIndex:
-            preserveThumbOrder || nextValues[atIndex] === constrainedValue
-              ? atIndex
-              : nextValues.indexOf(constrainedValue),
+          changedIndex: preserveThumbOrder
+            ? atIndex
+            : clamp(atIndex, [
+                nextValues.indexOf(constrainedValue),
+                nextValues.lastIndexOf(constrainedValue),
+              ]),
           hasChanged: String(nextValues) !== String(prevValues),
         };
       }
