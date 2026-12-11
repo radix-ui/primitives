@@ -275,6 +275,62 @@ describe('RadioGroup', () => {
       expect(screen.queryByTestId(`${INDICATOR_TEST_ID}-2`)).toBeVisible();
     });
 
+    it('should move to the next and previous items with left and right arrows in a vertical group', async () => {
+      render(<ClassicRadioGroup orientation="vertical" defaultValue="1" />);
+      const radios = screen.getAllByRole(RADIO_ROLE);
+
+      await act(async () => radios[0]!.focus());
+      await act(async () => {
+        fireEvent.keyDown(radios[0]!, { key: 'ArrowRight' });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      expect(document.activeElement).toBe(radios[1]);
+      expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+
+      await act(async () => {
+        fireEvent.keyDown(radios[1]!, { key: 'ArrowLeft' });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      expect(document.activeElement).toBe(radios[0]);
+      expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+    });
+
+    it('should move to the next and previous items with up and down arrows in a horizontal group', async () => {
+      render(<ClassicRadioGroup orientation="horizontal" defaultValue="1" />);
+      const radios = screen.getAllByRole(RADIO_ROLE);
+
+      await act(async () => radios[0]!.focus());
+      await act(async () => {
+        fireEvent.keyDown(radios[0]!, { key: 'ArrowDown' });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      expect(document.activeElement).toBe(radios[1]);
+      expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+
+      await act(async () => {
+        fireEvent.keyDown(radios[1]!, { key: 'ArrowUp' });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      expect(document.activeElement).toBe(radios[0]);
+      expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+    });
+
+    it('should keep `aria-orientation` and `data-orientation` when `orientation` is set', () => {
+      render(<ClassicRadioGroup orientation="vertical" />);
+      const group = screen.getByRole('radiogroup');
+      const radios = screen.getAllByRole(RADIO_ROLE);
+
+      expect(group).toHaveAttribute('aria-orientation', 'vertical');
+      expect(group).toHaveAttribute('data-orientation', 'vertical');
+      radios.forEach((radio) => {
+        expect(radio).toHaveAttribute('data-orientation', 'vertical');
+      });
+    });
+
     it('should not check an item that receives focus without arrow navigation', async () => {
       render(<ClassicRadioGroup />);
       const radios = screen.getAllByRole(RADIO_ROLE);
