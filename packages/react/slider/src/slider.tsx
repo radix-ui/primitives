@@ -1142,9 +1142,10 @@ function getThumbTravel(
 
 /**
  * Returns how far the pointer is from the center of the thumb it pressed, so
- * that the grabbed point stays under the pointer while dragging. Only `edge`
- * keeps this offset; other alignments move a pressed thumb to the value under
- * the pointer.
+ * that the grabbed point stays under the pointer while dragging.
+ * `edge-proportional` maps the pointer across the whole slider rather than to
+ * where thumbs are drawn, so it doesn't keep this offset and a pressed thumb
+ * moves to the value under the pointer instead.
  */
 function getGrabOffset(
   pointerPosition: number,
@@ -1163,7 +1164,7 @@ function getGrabOffset(
     thumbAlignment: ThumbAlignment;
   },
 ) {
-  if (value === undefined || thumbAlignment !== 'edge') {
+  if (value === undefined || thumbAlignment === 'edge-proportional') {
     return 0;
   }
   const thumbTravel = getThumbTravel(slideBounds, thumbSize, thumbAlignment);

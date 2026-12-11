@@ -591,7 +591,7 @@ describe('Slider', () => {
       expect(getThumbValue()).toBe(100);
     });
 
-    it('moves the center of a pressed thumb to the pointer with `center`', () => {
+    it('keeps the grabbed point of the thumb under the pointer with `center`', () => {
       render(
         <Slider.Root data-testid="slider" defaultValue={[50]} thumbAlignment="center">
           <Slider.Track>
@@ -612,10 +612,43 @@ describe('Slider', () => {
       // Grab the thumb 6px right of its center.
       fireEvent.pointerDown(thumb, { pointerId: 1, clientX: 56 });
       fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 56 });
-      expect(getThumbValue()).toBe(56);
+      expect(getThumbValue()).toBe(50);
 
       fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 66 });
-      expect(getThumbValue()).toBe(66);
+      expect(getThumbValue()).toBe(60);
+
+      fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 106 });
+      expect(getThumbValue()).toBe(100);
+    });
+
+    it('keeps the grabbed point of a right-to-left thumb under the pointer with `center`', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[50]} dir="rtl" thumbAlignment="center">
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // The thumb center travels the full 100px width of the slider from right
+      // to left, so it is at 50px at a value of 50.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      const thumb = screen.getByRole('slider');
+      shimPointerCapture(thumb);
+      shimOffsetSize(thumb, { width: 20, height: 20 });
+
+      // Grab the thumb 6px left of its center.
+      fireEvent.pointerDown(thumb, { pointerId: 1, clientX: 44 });
+      fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 44 });
+      expect(getThumbValue()).toBe(50);
+
+      fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 34 });
+      expect(getThumbValue()).toBe(60);
+
+      fireEvent.pointerMove(thumb, { pointerId: 1, clientX: -6 });
+      expect(getThumbValue()).toBe(100);
     });
 
     it('forgets the grab offset once a drag ends', () => {
