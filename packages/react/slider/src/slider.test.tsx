@@ -487,7 +487,7 @@ describe('Slider', () => {
       expect(getThumbValue()).toBe(100);
     });
 
-    it('moves the thumb that travels the least past its edge with the default `edge-proportional`', () => {
+    it('moves the thumb nearest by value when thumbs differ in size with the default `edge-proportional`', () => {
       render(
         <Slider.Root data-testid="slider" defaultValue={[0, 100]}>
           <Slider.Track>
@@ -498,9 +498,9 @@ describe('Slider', () => {
         </Slider.Root>,
       );
 
-      // On a 200px slider, 85px maps to 42.5 for every thumb. The 20px thumb at
-      // 0 would move from 10px to 86.5px, 66.5px past its edge, and the 60px
-      // thumb at 100 would move from 170px to 89.5px, 50.5px past its edge.
+      // On a 200px slider, 85px maps to 42.5, which is nearer by value to the
+      // 20px thumb at 0 than to the 60px thumb at 100. On screen, the 60px
+      // thumb's edge at 140px is nearer than the 20px thumb's edge at 20px.
       const slider = screen.getByTestId('slider');
       shimBoundingClientRect(slider, { width: 200, height: 10, right: 200, bottom: 10 });
       shimPointerCapture(slider);
@@ -509,7 +509,33 @@ describe('Slider', () => {
       shimOffsetSize(largeThumb!, { width: 60, height: 60 });
 
       fireEvent.pointerDown(slider, { pointerId: 1, clientX: 85 });
-      expect(getThumbValues()).toEqual([0, 43]);
+      expect(getThumbValues()).toEqual([43, 100]);
+    });
+
+    it('moves the thumb nearest by value when thumbs are close together with the default `edge-proportional`', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[0, 10]}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // On a 200px slider, 12px maps to 6, which is nearer by value to the thumb
+      // at 10 than to the thumb at 0. On screen, the 20px thumb at 0 is drawn
+      // from 0px to 20px, covering the pointer, while the thumb at 10 is drawn
+      // from 18px to 38px.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 200, height: 10, right: 200, bottom: 10 });
+      shimPointerCapture(slider);
+      const [firstThumb, secondThumb] = screen.getAllByRole('slider');
+      shimOffsetSize(firstThumb!, { width: 20, height: 20 });
+      shimOffsetSize(secondThumb!, { width: 20, height: 20 });
+
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 12 });
+      expect(getThumbValues()).toEqual([0, 6]);
     });
 
     it('keeps the thumb center under the pointer with `edge`', () => {

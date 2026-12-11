@@ -1182,17 +1182,13 @@ function getGrabOffset(
 }
 
 /**
- * Returns the index of the thumb that would move the least to reach the value
- * under the pointer. Distances are measured in pixels to each thumb's closest
- * edge rather than compared by value so that thumbs of different sizes are
- * picked the way they appear on screen. Unless `thumbAlignment` is
- * `edge-proportional`, a thumb lands under the pointer, so this is the nearest
- * thumb.
+ * Returns the index of the thumb to move when the track is pressed: the nearest
+ * by value with `edge-proportional`, otherwise the one whose edge is nearest
+ * the pointer on screen, since that thumb lands under the pointer.
  *
- * Edge-aligned thumbs of different sizes can appear out of value order, so a thumb
- * that would have to pass a neighbour's value to reach the pointer is only
- * picked when no other thumb can reach it. Otherwise sorting would hand the
- * value to a different thumb, or `preserveThumbOrder` would stop it short.
+ * Thumbs that would have to pass a neighbor to reach the pointer are skipped
+ * unless none can reach it, as sorting would hand the value to another thumb or
+ * `preserveThumbOrder` would stop it short.
  */
 function getClosestThumbIndex(
   pointerPosition: number,
@@ -1224,19 +1220,21 @@ function getClosestThumbIndex(
     const thumbTravel = getThumbTravel(slideBounds, thumbSize, thumbAlignment);
     const pointerValue = linearScale(thumbTravel.pointer, [min, max])(pointerPosition);
     const thumbCenter = linearScale([min, max], thumbTravel.visual)(value);
-    const landingCenter = linearScale([min, max], thumbTravel.visual)(pointerValue);
     const previousValue = values[index - 1] ?? -Infinity;
     const nextValue = values[index + 1] ?? Infinity;
     return {
       index,
-      edgeDistance: Math.abs(landingCenter - thumbCenter) - thumbSize / 2,
+      distance:
+        thumbAlignment === 'edge-proportional'
+          ? Math.abs(pointerValue - value)
+          : Math.abs(pointerPosition - thumbCenter) - thumbSize / 2,
       canReachPointer: pointerValue >= previousValue && pointerValue <= nextValue,
     };
   });
   const reachableThumbs = thumbs.filter((thumb) => thumb.canReachPointer);
   const candidateThumbs = reachableThumbs.length > 0 ? reachableThumbs : thumbs;
   const closestThumb = candidateThumbs.reduce((closest, thumb) =>
-    thumb.edgeDistance < closest.edgeDistance ? thumb : closest,
+    thumb.distance < closest.distance ? thumb : closest,
   );
   return closestThumb.index;
 }
