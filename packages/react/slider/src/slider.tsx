@@ -448,14 +448,14 @@ const SliderHorizontal = /* @__PURE__ */ React.forwardRef<
                 : 'translateX(-50%)',
           }}
           onPointerDown={composeEventHandlers(sliderProps.onPointerDown, (event) => {
-            const target = event.target as HTMLSpanElement;
+            const thumb = getThumbContainingTarget(context.thumbs, event.target);
             // Pressing a thumb focuses it rather than calling `onSlideStart`.
-            if (context.thumbs.has(target)) {
-              const thumbIndex = getItems().findIndex((item) => item.ref.current === target);
-              draggedThumbRef.current = target;
+            if (thumb) {
+              const thumbIndex = getItems().findIndex((item) => item.ref.current === thumb);
+              draggedThumbRef.current = thumb;
               grabOffsetRef.current = getGrabOffset(event.clientX, context.values[thumbIndex], {
                 slideBounds: getSlideBounds(),
-                thumbSize: target.offsetWidth,
+                thumbSize: thumb.offsetWidth,
                 min,
                 max,
                 thumbAlignment,
@@ -573,14 +573,14 @@ const SliderVertical = /* @__PURE__ */ React.forwardRef<SliderVerticalElement, S
                 : 'translateY(50%)',
           }}
           onPointerDown={composeEventHandlers(sliderProps.onPointerDown, (event) => {
-            const target = event.target as HTMLSpanElement;
+            const thumb = getThumbContainingTarget(context.thumbs, event.target);
             // Pressing a thumb focuses it rather than calling `onSlideStart`.
-            if (context.thumbs.has(target)) {
-              const thumbIndex = getItems().findIndex((item) => item.ref.current === target);
-              draggedThumbRef.current = target;
+            if (thumb) {
+              const thumbIndex = getItems().findIndex((item) => item.ref.current === thumb);
+              draggedThumbRef.current = thumb;
               grabOffsetRef.current = getGrabOffset(event.clientY, context.values[thumbIndex], {
                 slideBounds: getSlideBounds(),
-                thumbSize: target.offsetHeight,
+                thumbSize: thumb.offsetHeight,
                 min,
                 max,
                 thumbAlignment,
@@ -683,9 +683,10 @@ const SliderImpl = /* @__PURE__ */ React.forwardRef<SliderImplElement, SliderImp
           event.preventDefault();
           // Touch devices have a delay before focusing so won't focus if touch immediately moves
           // away from target (sliding). We want thumb to focus regardless.
-          if (context.thumbs.has(target)) {
+          const thumb = getThumbContainingTarget(context.thumbs, target);
+          if (thumb) {
             // Pointer interaction, so avoid showing the focus ring (`:focus-visible`).
-            target.focus({ preventScroll: true, focusVisible: false });
+            thumb.focus({ preventScroll: true, focusVisible: false });
           } else {
             onSlideStart(event);
           }
@@ -1100,6 +1101,14 @@ function getLabel(index: number, totalValues: number) {
   } else {
     return undefined;
   }
+}
+
+/**
+ * Returns the thumb that contains `target`, so that pressing an element inside
+ * a thumb is handled the same as pressing the thumb itself.
+ */
+function getThumbContainingTarget(thumbs: Set<HTMLSpanElement>, target: EventTarget | null) {
+  return [...thumbs].find((thumb) => thumb.contains(target as Node | null));
 }
 
 /**

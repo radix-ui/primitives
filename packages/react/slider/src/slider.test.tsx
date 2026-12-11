@@ -406,6 +406,36 @@ describe('Slider', () => {
     });
   });
 
+  describe('when pressing an element inside a thumb', () => {
+    it('focuses the thumb without moving it', () => {
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[50]} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb>
+            <span data-testid="thumb-icon" />
+          </Slider.Thumb>
+        </Slider.Root>,
+      );
+
+      // With a width of 100 over the [0, 100] range, each pixel equals one unit
+      // of value.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      const thumbIcon = screen.getByTestId('thumb-icon');
+      shimPointerCapture(thumbIcon);
+
+      fireEvent.pointerDown(thumbIcon, { pointerId: 1, clientX: 56 });
+      fireEvent.pointerUp(thumbIcon, { pointerId: 1, clientX: 56 });
+
+      expect(screen.getByRole('slider')).toHaveFocus();
+      expect(getThumbValue()).toBe(50);
+      expect(handleValueCommit).not.toHaveBeenCalled();
+    });
+  });
+
   describe('thumbAlignment', () => {
     it('maps the pointer across the whole slider with the default `edge-proportional`', () => {
       render(
@@ -678,6 +708,37 @@ describe('Slider', () => {
 
       fireEvent.pointerDown(slider, { pointerId: 2, clientX: 30 });
       expect(getThumbValue()).toBe(20);
+    });
+
+    it('keeps the grabbed point under the pointer when pressing an element inside the thumb with `edge`', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[50]} thumbAlignment="edge">
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb>
+            <span data-testid="thumb-icon" />
+          </Slider.Thumb>
+        </Slider.Root>,
+      );
+
+      // A 20px thumb on a 120px slider travels between 10px and 110px, so its
+      // center is at 60px at a value of 50.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 120, height: 10, right: 120, bottom: 10 });
+      shimOffsetSize(screen.getByRole('slider'), { width: 20, height: 20 });
+      const thumbIcon = screen.getByTestId('thumb-icon');
+      shimPointerCapture(thumbIcon);
+
+      // Grab the thumb 6px right of its center, on the element inside it.
+      fireEvent.pointerDown(thumbIcon, { pointerId: 1, clientX: 66 });
+      expect(getThumbValue()).toBe(50);
+
+      fireEvent.pointerMove(thumbIcon, { pointerId: 1, clientX: 76 });
+      expect(getThumbValue()).toBe(60);
+
+      fireEvent.pointerMove(thumbIcon, { pointerId: 1, clientX: 116 });
+      expect(getThumbValue()).toBe(100);
     });
 
     it('moves the thumb with the nearest edge when thumbs differ in size', () => {
