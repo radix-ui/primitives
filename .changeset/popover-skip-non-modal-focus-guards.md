@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Avoid mounting edge focus guards when `Popover` is non-modal.
+Fixed mounting edge focus guards in a non-modal popover, which prevents focus from landing on an invisible non-semantic element.
