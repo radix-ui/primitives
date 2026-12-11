@@ -406,6 +406,452 @@ describe('Slider', () => {
     });
   });
 
+  describe('thumbAlignment', () => {
+    it('keeps the thumb centre under the pointer when thumbs are contained', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[50]}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // A 20px thumb on a 120px slider travels between 10px and 110px, so each
+      // pixel within that range equals one unit of value.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 120, height: 10, right: 120, bottom: 10 });
+      shimPointerCapture(slider);
+      shimOffsetSize(screen.getByRole('slider'), { width: 20, height: 20 });
+
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 30 });
+      expect(getThumbValue()).toBe(20);
+
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 110 });
+      expect(getThumbValue()).toBe(100);
+    });
+
+    it('ignores the thumb size when thumbs overflow', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[50]} thumbAlignment="overflow">
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // The thumb centre travels the full 120px width of the slider.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 120, height: 10, right: 120, bottom: 10 });
+      shimPointerCapture(slider);
+      shimOffsetSize(screen.getByRole('slider'), { width: 20, height: 20 });
+
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 30 });
+      expect(getThumbValue()).toBe(25);
+    });
+
+    it('moves the thumb with the nearest edge when thumbs differ in size', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[0, 100]}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // On a 200px slider, the 20px thumb at 0 spans 0–20px and the 60px thumb
+      // at 100 spans 140–200px. The 60px thumb travels between 30px and 170px.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 200, height: 10, right: 200, bottom: 10 });
+      shimPointerCapture(slider);
+      const [smallThumb, largeThumb] = screen.getAllByRole('slider');
+      shimOffsetSize(smallThumb!, { width: 20, height: 20 });
+      shimOffsetSize(largeThumb!, { width: 60, height: 60 });
+
+      // 85px is 65px from the small thumb's edge and 55px from the large one's.
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 85 });
+      expect(getThumbValues()).toEqual([0, 39]);
+    });
+
+    it('uses the size of the dragged thumb when thumbs differ in size', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[0, 100]}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // On a 200px slider, the 60px thumb travels between 30px and 170px.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 200, height: 10, right: 200, bottom: 10 });
+      const [smallThumb, largeThumb] = screen.getAllByRole('slider');
+      shimPointerCapture(largeThumb!);
+      shimOffsetSize(smallThumb!, { width: 20, height: 20 });
+      shimOffsetSize(largeThumb!, { width: 60, height: 60 });
+
+      fireEvent.pointerDown(largeThumb!, { pointerId: 1, clientX: 170 });
+      fireEvent.pointerMove(largeThumb!, { pointerId: 1, clientX: 58 });
+      expect(getThumbValues()).toEqual([0, 20]);
+    });
+
+    it('moves the thumb with the nearest edge when vertical thumbs differ in size', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[0, 100]} orientation="vertical">
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // On a 200px slider that starts at the bottom, the 20px thumb at 0 spans
+      // 180–200px and the 60px thumb at 100 spans 0–60px. The 60px thumb
+      // travels between 170px and 30px.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 10, height: 200, right: 10, bottom: 200 });
+      shimPointerCapture(slider);
+      const [smallThumb, largeThumb] = screen.getAllByRole('slider');
+      shimOffsetSize(smallThumb!, { width: 20, height: 20 });
+      shimOffsetSize(largeThumb!, { width: 60, height: 60 });
+
+      // 115px is 65px from the small thumb's edge and 55px from the large one's.
+      fireEvent.pointerDown(slider, { pointerId: 1, clientY: 115 });
+      expect(getThumbValues()).toEqual([0, 39]);
+    });
+
+    it('moves the thumb with the nearest edge when right-to-left thumbs differ in size', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[0, 100]} dir="rtl">
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // On a 200px slider that starts at the right, the 20px thumb at 0 spans
+      // 180–200px and the 60px thumb at 100 spans 0–60px. The 60px thumb
+      // travels between 170px and 30px.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 200, height: 10, right: 200, bottom: 10 });
+      shimPointerCapture(slider);
+      const [smallThumb, largeThumb] = screen.getAllByRole('slider');
+      shimOffsetSize(smallThumb!, { width: 20, height: 20 });
+      shimOffsetSize(largeThumb!, { width: 60, height: 60 });
+
+      // 115px is 65px from the small thumb's edge and 55px from the large one's.
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 115 });
+      expect(getThumbValues()).toEqual([0, 39]);
+    });
+
+    it('skips a nearer thumb that would have to pass its neighbour to reach the pointer', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[90, 100]}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // On a 200px slider, the 20px thumb at 90 spans 162–182px and the 60px
+      // thumb at 100 spans 140–200px. The large thumb's edge is nearer to 50px,
+      // but it would reach 50px at 14, below the small thumb's value. The small
+      // thumb travels between 10px and 190px, so it reaches 50px at 22.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 200, height: 10, right: 200, bottom: 10 });
+      shimPointerCapture(slider);
+      const [smallThumb, largeThumb] = screen.getAllByRole('slider');
+      shimOffsetSize(smallThumb!, { width: 20, height: 20 });
+      shimOffsetSize(largeThumb!, { width: 60, height: 60 });
+
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 50 });
+      expect(getThumbValues()).toEqual([22, 100]);
+
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 50 });
+      expect(getThumbValues()).toEqual([22, 100]);
+    });
+
+    it('skips a nearer thumb that cannot pass its neighbour when thumb order is preserved', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[90, 100]} preserveThumbOrder>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // On a 200px slider, the 20px thumb at 90 spans 162–182px and the 60px
+      // thumb at 100 spans 140–200px. The large thumb's edge is nearer to 50px,
+      // but it can't move below the small thumb's value.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 200, height: 10, right: 200, bottom: 10 });
+      shimPointerCapture(slider);
+      const [smallThumb, largeThumb] = screen.getAllByRole('slider');
+      shimOffsetSize(smallThumb!, { width: 20, height: 20 });
+      shimOffsetSize(largeThumb!, { width: 60, height: 60 });
+
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 50 });
+      expect(getThumbValues()).toEqual([22, 100]);
+
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 20 });
+      expect(getThumbValues()).toEqual([6, 100]);
+    });
+
+    it('moves a small thumb hidden under a larger one when thumb order is preserved', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[100, 100]} preserveThumbOrder>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // On a 200px slider, the 20px thumb at 100 spans 180–200px and is covered
+      // by the 60px thumb at 100, which spans 140–200px.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 200, height: 10, right: 200, bottom: 10 });
+      shimPointerCapture(slider);
+      const [smallThumb, largeThumb] = screen.getAllByRole('slider');
+      shimOffsetSize(smallThumb!, { width: 20, height: 20 });
+      shimOffsetSize(largeThumb!, { width: 60, height: 60 });
+
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 50 });
+      expect(getThumbValues()).toEqual([22, 100]);
+    });
+
+    it('moves the thumb on the side of the pointer when stacked thumbs preserve their order', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[50, 50]} preserveThumbOrder>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // Each pixel of the 100px slider equals one unit of value.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      shimPointerCapture(slider);
+
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 80 });
+      expect(getThumbValues()).toEqual([50, 80]);
+    });
+
+    it('keeps the value continuous when dragging a thumb past a differently sized thumb', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[0, 80]}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // On a 200px slider, the 20px thumb travels between 10px and 190px and
+      // reaches the 60px thumb's value of 80 at 154px.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 200, height: 10, right: 200, bottom: 10 });
+      shimPointerCapture(slider);
+      const [smallThumb, largeThumb] = screen.getAllByRole('slider');
+      shimOffsetSize(smallThumb!, { width: 20, height: 20 });
+      shimOffsetSize(largeThumb!, { width: 60, height: 60 });
+
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 10 });
+      expect(getThumbValues()).toEqual([0, 80]);
+
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 154 });
+      expect(getThumbValues()).toEqual([80, 80]);
+
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 156 });
+      expect(getThumbValues()).toEqual([80, 81]);
+
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 158 });
+      expect(getThumbValues()).toEqual([80, 82]);
+
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 190 });
+      expect(getThumbValues()).toEqual([80, 100]);
+    });
+
+    it('keeps the value continuous when dragging a grabbed thumb past a differently sized thumb', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[20, 100]}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // On a 200px slider, the 60px thumb travels between 30px and 170px and
+      // reaches the 20px thumb's value of 20 at 58px.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 200, height: 10, right: 200, bottom: 10 });
+      const [smallThumb, largeThumb] = screen.getAllByRole('slider');
+      shimPointerCapture(largeThumb!);
+      shimOffsetSize(smallThumb!, { width: 20, height: 20 });
+      shimOffsetSize(largeThumb!, { width: 60, height: 60 });
+
+      fireEvent.pointerDown(largeThumb!, { pointerId: 1, clientX: 170 });
+      fireEvent.pointerMove(largeThumb!, { pointerId: 1, clientX: 58 });
+      expect(getThumbValues()).toEqual([20, 20]);
+
+      fireEvent.pointerMove(largeThumb!, { pointerId: 1, clientX: 55 });
+      expect(getThumbValues()).toEqual([18, 20]);
+
+      fireEvent.pointerMove(largeThumb!, { pointerId: 1, clientX: 44 });
+      expect(getThumbValues()).toEqual([10, 20]);
+    });
+
+    it('uses the current size of the dragged thumb when it changes during a drag', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[50]}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // A 20px thumb on a 120px slider travels between 10px and 110px. Once it
+      // grows to 40px, it travels between 20px and 100px.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 120, height: 10, right: 120, bottom: 10 });
+      shimPointerCapture(slider);
+      const thumb = screen.getByRole('slider');
+      shimOffsetSize(thumb, { width: 20, height: 20 });
+
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 30 });
+      expect(getThumbValue()).toBe(20);
+
+      shimOffsetSize(thumb, { width: 40, height: 40 });
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 80 });
+      expect(getThumbValue()).toBe(75);
+    });
+
+    it('stops a dragged thumb at a differently sized neighbour when thumb order is preserved', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[0, 80]} preserveThumbOrder>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // On a 200px slider, the 20px thumb travels between 10px and 190px.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 200, height: 10, right: 200, bottom: 10 });
+      shimPointerCapture(slider);
+      const [smallThumb, largeThumb] = screen.getAllByRole('slider');
+      shimOffsetSize(smallThumb!, { width: 20, height: 20 });
+      shimOffsetSize(largeThumb!, { width: 60, height: 60 });
+
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 10 });
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 190 });
+      expect(getThumbValues()).toEqual([80, 80]);
+
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 100 });
+      expect(getThumbValues()).toEqual([50, 80]);
+    });
+
+    it('moves the thumb with the nearest edge when inverted thumbs differ in size', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[0, 100]} inverted>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // On a 200px slider that starts at the right, the 20px thumb at 0 spans
+      // 180–200px and the 60px thumb at 100 spans 0–60px. The 60px thumb
+      // travels between 170px and 30px.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 200, height: 10, right: 200, bottom: 10 });
+      shimPointerCapture(slider);
+      const [smallThumb, largeThumb] = screen.getAllByRole('slider');
+      shimOffsetSize(smallThumb!, { width: 20, height: 20 });
+      shimOffsetSize(largeThumb!, { width: 60, height: 60 });
+
+      // 115px is 65px from the small thumb's edge and 55px from the large one's.
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 115 });
+      expect(getThumbValues()).toEqual([0, 39]);
+    });
+
+    it('moves the thumb with the nearest edge when inverted vertical thumbs differ in size', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[0, 100]} orientation="vertical" inverted>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // On a 200px slider that starts at the top, the 20px thumb at 0 spans
+      // 0–20px and the 60px thumb at 100 spans 140–200px. The 60px thumb
+      // travels between 30px and 170px.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 10, height: 200, right: 10, bottom: 200 });
+      shimPointerCapture(slider);
+      const [smallThumb, largeThumb] = screen.getAllByRole('slider');
+      shimOffsetSize(smallThumb!, { width: 20, height: 20 });
+      shimOffsetSize(largeThumb!, { width: 60, height: 60 });
+
+      // 85px is 65px from the small thumb's edge and 55px from the large one's.
+      fireEvent.pointerDown(slider, { pointerId: 1, clientY: 85 });
+      expect(getThumbValues()).toEqual([0, 39]);
+    });
+
+    it('moves the thumb with the nearest edge when overflowing thumbs differ in size', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[0, 100]} thumbAlignment="overflow">
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // On a 200px slider, every thumb centre travels the full width. The 20px
+      // thumb at 0 spans -10–10px and the 60px thumb at 100 spans 170–230px.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 200, height: 10, right: 200, bottom: 10 });
+      shimPointerCapture(slider);
+      const [smallThumb, largeThumb] = screen.getAllByRole('slider');
+      shimOffsetSize(smallThumb!, { width: 20, height: 20 });
+      shimOffsetSize(largeThumb!, { width: 60, height: 60 });
+
+      // 96px is nearer to 0 than to 100 by value, but it is 86px from the small
+      // thumb's edge and 74px from the large one's.
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 96 });
+      expect(getThumbValues()).toEqual([0, 48]);
+    });
+  });
+
   // Regression tests for https://github.com/radix-ui/primitives/issues/4280
   describe('Home and End keys on a range slider', () => {
     it('moves the focused second thumb to the minimum and follows it with focus', async () => {
@@ -1875,4 +2321,9 @@ function shimBoundingClientRect(element: HTMLElement, rect: Partial<DOMRect>) {
     ...rect,
     toJSON: () => {},
   });
+}
+
+function shimOffsetSize(element: HTMLElement, size: { width: number; height: number }) {
+  Object.defineProperty(element, 'offsetWidth', { configurable: true, value: size.width });
+  Object.defineProperty(element, 'offsetHeight', { configurable: true, value: size.height });
 }
