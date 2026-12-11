@@ -196,7 +196,20 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
 
     function handleSlideEnd() {
       const hasChanged = String(values) !== String(valuesBeforeSlideStartRef.current);
-      if (hasChanged) onValueCommit(values);
+      if (!hasChanged) {
+        return;
+      }
+
+      if (values.every((value) => value >= min && value <= max)) {
+        onValueCommit(values);
+        return;
+      }
+
+      const clampedValues = values.map((value) => clamp(value, [min, max]));
+      const minStepsDistance = multiplyValues(minStepsBetweenThumbs, step);
+      if (hasMinStepsBetweenValues(clampedValues, minStepsDistance)) {
+        onValueCommit(clampedValues);
+      }
     }
 
     function updateValues(value: number, atIndex: number, { commit } = { commit: false }) {

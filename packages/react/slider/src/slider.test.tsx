@@ -326,6 +326,132 @@ describe('Slider', () => {
     });
   });
 
+  describe('when bounds change during a drag', () => {
+    const cases = [
+      { min: 0, max: 60, draggedValue: 85, committedValue: 60 },
+      { min: 40, max: 100, draggedValue: 15, committedValue: 40 },
+      { min: 0, max: 90, draggedValue: 85, committedValue: 85 },
+    ];
+
+    it.each(cases)(
+      'commits $committedValue within [$min, $max] when uncontrolled',
+      ({ min, max, draggedValue, committedValue }) => {
+        const handleValueCommit = vi.fn();
+        function TestSlider({ min, max }: { min: number; max: number }) {
+          return (
+            <Slider.Root
+              min={min}
+              max={max}
+              defaultValue={[50]}
+              onValueCommit={handleValueCommit}
+              data-testid="slider"
+            >
+              <Slider.Track>
+                <Slider.Range />
+              </Slider.Track>
+              <Slider.Thumb />
+            </Slider.Root>
+          );
+        }
+
+        const { getByTestId, rerender } = render(<TestSlider min={0} max={100} />);
+        const slider = getByTestId('slider');
+        shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+        shimPointerCapture(slider);
+
+        fireEvent.pointerDown(slider, { pointerId: 1, clientX: 50 });
+        fireEvent.pointerMove(slider, { pointerId: 1, clientX: draggedValue });
+        expect(getThumbValue()).toBe(draggedValue);
+
+        rerender(<TestSlider min={min} max={max} />);
+        fireEvent.pointerUp(slider, { pointerId: 1, clientX: draggedValue });
+
+        expect(handleValueCommit).toHaveBeenCalledExactlyOnceWith([committedValue]);
+      },
+    );
+
+    it.each(cases)(
+      'commits $committedValue within [$min, $max] when controlled',
+      ({ min, max, draggedValue, committedValue }) => {
+        const handleValueCommit = vi.fn();
+        function TestSlider({ min, max }: { min: number; max: number }) {
+          const [value, setValue] = React.useState([50]);
+          return (
+            <Slider.Root
+              min={min}
+              max={max}
+              value={value}
+              onValueChange={setValue}
+              onValueCommit={handleValueCommit}
+              data-testid="slider"
+            >
+              <Slider.Track>
+                <Slider.Range />
+              </Slider.Track>
+              <Slider.Thumb />
+            </Slider.Root>
+          );
+        }
+
+        const { getByTestId, rerender } = render(<TestSlider min={0} max={100} />);
+        const slider = getByTestId('slider');
+        shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+        shimPointerCapture(slider);
+
+        fireEvent.pointerDown(slider, { pointerId: 1, clientX: 50 });
+        fireEvent.pointerMove(slider, { pointerId: 1, clientX: draggedValue });
+        expect(getThumbValue()).toBe(draggedValue);
+
+        rerender(<TestSlider min={min} max={max} />);
+        fireEvent.pointerUp(slider, { pointerId: 1, clientX: draggedValue });
+
+        expect(handleValueCommit).toHaveBeenCalledExactlyOnceWith([committedValue]);
+      },
+    );
+
+    it.each([
+      { max: 75, committedValues: [60, 75] },
+      { max: 65, committedValues: null },
+    ])('respects the minimum thumb spacing when max becomes $max', ({ max, committedValues }) => {
+      const handleValueCommit = vi.fn();
+      function TestSlider({ max }: { max: number }) {
+        return (
+          <Slider.Root
+            max={max}
+            defaultValue={[60, 80]}
+            minStepsBetweenThumbs={10}
+            onValueCommit={handleValueCommit}
+            data-testid="slider"
+          >
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+            <Slider.Thumb />
+          </Slider.Root>
+        );
+      }
+
+      const { getByTestId, rerender } = render(<TestSlider max={100} />);
+      const slider = getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      shimPointerCapture(slider);
+
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 80 });
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 90 });
+      expect(getThumbValues()).toEqual([60, 90]);
+
+      rerender(<TestSlider max={max} />);
+      fireEvent.pointerUp(slider, { pointerId: 1, clientX: 90 });
+
+      if (committedValues === null) {
+        expect(handleValueCommit).not.toHaveBeenCalled();
+      } else {
+        expect(handleValueCommit).toHaveBeenCalledExactlyOnceWith(committedValues);
+      }
+    });
+  });
+
   // Regression tests for https://github.com/radix-ui/primitives/issues/1760
   describe('when pointer capture is lost during a drag', () => {
     it('calls `onValueCommit` when capture is lost before `pointerup`', () => {
