@@ -105,6 +105,48 @@ export const Animated = () => {
   );
 };
 
+/**
+ * Dragging the scrollbar must not mutate `document.body.style` (changing an
+ * inherited style on <body> invalidates style for the entire document and
+ * forces a full style recalculation on large DOMs) and must not select the
+ * text underneath, including in Safari where pointer capture alone doesn't
+ * prevent selection.
+ */
+export const ScrollbarDrag = () => {
+  const [bodyUserSelect, setBodyUserSelect] = React.useState(
+    () => document.body.style.webkitUserSelect || '(empty)',
+  );
+
+  React.useEffect(() => {
+    const update = () => {
+      window.requestAnimationFrame(() => {
+        setBodyUserSelect(document.body.style.webkitUserSelect || '(empty)');
+      });
+    };
+    window.addEventListener('pointerdown', update, true);
+    window.addEventListener('pointerup', update, true);
+    return () => {
+      window.removeEventListener('pointerdown', update, true);
+      window.removeEventListener('pointerup', update, true);
+    };
+  }, []);
+
+  return (
+    <div className={styles.root}>
+      <p>
+        <code>document.body.style.webkitUserSelect</code> during drag:{' '}
+        <strong data-testid="body-user-select">{bodyUserSelect}</strong>
+      </p>
+      <p>Drag the scrollbar thumb across the text: no text should become selected.</p>
+      <ScrollAreaStory type="always" style={{ width: 400, height: 300 }}>
+        {Array.from({ length: 30 }).map((_, index) => (
+          <Copy key={index} />
+        ))}
+      </ScrollAreaStory>
+    </div>
+  );
+};
+
 export const Chromatic = () => (
   <div className={styles.root}>
     <h1>Vertical</h1>
