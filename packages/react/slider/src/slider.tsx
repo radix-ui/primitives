@@ -22,7 +22,7 @@ const Direction = {
 
 type Orientation = (typeof Orientation)[keyof typeof Orientation];
 type Direction = (typeof Direction)[keyof typeof Direction];
-type ThumbAlignment = 'contain' | 'overflow';
+type ThumbAlignment = 'edge' | 'edge-track-cursor' | 'center';
 
 const PAGE_KEYS = ['PageUp', 'PageDown'];
 const ARROW_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
@@ -105,6 +105,20 @@ interface SliderProps extends Omit<
   onValueChange?: { bivarianceHack(value: number[]): void }['bivarianceHack'] | undefined;
   onValueCommit?: { bivarianceHack(value: number[]): void }['bivarianceHack'] | undefined;
   inverted?: boolean | undefined;
+  /**
+   * How thumbs are positioned at the slider's edges and how they follow the
+   * pointer while dragging.
+   *
+   * - `'edge'`: Thumbs stop at the slider's edges, staying within its bounds,
+   *   but drift away from the pointer towards the edges while dragging.
+   * - `'edge-track-cursor'`: Thumbs stop at the slider's edges, staying within
+   *   its bounds, and keep the point where they were grabbed under the pointer
+   *   while dragging.
+   * - `'center'`: Thumbs are centered on the slider's edges at the minimum and
+   *   maximum values, extending past them.
+   *
+   * @defaultValue 'edge'
+   */
   thumbAlignment?: ThumbAlignment | undefined;
   form?: string | undefined;
 }
@@ -126,7 +140,7 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
       onValueChange = () => {},
       onValueCommit = () => {},
       inverted = false,
-      thumbAlignment = 'contain',
+      thumbAlignment = 'edge',
       form,
       ...sliderProps
     } = props;
@@ -332,7 +346,7 @@ type SliderOrientationPrivateProps = {
   min: number;
   max: number;
   inverted: boolean;
-  thumbAlignment?: ThumbAlignment | undefined;
+  thumbAlignment: ThumbAlignment;
   onSlideStart?:
     | { bivarianceHack(value: number, thumbIndex: number): void }['bivarianceHack']
     | undefined;
@@ -381,6 +395,7 @@ const SliderHorizontal = /* @__PURE__ */ React.forwardRef<
     const composedRefs = useComposedRefs(forwardedRef, setSlider);
     const slideBoundsRef = React.useRef<SlideBounds>(undefined);
     const draggedThumbRef = React.useRef<HTMLSpanElement | null>(null);
+    const grabOffsetRef = React.useRef(0);
     const direction = useDirection(dir);
     const isDirectionLTR = direction === Direction.LTR;
     const isSlidingFromLeft = (isDirectionLTR && !inverted) || (!isDirectionLTR && inverted);
@@ -405,7 +420,8 @@ const SliderHorizontal = /* @__PURE__ */ React.forwardRef<
     function getValueFromPointer(pointerPosition: number, thumb: HTMLSpanElement | null) {
       const thumbSize = thumb?.offsetWidth ?? 0;
       const thumbTravel = getThumbTravel(getSlideBounds(), thumbSize, thumbAlignment);
-      return linearScale(thumbTravel, [min, max])(pointerPosition);
+      const thumbCenter = pointerPosition - grabOffsetRef.current;
+      return linearScale(thumbTravel.pointer, [min, max])(thumbCenter);
     }
 
     return (
@@ -424,10 +440,25 @@ const SliderHorizontal = /* @__PURE__ */ React.forwardRef<
           style={{
             ...sliderProps.style,
             '--radix-slider-thumb-transform':
-              !isSlidingFromLeft && thumbAlignment === 'overflow'
+              !isSlidingFromLeft && thumbAlignment === 'center'
                 ? 'translateX(50%)'
                 : 'translateX(-50%)',
           }}
+          onPointerDown={composeEventHandlers(sliderProps.onPointerDown, (event) => {
+            const target = event.target as HTMLSpanElement;
+            // Pressing a thumb focuses it rather than calling `onSlideStart`.
+            if (context.thumbs.has(target)) {
+              const thumbIndex = getItems().findIndex((item) => item.ref.current === target);
+              draggedThumbRef.current = target;
+              grabOffsetRef.current = getGrabOffset(event.clientX, context.values[thumbIndex], {
+                slideBounds: getSlideBounds(),
+                thumbSize: target.offsetWidth,
+                min,
+                max,
+                thumbAlignment,
+              });
+            }
+          })}
           onSlideStart={(event) => {
             const thumbs = getItems().map((item) => item.ref.current);
             const thumbIndex = getClosestThumbIndex(event.clientX, context.values, {
@@ -438,15 +469,11 @@ const SliderHorizontal = /* @__PURE__ */ React.forwardRef<
               thumbAlignment,
             });
             draggedThumbRef.current = thumbs[thumbIndex] ?? null;
+            grabOffsetRef.current = 0;
             const value = getValueFromPointer(event.clientX, draggedThumbRef.current);
             onSlideStart?.(value, thumbIndex);
           }}
           onSlideMove={(event) => {
-            // Pressing a thumb focuses it rather than calling `onSlideStart`.
-            if (!draggedThumbRef.current) {
-              const thumbIndex = context.valueIndexToChangeRef.current;
-              draggedThumbRef.current = getItems()[thumbIndex]?.ref.current ?? null;
-            }
             // The thumb that was grabbed keeps setting the scale, even once it
             // passes another thumb and the sorted value moves to that thumb.
             // Switching to a differently sized thumb would make the value jump.
@@ -456,6 +483,7 @@ const SliderHorizontal = /* @__PURE__ */ React.forwardRef<
           onSlideEnd={() => {
             slideBoundsRef.current = undefined;
             draggedThumbRef.current = null;
+            grabOffsetRef.current = 0;
             onSlideEnd?.();
           }}
           onStepKeyDown={(event) => {
@@ -495,6 +523,7 @@ const SliderVertical = /* @__PURE__ */ React.forwardRef<SliderVerticalElement, S
     const ref = useComposedRefs(forwardedRef, sliderRef);
     const slideBoundsRef = React.useRef<SlideBounds>(undefined);
     const draggedThumbRef = React.useRef<HTMLSpanElement | null>(null);
+    const grabOffsetRef = React.useRef(0);
     const isSlidingFromBottom = !inverted;
 
     function getSlideBounds() {
@@ -517,7 +546,8 @@ const SliderVertical = /* @__PURE__ */ React.forwardRef<SliderVerticalElement, S
     function getValueFromPointer(pointerPosition: number, thumb: HTMLSpanElement | null) {
       const thumbSize = thumb?.offsetHeight ?? 0;
       const thumbTravel = getThumbTravel(getSlideBounds(), thumbSize, thumbAlignment);
-      return linearScale(thumbTravel, [min, max])(pointerPosition);
+      const thumbCenter = pointerPosition - grabOffsetRef.current;
+      return linearScale(thumbTravel.pointer, [min, max])(thumbCenter);
     }
 
     return (
@@ -535,10 +565,25 @@ const SliderVertical = /* @__PURE__ */ React.forwardRef<SliderVerticalElement, S
           style={{
             ...sliderProps.style,
             '--radix-slider-thumb-transform':
-              !isSlidingFromBottom && thumbAlignment === 'overflow'
+              !isSlidingFromBottom && thumbAlignment === 'center'
                 ? 'translateY(-50%)'
                 : 'translateY(50%)',
           }}
+          onPointerDown={composeEventHandlers(sliderProps.onPointerDown, (event) => {
+            const target = event.target as HTMLSpanElement;
+            // Pressing a thumb focuses it rather than calling `onSlideStart`.
+            if (context.thumbs.has(target)) {
+              const thumbIndex = getItems().findIndex((item) => item.ref.current === target);
+              draggedThumbRef.current = target;
+              grabOffsetRef.current = getGrabOffset(event.clientY, context.values[thumbIndex], {
+                slideBounds: getSlideBounds(),
+                thumbSize: target.offsetHeight,
+                min,
+                max,
+                thumbAlignment,
+              });
+            }
+          })}
           onSlideStart={(event) => {
             const thumbs = getItems().map((item) => item.ref.current);
             const thumbIndex = getClosestThumbIndex(event.clientY, context.values, {
@@ -549,15 +594,11 @@ const SliderVertical = /* @__PURE__ */ React.forwardRef<SliderVerticalElement, S
               thumbAlignment,
             });
             draggedThumbRef.current = thumbs[thumbIndex] ?? null;
+            grabOffsetRef.current = 0;
             const value = getValueFromPointer(event.clientY, draggedThumbRef.current);
             onSlideStart?.(value, thumbIndex);
           }}
           onSlideMove={(event) => {
-            // Pressing a thumb focuses it rather than calling `onSlideStart`.
-            if (!draggedThumbRef.current) {
-              const thumbIndex = context.valueIndexToChangeRef.current;
-              draggedThumbRef.current = getItems()[thumbIndex]?.ref.current ?? null;
-            }
             // The thumb that was grabbed keeps setting the scale, even once it
             // passes another thumb and the sorted value moves to that thumb.
             // Switching to a differently sized thumb would make the value jump.
@@ -567,6 +608,7 @@ const SliderVertical = /* @__PURE__ */ React.forwardRef<SliderVerticalElement, S
           onSlideEnd={() => {
             slideBoundsRef.current = undefined;
             draggedThumbRef.current = null;
+            grabOffsetRef.current = 0;
             onSlideEnd?.();
           }}
           onStepKeyDown={(event) => {
@@ -851,7 +893,7 @@ const SliderThumbTrigger = /* @__PURE__ */ React.forwardRef<
     const label = getLabel(index, context.values.length);
     const orientationSize = size?.[orientation.size];
     const thumbInBoundsOffset =
-      orientationSize && context.thumbAlignment === 'contain'
+      orientationSize && context.thumbAlignment !== 'center'
         ? getThumbInBoundsOffset(orientationSize, percent, orientation.direction)
         : 0;
 
@@ -1059,25 +1101,80 @@ function getLabel(index: number, totalValues: number) {
 
 /**
  * Returns the client positions of a thumb's centre at the minimum and maximum
- * values. Contained thumbs stop half their size short of each edge, so larger
- * thumbs travel a shorter distance.
+ * values, both where the thumb is drawn (`visual`) and where the pointer maps
+ * to those values (`pointer`).
+ *
+ * Edge-aligned thumbs stop half their size short of each edge, so larger
+ * thumbs travel a shorter distance. Plain `edge` still maps the pointer across
+ * the whole slider, so its thumbs drift from the pointer towards the edges.
  */
 function getThumbTravel(
   { startPosition, endPosition }: SlideBounds,
   thumbSize: number,
-  thumbAlignment: ThumbAlignment | undefined,
-): [number, number] {
-  const inset = thumbAlignment === 'contain' ? thumbSize / 2 : 0;
+  thumbAlignment: ThumbAlignment,
+): { visual: [number, number]; pointer: [number, number] } {
   const direction = Math.sign(endPosition - startPosition);
-  return [startPosition + inset * direction, endPosition - inset * direction];
+  const fullTravel: [number, number] = [startPosition, endPosition];
+  const insetTravel: [number, number] = [
+    startPosition + (thumbSize / 2) * direction,
+    endPosition - (thumbSize / 2) * direction,
+  ];
+  switch (thumbAlignment) {
+    case 'edge': {
+      return { visual: insetTravel, pointer: fullTravel };
+    }
+    case 'edge-track-cursor': {
+      return { visual: insetTravel, pointer: insetTravel };
+    }
+    case 'center': {
+      return { visual: fullTravel, pointer: fullTravel };
+    }
+    default: {
+      thumbAlignment satisfies never;
+      return { visual: fullTravel, pointer: fullTravel };
+    }
+  }
 }
 
 /**
- * Returns the index of the thumb nearest to the pointer. Distances are measured
- * to each thumb's closest edge rather than compared by value so that thumbs of
- * different sizes are picked the way they appear on screen.
+ * Returns how far the pointer is from the centre of the thumb it pressed, so
+ * that the grabbed point stays under the pointer while dragging. Only
+ * `edge-track-cursor` keeps this offset; other alignments move a pressed thumb
+ * to the value under the pointer.
+ */
+function getGrabOffset(
+  pointerPosition: number,
+  value: number | undefined,
+  {
+    slideBounds,
+    thumbSize,
+    min,
+    max,
+    thumbAlignment,
+  }: {
+    slideBounds: SlideBounds;
+    thumbSize: number;
+    min: number;
+    max: number;
+    thumbAlignment: ThumbAlignment;
+  },
+) {
+  if (value === undefined || thumbAlignment !== 'edge-track-cursor') {
+    return 0;
+  }
+  const thumbTravel = getThumbTravel(slideBounds, thumbSize, thumbAlignment);
+  const thumbCenter = linearScale([min, max], thumbTravel.pointer)(clamp(value, [min, max]));
+  return pointerPosition - thumbCenter;
+}
+
+/**
+ * Returns the index of the thumb that would move the least to reach the value
+ * under the pointer. Distances are measured in pixels to each thumb's closest
+ * edge rather than compared by value so that thumbs of different sizes are
+ * picked the way they appear on screen. Unless `thumbAlignment` is plain
+ * `edge`, a thumb lands under the pointer, so this is the nearest thumb.
  *
- * Contained thumbs of different sizes can appear out of value order, so a thumb
+ * Edge-aligned thumbs of different sizes can appear out of value order, so a thumb
  * that would have to pass a neighbour's value to reach the pointer is only
  * picked when no other thumb can reach it. Otherwise sorting would hand the
  * value to a different thumb, or `preserveThumbOrder` would stop it short.
@@ -1096,7 +1193,7 @@ function getClosestThumbIndex(
     thumbSizes: number[];
     min: number;
     max: number;
-    thumbAlignment: ThumbAlignment | undefined;
+    thumbAlignment: ThumbAlignment;
   },
 ) {
   if (values.length === 0) {
@@ -1110,13 +1207,14 @@ function getClosestThumbIndex(
   const thumbs = values.map((value, index) => {
     const thumbSize = thumbSizes[index] ?? 0;
     const thumbTravel = getThumbTravel(slideBounds, thumbSize, thumbAlignment);
-    const thumbCenter = linearScale([min, max], thumbTravel)(value);
-    const pointerValue = linearScale(thumbTravel, [min, max])(pointerPosition);
+    const pointerValue = linearScale(thumbTravel.pointer, [min, max])(pointerPosition);
+    const thumbCenter = linearScale([min, max], thumbTravel.visual)(value);
+    const landingCenter = linearScale([min, max], thumbTravel.visual)(pointerValue);
     const previousValue = values[index - 1] ?? -Infinity;
     const nextValue = values[index + 1] ?? Infinity;
     return {
       index,
-      edgeDistance: Math.abs(pointerPosition - thumbCenter) - thumbSize / 2,
+      edgeDistance: Math.abs(landingCenter - thumbCenter) - thumbSize / 2,
       canReachPointer: pointerValue >= previousValue && pointerValue <= nextValue,
     };
   });

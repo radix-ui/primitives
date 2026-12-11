@@ -407,9 +407,84 @@ describe('Slider', () => {
   });
 
   describe('thumbAlignment', () => {
-    it('keeps the thumb centre under the pointer when thumbs are contained', () => {
+    it('maps the pointer across the whole slider with the default `edge`', () => {
       render(
         <Slider.Root data-testid="slider" defaultValue={[50]}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // The 20px thumb is drawn within the 120px slider, but the pointer still
+      // maps across its full width, so each 1.2px equals one unit of value.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 120, height: 10, right: 120, bottom: 10 });
+      shimPointerCapture(slider);
+      shimOffsetSize(screen.getByRole('slider'), { width: 20, height: 20 });
+
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 30 });
+      expect(getThumbValue()).toBe(25);
+
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 120 });
+      expect(getThumbValue()).toBe(100);
+    });
+
+    it('moves a pressed thumb to the value under the pointer with the default `edge`', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[50]}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // A 20px thumb on a 120px slider is drawn with its centre at 60px at a
+      // value of 50, but the pointer maps across the full width.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 120, height: 10, right: 120, bottom: 10 });
+      const thumb = screen.getByRole('slider');
+      shimPointerCapture(thumb);
+      shimOffsetSize(thumb, { width: 20, height: 20 });
+
+      fireEvent.pointerDown(thumb, { pointerId: 1, clientX: 66 });
+      fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 66 });
+      expect(getThumbValue()).toBe(55);
+
+      fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 120 });
+      expect(getThumbValue()).toBe(100);
+    });
+
+    it('moves the thumb that travels the least past its edge with the default `edge`', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[0, 100]}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // On a 200px slider, 85px maps to 42.5 for every thumb. The 20px thumb at
+      // 0 would move from 10px to 86.5px, 66.5px past its edge, and the 60px
+      // thumb at 100 would move from 170px to 89.5px, 50.5px past its edge.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 200, height: 10, right: 200, bottom: 10 });
+      shimPointerCapture(slider);
+      const [smallThumb, largeThumb] = screen.getAllByRole('slider');
+      shimOffsetSize(smallThumb!, { width: 20, height: 20 });
+      shimOffsetSize(largeThumb!, { width: 60, height: 60 });
+
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 85 });
+      expect(getThumbValues()).toEqual([0, 43]);
+    });
+
+    it('keeps the thumb centre under the pointer with `edge-track-cursor`', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[50]} thumbAlignment="edge-track-cursor">
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -431,9 +506,9 @@ describe('Slider', () => {
       expect(getThumbValue()).toBe(100);
     });
 
-    it('ignores the thumb size when thumbs overflow', () => {
+    it('ignores the thumb size with `center`', () => {
       render(
-        <Slider.Root data-testid="slider" defaultValue={[50]} thumbAlignment="overflow">
+        <Slider.Root data-testid="slider" defaultValue={[50]} thumbAlignment="center">
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -451,9 +526,134 @@ describe('Slider', () => {
       expect(getThumbValue()).toBe(25);
     });
 
+    it('keeps the grabbed point of the thumb under the pointer with `edge-track-cursor`', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[50]} thumbAlignment="edge-track-cursor">
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // A 20px thumb on a 120px slider travels between 10px and 110px, so its
+      // centre is at 60px at a value of 50.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 120, height: 10, right: 120, bottom: 10 });
+      const thumb = screen.getByRole('slider');
+      shimPointerCapture(thumb);
+      shimOffsetSize(thumb, { width: 20, height: 20 });
+
+      // Grab the thumb 6px right of its centre.
+      fireEvent.pointerDown(thumb, { pointerId: 1, clientX: 66 });
+      fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 66 });
+      expect(getThumbValue()).toBe(50);
+
+      fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 76 });
+      expect(getThumbValue()).toBe(60);
+
+      fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 116 });
+      expect(getThumbValue()).toBe(100);
+    });
+
+    it('keeps the grabbed point of a vertical thumb under the pointer with `edge-track-cursor`', () => {
+      render(
+        <Slider.Root
+          data-testid="slider"
+          defaultValue={[50]}
+          orientation="vertical"
+          thumbAlignment="edge-track-cursor"
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // A 20px thumb on a 120px slider that starts at the bottom travels
+      // between 110px and 10px, so its centre is at 60px at a value of 50.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 10, height: 120, right: 10, bottom: 120 });
+      const thumb = screen.getByRole('slider');
+      shimPointerCapture(thumb);
+      shimOffsetSize(thumb, { width: 20, height: 20 });
+
+      // Grab the thumb 6px above its centre.
+      fireEvent.pointerDown(thumb, { pointerId: 1, clientY: 54 });
+      fireEvent.pointerMove(thumb, { pointerId: 1, clientY: 54 });
+      expect(getThumbValue()).toBe(50);
+
+      fireEvent.pointerMove(thumb, { pointerId: 1, clientY: 44 });
+      expect(getThumbValue()).toBe(60);
+
+      fireEvent.pointerMove(thumb, { pointerId: 1, clientY: 4 });
+      expect(getThumbValue()).toBe(100);
+    });
+
+    it('moves the centre of a pressed thumb to the pointer with `center`', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[50]} thumbAlignment="center">
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // The thumb centre travels the full 100px width of the slider, so it is
+      // at 50px at a value of 50.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      const thumb = screen.getByRole('slider');
+      shimPointerCapture(thumb);
+      shimOffsetSize(thumb, { width: 20, height: 20 });
+
+      // Grab the thumb 6px right of its centre.
+      fireEvent.pointerDown(thumb, { pointerId: 1, clientX: 56 });
+      fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 56 });
+      expect(getThumbValue()).toBe(56);
+
+      fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 66 });
+      expect(getThumbValue()).toBe(66);
+    });
+
+    it('forgets the grab offset once a drag ends', () => {
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[50]} thumbAlignment="edge-track-cursor">
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      // A 20px thumb on a 120px slider travels between 10px and 110px, so its
+      // centre is at 60px at a value of 50.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 120, height: 10, right: 120, bottom: 10 });
+      shimPointerCapture(slider);
+      const thumb = screen.getByRole('slider');
+      shimPointerCapture(thumb);
+      shimOffsetSize(thumb, { width: 20, height: 20 });
+
+      // Grab the thumb 6px right of its centre.
+      fireEvent.pointerDown(thumb, { pointerId: 1, clientX: 66 });
+      fireEvent.pointerMove(thumb, { pointerId: 1, clientX: 76 });
+      fireEvent.pointerUp(thumb, { pointerId: 1, clientX: 76 });
+      expect(getThumbValue()).toBe(60);
+
+      fireEvent.pointerDown(slider, { pointerId: 2, clientX: 30 });
+      expect(getThumbValue()).toBe(20);
+    });
+
     it('moves the thumb with the nearest edge when thumbs differ in size', () => {
       render(
-        <Slider.Root data-testid="slider" defaultValue={[0, 100]}>
+        <Slider.Root
+          data-testid="slider"
+          defaultValue={[0, 100]}
+          thumbAlignment="edge-track-cursor"
+        >
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -478,7 +678,11 @@ describe('Slider', () => {
 
     it('uses the size of the dragged thumb when thumbs differ in size', () => {
       render(
-        <Slider.Root data-testid="slider" defaultValue={[0, 100]}>
+        <Slider.Root
+          data-testid="slider"
+          defaultValue={[0, 100]}
+          thumbAlignment="edge-track-cursor"
+        >
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -502,7 +706,12 @@ describe('Slider', () => {
 
     it('moves the thumb with the nearest edge when vertical thumbs differ in size', () => {
       render(
-        <Slider.Root data-testid="slider" defaultValue={[0, 100]} orientation="vertical">
+        <Slider.Root
+          data-testid="slider"
+          defaultValue={[0, 100]}
+          orientation="vertical"
+          thumbAlignment="edge-track-cursor"
+        >
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -528,7 +737,12 @@ describe('Slider', () => {
 
     it('moves the thumb with the nearest edge when right-to-left thumbs differ in size', () => {
       render(
-        <Slider.Root data-testid="slider" defaultValue={[0, 100]} dir="rtl">
+        <Slider.Root
+          data-testid="slider"
+          defaultValue={[0, 100]}
+          dir="rtl"
+          thumbAlignment="edge-track-cursor"
+        >
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -554,7 +768,11 @@ describe('Slider', () => {
 
     it('skips a nearer thumb that would have to pass its neighbour to reach the pointer', () => {
       render(
-        <Slider.Root data-testid="slider" defaultValue={[90, 100]}>
+        <Slider.Root
+          data-testid="slider"
+          defaultValue={[90, 100]}
+          thumbAlignment="edge-track-cursor"
+        >
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -583,7 +801,12 @@ describe('Slider', () => {
 
     it('skips a nearer thumb that cannot pass its neighbour when thumb order is preserved', () => {
       render(
-        <Slider.Root data-testid="slider" defaultValue={[90, 100]} preserveThumbOrder>
+        <Slider.Root
+          data-testid="slider"
+          defaultValue={[90, 100]}
+          preserveThumbOrder
+          thumbAlignment="edge-track-cursor"
+        >
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -611,7 +834,12 @@ describe('Slider', () => {
 
     it('moves a small thumb hidden under a larger one when thumb order is preserved', () => {
       render(
-        <Slider.Root data-testid="slider" defaultValue={[100, 100]} preserveThumbOrder>
+        <Slider.Root
+          data-testid="slider"
+          defaultValue={[100, 100]}
+          preserveThumbOrder
+          thumbAlignment="edge-track-cursor"
+        >
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -655,7 +883,7 @@ describe('Slider', () => {
 
     it('keeps the value continuous when dragging a thumb past a differently sized thumb', () => {
       render(
-        <Slider.Root data-testid="slider" defaultValue={[0, 80]}>
+        <Slider.Root data-testid="slider" defaultValue={[0, 80]} thumbAlignment="edge-track-cursor">
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -691,7 +919,11 @@ describe('Slider', () => {
 
     it('keeps the value continuous when dragging a grabbed thumb past a differently sized thumb', () => {
       render(
-        <Slider.Root data-testid="slider" defaultValue={[20, 100]}>
+        <Slider.Root
+          data-testid="slider"
+          defaultValue={[20, 100]}
+          thumbAlignment="edge-track-cursor"
+        >
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -722,7 +954,7 @@ describe('Slider', () => {
 
     it('uses the current size of the dragged thumb when it changes during a drag', () => {
       render(
-        <Slider.Root data-testid="slider" defaultValue={[50]}>
+        <Slider.Root data-testid="slider" defaultValue={[50]} thumbAlignment="edge-track-cursor">
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -748,7 +980,12 @@ describe('Slider', () => {
 
     it('stops a dragged thumb at a differently sized neighbour when thumb order is preserved', () => {
       render(
-        <Slider.Root data-testid="slider" defaultValue={[0, 80]} preserveThumbOrder>
+        <Slider.Root
+          data-testid="slider"
+          defaultValue={[0, 80]}
+          preserveThumbOrder
+          thumbAlignment="edge-track-cursor"
+        >
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -775,7 +1012,12 @@ describe('Slider', () => {
 
     it('moves the thumb with the nearest edge when inverted thumbs differ in size', () => {
       render(
-        <Slider.Root data-testid="slider" defaultValue={[0, 100]} inverted>
+        <Slider.Root
+          data-testid="slider"
+          defaultValue={[0, 100]}
+          inverted
+          thumbAlignment="edge-track-cursor"
+        >
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -801,7 +1043,13 @@ describe('Slider', () => {
 
     it('moves the thumb with the nearest edge when inverted vertical thumbs differ in size', () => {
       render(
-        <Slider.Root data-testid="slider" defaultValue={[0, 100]} orientation="vertical" inverted>
+        <Slider.Root
+          data-testid="slider"
+          defaultValue={[0, 100]}
+          orientation="vertical"
+          inverted
+          thumbAlignment="edge-track-cursor"
+        >
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
@@ -825,9 +1073,9 @@ describe('Slider', () => {
       expect(getThumbValues()).toEqual([0, 39]);
     });
 
-    it('moves the thumb with the nearest edge when overflowing thumbs differ in size', () => {
+    it('moves the thumb with the nearest edge when `center` thumbs differ in size', () => {
       render(
-        <Slider.Root data-testid="slider" defaultValue={[0, 100]} thumbAlignment="overflow">
+        <Slider.Root data-testid="slider" defaultValue={[0, 100]} thumbAlignment="center">
           <Slider.Track>
             <Slider.Range />
           </Slider.Track>
