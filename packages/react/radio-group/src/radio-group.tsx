@@ -41,6 +41,7 @@ type RadioGroupContextValue = {
   disabled: boolean;
   value: string | null;
   onValueChange(value: string): void;
+  orientation?: React.ComponentPropsWithoutRef<typeof RovingFocusGroup.Root>['orientation'];
 };
 
 const [RadioGroupProvider, useRadioGroupContext] =
@@ -110,18 +111,17 @@ const RadioGroup = /* @__PURE__ */ React.forwardRef<RadioGroupElement, RadioGrou
         disabled={disabled}
         value={value}
         onValueChange={setValue}
+        orientation={orientation}
       >
-        <RovingFocusGroup.Root
-          asChild
-          {...rovingFocusGroupScope}
-          orientation={orientation}
-          dir={direction}
-          loop={loop}
-        >
+        {/* Radio groups support all arrow keys regardless of orientation, so
+            `orientation` is not passed to `RovingFocusGroup`. It is only used
+            for `aria-orientation` and `data-orientation` below. */}
+        <RovingFocusGroup.Root asChild {...rovingFocusGroupScope} dir={direction} loop={loop}>
           <Primitive.div
             role="radiogroup"
             aria-required={required}
             aria-orientation={orientation}
+            data-orientation={orientation}
             aria-disabled={disabled || undefined}
             data-disabled={disabled ? '' : undefined}
             dir={direction}
@@ -191,6 +191,7 @@ const RadioGroupItemTrigger = /* @__PURE__ */ React.forwardRef<
   const { __scopeRadioGroup, ...triggerProps } = props;
   const rovingFocusGroupScope = useRovingFocusGroupScope(__scopeRadioGroup);
   const radioScope = useRadioScope(__scopeRadioGroup);
+  const { orientation } = useRadioGroupContext(ITEM_TRIGGER_NAME, __scopeRadioGroup);
   const { checked, disabled } = useRadioContext(ITEM_TRIGGER_NAME, radioScope.__scopeRadio);
   const ref = React.useRef<RadioGroupItemTriggerElement>(null);
   const composedRefs = useComposedRefs(forwardedRef, ref);
@@ -220,6 +221,7 @@ const RadioGroupItemTrigger = /* @__PURE__ */ React.forwardRef<
     >
       <RadioTrigger
         {...radioScope}
+        data-orientation={orientation}
         {...triggerProps}
         ref={composedRefs}
         onKeyDown={composeEventHandlers(triggerProps.onKeyDown, (event) => {
