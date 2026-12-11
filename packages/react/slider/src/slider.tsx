@@ -22,7 +22,7 @@ const Direction = {
 
 type Orientation = (typeof Orientation)[keyof typeof Orientation];
 type Direction = (typeof Direction)[keyof typeof Direction];
-type ThumbAlignment = 'edge' | 'edge-track-cursor' | 'center';
+type ThumbAlignment = 'edge' | 'edge-proportional' | 'center';
 
 const PAGE_KEYS = ['PageUp', 'PageDown'];
 const ARROW_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
@@ -109,15 +109,18 @@ interface SliderProps extends Omit<
    * How thumbs are positioned at the slider's edges and how they follow the
    * pointer while dragging.
    *
-   * - `'edge'`: Thumbs stop at the slider's edges, staying within its bounds,
-   *   but drift away from the pointer towards the edges while dragging.
-   * - `'edge-track-cursor'`: Thumbs stop at the slider's edges, staying within
-   *   its bounds, and keep the point where they were grabbed under the pointer
-   *   while dragging.
+   * - `'edge-proportional'`: Thumbs stop at the slider's edges, staying within
+   *   its bounds. The value is proportional to the pointer's position along the
+   *   whole slider, so pressing 25% of the way along always sets 25% of the
+   *   range, regardless of thumb size or where a thumb was grabbed. To stay
+   *   within bounds, a dragged thumb moves slightly less than the pointer.
+   * - `'edge'`: Thumbs stop at the slider's edges, staying within its bounds.
+   *   Pressing the track moves a thumb's center to the pointer, and a dragged
+   *   thumb keeps the point where it was grabbed under the pointer.
    * - `'center'`: Thumbs are centered on the slider's edges at the minimum and
    *   maximum values, extending past them.
    *
-   * @defaultValue 'edge'
+   * @defaultValue 'edge-proportional'
    */
   thumbAlignment?: ThumbAlignment | undefined;
   form?: string | undefined;
@@ -140,7 +143,7 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
       onValueChange = () => {},
       onValueCommit = () => {},
       inverted = false,
-      thumbAlignment = 'edge',
+      thumbAlignment = 'edge-proportional',
       form,
       ...sliderProps
     } = props;
@@ -1100,13 +1103,14 @@ function getLabel(index: number, totalValues: number) {
 }
 
 /**
- * Returns the client positions of a thumb's centre at the minimum and maximum
+ * Returns the client positions of a thumb's center at the minimum and maximum
  * values, both where the thumb is drawn (`visual`) and where the pointer maps
  * to those values (`pointer`).
  *
  * Edge-aligned thumbs stop half their size short of each edge, so larger
- * thumbs travel a shorter distance. Plain `edge` still maps the pointer across
- * the whole slider, so its thumbs drift from the pointer towards the edges.
+ * thumbs travel a shorter distance. `edge-proportional` still maps the pointer
+ * across the whole slider so that the value is proportional to the pointer's
+ * position, which means its thumbs move slightly less than the pointer.
  */
 function getThumbTravel(
   { startPosition, endPosition }: SlideBounds,
@@ -1121,10 +1125,10 @@ function getThumbTravel(
   ];
   switch (thumbAlignment) {
     case 'edge': {
-      return { visual: insetTravel, pointer: fullTravel };
-    }
-    case 'edge-track-cursor': {
       return { visual: insetTravel, pointer: insetTravel };
+    }
+    case 'edge-proportional': {
+      return { visual: insetTravel, pointer: fullTravel };
     }
     case 'center': {
       return { visual: fullTravel, pointer: fullTravel };
@@ -1137,10 +1141,10 @@ function getThumbTravel(
 }
 
 /**
- * Returns how far the pointer is from the centre of the thumb it pressed, so
- * that the grabbed point stays under the pointer while dragging. Only
- * `edge-track-cursor` keeps this offset; other alignments move a pressed thumb
- * to the value under the pointer.
+ * Returns how far the pointer is from the center of the thumb it pressed, so
+ * that the grabbed point stays under the pointer while dragging. Only `edge`
+ * keeps this offset; other alignments move a pressed thumb to the value under
+ * the pointer.
  */
 function getGrabOffset(
   pointerPosition: number,
@@ -1159,7 +1163,7 @@ function getGrabOffset(
     thumbAlignment: ThumbAlignment;
   },
 ) {
-  if (value === undefined || thumbAlignment !== 'edge-track-cursor') {
+  if (value === undefined || thumbAlignment !== 'edge') {
     return 0;
   }
   const thumbTravel = getThumbTravel(slideBounds, thumbSize, thumbAlignment);
@@ -1171,8 +1175,9 @@ function getGrabOffset(
  * Returns the index of the thumb that would move the least to reach the value
  * under the pointer. Distances are measured in pixels to each thumb's closest
  * edge rather than compared by value so that thumbs of different sizes are
- * picked the way they appear on screen. Unless `thumbAlignment` is plain
- * `edge`, a thumb lands under the pointer, so this is the nearest thumb.
+ * picked the way they appear on screen. Unless `thumbAlignment` is
+ * `edge-proportional`, a thumb lands under the pointer, so this is the nearest
+ * thumb.
  *
  * Edge-aligned thumbs of different sizes can appear out of value order, so a thumb
  * that would have to pass a neighbour's value to reach the pointer is only
@@ -1227,7 +1232,7 @@ function getClosestThumbIndex(
 }
 
 /**
- * Offsets the thumb centre point while sliding to ensure it remains
+ * Offsets the thumb center point while sliding to ensure it remains
  * within the bounds of the slider when reaching the edges
  */
 function getThumbInBoundsOffset(width: number, left: number, direction: number) {
