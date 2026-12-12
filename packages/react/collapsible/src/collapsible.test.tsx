@@ -14,6 +14,29 @@ describe('content dimensions', () => {
     vi.restoreAllMocks();
   });
 
+  it('keeps the measured dimensions when an open slotted node is replaced', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 80, 40),
+    );
+    const panel = (key: string) => (
+      <Collapsible.Root open>
+        <Collapsible.Content asChild>
+          <div key={key}>{CONTENT_TEXT}</div>
+        </Collapsible.Content>
+      </Collapsible.Root>
+    );
+    const { rerender } = render(panel('first'));
+    const previous = screen.getByText(CONTENT_TEXT);
+    rerender(panel('second'));
+    const current = screen.getByText(CONTENT_TEXT);
+    expect(current).not.toBe(previous);
+    const style = getComputedStyle(current);
+    const height = style.getPropertyValue('--radix-collapsible-content-height');
+    const width = style.getPropertyValue('--radix-collapsible-content-width');
+    expect(style.getPropertyValue(/^var\((--[^)]+)\)$/.exec(height)![1]!)).toBe('40px');
+    expect(style.getPropertyValue(/^var\((--[^)]+)\)$/.exec(width)![1]!)).toBe('80px');
+  });
+
   it('makes the measured dimensions available in the first commit', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       new DOMRect(0, 0, 80, 40),

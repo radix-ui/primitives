@@ -163,7 +163,15 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   const context = useCollapsibleContext(CONTENT_NAME, __scopeCollapsible);
   const [isPresent, setIsPresent] = React.useState(present);
   const ref = React.useRef<CollapsibleContentImplElement>(null);
-  const composedRefs = useComposedRefs(forwardedRef, ref);
+  const measurementsRef = React.useRef({ height: 'initial', width: 'initial' });
+  const restoreMeasurements = React.useCallback((node: CollapsibleContentImplElement | null) => {
+    ref.current = node;
+    if (node) {
+      node.style.setProperty(MEASURED_HEIGHT, measurementsRef.current.height);
+      node.style.setProperty(MEASURED_WIDTH, measurementsRef.current.width);
+    }
+  }, []);
+  const composedRefs = useComposedRefs(forwardedRef, restoreMeasurements);
   // when opening we want it to immediately open to retrieve dimensions
   // when closing we delay `present` to retrieve dimensions before closing
   const isOpen = context.open || isPresent;
@@ -188,8 +196,12 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
 
       // get width and height from full dimensions
       const rect = node.getBoundingClientRect();
-      node.style.setProperty(MEASURED_HEIGHT, rect.height ? `${rect.height}px` : 'initial');
-      node.style.setProperty(MEASURED_WIDTH, rect.width ? `${rect.width}px` : 'initial');
+      measurementsRef.current = {
+        height: rect.height ? `${rect.height}px` : 'initial',
+        width: rect.width ? `${rect.width}px` : 'initial',
+      };
+      node.style.setProperty(MEASURED_HEIGHT, measurementsRef.current.height);
+      node.style.setProperty(MEASURED_WIDTH, measurementsRef.current.width);
 
       // kick off any animations/transitions that were originally set up if it isn't the initial mount
       if (!isMountAnimationPreventedRef.current) {
