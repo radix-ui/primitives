@@ -4,7 +4,8 @@ import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useDirection } from '@radix-ui/react-direction';
-import { useSize } from '@radix-ui/react-use-size';
+import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
+import { useSize, type Size } from '@radix-ui/react-use-size';
 import { Primitive } from '@radix-ui/react-primitive';
 import { createCollection } from '@radix-ui/react-collection';
 import type { Scope } from '@radix-ui/react-context';
@@ -64,7 +65,7 @@ const [createSliderContext, createSliderScope] = createContextScope(SLIDER_NAME,
   createCollectionScope,
 ]);
 
-type SliderContextValue = {
+interface SliderContextValue {
   name: string | undefined;
   disabled: boolean | undefined;
   min: number;
@@ -74,9 +75,11 @@ type SliderContextValue = {
   thumbs: Set<HTMLSpanElement>;
   orientation: SliderProps['orientation'];
   thumbAlignment: ThumbAlignment;
+  thumbSizes: (Size | undefined)[];
+  onThumbSizeChange(index: number, size: Size | undefined): void;
   form: string | undefined;
   userRequestedValues: number[] | null;
-};
+}
 
 const [SliderProvider, useSliderContext] = createSliderContext<SliderContextValue>(SLIDER_NAME);
 
@@ -154,6 +157,21 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
     // The values requested by the latest user interaction, used by the bubble
     // input to tell user-driven value changes apart from programmatic ones.
     const [userRequestedValues, setUserRequestedValues] = React.useState<number[] | null>(null);
+    // The size of each `edge` thumb by index, so that the range can end at
+    // their centers.
+    const [thumbSizes, setThumbSizes] = React.useState<(Size | undefined)[]>([]);
+    const handleThumbSizeChange = React.useCallback((index: number, size: Size | undefined) => {
+      setThumbSizes((prevThumbSizes) => {
+        const prevSize = prevThumbSizes[index];
+        if (prevSize?.width === size?.width && prevSize?.height === size?.height) {
+          return prevThumbSizes;
+        }
+        const nextThumbSizes = [...prevThumbSizes];
+        nextThumbSizes[index] = size;
+        return nextThumbSizes;
+      });
+    }, []);
+
     const isHorizontal = orientation === Orientation.Horizontal;
     const SliderOrientation = isHorizontal ? SliderHorizontal : SliderVertical;
     const [control, setControl] = React.useState<HTMLSpanElement | null>(null);
@@ -267,6 +285,8 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
         values={values}
         orientation={orientation}
         thumbAlignment={thumbAlignment}
+        thumbSizes={thumbSizes}
+        onThumbSizeChange={handleThumbSizeChange}
         form={form}
         userRequestedValues={userRequestedValues}
       >
@@ -336,7 +356,7 @@ type Side = 'top' | 'right' | 'bottom' | 'left';
 const [SliderOrientationProvider, useSliderOrientationContext] = createSliderContext<{
   startEdge: Side;
   endEdge: Side;
-  size: keyof NonNullable<ReturnType<typeof useSize>>;
+  size: keyof Size;
   direction: number;
 }>(SLIDER_NAME, {
   startEdge: 'left',
@@ -761,15 +781,27 @@ const SliderRange = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderRang
     const ref = React.useRef<HTMLSpanElement>(null);
     const composedRefs = useComposedRefs(forwardedRef, ref);
     const valuesCount = context.values.length;
-    const percentages = context.values.map((value) =>
-      convertValueToPercentage(value, context.min, context.max),
-    );
+    const ends = context.values.map((value, index) => {
+      const percent = convertValueToPercentage(value, context.min, context.max);
+      const thumbSize = context.thumbSizes[index]?.[orientation.size];
+      // `edge` thumbs are drawn away from their percentage to stay within the
+      // slider, so the range ends at their centers instead.
+      const offset =
+        context.thumbAlignment === 'edge' && thumbSize
+          ? getThumbCenterOffset(thumbSize, percent)
+          : 0;
+      return { percent, offset };
+    });
     // With a single thumb, the range fills from `origin` to the thumb.
     if (valuesCount < 2) {
-      percentages.push(convertValueToPercentage(origin ?? context.min, context.min, context.max));
+      ends.push({
+        percent: convertValueToPercentage(origin ?? context.min, context.min, context.max),
+        offset: 0,
+      });
     }
-    const offsetStart = Math.min(...percentages);
-    const offsetEnd = 100 - Math.max(...percentages);
+    ends.sort((a, b) => a.percent - b.percent || a.offset - b.offset);
+    const start = ends[0]!;
+    const end = ends[ends.length - 1]!;
 
     return (
       <Primitive.span
@@ -779,8 +811,8 @@ const SliderRange = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderRang
         ref={composedRefs}
         style={{
           ...props.style,
-          [orientation.startEdge]: offsetStart + '%',
-          [orientation.endEdge]: offsetEnd + '%',
+          [orientation.startEdge]: getRangeEdgePosition(start.percent, start.offset),
+          [orientation.endEdge]: getRangeEdgePosition(100 - end.percent, -end.offset),
         }}
       />
     );
@@ -802,7 +834,7 @@ type SliderThumbContextValue = {
   thumb: HTMLSpanElement | null;
   onThumbChange(thumb: HTMLSpanElement | null): void;
   percent: number;
-  size: ReturnType<typeof useSize>;
+  size: Size | undefined;
 };
 
 const [SliderThumbContextProvider, useSliderThumbContext] =
@@ -852,6 +884,16 @@ function SliderThumbProvider(props: ScopedProps<SliderThumbProviderProps>) {
       };
     }
   }, [thumb, context.thumbs]);
+
+  const { thumbAlignment, onThumbSizeChange } = context;
+  useLayoutEffect(() => {
+    if (index !== -1 && thumbAlignment === 'edge') {
+      onThumbSizeChange(index, size);
+      return () => {
+        onThumbSizeChange(index, undefined);
+      };
+    }
+  }, [index, size, thumbAlignment, onThumbSizeChange]);
 
   const thumbContext: SliderThumbContextValue = {
     value,
@@ -1248,6 +1290,20 @@ function getThumbInBoundsOffset(width: number, left: number, direction: number) 
   const halfPercent = 50;
   const offset = linearScale([0, halfPercent], [0, halfWidth]);
   return (halfWidth - offset(left) * direction) * direction;
+}
+
+/**
+ * Returns how far an `edge` thumb's center is drawn from its percentage towards
+ * the end of the slider, as its center travels from half its size in from the
+ * start to half its size in from the end.
+ */
+function getThumbCenterOffset(thumbSize: number, percent: number) {
+  const halfThumbSize = thumbSize / 2;
+  return (halfThumbSize * (50 - percent)) / 50;
+}
+
+function getRangeEdgePosition(percent: number, offset: number) {
+  return offset ? `calc(${percent}% + ${offset}px)` : percent + '%';
 }
 
 /**
