@@ -52,10 +52,13 @@ function usePresence(present: boolean) {
 
   useLayoutEffect(() => {
     mountedRef.current = true;
+    if (!animationCleanupRef.current) {
+      send('ANIMATION_END');
+    }
     return () => {
       mountedRef.current = false;
     };
-  }, []);
+  }, [send]);
 
   React.useEffect(() => {
     if (state === 'mounted') {

@@ -123,6 +123,31 @@ describe('exit animation', () => {
     vi.restoreAllMocks();
   });
 
+  it('finishes exit when Activity reveals a child removed while hidden', async () => {
+    const Content = React.forwardRef<HTMLDivElement, { removed: boolean; present: boolean }>(
+      function Content({ removed, present }, ref) {
+        return (
+          <section data-testid="wrapper">
+            {!removed && <div ref={ref} style={{ animationName: present ? 'enter' : 'exit' }} />}
+          </section>
+        );
+      },
+    );
+    const app = (present: boolean, hidden: boolean, removed: boolean) => (
+      <React.Activity mode={hidden ? 'hidden' : 'visible'}>
+        <Presence present={present}>
+          <Content removed={removed} present={present} />
+        </Presence>
+      </React.Activity>
+    );
+    const { rerender } = render(app(true, false, false));
+    rerender(app(false, false, false));
+    rerender(app(false, true, false));
+    await act(async () => rerender(app(false, true, true)));
+    await act(async () => rerender(app(false, false, true)));
+    expect(screen.queryByTestId('wrapper')).toBeNull();
+  });
+
   it('keeps the child mounted until its exit animation ends', () => {
     function Test({ present }: { present: boolean }) {
       return (
