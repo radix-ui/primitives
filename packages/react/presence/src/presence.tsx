@@ -41,13 +41,24 @@ const PRESENCE_MACHINE = {
 } as const;
 
 function usePresence(present: boolean) {
-  const [node, setNode] = React.useState<HTMLElement>();
+  const mountedRef = React.useRef(false);
+  const animationCleanupRef = React.useRef<(() => void) | undefined>(undefined);
   const stylesRef = React.useRef<CSSStyleDeclaration | null>(null);
   const prevPresentRef = React.useRef(present);
   const prevAnimationNameRef = React.useRef<string>('none');
   const mountAnimationNameRef = React.useRef<string | undefined>(undefined);
   const initialState = present ? 'mounted' : 'unmounted';
   const [state, send] = useStateMachine(initialState, PRESENCE_MACHINE);
+
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    if (!animationCleanupRef.current) {
+      send('ANIMATION_END');
+    }
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [send]);
 
   React.useEffect(() => {
     if (state === 'mounted') {
@@ -105,9 +116,10 @@ function usePresence(present: boolean) {
     }
   }, [present, send]);
 
-  useLayoutEffect(() => {
-    if (node) {
+  const subscribeToAnimation = React.useCallback(
+    (node: HTMLElement) => {
       let timeoutId: number;
+      let restoreFillMode: (() => void) | undefined;
       const ownerWindow = node.ownerDocument.defaultView ?? window;
       /**
        * Triggering an ANIMATION_OUT during an ANIMATION_IN will fire an `animationcancel`
@@ -132,16 +144,23 @@ function usePresence(present: boolean) {
           // https://github.com/radix-ui/primitives/pull/1849
           send('ANIMATION_END');
           if (!prevPresentRef.current) {
-            const currentFillMode = node.style.animationFillMode;
+            if (!restoreFillMode) {
+              const originalFillMode = node.style.animationFillMode;
+              restoreFillMode = () => {
+                if (node.style.animationFillMode === 'forwards') {
+                  node.style.animationFillMode = originalFillMode;
+                }
+              };
+            }
             node.style.animationFillMode = 'forwards';
             // Reset the style after the node had time to unmount (for cases
             // where the component chooses not to unmount). Doing this any
             // sooner than `setTimeout` (e.g. with `requestAnimationFrame`)
             // still causes a flash.
+            ownerWindow.clearTimeout(timeoutId);
             timeoutId = ownerWindow.setTimeout(() => {
-              if (node.style.animationFillMode === 'forwards') {
-                node.style.animationFillMode = currentFillMode;
-              }
+              restoreFillMode?.();
+              restoreFillMode = undefined;
             });
           }
         }
@@ -157,34 +176,43 @@ function usePresence(present: boolean) {
       node.addEventListener('animationend', handleAnimationEnd);
       return () => {
         ownerWindow.clearTimeout(timeoutId);
+        restoreFillMode?.();
         node.removeEventListener('animationstart', handleAnimationStart);
         node.removeEventListener('animationcancel', handleAnimationEnd);
         node.removeEventListener('animationend', handleAnimationEnd);
       };
-    } else {
-      // Transition to the unmounted state if the node is removed prematurely.
-      // We avoid doing so during cleanup as the node may change but still exist.
-      send('ANIMATION_END');
-    }
-  }, [node, send]);
+    },
+    [send],
+  );
 
   return {
     isPresent: ['mounted', 'unmountSuspended'].includes(state),
-    ref: React.useCallback((node: HTMLElement) => {
-      if (node) {
-        const styles = getComputedStyle(node);
-        stylesRef.current = styles;
-        // Eagerly read the animation name while styles are clean. Ref
-        // callbacks fire during the commit phase, before any passive effects
-        // can dirty body styles. This cached value is consumed by the passive
-        // effect that records prevAnimationNameRef, letting it skip a
-        // redundant (and expensive) live-style read.
-        mountAnimationNameRef.current = getAnimationName(styles);
-      } else {
-        stylesRef.current = null;
-      }
-      setNode(node);
-    }, []),
+    ref: React.useCallback(
+      (node: HTMLElement | null) => {
+        animationCleanupRef.current?.();
+        animationCleanupRef.current = undefined;
+        if (node) {
+          const styles = getComputedStyle(node);
+          stylesRef.current = styles;
+          // Eagerly read the animation name while styles are clean. Ref
+          // callbacks fire during the commit phase, before any passive effects
+          // can dirty body styles. This cached value is consumed by the passive
+          // effect that records prevAnimationNameRef, letting it skip a
+          // redundant (and expensive) live-style read.
+          mountAnimationNameRef.current = getAnimationName(styles);
+          animationCleanupRef.current = subscribeToAnimation(node);
+        } else {
+          stylesRef.current = null;
+          // A replacement may attach in the same commit.
+          queueMicrotask(() => {
+            if (mountedRef.current && !animationCleanupRef.current) {
+              send('ANIMATION_END');
+            }
+          });
+        }
+      },
+      [send, subscribeToAnimation],
+    ),
   };
 }
 
@@ -201,13 +229,9 @@ function setRef<T>(ref: PossibleRef<T>, value: T | null) {
 }
 
 /**
- * Unlike `useComposedRefs`, the returned callback never changes identity, even
- * when the composed refs do. This matters in React 19: when a callback ref's
- * identity changes between renders, React detaches the previous ref (calls it
- * with `null`) and attaches the new one on every commit. Because `Presence`
- * calls `setNode` from its own ref, an unstable consumer ref would otherwise
- * cause React to re-run that update on every commit, resulting in a "Maximum
- * update depth exceeded" loop.
+ * A stable callback avoids detaching and reattaching animation listeners
+ * when a consumer supplies a new ref on each render. It also avoids repeatedly
+ * calling consumer refs that schedule a state update on attach.
  *
  * The latest refs are always read at attach/detach time, so the most recent
  * consumer ref still receives the node when it mounts or unmounts.

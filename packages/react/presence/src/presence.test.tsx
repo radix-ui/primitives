@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { flushSync } from 'react-dom';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { Presence } from './presence';
@@ -122,6 +123,31 @@ describe('exit animation', () => {
     vi.restoreAllMocks();
   });
 
+  it('finishes exit when Activity reveals a child removed while hidden', async () => {
+    const Content = React.forwardRef<HTMLDivElement, { removed: boolean; present: boolean }>(
+      function Content({ removed, present }, ref) {
+        return (
+          <section data-testid="wrapper">
+            {!removed && <div ref={ref} style={{ animationName: present ? 'enter' : 'exit' }} />}
+          </section>
+        );
+      },
+    );
+    const app = (present: boolean, hidden: boolean, removed: boolean) => (
+      <React.Activity mode={hidden ? 'hidden' : 'visible'}>
+        <Presence present={present}>
+          <Content removed={removed} present={present} />
+        </Presence>
+      </React.Activity>
+    );
+    const { rerender } = render(app(true, false, false));
+    rerender(app(false, false, false));
+    rerender(app(false, true, false));
+    await act(async () => rerender(app(false, true, true)));
+    await act(async () => rerender(app(false, false, true)));
+    expect(screen.queryByTestId('wrapper')).toBeNull();
+  });
+
   it('keeps the child mounted until its exit animation ends', () => {
     function Test({ present }: { present: boolean }) {
       return (
@@ -161,10 +187,90 @@ describe('exit animation', () => {
 
     expect(screen.getByTestId('content')).toBe(content);
   });
+
+  it('only responds to the current node when the child changes during exit', async () => {
+    function Test({ present, contentKey }: { present: boolean; contentKey: string }) {
+      return (
+        <Presence present={present}>
+          <div
+            key={contentKey}
+            data-testid="content"
+            style={{ animationName: present ? 'enter' : 'exit' }}
+          />
+        </Presence>
+      );
+    }
+
+    const { rerender } = render(<Test present contentKey="first" />);
+    const previous = screen.getByTestId('content');
+    rerender(<Test present={false} contentKey="first" />);
+    await act(async () => rerender(<Test present={false} contentKey="second" />));
+    const current = screen.getByTestId('content');
+    expect(current).not.toBe(previous);
+
+    act(() => {
+      previous.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'exit' }));
+    });
+    expect(screen.getByTestId('content')).toBe(current);
+
+    act(() => {
+      current.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'exit' }));
+    });
+    expect(screen.queryByTestId('content')).toBeNull();
+  });
+
+  it('restores the original fill mode when the same node is reattached during animationend', async () => {
+    const Content = React.forwardRef<HTMLDivElement, { present: boolean }>(function Content(
+      { present },
+      forwardedRef,
+    ) {
+      const [, rerender] = React.useReducer((count) => count + 1, 0);
+      return (
+        <div
+          data-testid="content"
+          style={{ animationName: present ? 'enter' : 'exit', animationFillMode: 'backwards' }}
+          onAnimationEnd={() => flushSync(rerender)}
+          ref={(node) => {
+            if (typeof forwardedRef === 'function') {
+              forwardedRef(node);
+            } else if (forwardedRef) {
+              forwardedRef.current = node;
+            }
+          }}
+        />
+      );
+    });
+
+    function Test({ present }: { present: boolean }) {
+      return <Presence present={present}>{() => <Content present={present} />}</Presence>;
+    }
+
+    const { rerender } = render(<Test present />);
+    rerender(<Test present={false} />);
+    const content = screen.getByTestId('content');
+    await act(async () => {
+      content.dispatchEvent(
+        Object.assign(new Event('animationend', { bubbles: true }), { animationName: 'exit' }),
+      );
+    });
+
+    expect(screen.getByTestId('content')).toBe(content);
+    expect(content.style.animationFillMode).toBe('backwards');
+  });
 });
 
 describe('render function children', () => {
   afterEach(cleanup);
+
+  it('mounts a closed render-function child in a single commit', () => {
+    let commits = 0;
+    render(
+      <React.Profiler id="presence" onRender={() => commits++}>
+        <Presence present={false}>{() => <div />}</Presence>
+      </React.Profiler>,
+    );
+    expect(commits).toBe(1);
+  });
 
   it('always renders the child when using a render function', () => {
     const { queryByRole, rerender } = render(
