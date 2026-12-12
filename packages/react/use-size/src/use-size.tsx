@@ -1,7 +1,12 @@
 import * as React from 'react';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 
-function useSize(element: HTMLElement | null) {
+interface Size {
+  width: number;
+  height: number;
+}
+
+function useSize(element: HTMLElement | null): Size | undefined {
   const [size, setSize] = React.useState<{ width: number; height: number } | undefined>(undefined);
 
   useLayoutEffect(() => {
@@ -75,3 +80,4 @@ function useSize(element: HTMLElement | null) {
 }
 
 export { useSize };
+export type { Size };
