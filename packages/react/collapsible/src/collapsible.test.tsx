@@ -8,6 +8,90 @@ import { afterEach, describe, it, beforeEach, vi, expect } from 'vitest';
 const TRIGGER_TEXT = 'Trigger';
 const CONTENT_TEXT = 'Content';
 
+describe('content dimensions', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the measured dimensions when an open slotted node is replaced', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 80, 40),
+    );
+    const panel = (key: string) => (
+      <Collapsible.Root open>
+        <Collapsible.Content asChild>
+          <div key={key}>{CONTENT_TEXT}</div>
+        </Collapsible.Content>
+      </Collapsible.Root>
+    );
+    const { rerender } = render(panel('first'));
+    const previous = screen.getByText(CONTENT_TEXT);
+    rerender(panel('second'));
+    const current = screen.getByText(CONTENT_TEXT);
+    expect(current).not.toBe(previous);
+    const style = getComputedStyle(current);
+    const height = style.getPropertyValue('--radix-collapsible-content-height');
+    const width = style.getPropertyValue('--radix-collapsible-content-width');
+    expect(style.getPropertyValue(/^var\((--[^)]+)\)$/.exec(height)![1]!)).toBe('40px');
+    expect(style.getPropertyValue(/^var\((--[^)]+)\)$/.exec(width)![1]!)).toBe('80px');
+  });
+
+  it('makes the measured dimensions available in the first commit', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 80, 40),
+    );
+    const ref = React.createRef<HTMLDivElement>();
+    let dimensions: string[] | undefined;
+    render(
+      <React.Profiler
+        id="collapsible"
+        onRender={(_, phase) => {
+          if (phase === 'mount' && ref.current) {
+            const style = getComputedStyle(ref.current);
+            dimensions = [
+              '--radix-collapsible-content-width',
+              '--radix-collapsible-content-height',
+            ].map((property) => {
+              const value = style.getPropertyValue(property);
+              // jsdom does not resolve custom property references.
+              const reference = /^var\((--[^)]+)\)$/.exec(value)?.[1];
+              return reference ? style.getPropertyValue(reference) : value;
+            });
+          }
+        }}
+      >
+        <Collapsible.Root defaultOpen>
+          <Collapsible.Content ref={ref}>{CONTENT_TEXT}</Collapsible.Content>
+        </Collapsible.Root>
+      </React.Profiler>,
+    );
+    expect(dimensions).toEqual(['80px', '40px']);
+  });
+
+  it('preserves a slotted size that matched the previous measurement', () => {
+    let height = 40;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 0, 80, height),
+    );
+    const style = { display: 'block', '--radix-collapsible-content-height': '40px' };
+    const panel = (open: boolean) => (
+      <Collapsible.Root open={open}>
+        <Collapsible.Content asChild forceMount>
+          <div style={style}>{CONTENT_TEXT}</div>
+        </Collapsible.Content>
+      </Collapsible.Root>
+    );
+    const { rerender } = render(panel(true));
+    height = 80;
+    rerender(panel(false));
+    const content = screen.getByText(CONTENT_TEXT);
+    expect(getComputedStyle(content).getPropertyValue('--radix-collapsible-content-height')).toBe(
+      '40px',
+    );
+  });
+});
+
 describe('given a default Collapsible', () => {
   let rendered: RenderResult;
   let trigger: HTMLElement;
