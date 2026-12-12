@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { flushSync } from 'react-dom';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -159,7 +160,10 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
         (tabStopId) => setCurrentTabStopId(tabStopId),
         [setCurrentTabStopId],
       )}
-      onItemShiftTab={React.useCallback(() => setIsTabbingBackOut(true), [])}
+      onItemShiftTab={React.useCallback(() => {
+        // An enclosing FocusScope reads the group's tabIndex as this keydown bubbles.
+        flushSync(() => setIsTabbingBackOut(true));
+      }, [])}
       onFocusableItemAdd={React.useCallback(
         () => setFocusableItemsCount((prevCount) => prevCount + 1),
         [],

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Dialog, DropdownMenu, HoverCard, Popover } from 'radix-ui';
+import { Dialog, DropdownMenu, HoverCard, Popover, RadioGroup } from 'radix-ui';
 import styles from './dialog.stories.module.css';
 import { ExternalOverlayTrigger } from './external-overlay';
 
@@ -825,3 +825,28 @@ export const NestedLayersInModalDialog = () => {
     </Dialog.Root>
   );
 };
+
+export const RadioGroupFocusLoop = () => (
+  <>
+    <button type="button">Before choices</button>
+    <RadioGroup.Root defaultValue="b" aria-label="Page choices">
+      <RadioGroup.Item value="a" aria-label="First choice" />
+      <RadioGroup.Item value="b" aria-label="Second choice" />
+    </RadioGroup.Root>
+
+    <Dialog.Root>
+      <Dialog.Trigger>Open choices</Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Content className={styles.contentDefault}>
+          <Dialog.Title>Choose an option</Dialog.Title>
+          <Dialog.Description>Select an option, then confirm.</Dialog.Description>
+          <RadioGroup.Root defaultValue="b" aria-label="Dialog choices">
+            <RadioGroup.Item value="a" aria-label="First choice" />
+            <RadioGroup.Item value="b" aria-label="Second choice" />
+          </RadioGroup.Root>
+          <Dialog.Close>Confirm choice</Dialog.Close>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  </>
+);

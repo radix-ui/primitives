@@ -319,3 +319,31 @@ test.describe('Dialog extension overlay interactions', () => {
     await expect(page.getByTestId('dialog-state')).toHaveText('closed');
   });
 });
+
+test.describe('Dialog with a radio group as the first tab stop', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'dialog--radio-group-focus-loop');
+  });
+
+  test('wraps backward from the selected radio to the last control', async ({ page }) => {
+    await page.getByRole('button', { name: 'Open choices' }).click();
+    const dialog = page.getByRole('dialog');
+    const selectedRadio = dialog.getByRole('radio', { name: 'Second choice' });
+    await expect(selectedRadio).toBeFocused();
+
+    await page.keyboard.press('Shift+Tab');
+    await expect(dialog.getByRole('button', { name: 'Confirm choice' })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+    await expect(selectedRadio).toBeFocused();
+  });
+
+  test('leaves a radio group normally when the group is outside a dialog', async ({ page }) => {
+    const beforeChoices = page.getByRole('button', { name: 'Before choices' });
+    await beforeChoices.focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('radio', { name: 'Second choice' })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(beforeChoices).toBeFocused();
+  });
+});
