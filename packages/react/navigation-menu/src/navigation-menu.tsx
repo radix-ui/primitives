@@ -774,18 +774,50 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   }, [getItems, context.value]);
 
   /**
-   * Update position when the indicator or parent track size changes
+   * Update position when the indicator, parent track size, or scroll position changes
    */
-  const handlePositionChange = () => {
+  const handlePositionChange = useCallbackRef(() => {
     if (activeTrigger) {
-      setPosition({
-        size: isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight,
-        offset: isHorizontal ? activeTrigger.offsetLeft : activeTrigger.offsetTop,
+      const size = isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight;
+      const offset = getIndicatorOffset(activeTrigger, context.indicatorTrack, isHorizontal);
+      setPosition((prevPosition) => {
+        if (prevPosition && prevPosition.size === size && prevPosition.offset === offset) {
+          return prevPosition;
+        }
+        return { size, offset };
       });
     }
-  };
+  });
   useResizeObserver(activeTrigger, handlePositionChange);
   useResizeObserver(context.indicatorTrack, handlePositionChange);
+
+  useLayoutEffect(() => {
+    handlePositionChange();
+  }, [isHorizontal, handlePositionChange]);
+
+  useLayoutEffect(() => {
+    const indicatorTrack = context.indicatorTrack;
+    if (!indicatorTrack || !activeTrigger) {
+      return;
+    }
+
+    const handleScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (
+        target &&
+        target !== indicatorTrack &&
+        target !== activeTrigger &&
+        target.contains(activeTrigger)
+      ) {
+        handlePositionChange();
+      }
+    };
+
+    indicatorTrack.addEventListener('scroll', handleScroll, { capture: true, passive: true });
+    return () => {
+      indicatorTrack.removeEventListener('scroll', handleScroll, { capture: true });
+    };
+  }, [context.indicatorTrack, activeTrigger, handlePositionChange]);
 
   // We need to wait for the indicator position to be available before rendering to
   // snap immediately into position rather than transitioning from initial
@@ -1339,6 +1371,44 @@ function removeFromTabOrder(candidates: HTMLElement[]) {
       candidate.setAttribute('tabindex', prevTabIndex);
     });
   };
+}
+
+function getIndicatorOffset(
+  trigger: HTMLElement,
+  indicatorTrack: HTMLElement | null,
+  isHorizontal: boolean,
+) {
+  let offset = isHorizontal ? trigger.offsetLeft : trigger.offsetTop;
+
+  if (!indicatorTrack || !indicatorTrack.contains(trigger)) {
+    return offset;
+  }
+
+  // Accumulate layout offsets across any positioned ancestors between the
+  // trigger and the indicator track (for example a relatively positioned list or item).
+  let offsetParent = trigger.offsetParent;
+  while (offsetParent && offsetParent !== indicatorTrack && indicatorTrack.contains(offsetParent)) {
+    const parentElement = offsetParent as HTMLElement;
+    offset += isHorizontal
+      ? parentElement.offsetLeft + parentElement.clientLeft
+      : parentElement.offsetTop + parentElement.clientTop;
+    const nextOffsetParent = parentElement.offsetParent;
+    if (nextOffsetParent === offsetParent) {
+      break;
+    }
+    offsetParent = nextOffsetParent;
+  }
+
+  // Subtract scroll offsets of any scrollable containers between the trigger
+  // and the indicator track. The indicator is portalled into the track, so it
+  // does not scroll with intermediate descendants such as the list.
+  let parent = trigger.parentElement;
+  while (parent && parent !== indicatorTrack) {
+    offset -= isHorizontal ? parent.scrollLeft : parent.scrollTop;
+    parent = parent.parentElement;
+  }
+
+  return offset;
 }
 
 function useResizeObserver(element: HTMLElement | null, onResize: () => void) {

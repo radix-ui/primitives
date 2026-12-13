@@ -1076,6 +1076,247 @@ describe('NavigationMenu.Indicator', () => {
     fireEvent.click(indicator);
     expect(onClick).toHaveBeenCalled();
   });
+
+  it('adjusts horizontal indicator position when the list scrolls', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="two">
+        <NavigationMenu.List data-testid="list" style={{ overflowX: 'auto' }}>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>Trigger One</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Item value="two">
+            <NavigationMenu.Trigger>Trigger Two</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const list = screen.getByTestId('list');
+    const triggerTwo = screen.getByText('Trigger Two');
+    Object.defineProperties(triggerTwo, {
+      offsetWidth: { configurable: true, value: 120 },
+      offsetLeft: { configurable: true, value: 240 },
+    });
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.width).toBe('120px');
+    expect(indicator.style.transform).toBe('translateX(240px)');
+    expect(indicator.style.getPropertyValue('--radix-navigation-menu-indicator-translate-x')).toBe(
+      '240px',
+    );
+
+    list.scrollLeft = 80;
+    fireEvent.scroll(list);
+
+    expect(indicator.style.transform).toBe('translateX(160px)');
+    expect(indicator.style.getPropertyValue('--radix-navigation-menu-indicator-translate-x')).toBe(
+      '160px',
+    );
+
+    list.scrollLeft = 140;
+    fireEvent.scroll(list);
+
+    expect(indicator.style.transform).toBe('translateX(100px)');
+    expect(indicator.style.getPropertyValue('--radix-navigation-menu-indicator-translate-x')).toBe(
+      '100px',
+    );
+  });
+
+  it('accounts for existing list scroll offset when activating a trigger', async () => {
+    render(
+      <NavigationMenu.Root activationMode="manual">
+        <NavigationMenu.List data-testid="list" style={{ overflowX: 'auto' }}>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>Trigger One</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Item value="two">
+            <NavigationMenu.Trigger>Trigger Two</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const list = screen.getByTestId('list');
+    const triggerTwo = screen.getByText('Trigger Two');
+    Object.defineProperties(triggerTwo, {
+      offsetWidth: { configurable: true, value: 100 },
+      offsetLeft: { configurable: true, value: 300 },
+    });
+
+    list.scrollLeft = 120;
+    fireEvent.click(triggerTwo);
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.transform).toBe('translateX(180px)');
+    expect(indicator.style.getPropertyValue('--radix-navigation-menu-indicator-translate-x')).toBe(
+      '180px',
+    );
+  });
+
+  it('adjusts vertical indicator position when the list scrolls', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="two" orientation="vertical">
+        <NavigationMenu.List data-testid="list" style={{ overflowY: 'auto' }}>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>Trigger One</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Item value="two">
+            <NavigationMenu.Trigger>Trigger Two</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const list = screen.getByTestId('list');
+    const triggerTwo = screen.getByText('Trigger Two');
+    Object.defineProperties(triggerTwo, {
+      offsetHeight: { configurable: true, value: 48 },
+      offsetTop: { configurable: true, value: 180 },
+    });
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.height).toBe('48px');
+    expect(indicator.style.transform).toBe('translateY(180px)');
+    expect(indicator.style.getPropertyValue('--radix-navigation-menu-indicator-translate-y')).toBe(
+      '180px',
+    );
+
+    list.scrollTop = 60;
+    fireEvent.scroll(list);
+
+    expect(indicator.style.transform).toBe('translateY(120px)');
+    expect(indicator.style.getPropertyValue('--radix-navigation-menu-indicator-translate-y')).toBe(
+      '120px',
+    );
+  });
+
+  it('adjusts horizontal indicator position when scrolling in RTL', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="two" dir="rtl">
+        <NavigationMenu.List data-testid="list" style={{ overflowX: 'auto' }}>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>Trigger One</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Item value="two">
+            <NavigationMenu.Trigger>Trigger Two</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const list = screen.getByTestId('list');
+    const triggerTwo = screen.getByText('Trigger Two');
+    Object.defineProperties(triggerTwo, {
+      offsetWidth: { configurable: true, value: 150 },
+      offsetLeft: { configurable: true, value: -100 },
+    });
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.transform).toBe('translateX(-100px)');
+
+    // In standard CSSOM RTL scrolling, scrolling left produces negative scrollLeft values.
+    list.scrollLeft = -150;
+    fireEvent.scroll(list);
+
+    expect(indicator.style.transform).toBe('translateX(50px)');
+    expect(indicator.style.getPropertyValue('--radix-navigation-menu-indicator-translate-x')).toBe(
+      '50px',
+    );
+  });
+
+  it('accounts for positioned intermediate ancestors and scroll offset', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List data-testid="list" style={{ position: 'relative', overflowX: 'auto' }}>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>Trigger One</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const list = screen.getByTestId('list');
+    const indicatorTrack = list.parentElement!;
+    const triggerOne = screen.getByText('Trigger One');
+
+    Object.defineProperties(list, {
+      offsetParent: { configurable: true, value: indicatorTrack },
+      offsetLeft: { configurable: true, value: 20 },
+      clientLeft: { configurable: true, value: 4 },
+    });
+    Object.defineProperties(triggerOne, {
+      offsetParent: { configurable: true, value: list },
+      offsetWidth: { configurable: true, value: 100 },
+      offsetLeft: { configurable: true, value: 110 },
+    });
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.transform).toBe('translateX(134px)');
+
+    list.scrollLeft = 34;
+    fireEvent.scroll(list);
+
+    expect(indicator.style.transform).toBe('translateX(100px)');
+  });
+
+  it('ignores scroll events from elements that do not contain the active trigger', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List data-testid="list" style={{ overflowX: 'auto' }}>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>Trigger One</NavigationMenu.Trigger>
+            <NavigationMenu.Content data-testid="content" style={{ overflowY: 'auto' }}>
+              <NavigationMenu.Link href="#">Content Link</NavigationMenu.Link>
+            </NavigationMenu.Content>
+          </NavigationMenu.Item>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const triggerOne = screen.getByText('Trigger One');
+    const content = screen.getByTestId('content');
+    Object.defineProperties(triggerOne, {
+      offsetWidth: { configurable: true, value: 100 },
+      offsetLeft: { configurable: true, value: 80 },
+    });
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.transform).toBe('translateX(80px)');
+
+    content.scrollLeft = 40;
+    fireEvent.scroll(content);
+
+    expect(indicator.style.transform).toBe('translateX(80px)');
+  });
+
+  it('removes the scroll listener when the indicator unmounts', async () => {
+    const rendered = render(
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List data-testid="list" style={{ overflowX: 'auto' }}>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>Trigger One</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const list = screen.getByTestId('list');
+    const indicatorTrack = list.parentElement!;
+    const removeSpy = vi.spyOn(indicatorTrack, 'removeEventListener');
+
+    await waitFor(() => expect(screen.getByTestId('indicator')).toBeInTheDocument());
+
+    rendered.unmount();
+
+    expect(removeSpy).toHaveBeenCalledWith('scroll', expect.any(Function), { capture: true });
+  });
 });
 
 describe('NavigationMenu.Viewport', () => {
