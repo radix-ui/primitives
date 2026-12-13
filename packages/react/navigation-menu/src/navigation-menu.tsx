@@ -774,7 +774,7 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   }, [getItems, context.value]);
 
   /**
-   * Update position when the indicator, parent track size, or scroll position changes
+   * Update position when the trigger, parent track, intermediate ancestor size, or scroll position changes
    */
   const handlePositionChange = useCallbackRef(() => {
     if (activeTrigger) {
@@ -797,8 +797,15 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
       });
     }
   });
-  useResizeObserver(activeTrigger, handlePositionChange);
-  useResizeObserver(context.indicatorTrack, handlePositionChange);
+
+  useLayoutEffect(() => {
+    const observedElements = getIndicatorResizeTargets(activeTrigger, context.indicatorTrack);
+    const cleanup = observeResize(observedElements, handlePositionChange);
+    if (!cleanup && activeTrigger) {
+      handlePositionChange();
+    }
+    return cleanup;
+  }, [activeTrigger, context.indicatorTrack, handlePositionChange]);
 
   useLayoutEffect(() => {
     handlePositionChange();
@@ -1478,27 +1485,75 @@ function getIndicatorPosition(
   };
 }
 
+function getIndicatorResizeTargets(
+  trigger: HTMLElement | null,
+  indicatorTrack: HTMLElement | null,
+): HTMLElement[] {
+  const targets: HTMLElement[] = [];
+
+  if (trigger) {
+    targets.push(trigger);
+    // Also observe every ancestor between the trigger and the indicator track
+    // (including nested clipping/scrollable containers) so resizing a scroller
+    // without scrolling immediately re-clamps or hides the indicator.
+    if (indicatorTrack && indicatorTrack !== trigger && indicatorTrack.contains(trigger)) {
+      let parent = trigger.parentElement;
+      while (parent && parent !== indicatorTrack) {
+        targets.push(parent);
+        parent = parent.parentElement;
+      }
+    }
+  }
+
+  if (indicatorTrack && indicatorTrack !== trigger) {
+    targets.push(indicatorTrack);
+  }
+
+  return targets;
+}
+
+function observeResize(elements: HTMLElement[], onResize: () => void) {
+  const firstElement = elements[0];
+  if (!firstElement) {
+    return;
+  }
+
+  const ownerWindow = firstElement.ownerDocument.defaultView ?? window;
+  const ResizeObserverConstructor =
+    ownerWindow.ResizeObserver ??
+    (typeof ResizeObserver !== 'undefined' ? ResizeObserver : undefined);
+  if (!ResizeObserverConstructor) {
+    return;
+  }
+
+  let rAF = 0;
+  /**
+   * Resize Observer will throw an often benign error that says `ResizeObserver loop
+   * completed with undelivered notifications`. This means that ResizeObserver was not
+   * able to deliver all observations within a single animation frame, so we use
+   * `requestAnimationFrame` to ensure we don't deliver unnecessary observations.
+   * Further reading: https://github.com/WICG/resize-observer/issues/38
+   */
+  const resizeObserver = new ResizeObserverConstructor(() => {
+    ownerWindow.cancelAnimationFrame(rAF);
+    rAF = ownerWindow.requestAnimationFrame(onResize);
+  });
+
+  for (const element of elements) {
+    resizeObserver.observe(element);
+  }
+
+  return () => {
+    ownerWindow.cancelAnimationFrame(rAF);
+    resizeObserver.disconnect();
+  };
+}
+
 function useResizeObserver(element: HTMLElement | null, onResize: () => void) {
   const handleResize = useCallbackRef(onResize);
   useLayoutEffect(() => {
-    let rAF = 0;
     if (element) {
-      /**
-       * Resize Observer will throw an often benign error that says `ResizeObserver loop
-       * completed with undelivered notifications`. This means that ResizeObserver was not
-       * able to deliver all observations within a single animation frame, so we use
-       * `requestAnimationFrame` to ensure we don't deliver unnecessary observations.
-       * Further reading: https://github.com/WICG/resize-observer/issues/38
-       */
-      const resizeObserver = new ResizeObserver(() => {
-        cancelAnimationFrame(rAF);
-        rAF = window.requestAnimationFrame(handleResize);
-      });
-      resizeObserver.observe(element);
-      return () => {
-        window.cancelAnimationFrame(rAF);
-        resizeObserver.unobserve(element);
-      };
+      return observeResize([element], handleResize);
     }
   }, [element, handleResize]);
 }
