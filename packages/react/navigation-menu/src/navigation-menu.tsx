@@ -778,13 +778,22 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
    */
   const handlePositionChange = useCallbackRef(() => {
     if (activeTrigger) {
-      const size = isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight;
-      const offset = getIndicatorOffset(activeTrigger, context.indicatorTrack, isHorizontal);
+      const nextPosition = getIndicatorPosition(
+        activeTrigger,
+        context.indicatorTrack,
+        isHorizontal,
+      );
       setPosition((prevPosition) => {
-        if (prevPosition && prevPosition.size === size && prevPosition.offset === offset) {
+        if (
+          prevPosition === nextPosition ||
+          (prevPosition &&
+            nextPosition &&
+            prevPosition.size === nextPosition.size &&
+            prevPosition.offset === nextPosition.offset)
+        ) {
           return prevPosition;
         }
-        return { size, offset };
+        return nextPosition;
       });
     }
   });
@@ -1373,20 +1382,18 @@ function removeFromTabOrder(candidates: HTMLElement[]) {
   };
 }
 
-function getIndicatorOffset(
-  trigger: HTMLElement,
-  indicatorTrack: HTMLElement | null,
+const CLIPPING_OVERFLOW_VALUES = new Set(['auto', 'scroll', 'hidden', 'clip', 'overlay']);
+
+function getOffsetRelativeToTrack(
+  element: HTMLElement,
+  indicatorTrack: HTMLElement,
   isHorizontal: boolean,
 ) {
-  let offset = isHorizontal ? trigger.offsetLeft : trigger.offsetTop;
-
-  if (!indicatorTrack || !indicatorTrack.contains(trigger)) {
-    return offset;
-  }
+  let offset = isHorizontal ? element.offsetLeft : element.offsetTop;
 
   // Accumulate layout offsets across any positioned ancestors between the
-  // trigger and the indicator track (for example a relatively positioned list or item).
-  let offsetParent = trigger.offsetParent;
+  // element and the indicator track (for example a relatively positioned list or item).
+  let offsetParent = element.offsetParent;
   while (offsetParent && offsetParent !== indicatorTrack && indicatorTrack.contains(offsetParent)) {
     const parentElement = offsetParent as HTMLElement;
     offset += isHorizontal
@@ -1399,16 +1406,76 @@ function getIndicatorOffset(
     offsetParent = nextOffsetParent;
   }
 
-  // Subtract scroll offsets of any scrollable containers between the trigger
-  // and the indicator track. The indicator is portalled into the track, so it
-  // does not scroll with intermediate descendants such as the list.
-  let parent = trigger.parentElement;
+  // Subtract scroll offsets of any scrollable containers between the element
+  // and the indicator track.
+  let parent = element.parentElement;
   while (parent && parent !== indicatorTrack) {
     offset -= isHorizontal ? parent.scrollLeft : parent.scrollTop;
     parent = parent.parentElement;
   }
 
   return offset;
+}
+
+function getIndicatorPosition(
+  trigger: HTMLElement,
+  indicatorTrack: HTMLElement | null,
+  isHorizontal: boolean,
+): { size: number; offset: number } | null {
+  const triggerSize = isHorizontal ? trigger.offsetWidth : trigger.offsetHeight;
+
+  if (!indicatorTrack || !indicatorTrack.contains(trigger)) {
+    return {
+      size: triggerSize,
+      offset: isHorizontal ? trigger.offsetLeft : trigger.offsetTop,
+    };
+  }
+
+  let start = getOffsetRelativeToTrack(trigger, indicatorTrack, isHorizontal);
+  let end = start + triggerSize;
+
+  // Intersect the trigger's span with each clipping/scrollable ancestor
+  // between the trigger and the indicator track. The indicator is portalled
+  // into the track, outside those ancestors' clips, so clamping/hiding
+  // prevents it from rendering outside the visible scrollport (for example
+  // under an inactive sibling next to a nested scroller).
+  const ownerWindow = trigger.ownerDocument.defaultView ?? window;
+  let parent = trigger.parentElement;
+  while (parent && parent !== indicatorTrack) {
+    const scrollOffset = isHorizontal ? parent.scrollLeft : parent.scrollTop;
+    const style = ownerWindow.getComputedStyle(parent);
+    const overflow = isHorizontal ? style.overflowX : style.overflowY;
+    const clipsAxis = CLIPPING_OVERFLOW_VALUES.has(overflow) || scrollOffset !== 0;
+
+    if (clipsAxis) {
+      const clientSize = isHorizontal ? parent.clientWidth : parent.clientHeight;
+      const scrollSize = isHorizontal ? parent.scrollWidth : parent.scrollHeight;
+
+      // Skip when layout dimensions are unavailable (e.g. non-layout environments like jsdom).
+      if (clientSize > 0 || scrollSize > 0) {
+        const clipStart =
+          getOffsetRelativeToTrack(parent, indicatorTrack, isHorizontal) +
+          (isHorizontal ? parent.clientLeft : parent.clientTop);
+        const clipEnd = clipStart + clientSize;
+        const clippedStart = Math.max(start, clipStart);
+        const clippedEnd = Math.min(end, clipEnd);
+
+        if (clippedEnd < clippedStart || (end > start && clippedEnd === clippedStart)) {
+          return null;
+        }
+
+        start = clippedStart;
+        end = clippedEnd;
+      }
+    }
+
+    parent = parent.parentElement;
+  }
+
+  return {
+    size: end - start,
+    offset: start,
+  };
 }
 
 function useResizeObserver(element: HTMLElement | null, onResize: () => void) {
