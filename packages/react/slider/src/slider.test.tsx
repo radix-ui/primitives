@@ -2013,6 +2013,46 @@ describe('Slider.Range', () => {
       expect(renderRange({ defaultValue: [-60, 20] }, 80)).toEqual(['20%', '40%']);
     });
   });
+
+  describe('thumbAlignment', () => {
+    function setThumbSize(size: { width: number; height: number }) {
+      return (thumb: HTMLSpanElement | null) => {
+        if (thumb) {
+          shimOffsetSize(thumb, size);
+        }
+      };
+    }
+
+    it('ends at the value with the default `edge-proportional`', () => {
+      render(
+        <Slider.Root defaultValue={[25]}>
+          <Slider.Track>
+            <Slider.Range data-testid="range" />
+          </Slider.Track>
+          <Slider.Thumb ref={setThumbSize({ width: 20, height: 20 })} />
+        </Slider.Root>,
+      );
+
+      const range = screen.getByTestId('range');
+      expect(range.style.left).toBe('0%');
+      expect(range.style.right).toBe('75%');
+    });
+
+    it('ends at the value with `center`', () => {
+      render(
+        <Slider.Root defaultValue={[25]} thumbAlignment="center">
+          <Slider.Track>
+            <Slider.Range data-testid="range" />
+          </Slider.Track>
+          <Slider.Thumb ref={setThumbSize({ width: 20, height: 20 })} />
+        </Slider.Root>,
+      );
+
+      const range = screen.getByTestId('range');
+      expect(range.style.left).toBe('0%');
+      expect(range.style.right).toBe('75%');
+    });
+  });
 });
 
 describe('Slider.Thumb', () => {
