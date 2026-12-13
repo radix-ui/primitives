@@ -1587,6 +1587,217 @@ describe('NavigationMenu.Indicator', () => {
 
     expect(removeSpy).toHaveBeenCalledWith('scroll', expect.any(Function), { capture: true });
   });
+
+  it('clamps and hides the indicator when a nested horizontal scroller clips the active trigger', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="products">
+        <NavigationMenu.List data-testid="list">
+          <NavigationMenu.Item value="overview">
+            <NavigationMenu.Trigger>Overview</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <div data-testid="scroller" style={{ overflowX: 'auto' }}>
+            <NavigationMenu.Item value="products">
+              <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+            <NavigationMenu.Item value="company">
+              <NavigationMenu.Trigger>Company</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+          </div>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const scroller = screen.getByTestId('scroller');
+    const products = screen.getByText('Products');
+
+    // Overview occupies [0, 120]; nested scroller viewport occupies [120, 320].
+    Object.defineProperties(scroller, {
+      offsetLeft: { configurable: true, value: 120 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 200 },
+      scrollWidth: { configurable: true, value: 360 },
+    });
+    Object.defineProperties(products, {
+      offsetLeft: { configurable: true, value: 120 },
+      offsetWidth: { configurable: true, value: 120 },
+    });
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.width).toBe('120px');
+    expect(indicator.style.transform).toBe('translateX(120px)');
+
+    // Partially clipped on the left: clamp to the visible portion [120, 180] instead of bleeding over Overview.
+    scroller.scrollLeft = 60;
+    fireEvent.scroll(scroller);
+    expect(screen.getByTestId('indicator').style.width).toBe('60px');
+    expect(screen.getByTestId('indicator').style.transform).toBe('translateX(120px)');
+
+    // Fully scrolled past the left edge of the nested scroller: hide the indicator.
+    scroller.scrollLeft = 143;
+    fireEvent.scroll(scroller);
+    expect(screen.queryByTestId('indicator')).not.toBeInTheDocument();
+
+    // Scroll back into view: indicator reappears at the visible span.
+    scroller.scrollLeft = 20;
+    fireEvent.scroll(scroller);
+    expect(screen.getByTestId('indicator').style.width).toBe('100px');
+    expect(screen.getByTestId('indicator').style.transform).toBe('translateX(120px)');
+
+    scroller.scrollLeft = 0;
+    fireEvent.scroll(scroller);
+    expect(screen.getByTestId('indicator').style.width).toBe('120px');
+    expect(screen.getByTestId('indicator').style.transform).toBe('translateX(120px)');
+  });
+
+  it('clamps and hides the indicator when a nested vertical scroller clips the active trigger', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="products" orientation="vertical">
+        <NavigationMenu.List data-testid="list">
+          <NavigationMenu.Item value="overview">
+            <NavigationMenu.Trigger>Overview</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <div data-testid="scroller" style={{ overflowY: 'auto' }}>
+            <NavigationMenu.Item value="products">
+              <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+            <NavigationMenu.Item value="company">
+              <NavigationMenu.Trigger>Company</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+          </div>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const scroller = screen.getByTestId('scroller');
+    const products = screen.getByText('Products');
+
+    // Overview occupies [0, 48]; nested vertical scroller viewport occupies [48, 168].
+    Object.defineProperties(scroller, {
+      offsetTop: { configurable: true, value: 48 },
+      clientTop: { configurable: true, value: 0 },
+      clientHeight: { configurable: true, value: 120 },
+      scrollHeight: { configurable: true, value: 240 },
+    });
+    Object.defineProperties(products, {
+      offsetTop: { configurable: true, value: 48 },
+      offsetHeight: { configurable: true, value: 48 },
+    });
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.height).toBe('48px');
+    expect(indicator.style.transform).toBe('translateY(48px)');
+
+    // Partially clipped on the top edge: visible span is [48, 76].
+    scroller.scrollTop = 20;
+    fireEvent.scroll(scroller);
+    expect(screen.getByTestId('indicator').style.height).toBe('28px');
+    expect(screen.getByTestId('indicator').style.transform).toBe('translateY(48px)');
+
+    // Fully clipped above the nested scroller: hide indicator.
+    scroller.scrollTop = 60;
+    fireEvent.scroll(scroller);
+    expect(screen.queryByTestId('indicator')).not.toBeInTheDocument();
+
+    // Scrolled back into view.
+    scroller.scrollTop = 0;
+    fireEvent.scroll(scroller);
+    expect(screen.getByTestId('indicator').style.height).toBe('48px');
+    expect(screen.getByTestId('indicator').style.transform).toBe('translateY(48px)');
+  });
+
+  it('clamps and hides the indicator when a nested RTL scroller clips the active trigger', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="products" dir="rtl">
+        <NavigationMenu.List data-testid="list">
+          <NavigationMenu.Item value="overview">
+            <NavigationMenu.Trigger>Overview</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <div data-testid="scroller" style={{ overflowX: 'auto' }}>
+            <NavigationMenu.Item value="products">
+              <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+            <NavigationMenu.Item value="company">
+              <NavigationMenu.Trigger>Company</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+          </div>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const scroller = screen.getByTestId('scroller');
+    const products = screen.getByText('Products');
+
+    // In RTL: Overview occupies [200, 320]; nested scroller viewport occupies [0, 200].
+    // Products starts at the right end of the scroller: [80, 200].
+    Object.defineProperties(scroller, {
+      offsetLeft: { configurable: true, value: 0 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 200 },
+      scrollWidth: { configurable: true, value: 360 },
+    });
+    Object.defineProperties(products, {
+      offsetLeft: { configurable: true, value: 80 },
+      offsetWidth: { configurable: true, value: 120 },
+    });
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.width).toBe('120px');
+    expect(indicator.style.transform).toBe('translateX(80px)');
+
+    // Scrolling left in RTL uses negative scrollLeft, shifting Products right toward [140, 260].
+    // Clamp to scroller viewport [0, 200] => [140, 200] (never overlaps Overview).
+    scroller.scrollLeft = -60;
+    fireEvent.scroll(scroller);
+    expect(screen.getByTestId('indicator').style.width).toBe('60px');
+    expect(screen.getByTestId('indicator').style.transform).toBe('translateX(140px)');
+
+    // Fully clipped past the right edge of the scroller ([223, 343] vs [0, 200]).
+    scroller.scrollLeft = -143;
+    fireEvent.scroll(scroller);
+    expect(screen.queryByTestId('indicator')).not.toBeInTheDocument();
+
+    // Scrolled back into view.
+    scroller.scrollLeft = 0;
+    fireEvent.scroll(scroller);
+    expect(screen.getByTestId('indicator').style.width).toBe('120px');
+    expect(screen.getByTestId('indicator').style.transform).toBe('translateX(80px)');
+  });
+
+  it('does not clip the indicator for non-clipping overflow: visible ancestors', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="two">
+        <NavigationMenu.List data-testid="list" style={{ overflowX: 'visible' }}>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>Trigger One</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Item value="two">
+            <NavigationMenu.Trigger>Trigger Two</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const list = screen.getByTestId('list');
+    const triggerTwo = screen.getByText('Trigger Two');
+
+    Object.defineProperties(list, {
+      offsetLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 150 },
+      scrollWidth: { configurable: true, value: 300 },
+    });
+    Object.defineProperties(triggerTwo, {
+      offsetLeft: { configurable: true, value: 180 },
+      offsetWidth: { configurable: true, value: 120 },
+    });
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.width).toBe('120px');
+    expect(indicator.style.transform).toBe('translateX(180px)');
+  });
 });
 
 describe('NavigationMenu.Viewport', () => {
