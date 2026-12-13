@@ -7,7 +7,7 @@ interface Size {
 }
 
 function useSize(element: HTMLElement | null): Size | undefined {
-  const [size, setSize] = React.useState<{ width: number; height: number } | undefined>(undefined);
+  const [size, setSize] = React.useState<Size | undefined>(undefined);
 
   useLayoutEffect(() => {
     if (element) {
