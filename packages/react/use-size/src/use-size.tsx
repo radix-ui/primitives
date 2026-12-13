@@ -14,8 +14,19 @@ function useSize(element: HTMLElement | null): Size | undefined {
       // provide size as early as possible
       const initialWidth = element.offsetWidth;
       const initialHeight = element.offsetHeight;
-      setSize((previousSize) => getNextSize(previousSize, initialWidth, initialHeight));
+      setSize((previousSize) => {
+        if (
+          previousSize &&
+          previousSize.width === initialWidth &&
+          previousSize.height === initialHeight
+        ) {
+          return previousSize;
+        }
+        return { width: initialWidth, height: initialHeight };
+      });
 
+      let lastWidth = initialWidth;
+      let lastHeight = initialHeight;
       let rAF = 0;
 
       const resizeObserver = new ResizeObserver((entries) => {
@@ -61,7 +72,12 @@ function useSize(element: HTMLElement | null): Size | undefined {
             height = element.offsetHeight;
           }
 
-          setSize((previousSize) => getNextSize(previousSize, width, height));
+          if (width === lastWidth && height === lastHeight) {
+            return;
+          }
+          lastWidth = width;
+          lastHeight = height;
+          setSize({ width, height });
         });
       });
 
@@ -79,13 +95,6 @@ function useSize(element: HTMLElement | null): Size | undefined {
   }, [element]);
 
   return size;
-}
-
-function getNextSize(previousSize: Size | undefined, width: number, height: number): Size {
-  if (previousSize && previousSize.width === width && previousSize.height === height) {
-    return previousSize;
-  }
-  return { width, height };
 }
 
 export { useSize };

@@ -248,6 +248,24 @@ describe('useSize', () => {
     await waitFor(() => expect(getOutput()).toBe('none'));
   });
 
+  it('measures the size again when the element is restored after becoming `null`', async () => {
+    mockOffsetWidth = 80;
+    mockOffsetHeight = 30;
+    const { rerender } = render(<Harness />);
+    expect(getOutput()).toBe('80x30');
+    rerender(<Harness disabled />);
+    await waitFor(() => expect(getOutput()).toBe('none'));
+
+    rerender(<Harness />);
+    expect(getOutput()).toBe('80x30');
+
+    act(() => {
+      MockResizeObserver.latest.emit([{ borderBoxSize: { inlineSize: 80, blockSize: 30 } }]);
+    });
+    await act(() => nextAnimationFrame());
+    expect(getOutput()).toBe('80x30');
+  });
+
   // Regression test for https://github.com/radix-ui/primitives/issues/2313
   describe('requestAnimationFrame batching', () => {
     it('defers observer-driven updates to the next animation frame', async () => {
@@ -379,6 +397,30 @@ describe('useSize', () => {
 
       expect(onSizeChange).not.toHaveBeenCalled();
       expect(getOutput()).toBe('200x100');
+    });
+
+    it('updates when the size changes back to the initially measured size', async () => {
+      mockOffsetWidth = 100;
+      mockOffsetHeight = 50;
+      const onSizeChange = vi.fn<OnSizeChange>();
+      render(<Harness onSizeChange={onSizeChange} />);
+      onSizeChange.mockClear();
+
+      act(() => {
+        MockResizeObserver.latest.emit([{ borderBoxSize: { inlineSize: 200, blockSize: 100 } }]);
+      });
+      await act(() => nextAnimationFrame());
+      expect(onSizeChange).toHaveBeenLastCalledWith({ width: 200, height: 100 });
+      onSizeChange.mockClear();
+
+      act(() => {
+        MockResizeObserver.latest.emit([{ borderBoxSize: { inlineSize: 100, blockSize: 50 } }]);
+      });
+      await act(() => nextAnimationFrame());
+
+      expect(onSizeChange).toHaveBeenCalledTimes(1);
+      expect(onSizeChange).toHaveBeenLastCalledWith({ width: 100, height: 50 });
+      expect(getOutput()).toBe('100x50');
     });
 
     it('updates when only the width changes', async () => {
