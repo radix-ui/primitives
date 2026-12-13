@@ -406,6 +406,56 @@ describe('Slider', () => {
     });
   });
 
+  describe('when a key press commits a value', () => {
+    it('calls `onValueCommit` once per change in strict mode', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <React.StrictMode>
+          <Slider.Root defaultValue={[50]} onValueCommit={handleValueCommit}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+        </React.StrictMode>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}{ArrowRight}');
+
+      expect(handleValueCommit.mock.calls).toEqual([[[51]], [[52]]]);
+    });
+
+    it('allows `onValueCommit` to update the state of another component', async () => {
+      const user = userEvent.setup();
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      function App() {
+        const [committedValue, setCommittedValue] = React.useState([50]);
+        return (
+          <>
+            <output>{String(committedValue)}</output>
+            <Slider.Root defaultValue={[50]} onValueCommit={setCommittedValue}>
+              <Slider.Track>
+                <Slider.Range />
+              </Slider.Track>
+              <Slider.Thumb />
+            </Slider.Root>
+          </>
+        );
+      }
+
+      render(<App />);
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+
+      expect(screen.getByRole('status')).toHaveTextContent('51');
+      expect(consoleError).not.toHaveBeenCalled();
+      consoleError.mockRestore();
+    });
+  });
+
   describe('when pressing an element inside a thumb', () => {
     it('focuses the thumb without moving it', () => {
       const handleValueCommit = vi.fn();
