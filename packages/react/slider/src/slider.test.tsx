@@ -1765,6 +1765,74 @@ describe('Slider', () => {
       await user.click(screen.getByText('Reset'));
       expect(getThumbValue()).toBe(20);
     });
+
+    it('should not move focus to the thumb when the form is reset (uncontrolled)', async () => {
+      const user = userEvent.setup();
+      renderSliderInForm({ name: 'volume', defaultValue: [20], min: 0, max: 100 });
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+
+      await user.click(screen.getByText('Reset'));
+      expect(screen.getByText('Reset')).toHaveFocus();
+    });
+
+    it('should not move focus to the thumb when the form is reset (controlled)', async () => {
+      function ControlledSlider() {
+        const [value, setValue] = React.useState([20]);
+        return (
+          <form>
+            <Slider.Root name="volume" value={value} onValueChange={setValue} min={0} max={100}>
+              <Slider.Track>
+                <Slider.Range />
+              </Slider.Track>
+              <Slider.Thumb />
+            </Slider.Root>
+            <button type="reset">Reset</button>
+          </form>
+        );
+      }
+
+      const user = userEvent.setup();
+      render(<ControlledSlider />);
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+
+      await user.click(screen.getByText('Reset'));
+      expect(screen.getByText('Reset')).toHaveFocus();
+    });
+
+    it('should still focus the thumb that moves when the track is pressed after a reset', async () => {
+      const user = userEvent.setup();
+      render(
+        <form>
+          <Slider.Root data-testid="slider" name="volume" defaultValue={[20]} min={0} max={100}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+          <button type="reset">Reset</button>
+        </form>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+      await user.click(screen.getByText('Reset'));
+      expect(screen.getByText('Reset')).toHaveFocus();
+
+      // With a width of 100 over the [0, 100] range, each pixel equals one unit
+      // of value.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      shimPointerCapture(slider);
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 50 });
+      fireEvent.pointerUp(slider, { pointerId: 1, clientX: 50 });
+
+      expect(getThumbValue()).toBe(50);
+      expect(screen.getByRole('slider')).toHaveFocus();
+    });
   });
 
   describe('with external form association', () => {
@@ -1790,6 +1858,29 @@ describe('Slider', () => {
 
       await user.click(screen.getByRole('button', { name: 'Reset' }));
       expect(getThumbValue()).toBe(20);
+    });
+
+    it('should not move focus to the thumb when reset from an external form', async () => {
+      const user = userEvent.setup();
+      render(
+        <>
+          <form id="slider-reset-form">
+            <button type="reset">Reset</button>
+          </form>
+          <Slider.Root name="volume" form="slider-reset-form" defaultValue={[20]} min={0} max={100}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+        </>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+
+      await user.click(screen.getByRole('button', { name: 'Reset' }));
+      expect(screen.getByRole('button', { name: 'Reset' })).toHaveFocus();
     });
 
     it('should restore its initial `value` when reset from an external form', async () => {
