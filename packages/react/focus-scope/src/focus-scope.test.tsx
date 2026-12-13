@@ -355,6 +355,310 @@ describe('FocusScope', () => {
       await waitFor(() => expect(visibleFirst).toHaveFocus());
     });
   });
+
+  describe('given a FocusScope inside an open Shadow DOM', () => {
+    let host: HTMLDivElement;
+    let shadowRoot: ShadowRoot;
+    let shadowMount: HTMLDivElement;
+    let lightOutsideButton: HTMLButtonElement;
+
+    beforeEach(() => {
+      lightOutsideButton = document.createElement('button');
+      lightOutsideButton.type = 'button';
+      lightOutsideButton.textContent = 'light outside button';
+      document.body.appendChild(lightOutsideButton);
+
+      host = document.createElement('div');
+      document.body.appendChild(host);
+      shadowRoot = host.attachShadow({ mode: 'open' });
+      shadowMount = document.createElement('div');
+      shadowRoot.appendChild(shadowMount);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      cleanup();
+      host.remove();
+      lightOutsideButton.remove();
+    });
+
+    it('should focus the first tabbable element on mount even when a sibling in the same shadow root was focused', () => {
+      const shadowTrigger = document.createElement('button');
+      shadowTrigger.type = 'button';
+      shadowTrigger.textContent = 'Open';
+      shadowRoot.insertBefore(shadowTrigger, shadowMount);
+      shadowTrigger.focus();
+      expect(shadowRoot.activeElement).toBe(shadowTrigger);
+
+      render(
+        <FocusScope.Root asChild loop trapped>
+          <form>
+            <TestField label={INNER_NAME_INPUT_LABEL} />
+            <TestField label={INNER_EMAIL_INPUT_LABEL} />
+            <button type="button">{INNER_SUBMIT_LABEL}</button>
+          </form>
+        </FocusScope.Root>,
+        { container: shadowMount },
+      );
+
+      const first = shadowMount.querySelector<HTMLInputElement>('input[name="name"]')!;
+      expect(shadowRoot.activeElement).toBe(first);
+      expect(document.activeElement).toBe(host);
+    });
+
+    it('should wrap focus forward on Tab from the last element in shadow DOM', () => {
+      render(
+        <FocusScope.Root asChild loop trapped>
+          <form>
+            <TestField label={INNER_NAME_INPUT_LABEL} />
+            <TestField label={INNER_EMAIL_INPUT_LABEL} />
+            <button type="button">{INNER_SUBMIT_LABEL}</button>
+          </form>
+        </FocusScope.Root>,
+        { container: shadowMount },
+      );
+
+      const first = shadowMount.querySelector<HTMLInputElement>('input[name="name"]')!;
+      const last = shadowMount.querySelector<HTMLButtonElement>('button')!;
+      last.focus();
+      expect(shadowRoot.activeElement).toBe(last);
+
+      const notCancelled = fireEvent.keyDown(last, { key: 'Tab', shiftKey: false });
+      expect(notCancelled).toBe(false);
+      expect(shadowRoot.activeElement).toBe(first);
+    });
+
+    it('should wrap focus backward on Shift+Tab from the first element in shadow DOM', () => {
+      render(
+        <FocusScope.Root asChild loop trapped>
+          <form>
+            <TestField label={INNER_NAME_INPUT_LABEL} />
+            <TestField label={INNER_EMAIL_INPUT_LABEL} />
+            <button type="button">{INNER_SUBMIT_LABEL}</button>
+          </form>
+        </FocusScope.Root>,
+        { container: shadowMount },
+      );
+
+      const first = shadowMount.querySelector<HTMLInputElement>('input[name="name"]')!;
+      const last = shadowMount.querySelector<HTMLButtonElement>('button')!;
+      first.focus();
+      expect(shadowRoot.activeElement).toBe(first);
+
+      const notCancelled = fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+      expect(notCancelled).toBe(false);
+      expect(shadowRoot.activeElement).toBe(last);
+    });
+
+    it('should trap Tab when there are no tabbable elements inside the shadow DOM scope', () => {
+      render(
+        <FocusScope.Root loop trapped data-testid="empty-scope">
+          <p>No tabbable children</p>
+        </FocusScope.Root>,
+        { container: shadowMount },
+      );
+
+      const scope = shadowMount.querySelector<HTMLDivElement>('[data-testid="empty-scope"]')!;
+      expect(shadowRoot.activeElement).toBe(scope);
+
+      const notCancelled = fireEvent.keyDown(scope, { key: 'Tab' });
+      expect(notCancelled).toBe(false);
+      expect(shadowRoot.activeElement).toBe(scope);
+    });
+
+    it('should pull focus back into the shadow DOM scope when focus moves to light DOM', async () => {
+      render(
+        <FocusScope.Root asChild loop trapped>
+          <form>
+            <TestField label={INNER_NAME_INPUT_LABEL} />
+            <TestField label={INNER_EMAIL_INPUT_LABEL} />
+            <button type="button">{INNER_SUBMIT_LABEL}</button>
+          </form>
+        </FocusScope.Root>,
+        { container: shadowMount },
+      );
+
+      const second = shadowMount.querySelector<HTMLInputElement>('input[name="email"]')!;
+      second.focus();
+      expect(shadowRoot.activeElement).toBe(second);
+
+      lightOutsideButton.focus();
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(second));
+    });
+
+    it('should pull focus back into the shadow DOM scope when focus moves to a sibling inside the same shadow root', async () => {
+      const shadowOutsideButton = document.createElement('button');
+      shadowOutsideButton.type = 'button';
+      shadowOutsideButton.textContent = 'shadow outside button';
+      shadowRoot.appendChild(shadowOutsideButton);
+
+      render(
+        <FocusScope.Root asChild loop trapped>
+          <form>
+            <TestField label={INNER_NAME_INPUT_LABEL} />
+            <TestField label={INNER_EMAIL_INPUT_LABEL} />
+            <button type="button">{INNER_SUBMIT_LABEL}</button>
+          </form>
+        </FocusScope.Root>,
+        { container: shadowMount },
+      );
+
+      const second = shadowMount.querySelector<HTMLInputElement>('input[name="email"]')!;
+      second.focus();
+      expect(shadowRoot.activeElement).toBe(second);
+
+      shadowOutsideButton.focus();
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(second));
+    });
+
+    it('should pull focus back into the shadow DOM scope when the focusable shadow host receives focus', async () => {
+      host.tabIndex = 0;
+
+      render(
+        <FocusScope.Root asChild loop trapped>
+          <form>
+            <TestField label={INNER_NAME_INPUT_LABEL} />
+            <TestField label={INNER_EMAIL_INPUT_LABEL} />
+            <button type="button">{INNER_SUBMIT_LABEL}</button>
+          </form>
+        </FocusScope.Root>,
+        { container: shadowMount },
+      );
+
+      const second = shadowMount.querySelector<HTMLInputElement>('input[name="email"]')!;
+      second.focus();
+      expect(shadowRoot.activeElement).toBe(second);
+
+      host.focus();
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(second));
+    });
+
+    it('should restore focus to the previously focused shadow DOM element on unmount', () => {
+      vi.useFakeTimers();
+      const shadowTrigger = document.createElement('button');
+      shadowTrigger.type = 'button';
+      shadowTrigger.textContent = 'Open dialog';
+      shadowRoot.insertBefore(shadowTrigger, shadowMount);
+      shadowTrigger.focus();
+      expect(shadowRoot.activeElement).toBe(shadowTrigger);
+
+      const rendered = render(
+        <FocusScope.Root loop trapped>
+          <TestField label={INNER_NAME_INPUT_LABEL} />
+        </FocusScope.Root>,
+        { container: shadowMount },
+      );
+
+      const first = shadowMount.querySelector<HTMLInputElement>('input[name="name"]')!;
+      expect(shadowRoot.activeElement).toBe(first);
+
+      rendered.unmount();
+      vi.runAllTimers();
+      expect(shadowRoot.activeElement).toBe(shadowTrigger);
+    });
+
+    it('should allow moving focus between a shadow DOM scope and a light DOM branch', async () => {
+      const branch = document.createElement('div');
+      const branchInput = document.createElement('input');
+      branchInput.setAttribute('aria-label', 'branch-input');
+      branch.appendChild(branchInput);
+      document.body.appendChild(branch);
+
+      try {
+        render(
+          <FocusScope.Root asChild loop trapped branches={[branch]}>
+            <form>
+              <TestField label={INNER_NAME_INPUT_LABEL} />
+              <button type="button">{INNER_SUBMIT_LABEL}</button>
+            </form>
+          </FocusScope.Root>,
+          { container: shadowMount },
+        );
+
+        const first = shadowMount.querySelector<HTMLInputElement>('input[name="name"]')!;
+        first.focus();
+        expect(shadowRoot.activeElement).toBe(first);
+
+        branchInput.focus();
+        await waitFor(() => expect(document.activeElement).toBe(branchInput));
+
+        first.focus();
+        await waitFor(() => expect(shadowRoot.activeElement).toBe(first));
+      } finally {
+        branch.remove();
+      }
+    });
+
+    it('should move focus to the container when the focused element inside shadow DOM is removed', async () => {
+      function ShadowRemovableHarness() {
+        const [showButton, setShowButton] = React.useState(true);
+        return (
+          <FocusScope.Root trapped data-testid="shadow-scope">
+            <TestField label={INNER_NAME_INPUT_LABEL} />
+            {showButton && (
+              <button type="button" onClick={() => setShowButton(false)}>
+                remove me
+              </button>
+            )}
+          </FocusScope.Root>
+        );
+      }
+
+      render(<ShadowRemovableHarness />, { container: shadowMount });
+
+      const scope = shadowMount.querySelector<HTMLDivElement>('[data-testid="shadow-scope"]')!;
+      const removableButton = shadowMount.querySelector<HTMLButtonElement>('button')!;
+      removableButton.focus();
+      expect(shadowRoot.activeElement).toBe(removableButton);
+
+      fireEvent.click(removableButton);
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(scope));
+    });
+
+    it('should trap and restore focus inside nested open shadow roots', async () => {
+      vi.useFakeTimers();
+      const innerHost = document.createElement('div');
+      shadowRoot.appendChild(innerHost);
+      const innerShadowRoot = innerHost.attachShadow({ mode: 'open' });
+      const innerMount = document.createElement('div');
+      innerShadowRoot.appendChild(innerMount);
+
+      const outerShadowTrigger = document.createElement('button');
+      outerShadowTrigger.type = 'button';
+      outerShadowTrigger.textContent = 'Outer shadow trigger';
+      shadowRoot.insertBefore(outerShadowTrigger, innerHost);
+      outerShadowTrigger.focus();
+      expect(shadowRoot.activeElement).toBe(outerShadowTrigger);
+
+      const rendered = render(
+        <FocusScope.Root asChild loop trapped>
+          <form>
+            <TestField label={INNER_NAME_INPUT_LABEL} />
+            <button type="button">{INNER_SUBMIT_LABEL}</button>
+          </form>
+        </FocusScope.Root>,
+        { container: innerMount },
+      );
+
+      const first = innerMount.querySelector<HTMLInputElement>('input[name="name"]')!;
+      const last = innerMount.querySelector<HTMLButtonElement>('button')!;
+      expect(innerShadowRoot.activeElement).toBe(first);
+
+      // Wrap backward from first to last
+      const shiftTabNotCancelled = fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+      expect(shiftTabNotCancelled).toBe(false);
+      expect(innerShadowRoot.activeElement).toBe(last);
+
+      // Pull focus back from the outer shadow root
+      outerShadowTrigger.focus();
+      expect(innerShadowRoot.activeElement).toBe(last);
+
+      // Restore focus to the outer shadow trigger on unmount
+      rendered.unmount();
+      vi.runAllTimers();
+      expect(shadowRoot.activeElement).toBe(outerShadowTrigger);
+    });
+  });
 });
 
 function TestField({ label, ...props }: { label: string } & React.ComponentProps<'input'>) {
