@@ -12,7 +12,9 @@ function useSize(element: HTMLElement | null): Size | undefined {
   useLayoutEffect(() => {
     if (element) {
       // provide size as early as possible
-      setSize({ width: element.offsetWidth, height: element.offsetHeight });
+      const initialWidth = element.offsetWidth;
+      const initialHeight = element.offsetHeight;
+      setSize((previousSize) => getNextSize(previousSize, initialWidth, initialHeight));
 
       let rAF = 0;
 
@@ -59,7 +61,7 @@ function useSize(element: HTMLElement | null): Size | undefined {
             height = element.offsetHeight;
           }
 
-          setSize({ width, height });
+          setSize((previousSize) => getNextSize(previousSize, width, height));
         });
       });
 
@@ -77,6 +79,13 @@ function useSize(element: HTMLElement | null): Size | undefined {
   }, [element]);
 
   return size;
+}
+
+function getNextSize(previousSize: Size | undefined, width: number, height: number): Size {
+  if (previousSize && previousSize.width === width && previousSize.height === height) {
+    return previousSize;
+  }
+  return { width, height };
 }
 
 export { useSize };
