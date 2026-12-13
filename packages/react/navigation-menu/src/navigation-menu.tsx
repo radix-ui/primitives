@@ -805,7 +805,7 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   }, [getItems, context.value]);
 
   /**
-   * Update position when the indicator, parent track size, or scroll position changes
+   * Update position when the trigger, parent track, intermediate ancestor size, or scroll position changes
    */
   const handlePositionChange = useCallbackRef(() => {
     if (activeTrigger) {
@@ -828,8 +828,16 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
       });
     }
   });
-  useResizeObserver(activeTrigger, handlePositionChange);
   useResizeObserver(context.indicatorTrack, handlePositionChange, { observeItems: true });
+
+  useLayoutEffect(() => {
+    const observedElements = getIndicatorResizeTargets(activeTrigger, context.indicatorTrack);
+    const cleanup = observeResize(observedElements, handlePositionChange);
+    if (!cleanup && activeTrigger) {
+      handlePositionChange();
+    }
+    return cleanup;
+  }, [activeTrigger, context.indicatorTrack, handlePositionChange]);
 
   useLayoutEffect(() => {
     handlePositionChange();
@@ -1498,6 +1506,95 @@ function getIndicatorPosition(
   };
 }
 
+function getIndicatorResizeTargets(
+  trigger: HTMLElement | null,
+  indicatorTrack: HTMLElement | null,
+): HTMLElement[] {
+  const targets: HTMLElement[] = [];
+
+  if (trigger) {
+    targets.push(trigger);
+    // Also observe every ancestor between the trigger and the indicator track
+    // (including nested clipping/scrollable containers) so resizing a scroller
+    // without scrolling immediately re-clamps or hides the indicator.
+    if (indicatorTrack && indicatorTrack !== trigger && indicatorTrack.contains(trigger)) {
+      let parent = trigger.parentElement;
+      while (parent && parent !== indicatorTrack) {
+        targets.push(parent);
+        parent = parent.parentElement;
+      }
+    }
+  }
+
+  return targets;
+}
+
+function observeResize(
+  elements: HTMLElement[],
+  onResize: () => void,
+  { observeItems = false } = {},
+) {
+  const firstElement = elements[0];
+  if (!firstElement) {
+    return;
+  }
+
+  const ownerWindow = firstElement.ownerDocument.defaultView ?? window;
+  const ResizeObserverConstructor =
+    ownerWindow.ResizeObserver ??
+    (typeof ResizeObserver !== 'undefined' ? ResizeObserver : undefined);
+  if (!ResizeObserverConstructor) {
+    return;
+  }
+
+  let rAF = 0;
+  /**
+   * Resize Observer will throw an often benign error that says `ResizeObserver loop
+   * completed with undelivered notifications`. This means that ResizeObserver was not
+   * able to deliver all observations within a single animation frame, so we use
+   * `requestAnimationFrame` to ensure we don't deliver unnecessary observations.
+   * Further reading: https://github.com/WICG/resize-observer/issues/38
+   */
+  const resizeObserver = new ResizeObserverConstructor(() => {
+    ownerWindow.cancelAnimationFrame(rAF);
+    rAF = ownerWindow.requestAnimationFrame(onResize);
+  });
+
+  // The track wraps the list. A sibling can move the trigger without resizing either.
+  const list = observeItems ? firstElement.firstElementChild : null;
+  const observe = () => {
+    for (const element of elements) {
+      resizeObserver.observe(element);
+    }
+    if (list) {
+      for (const item of list.children) {
+        resizeObserver.observe(item, { box: 'border-box' });
+      }
+    }
+  };
+  observe();
+
+  let mutations: MutationObserver | undefined;
+  if (list) {
+    const MutationObserverConstructor =
+      ownerWindow.MutationObserver ??
+      (typeof MutationObserver !== 'undefined' ? MutationObserver : undefined);
+    if (MutationObserverConstructor) {
+      mutations = new MutationObserverConstructor(() => {
+        resizeObserver.disconnect();
+        observe();
+      });
+      mutations.observe(list, { childList: true });
+    }
+  }
+
+  return () => {
+    ownerWindow.cancelAnimationFrame(rAF);
+    mutations?.disconnect();
+    resizeObserver.disconnect();
+  };
+}
+
 function useResizeObserver(
   element: HTMLElement | null,
   onResize: () => void,
@@ -1505,43 +1602,8 @@ function useResizeObserver(
 ) {
   const handleResize = useCallbackRef(onResize);
   useLayoutEffect(() => {
-    let rAF = 0;
     if (element) {
-      /**
-       * Resize Observer will throw an often benign error that says `ResizeObserver loop
-       * completed with undelivered notifications`. This means that ResizeObserver was not
-       * able to deliver all observations within a single animation frame, so we use
-       * `requestAnimationFrame` to ensure we don't deliver unnecessary observations.
-       * Further reading: https://github.com/WICG/resize-observer/issues/38
-       */
-      const resizeObserver = new ResizeObserver(() => {
-        cancelAnimationFrame(rAF);
-        rAF = window.requestAnimationFrame(handleResize);
-      });
-      // The track wraps the list. A sibling can move the trigger without resizing either.
-      const list = observeItems ? element.firstElementChild : null;
-      const observe = () => {
-        resizeObserver.observe(element);
-        for (const item of list?.children ?? []) {
-          resizeObserver.observe(item, { box: 'border-box' });
-        }
-      };
-      observe();
-
-      let mutations: MutationObserver | undefined;
-      if (list) {
-        mutations = new MutationObserver(() => {
-          resizeObserver.disconnect();
-          observe();
-        });
-        mutations.observe(list, { childList: true });
-      }
-
-      return () => {
-        window.cancelAnimationFrame(rAF);
-        mutations?.disconnect();
-        resizeObserver.disconnect();
-      };
+      return observeResize([element], handleResize, { observeItems });
     }
   }, [element, handleResize, observeItems]);
 }

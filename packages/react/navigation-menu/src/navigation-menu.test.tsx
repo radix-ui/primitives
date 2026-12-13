@@ -1274,7 +1274,10 @@ describe('NavigationMenu.Content', () => {
 });
 
 describe('NavigationMenu.Indicator', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   it('spreads props it does not consume onto the element it renders', async () => {
     const ref = React.createRef<HTMLDivElement>();
@@ -1797,6 +1800,342 @@ describe('NavigationMenu.Indicator', () => {
     const indicator = await waitFor(() => screen.getByTestId('indicator'));
     expect(indicator.style.width).toBe('120px');
     expect(indicator.style.transform).toBe('translateX(180px)');
+  });
+
+  it('clamps, hides, and restores the indicator when a nested horizontal scroller resizes without scrolling', async () => {
+    class TrackingResizeObserver {
+      static instances: TrackingResizeObserver[] = [];
+
+      callback: ResizeObserverCallback;
+      observed = new Set<Element>();
+
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+        TrackingResizeObserver.instances.push(this);
+      }
+
+      observe(target: Element) {
+        this.observed.add(target);
+        this.callback([{ target } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+
+      unobserve(target: Element) {
+        this.observed.delete(target);
+      }
+
+      disconnect() {
+        this.observed.clear();
+      }
+
+      static triggerResize(target: Element) {
+        for (const instance of TrackingResizeObserver.instances) {
+          if (instance.observed.has(target)) {
+            instance.callback(
+              [{ target } as ResizeObserverEntry],
+              instance as unknown as ResizeObserver,
+            );
+          }
+        }
+      }
+    }
+
+    vi.stubGlobal('ResizeObserver', TrackingResizeObserver);
+
+    render(
+      <NavigationMenu.Root defaultValue="company">
+        <NavigationMenu.List data-testid="list">
+          <NavigationMenu.Item value="overview">
+            <NavigationMenu.Trigger>Overview</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <div data-testid="scroller" style={{ overflowX: 'auto' }}>
+            <NavigationMenu.Item value="products">
+              <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+            <NavigationMenu.Item value="company">
+              <NavigationMenu.Trigger>Company</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+          </div>
+          <NavigationMenu.Item value="support">
+            <NavigationMenu.Trigger>Support</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const scroller = screen.getByTestId('scroller');
+    const company = screen.getByText('Company');
+
+    // Overview occupies [0, 120]; inner scroller starts at 120 with width 330 ([120, 450]);
+    // Company occupies [234, 366] (width 132), followed by Support outside the scroller.
+    Object.defineProperties(scroller, {
+      offsetLeft: { configurable: true, value: 120 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 330 },
+      scrollWidth: { configurable: true, value: 420 },
+    });
+    Object.defineProperties(company, {
+      offsetLeft: { configurable: true, value: 234 },
+      offsetWidth: { configurable: true, value: 132 },
+    });
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.width).toBe('132px');
+    expect(indicator.style.transform).toBe('translateX(234px)');
+
+    // Shrink only the inner scroller from 330px to 180px ([120, 300]) without scrolling:
+    // only [234, 300] (66px) of Company remains visible, so the indicator must clamp immediately.
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 180 });
+    act(() => {
+      TrackingResizeObserver.triggerResize(scroller);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('indicator').style.width).toBe('66px');
+    });
+    expect(screen.getByTestId('indicator').style.transform).toBe('translateX(234px)');
+
+    // Shrink the inner scroller to 0px without scrolling: Company is fully clipped so indicator hides.
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 0 });
+    act(() => {
+      TrackingResizeObserver.triggerResize(scroller);
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('indicator')).not.toBeInTheDocument();
+    });
+
+    // Expand the inner scroller back to 330px without scrolling: indicator reappears at full width.
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 330 });
+    act(() => {
+      TrackingResizeObserver.triggerResize(scroller);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('indicator').style.width).toBe('132px');
+    });
+    expect(screen.getByTestId('indicator').style.transform).toBe('translateX(234px)');
+  });
+
+  it('clamps, hides, and restores the indicator when a nested vertical scroller resizes without scrolling', async () => {
+    class TrackingResizeObserver {
+      static instances: TrackingResizeObserver[] = [];
+
+      callback: ResizeObserverCallback;
+      observed = new Set<Element>();
+
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+        TrackingResizeObserver.instances.push(this);
+      }
+
+      observe(target: Element) {
+        this.observed.add(target);
+        this.callback([{ target } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+
+      unobserve(target: Element) {
+        this.observed.delete(target);
+      }
+
+      disconnect() {
+        this.observed.clear();
+      }
+
+      static triggerResize(target: Element) {
+        for (const instance of TrackingResizeObserver.instances) {
+          if (instance.observed.has(target)) {
+            instance.callback(
+              [{ target } as ResizeObserverEntry],
+              instance as unknown as ResizeObserver,
+            );
+          }
+        }
+      }
+    }
+
+    vi.stubGlobal('ResizeObserver', TrackingResizeObserver);
+
+    render(
+      <NavigationMenu.Root defaultValue="company" orientation="vertical">
+        <NavigationMenu.List data-testid="list">
+          <NavigationMenu.Item value="overview">
+            <NavigationMenu.Trigger>Overview</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <div data-testid="scroller" style={{ overflowY: 'auto' }}>
+            <NavigationMenu.Item value="products">
+              <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+            <NavigationMenu.Item value="company">
+              <NavigationMenu.Trigger>Company</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+          </div>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const scroller = screen.getByTestId('scroller');
+    const company = screen.getByText('Company');
+
+    // Overview occupies [0, 48]; vertical scroller starts at 48 with height 160 ([48, 208]);
+    // Company occupies [96, 144] (height 48).
+    Object.defineProperties(scroller, {
+      offsetTop: { configurable: true, value: 48 },
+      clientTop: { configurable: true, value: 0 },
+      clientHeight: { configurable: true, value: 160 },
+      scrollHeight: { configurable: true, value: 240 },
+    });
+    Object.defineProperties(company, {
+      offsetTop: { configurable: true, value: 96 },
+      offsetHeight: { configurable: true, value: 48 },
+    });
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.height).toBe('48px');
+    expect(indicator.style.transform).toBe('translateY(96px)');
+
+    // Shrink scroller height from 160px to 72px ([48, 120]): visible span is [96, 120] (24px).
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 72 });
+    act(() => {
+      TrackingResizeObserver.triggerResize(scroller);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('indicator').style.height).toBe('24px');
+    });
+    expect(screen.getByTestId('indicator').style.transform).toBe('translateY(96px)');
+
+    // Shrink scroller height to 0px: fully clipped so indicator hides.
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 0 });
+    act(() => {
+      TrackingResizeObserver.triggerResize(scroller);
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('indicator')).not.toBeInTheDocument();
+    });
+
+    // Expand back to 160px: indicator reappears at full height.
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 160 });
+    act(() => {
+      TrackingResizeObserver.triggerResize(scroller);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('indicator').style.height).toBe('48px');
+    });
+    expect(screen.getByTestId('indicator').style.transform).toBe('translateY(96px)');
+  });
+
+  it('disconnects ancestor resize observers when switching active triggers and unmounting', async () => {
+    class TrackingResizeObserver {
+      static instances: TrackingResizeObserver[] = [];
+
+      callback: ResizeObserverCallback;
+      observed = new Set<Element>();
+      disconnected = false;
+
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+        TrackingResizeObserver.instances.push(this);
+      }
+
+      observe(target: Element) {
+        this.observed.add(target);
+        this.callback([{ target } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+
+      unobserve(target: Element) {
+        this.observed.delete(target);
+      }
+
+      disconnect() {
+        this.disconnected = true;
+        this.observed.clear();
+      }
+    }
+
+    vi.stubGlobal('ResizeObserver', TrackingResizeObserver);
+
+    const rendered = render(
+      <NavigationMenu.Root defaultValue="company" activationMode="manual">
+        <NavigationMenu.List data-testid="list">
+          <NavigationMenu.Item value="overview">
+            <NavigationMenu.Trigger>Overview</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <div data-testid="scroller-group">
+            <div data-testid="scroller" style={{ overflowX: 'auto' }}>
+              <NavigationMenu.Item value="company">
+                <NavigationMenu.Trigger>Company</NavigationMenu.Trigger>
+              </NavigationMenu.Item>
+            </div>
+          </div>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const scroller = screen.getByTestId('scroller');
+    const overview = screen.getByText('Overview');
+    const company = screen.getByText('Company');
+
+    Object.defineProperties(overview, {
+      offsetLeft: { configurable: true, value: 0 },
+      offsetWidth: { configurable: true, value: 120 },
+    });
+    Object.defineProperties(company, {
+      offsetLeft: { configurable: true, value: 120 },
+      offsetWidth: { configurable: true, value: 132 },
+    });
+
+    await waitFor(() => expect(screen.getByTestId('indicator')).toBeInTheDocument());
+
+    const scrollerObservers = TrackingResizeObserver.instances.filter((observer) =>
+      observer.observed.has(scroller),
+    );
+    expect(scrollerObservers.length).toBeGreaterThan(0);
+
+    // Switching to a trigger outside the nested scroller disconnects the previous observer.
+    fireEvent.click(overview);
+    await waitFor(() => {
+      expect(screen.getByTestId('indicator').style.transform).toBe('translateX(0px)');
+    });
+
+    for (const observer of scrollerObservers) {
+      expect(observer.disconnected).toBe(true);
+    }
+    expect(
+      TrackingResizeObserver.instances.some((observer) => observer.observed.has(scroller)),
+    ).toBe(false);
+
+    // Unmounting disconnects all remaining resize observers.
+    rendered.unmount();
+    for (const observer of TrackingResizeObserver.instances) {
+      expect(observer.disconnected).toBe(true);
+      expect(observer.observed.size).toBe(0);
+    }
+  });
+
+  it('positions the indicator without throwing when ResizeObserver is unavailable', async () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+
+    render(
+      <NavigationMenu.Root activationMode="manual">
+        <NavigationMenu.List data-testid="list">
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>Trigger One</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const triggerOne = screen.getByText('Trigger One');
+    Object.defineProperties(triggerOne, {
+      offsetLeft: { configurable: true, value: 50 },
+      offsetWidth: { configurable: true, value: 100 },
+    });
+
+    fireEvent.click(triggerOne);
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.width).toBe('100px');
+    expect(indicator.style.transform).toBe('translateX(50px)');
   });
 });
 
