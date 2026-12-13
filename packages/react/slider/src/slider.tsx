@@ -799,9 +799,6 @@ const SliderRange = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderRang
         offset: 0,
       });
     }
-    ends.sort((a, b) => a.percent - b.percent || a.offset - b.offset);
-    const start = ends[0]!;
-    const end = ends[ends.length - 1]!;
 
     return (
       <Primitive.span
@@ -811,8 +808,8 @@ const SliderRange = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderRang
         ref={composedRefs}
         style={{
           ...props.style,
-          [orientation.startEdge]: getRangeEdgePosition(start.percent, start.offset),
-          [orientation.endEdge]: getRangeEdgePosition(100 - end.percent, -end.offset),
+          [orientation.startEdge]: getRangeStartEdgePosition(ends),
+          [orientation.endEdge]: getRangeEndEdgePosition(ends),
         }}
       />
     );
@@ -1302,8 +1299,24 @@ function getThumbCenterOffset(thumbSize: number, percent: number) {
   return (halfThumbSize * (50 - percent)) / 50;
 }
 
-function getRangeEdgePosition(percent: number, offset: number) {
-  return offset ? `calc(${percent}% + ${offset}px)` : percent + '%';
+type RangeEnd = { percent: number; offset: number };
+
+function getRangeStartEdgePosition(ends: RangeEnd[]) {
+  if (ends.every((end) => end.offset === 0)) {
+    return Math.min(...ends.map((end) => end.percent)) + '%';
+  }
+  return `min(${ends.map(getRangeEndPosition).join(', ')})`;
+}
+
+function getRangeEndEdgePosition(ends: RangeEnd[]) {
+  if (ends.every((end) => end.offset === 0)) {
+    return 100 - Math.max(...ends.map((end) => end.percent)) + '%';
+  }
+  return `calc(100% - max(${ends.map(getRangeEndPosition).join(', ')}))`;
+}
+
+function getRangeEndPosition(end: RangeEnd) {
+  return end.offset ? `${end.percent}% + ${end.offset}px` : end.percent + '%';
 }
 
 /**

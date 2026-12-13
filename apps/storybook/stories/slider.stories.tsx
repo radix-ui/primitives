@@ -943,3 +943,96 @@ export const ThumbAlignment = () => (
     </div>
   </React.StrictMode>
 );
+
+export const EdgeThumbAlignmentRange = () => (
+  <React.StrictMode>
+    <h1>
+      Range with <code>"edge"</code> thumb alignment
+    </h1>
+    <p>
+      The range ends at the centers of the thumbs, which can be drawn past each other or the{' '}
+      <code>origin</code>.
+    </p>
+
+    <h2>Single thumb</h2>
+    <div data-testid="single-thumb" style={{ width: 300, paddingBlock: 20 }}>
+      <Slider.Root className={styles.root} defaultValue={[25]} thumbAlignment="edge">
+        <Slider.Track className={styles.track} data-testid="track">
+          <Slider.Range className={styles.range} data-testid="range" />
+        </Slider.Track>
+        <Slider.Thumb className={styles.thumb} />
+      </Slider.Root>
+    </div>
+
+    <h2>Differently sized thumbs</h2>
+    <div data-testid="different-sizes" style={{ width: 300, paddingBlock: 20 }}>
+      <Slider.Root className={styles.root} defaultValue={[20, 80]} thumbAlignment="edge">
+        <Slider.Track className={styles.track} data-testid="track">
+          <Slider.Range className={styles.range} data-testid="range" />
+        </Slider.Track>
+        <Slider.Thumb className={styles.thumb} />
+        <Slider.Thumb className={styles.thumb} style={{ width: 50, height: 50 }} />
+      </Slider.Root>
+    </div>
+
+    <h2>Differently sized thumbs drawn past each other</h2>
+    <div data-testid="crossed-thumbs" style={{ width: 300, paddingBlock: 20 }}>
+      <Slider.Root className={styles.root} defaultValue={[10, 12]} thumbAlignment="edge">
+        <Slider.Track className={styles.track} data-testid="track">
+          <Slider.Range className={styles.range} data-testid="range" />
+        </Slider.Track>
+        <Slider.Thumb className={styles.thumb} style={{ width: 75, height: 75, opacity: 0.5 }} />
+        <Slider.Thumb className={styles.thumb} />
+      </Slider.Root>
+    </div>
+
+    <h2>
+      Thumb near <code>origin</code> at the start
+    </h2>
+    <div data-testid="origin-near-start" style={{ width: 300, paddingBlock: 20 }}>
+      <Slider.Root className={styles.root} defaultValue={[21]} thumbAlignment="edge">
+        <Slider.Track className={styles.track} data-testid="track">
+          <Slider.Range className={styles.range} data-testid="range" origin={21} />
+        </Slider.Track>
+        <Slider.Thumb className={styles.thumb} />
+      </Slider.Root>
+    </div>
+
+    <h2>
+      Thumb near <code>origin</code> at the end
+    </h2>
+    <div data-testid="origin-near-end" style={{ width: 300, paddingBlock: 20 }}>
+      <Slider.Root className={styles.root} defaultValue={[80]} thumbAlignment="edge">
+        <Slider.Track className={styles.track} data-testid="track">
+          <Slider.Range className={styles.range} data-testid="range" origin={80} />
+        </Slider.Track>
+        <Slider.Thumb className={styles.thumb} />
+      </Slider.Root>
+    </div>
+
+    <h2>Right-to-left</h2>
+    <div data-testid="right-to-left" style={{ width: 300, paddingBlock: 20 }}>
+      <Slider.Root className={styles.root} defaultValue={[25]} dir="rtl" thumbAlignment="edge">
+        <Slider.Track className={styles.track} data-testid="track">
+          <Slider.Range className={styles.range} data-testid="range" />
+        </Slider.Track>
+        <Slider.Thumb className={styles.thumb} />
+      </Slider.Root>
+    </div>
+
+    <h2>Vertical</h2>
+    <div data-testid="vertical" style={{ paddingInline: 20 }}>
+      <Slider.Root
+        className={styles.root}
+        defaultValue={[25]}
+        orientation="vertical"
+        thumbAlignment="edge"
+      >
+        <Slider.Track className={styles.track} data-testid="track">
+          <Slider.Range className={styles.range} data-testid="range" />
+        </Slider.Track>
+        <Slider.Thumb className={styles.thumb} />
+      </Slider.Root>
+    </div>
+  </React.StrictMode>
+);
