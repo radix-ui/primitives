@@ -258,6 +258,12 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
       const requested = getNextValues(values);
       if (requested?.hasChanged) {
         setUserRequestedValues(requested.nextValues);
+        // Updaters can run during render, so `onValueCommit` is called here
+        // rather than in `setValues`. Only keyboard interactions commit, and
+        // their render-time `values` are always current.
+        if (commit) {
+          onValueCommit(requested.nextValues);
+        }
       }
 
       setValues((prevValues = []) => {
@@ -266,9 +272,6 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
           return prevValues;
         }
         valueIndexToChangeRef.current = next.changedIndex;
-        if (next.hasChanged && commit) {
-          onValueCommit(next.nextValues);
-        }
         return next.hasChanged ? next.nextValues : prevValues;
       });
     }
