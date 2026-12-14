@@ -2122,3 +2122,51 @@ describe('disabling an open select', () => {
     expect(onValueChange).toHaveBeenCalledWith('banana');
   });
 });
+
+describe('given a closed Select with memoized items', () => {
+  afterEach(cleanup);
+
+  it('does not re-render the items when its parent re-renders', () => {
+    const onRender = vi.fn();
+    const MemoizedItems = React.memo(function MemoizedItems() {
+      return (
+        <Select.Portal>
+          <Select.Content position="popper">
+            <Select.Viewport>
+              <React.Profiler id="select-items" onRender={onRender}>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+                <Select.Item value="banana">
+                  <Select.ItemText>Banana</Select.ItemText>
+                </Select.Item>
+              </React.Profiler>
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      );
+    });
+
+    function App({ unrelated }: { unrelated: number }) {
+      return (
+        <>
+          <span>{unrelated}</span>
+          <Select.Root>
+            <Select.Trigger aria-label="Choice">
+              <Select.Value placeholder={PLACEHOLDER_TEXT} />
+            </Select.Trigger>
+            <MemoizedItems />
+          </Select.Root>
+        </>
+      );
+    }
+
+    const { rerender } = render(<App unrelated={0} />);
+    onRender.mockClear();
+
+    rerender(<App unrelated={1} />);
+    rerender(<App unrelated={2} />);
+
+    expect(onRender).not.toHaveBeenCalled();
+  });
+});
