@@ -3,6 +3,7 @@ import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
+import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 
 /* -------------------------------------------------------------------------------------------------
  * DismissableLayer
@@ -192,7 +193,10 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
       return () => ownerDocument.removeEventListener('keydown', handleKeyDown, { capture: true });
     }, [ownerDocument, isHighestLayer, handleKeyDown]);
 
-    React.useEffect(() => {
+    // A layout effect, so the layer is in the stack before the browser paints and before a
+    // `MutationObserver` callback runs. A passive effect leaves a layer that mounts over a modal
+    // layer with `pointer-events: none` until it runs, so the new layer refuses clicks for that time.
+    useLayoutEffect(() => {
       if (!node) return;
       if (disableOutsidePointerEvents) {
         if (context.layersWithOutsidePointerEventsDisabled.size === 0) {

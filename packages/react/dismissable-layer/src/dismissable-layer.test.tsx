@@ -1,6 +1,7 @@
 import * as React from 'react';
+import * as ReactDOMClient from 'react-dom/client';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
 import * as DismissableLayer from './dismissable-layer';
 
@@ -815,3 +816,77 @@ function cleanupLayer() {
   // A layer that disables outside pointer events sets this on the `body`.
   document.body.style.pointerEvents = '';
 }
+
+describe('DismissableLayer pointer-events timing', () => {
+  // Pointer events must be correct when React commits the DOM change, not only after passive
+  // effects run. A `MutationObserver` callback runs in the microtask right after the commit,
+  // which is when tools that wait for an element to appear or disappear (for example
+  // `@testing-library/dom`'s `waitFor`) observe the page and act on it.
+  //
+  // The updates run outside `act` so that React schedules passive effects as it does in a
+  // browser, after the commit.
+  let previousActEnvironment: unknown;
+  let container: HTMLDivElement;
+  let root: ReactDOMClient.Root;
+
+  beforeEach(() => {
+    previousActEnvironment = (globalThis as any).IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = false;
+    container = document.createElement('div');
+    document.body.append(container);
+    root = ReactDOMClient.createRoot(container);
+  });
+
+  afterEach(async () => {
+    root.unmount();
+    container.remove();
+    await allEffects();
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+  });
+
+  function renderAndWaitForCommit(element: React.ReactElement): Promise<void> {
+    return new Promise((resolve) => {
+      const observer = new MutationObserver(() => {
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(container, { childList: true, subtree: true });
+      root.render(element);
+    });
+  }
+
+  async function allEffects() {
+    await new Promise((resolve) => window.setTimeout(resolve, 20));
+  }
+
+  function byTestId(id: string) {
+    return container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  }
+
+  function Layers({ outer, inner }: { outer: boolean; inner: boolean }) {
+    return (
+      <>
+        {outer ? (
+          <DismissableLayer.Root disableOutsidePointerEvents data-testid="outer">
+            outer
+          </DismissableLayer.Root>
+        ) : null}
+        {inner ? (
+          <DismissableLayer.Root disableOutsidePointerEvents data-testid="inner">
+            inner
+          </DismissableLayer.Root>
+        ) : null}
+      </>
+    );
+  }
+
+  it('enables pointer-events on a modal layer that mounts over another modal layer', async () => {
+    await renderAndWaitForCommit(<Layers outer inner={false} />);
+    await allEffects();
+
+    await renderAndWaitForCommit(<Layers outer inner />);
+
+    expect(byTestId('inner')?.style.pointerEvents).toBe('auto');
+    expect(byTestId('outer')?.style.pointerEvents).toBe('none');
+  });
+});
