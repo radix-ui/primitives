@@ -1865,6 +1865,104 @@ describe('NavigationMenu.Indicator', () => {
     expect(indicator.style.width).toBe('100px');
     expect(indicator.style.transform).toBe('translateX(50px)');
   });
+
+  it('keeps a forceMount indicator mounted with its ref and child state when fully clipped by a nested scroller', async () => {
+    const indicatorRef = React.createRef<HTMLDivElement>();
+    let childMountCount = 0;
+
+    function StatefulMarker() {
+      const [count, setCount] = React.useState(0);
+      React.useEffect(() => {
+        childMountCount += 1;
+      }, []);
+      return (
+        <button type="button" data-testid="stateful-marker" onClick={() => setCount((c) => c + 1)}>
+          {count}
+        </button>
+      );
+    }
+
+    render(
+      <NavigationMenu.Root defaultValue="products" activationMode="manual">
+        <NavigationMenu.List data-testid="list">
+          <NavigationMenu.Item value="overview">
+            <NavigationMenu.Trigger>Overview</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <div data-testid="scroller" style={{ overflowX: 'auto' }}>
+            <NavigationMenu.Item value="products">
+              <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+            <NavigationMenu.Item value="company">
+              <NavigationMenu.Trigger>Company</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+          </div>
+          <NavigationMenu.Indicator forceMount ref={indicatorRef} data-testid="indicator">
+            <StatefulMarker />
+          </NavigationMenu.Indicator>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const scroller = screen.getByTestId('scroller');
+    const products = screen.getByText('Products');
+
+    // Overview occupies [0, 120]; nested scroller starts at 120 with width 260 ([120, 380]);
+    // Products occupies [120, 252] (width 132).
+    Object.defineProperties(scroller, {
+      offsetLeft: { configurable: true, value: 120 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 260 },
+      scrollWidth: { configurable: true, value: 420 },
+      scrollLeft: { configurable: true, writable: true, value: 0 },
+    });
+    Object.defineProperties(products, {
+      offsetLeft: { configurable: true, value: 120 },
+      offsetWidth: { configurable: true, value: 132 },
+    });
+
+    const initialIndicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicatorRef.current).toBe(initialIndicator);
+    expect(initialIndicator).not.toHaveAttribute('forceMount');
+    expect(initialIndicator.style.width).toBe('132px');
+    expect(initialIndicator.style.transform).toBe('translateX(120px)');
+    expect(initialIndicator.style.visibility).toBe('');
+    expect(childMountCount).toBe(1);
+
+    // Mutate child state so we can prove it is preserved across full clipping.
+    fireEvent.click(screen.getByTestId('stateful-marker'));
+    expect(screen.getByTestId('stateful-marker')).toHaveTextContent('1');
+
+    // Scroll inner scroller 143px so Products (width 132) is completely clipped out of [120, 380].
+    scroller.scrollLeft = 143;
+    fireEvent.scroll(scroller);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('indicator').style.visibility).toBe('hidden');
+    });
+    const clippedIndicator = screen.getByTestId('indicator');
+    expect(clippedIndicator).toBe(initialIndicator);
+    expect(indicatorRef.current).toBe(initialIndicator);
+    expect(clippedIndicator.style.pointerEvents).toBe('none');
+    expect(clippedIndicator.style.width).toBe('0px');
+    expect(screen.getByTestId('stateful-marker')).toHaveTextContent('1');
+    expect(childMountCount).toBe(1);
+
+    // Scroll back into view: same DOM node, ref, and child state survive and visibility restores.
+    scroller.scrollLeft = 0;
+    fireEvent.scroll(scroller);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('indicator').style.visibility).toBe('');
+    });
+    const restoredIndicator = screen.getByTestId('indicator');
+    expect(restoredIndicator).toBe(initialIndicator);
+    expect(indicatorRef.current).toBe(initialIndicator);
+    expect(restoredIndicator.style.pointerEvents).toBe('');
+    expect(restoredIndicator.style.width).toBe('132px');
+    expect(restoredIndicator.style.transform).toBe('translateX(120px)');
+    expect(screen.getByTestId('stateful-marker')).toHaveTextContent('1');
+    expect(childMountCount).toBe(1);
+  });
 });
 
 describe('NavigationMenu.Viewport', () => {

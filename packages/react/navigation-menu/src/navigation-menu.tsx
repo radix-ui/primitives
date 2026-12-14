@@ -740,7 +740,11 @@ const NavigationMenuIndicator = /* @__PURE__ */ React.forwardRef<
   return context.indicatorTrack
     ? ReactDOM.createPortal(
         <Presence present={forceMount || isVisible}>
-          <NavigationMenuIndicatorImpl {...indicatorProps} ref={forwardedRef} />
+          <NavigationMenuIndicatorImpl
+            {...indicatorProps}
+            forceMount={forceMount}
+            ref={forwardedRef}
+          />
         </Presence>,
         context.indicatorTrack,
       )
@@ -748,7 +752,9 @@ const NavigationMenuIndicator = /* @__PURE__ */ React.forwardRef<
 });
 
 type NavigationMenuIndicatorImplElement = React.ComponentRef<typeof Primitive.div>;
-interface NavigationMenuIndicatorImplProps extends PrimitiveDivProps {}
+interface NavigationMenuIndicatorImplProps extends PrimitiveDivProps {
+  forceMount?: true | undefined;
+}
 
 const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   NavigationMenuIndicatorImplElement,
@@ -757,13 +763,17 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   props: ScopedProps<NavigationMenuIndicatorImplProps>,
   forwardedRef,
 ) {
-  const { __scopeNavigationMenu, ...indicatorProps } = props;
+  const { __scopeNavigationMenu, forceMount, ...indicatorProps } = props;
   const context = useNavigationMenuContext(INDICATOR_NAME, __scopeNavigationMenu);
   const getItems = useCollection(__scopeNavigationMenu);
   const [activeTrigger, setActiveTrigger] = React.useState<NavigationMenuTriggerElement | null>(
     null,
   );
-  const [position, setPosition] = React.useState<{ size: number; offset: number } | null>(null);
+  const [position, setPosition] = React.useState<{
+    size: number;
+    offset: number;
+    hidden: boolean;
+  } | null>(null);
   const isHorizontal = context.orientation === Orientation.Horizontal;
   const isVisible = Boolean(context.value);
 
@@ -789,7 +799,8 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
           (prevPosition &&
             nextPosition &&
             prevPosition.size === nextPosition.size &&
-            prevPosition.offset === nextPosition.offset)
+            prevPosition.offset === nextPosition.offset &&
+            prevPosition.hidden === nextPosition.hidden)
         ) {
           return prevPosition;
         }
@@ -837,7 +848,11 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
 
   // We need to wait for the indicator position to be available before rendering to
   // snap immediately into position rather than transitioning from initial
-  return position ? (
+  if (!position || (position.hidden && !forceMount)) {
+    return null;
+  }
+
+  return (
     <Primitive.div
       aria-hidden
       data-state={isVisible ? 'visible' : 'hidden'}
@@ -860,9 +875,10 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
               '--radix-navigation-menu-indicator-translate-y': `${position.offset}px`,
             }),
         ...indicatorProps.style,
+        ...(position.hidden ? { visibility: 'hidden', pointerEvents: 'none' } : undefined),
       }}
     />
-  ) : null;
+  );
 });
 
 /* -------------------------------------------------------------------------------------------------
@@ -1428,13 +1444,14 @@ function getIndicatorPosition(
   trigger: HTMLElement,
   indicatorTrack: HTMLElement | null,
   isHorizontal: boolean,
-): { size: number; offset: number } | null {
+): { size: number; offset: number; hidden: boolean } {
   const triggerSize = isHorizontal ? trigger.offsetWidth : trigger.offsetHeight;
 
   if (!indicatorTrack || !indicatorTrack.contains(trigger)) {
     return {
       size: triggerSize,
       offset: isHorizontal ? trigger.offsetLeft : trigger.offsetTop,
+      hidden: false,
     };
   }
 
@@ -1468,7 +1485,11 @@ function getIndicatorPosition(
         const clippedEnd = Math.min(end, clipEnd);
 
         if (clippedEnd < clippedStart || (end > start && clippedEnd === clippedStart)) {
-          return null;
+          return {
+            size: 0,
+            offset: Math.min(Math.max(start, clipStart), clipEnd),
+            hidden: true,
+          };
         }
 
         start = clippedStart;
@@ -1482,6 +1503,7 @@ function getIndicatorPosition(
   return {
     size: end - start,
     offset: start,
+    hidden: false,
   };
 }
 
