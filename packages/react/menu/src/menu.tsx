@@ -677,7 +677,7 @@ const MenuItem = /* @__PURE__ */ React.forwardRef<MenuItemElement, MenuItemProps
     const composedRefs = useComposedRefs(forwardedRef, ref);
     const isPointerDownRef = React.useRef(false);
 
-    const handleSelect = () => {
+    const handleSelect = (clickEvent: React.MouseEvent) => {
       const menuItem = ref.current;
       if (!disabled && menuItem) {
         const itemSelectEvent = new CustomEvent(ITEM_SELECT, { bubbles: true, cancelable: true });
@@ -686,6 +686,14 @@ const MenuItem = /* @__PURE__ */ React.forwardRef<MenuItemElement, MenuItemProps
         if (itemSelectEvent.defaultPrevented) {
           isPointerDownRef.current = false;
         } else {
+          // Closing can unmount the item before the browser submits its form, which cancels the
+          // submission. Submit while the item is still in the document.
+          // See: https://github.com/radix-ui/primitives/issues/3789
+          const button = menuItem as HTMLElement as HTMLButtonElement;
+          if (button.type === 'submit' && button.form) {
+            clickEvent.preventDefault();
+            button.form.requestSubmit(button);
+          }
           rootContext.onClose();
         }
       }

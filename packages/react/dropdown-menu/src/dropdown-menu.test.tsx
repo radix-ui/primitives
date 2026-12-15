@@ -1,7 +1,7 @@
 import * as React from 'react';
 import ReactDOM from 'react-dom';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
 import * as DropdownMenu from './dropdown-menu';
 
@@ -1307,6 +1307,69 @@ describe('DropdownMenu.SubContent', () => {
 
     fireEvent.click(subContent);
     expect(onClick).toHaveBeenCalled();
+  });
+});
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/3789
+describe('given a submit button as an item', () => {
+  // Browsers run microtasks between the listeners of a real click, so React unmounts the closed
+  // menu before the form is submitted. Flushing in a late listener reproduces that order in jsdom.
+  const flushUpdates = () => ReactDOM.flushSync(() => {});
+
+  beforeEach(() => {
+    window.addEventListener('click', flushUpdates);
+  });
+
+  afterEach(() => {
+    window.removeEventListener('click', flushUpdates);
+    cleanupModal();
+  });
+
+  it('should submit the form once and close the menu', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    render(
+      <DropdownMenu.Root defaultOpen>
+        <DropdownMenu.Trigger>Open</DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content>
+            <form onSubmit={onSubmit}>
+              <DropdownMenu.Item asChild>
+                <button type="submit">Sign out</button>
+              </DropdownMenu.Item>
+            </form>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>,
+    );
+
+    const item = screen.getByRole('menuitem', { name: 'Sign out' });
+    item.click();
+
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect((onSubmit.mock.calls[0]![0].nativeEvent as SubmitEvent).submitter).toBe(item);
+  });
+
+  it('should not submit the form when the click is prevented', () => {
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    render(
+      <DropdownMenu.Root defaultOpen>
+        <DropdownMenu.Trigger>Open</DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content>
+            <form onSubmit={onSubmit}>
+              <DropdownMenu.Item asChild onClick={(event) => event.preventDefault()}>
+                <button type="submit">Sign out</button>
+              </DropdownMenu.Item>
+            </form>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>,
+    );
+
+    screen.getByRole('menuitem', { name: 'Sign out' }).click();
+
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });
 
