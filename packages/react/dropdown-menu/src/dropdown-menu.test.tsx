@@ -1371,6 +1371,29 @@ describe('given a submit button as an item', () => {
 
     expect(onSubmit).not.toHaveBeenCalled();
   });
+
+  it('should close the menu without submitting when an ancestor prevents the click', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <div onClick={(event) => event.preventDefault()}>
+          <DropdownMenu.Root defaultOpen>
+            <DropdownMenu.Trigger type="button">Open</DropdownMenu.Trigger>
+            <DropdownMenu.Content>
+              <DropdownMenu.Item asChild>
+                <button type="submit">Save</button>
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+        </div>
+      </form>,
+    );
+
+    screen.getByRole('menuitem', { name: 'Save' }).click();
+
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });
 
 function cleanupModal() {
