@@ -108,6 +108,51 @@ describe('HoverCard', () => {
       vi.useRealTimers();
     }
   });
+
+  // Hovering and focusing the trigger (as a click does) both request an open, and moving away
+  // then both request a close. Each request must replace the pending timer, not leave it running.
+  it('does not open when hovered and focused, then left before the open delay elapses', () => {
+    vi.useFakeTimers();
+    try {
+      const { trigger } = renderHoverCard();
+
+      act(() => void fireEvent.pointerEnter(trigger, { pointerType: 'mouse' }));
+      act(() => void fireEvent.focus(trigger));
+      act(() => void vi.advanceTimersByTime(300));
+      act(() => void fireEvent.pointerLeave(trigger, { pointerType: 'mouse' }));
+      act(() => void fireEvent.blur(trigger));
+
+      act(() => void vi.advanceTimersByTime(1000));
+
+      expect(screen.queryByText('Content')).not.toBeInTheDocument();
+      expect(trigger).toHaveAttribute('data-state', 'closed');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stays open when the trigger is left, blurred and hovered again within the close delay', () => {
+    vi.useFakeTimers();
+    try {
+      const { trigger } = renderHoverCard();
+
+      act(() => void fireEvent.pointerEnter(trigger, { pointerType: 'mouse' }));
+      act(() => void vi.advanceTimersByTime(700));
+      act(() => void fireEvent.focus(trigger));
+      expect(screen.getByText('Content')).toBeVisible();
+
+      act(() => void fireEvent.pointerLeave(trigger, { pointerType: 'mouse' }));
+      act(() => void fireEvent.blur(trigger));
+      act(() => void vi.advanceTimersByTime(100));
+      act(() => void fireEvent.pointerEnter(trigger, { pointerType: 'mouse' }));
+
+      act(() => void vi.advanceTimersByTime(300));
+
+      expect(screen.getByText('Content')).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('given a closed HoverCard', () => {
