@@ -677,7 +677,7 @@ const MenuItem = /* @__PURE__ */ React.forwardRef<MenuItemElement, MenuItemProps
     const composedRefs = useComposedRefs(forwardedRef, ref);
     const isPointerDownRef = React.useRef(false);
 
-    const handleSelect = (clickEvent: React.MouseEvent) => {
+    const handleSelect = () => {
       const menuItem = ref.current;
       if (!disabled && menuItem) {
         const itemSelectEvent = new CustomEvent(ITEM_SELECT, { bubbles: true, cancelable: true });
@@ -689,19 +689,10 @@ const MenuItem = /* @__PURE__ */ React.forwardRef<MenuItemElement, MenuItemProps
           const button = menuItem as HTMLElement as HTMLButtonElement;
           if (button.type === 'submit' && button.form) {
             // Closing can unmount the item before the browser submits its form, which cancels the
-            // submission. Wait for the ancestors' click handlers, as they can prevent it, then
-            // submit while the item is still in the document.
+            // submission. Close in the next task, once the browser has submitted the form or a
+            // later click listener has prevented it.
             // See: https://github.com/radix-ui/primitives/issues/3789
-            const click = clickEvent.nativeEvent;
-            queueMicrotask(() => {
-              // After `element.click()` the dispatch is over and the browser has already submitted.
-              const isDispatching = click.eventPhase !== Event.NONE;
-              if (isDispatching && !click.defaultPrevented) {
-                click.preventDefault();
-                button.form?.requestSubmit(button);
-              }
-              rootContext.onClose();
-            });
+            setTimeout(rootContext.onClose);
           } else {
             rootContext.onClose();
           }
