@@ -220,6 +220,7 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
     }
 
     function handleSlideMove(value: number) {
+      interactionRef.current = 'pointer';
       updateValues(value, valueIndexToChangeRef.current);
     }
 

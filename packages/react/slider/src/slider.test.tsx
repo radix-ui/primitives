@@ -1833,6 +1833,43 @@ describe('Slider', () => {
       expect(getThumbValue()).toBe(50);
       expect(screen.getByRole('slider')).toHaveFocus();
     });
+
+    it('should still focus the thumb that moves when the form is reset during a drag', async () => {
+      const user = userEvent.setup();
+      render(
+        <form data-testid="form">
+          <Slider.Root data-testid="slider" name="range" defaultValue={[20, 60]} min={0} max={100}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+            <Slider.Thumb />
+          </Slider.Root>
+        </form>,
+      );
+
+      const [firstThumb, secondThumb] = screen.getAllByRole('slider');
+      firstThumb!.focus();
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValues()).toEqual([21, 60]);
+
+      // With a width of 100 over the [0, 100] range, each pixel equals one unit
+      // of value.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      shimPointerCapture(firstThumb!);
+      fireEvent.pointerDown(firstThumb!, { pointerId: 1, clientX: 21 });
+
+      // The form is reset while the first thumb is still held.
+      act(() => (screen.getByTestId('form') as HTMLFormElement).reset());
+      expect(getThumbValues()).toEqual([20, 60]);
+      expect(firstThumb).toHaveFocus();
+
+      // The first thumb is dragged past the second, so they swap positions.
+      fireEvent.pointerMove(firstThumb!, { pointerId: 1, clientX: 86 });
+      expect(getThumbValues()).toEqual([60, 86]);
+      expect(secondThumb).toHaveFocus();
+    });
   });
 
   describe('with external form association', () => {
