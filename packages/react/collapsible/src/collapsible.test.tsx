@@ -332,4 +332,26 @@ describe('Collapsible.Content', () => {
     fireEvent.click(content);
     expect(onClick).toHaveBeenCalled();
   });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/3778
+  it('does not replay the open animation after an `<Activity>` hide and show', async () => {
+    function Test({ mode }: { mode: 'visible' | 'hidden' }) {
+      return (
+        <React.Activity mode={mode}>
+          <Collapsible.Root defaultOpen>
+            <Collapsible.Content>{CONTENT_TEXT}</Collapsible.Content>
+          </Collapsible.Root>
+        </React.Activity>
+      );
+    }
+
+    const rendered = render(<Test mode="visible" />);
+    // Animations are allowed again one frame after the mount.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    rendered.rerender(<Test mode="hidden" />);
+    rendered.rerender(<Test mode="visible" />);
+
+    expect(screen.getByText(CONTENT_TEXT).style.animationName).toBe('none');
+  });
 });

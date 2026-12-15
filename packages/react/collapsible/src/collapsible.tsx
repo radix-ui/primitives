@@ -170,7 +170,11 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
 
   React.useEffect(() => {
     const rAF = requestAnimationFrame(() => (isMountAnimationPreventedRef.current = false));
-    return () => cancelAnimationFrame(rAF);
+    return () => {
+      cancelAnimationFrame(rAF);
+      // effects run again when an `<Activity>` shows the content, which is like a mount
+      isMountAnimationPreventedRef.current = true;
+    };
   }, []);
 
   useLayoutEffect(() => {
