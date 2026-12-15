@@ -6,6 +6,20 @@ test.describe('Select', () => {
     await visitStory(page, 'select--cypress');
   });
 
+  test('aligns the selected item with the trigger under CSS zoom', async ({ page }) => {
+    await page.addStyleTag({ content: 'body { zoom: 0.9; } #storybook-root { padding: 150px; }' });
+    const trigger = page.getByLabel(/choose a size/);
+    const value = await trigger.getByText('Medium').boundingBox();
+    await trigger.click();
+    const item = await page
+      .getByRole('option', { name: 'Medium' })
+      .getByText('Medium')
+      .boundingBox();
+
+    expect(Math.abs(item!.x - value!.x)).toBeLessThan(2);
+    expect(Math.abs(item!.y + item!.height / 2 - (value!.y + value!.height / 2))).toBeLessThan(2);
+  });
+
   test.describe('given a select inside a form', () => {
     test('should submit and react to changes', async ({ page }) => {
       // submit without change
