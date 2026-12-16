@@ -368,6 +368,9 @@ const RadioBubbleInput = /* @__PURE__ */ React.forwardRef<HTMLInputElement, Radi
       }
       let timerId: number | undefined;
       const handleReset = () => {
+        // A script's `form.reset()` is done by the next microtask, but a reset
+        // by the user is only done after each listener's microtasks run
+        queueMicrotask(syncAfterReset);
         window.clearTimeout(timerId);
         timerId = window.setTimeout(syncAfterReset);
       };
@@ -382,7 +385,10 @@ const RadioBubbleInput = /* @__PURE__ */ React.forwardRef<HTMLInputElement, Radi
       <Primitive.input
         type="radio"
         aria-hidden
-        defaultChecked={resetChecked}
+        // React checks the input from `defaultChecked` when it mounts, so it
+        // mounts with the current state (a checked radio would uncheck the
+        // others) and then switches to the state a reset restores
+        defaultChecked={bubbleInput ? resetChecked : checked}
         required={required}
         disabled={disabled}
         name={name}

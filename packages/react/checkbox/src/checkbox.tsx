@@ -169,12 +169,13 @@ const CheckboxTrigger = /* @__PURE__ */ React.forwardRef<HTMLButtonElement, Chec
 
     const handleReset = useCallbackRef(() => setChecked(resetChecked));
     React.useEffect(() => {
-      const associatedForm = form ? control?.ownerDocument.getElementById(form) : control?.form;
-      if (associatedForm instanceof HTMLFormElement) {
+      // The bubble input's form owner resolves a `form` id within its own tree
+      const associatedForm = bubbleInput ? bubbleInput.form : control?.form;
+      if (associatedForm) {
         associatedForm.addEventListener('reset', handleReset);
         return () => associatedForm.removeEventListener('reset', handleReset);
       }
-    }, [control, form, handleReset]);
+    }, [bubbleInput, control, form, handleReset]);
 
     return (
       <Primitive.button
@@ -428,6 +429,9 @@ const CheckboxBubbleInput = /* @__PURE__ */ React.forwardRef<
       }
       let timerId: number | undefined;
       const handleReset = () => {
+        // A script's `form.reset()` is done by the next microtask, but a reset
+        // by the user is only done after each listener's microtasks run
+        queueMicrotask(syncAfterReset);
         window.clearTimeout(timerId);
         timerId = window.setTimeout(syncAfterReset);
       };
@@ -438,11 +442,15 @@ const CheckboxBubbleInput = /* @__PURE__ */ React.forwardRef<
       };
     }, [bubbleInput, form, syncAfterReset]);
 
+    // React checks the input from `defaultChecked` when it mounts, so it mounts
+    // with the current state and then switches to the state a reset restores
+    const defaultChecked = bubbleInput ? resetChecked : checked;
+
     return (
       <Primitive.input
         type="checkbox"
         aria-hidden
-        defaultChecked={isIndeterminate(resetChecked) ? false : resetChecked}
+        defaultChecked={isIndeterminate(defaultChecked) ? false : defaultChecked}
         required={required}
         disabled={disabled}
         name={name}

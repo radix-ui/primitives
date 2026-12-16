@@ -2385,15 +2385,18 @@ describe('Slider', () => {
       expect(new FormData(form).get('volume')).toBe('40');
     });
 
-    it('should reset to the minimum when `defaultValue` is removed', async () => {
+    it('should reset to the value it was rendered with first when `defaultValue` is removed', async () => {
       const { rerender, container } = render(<FormWithDefault defaultValue={[20]} />);
+      rerender(<FormWithDefault defaultValue={[40]} />);
       rerender(<FormWithDefault />);
       const form = container.querySelector('form')!;
-      expect(getThumbValue()).toBe(20);
+
+      fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' });
+      expect(getThumbValue()).toBe(21);
 
       await act(async () => form.reset());
-      expect(getThumbValue()).toBe(0);
-      expect(new FormData(form).get('volume')).toBe('0');
+      expect(getThumbValue()).toBe(20);
+      expect(new FormData(form).get('volume')).toBe('20');
     });
 
     it('should not call `onValueChange` when the form is reset to the values it already has', async () => {
@@ -2408,6 +2411,39 @@ describe('Slider', () => {
       expect(onValueChange).not.toHaveBeenCalled();
       expect(getThumbValue()).toBe(20);
       expect(new FormData(form).get('volume')).toBe('20');
+    });
+  });
+
+  describe('given an uncontrolled range Slider whose `defaultValue` is removed', () => {
+    function RangeForm(props: { defaultValue?: number[] }) {
+      return (
+        <form>
+          <Slider.Root name="price" min={0} max={100} {...props}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+            <Slider.Thumb />
+          </Slider.Root>
+        </form>
+      );
+    }
+
+    it('should reset both thumbs to the values they were rendered with first', async () => {
+      const { rerender, container } = render(<RangeForm defaultValue={[20, 80]} />);
+      rerender(<RangeForm />);
+      const form = container.querySelector('form')!;
+
+      fireEvent.keyDown(screen.getAllByRole('slider')[0]!, { key: 'ArrowRight' });
+      expect(screen.getAllByRole('slider')[0]).toHaveAttribute('aria-valuenow', '21');
+
+      await act(async () => form.reset());
+      const thumbs = screen.getAllByRole('slider');
+      expect(thumbs).toHaveLength(2);
+      expect(thumbs[0]).toHaveAttribute('aria-valuenow', '20');
+      expect(thumbs[1]).toHaveAttribute('aria-valuenow', '80');
+      expect(new FormData(form).getAll('price[]')).toEqual(['20', '80']);
+      expect(new FormData(form).has('price')).toBe(false);
     });
   });
 

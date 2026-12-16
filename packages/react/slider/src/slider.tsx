@@ -218,9 +218,11 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
     const valuesBeforeSlideStartRef = React.useRef(values);
 
     // An uncontrolled slider resets to its current `defaultValue`, like a native
-    // range input
+    // range input. Without one, it keeps its initial values so that a range
+    // keeps all of its thumbs.
     const [initialValues] = React.useState(values);
-    const resetValues = value === undefined ? defaultValue : initialValues;
+    const resetValues =
+      value === undefined && props.defaultValue !== undefined ? props.defaultValue : initialValues;
     const handleReset = useCallbackRef(() => {
       interactionRef.current = null;
       setValues((prevValues = []) =>

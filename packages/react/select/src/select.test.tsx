@@ -753,6 +753,26 @@ describe('given a controlled Select in a form whose parent ignores the reset', (
     expect(banana).toHaveAttribute('data-state', 'checked');
     expect(new FormData(form).get('fruit')).toBe('banana');
   });
+
+  it('should match the selection as soon as the code that resets the form finishes', async () => {
+    const { rerender, container } = render(
+      <form>
+        <SelectTest name="fruit" value="apple" onValueChange={() => {}} />
+      </form>,
+    );
+    rerender(
+      <form>
+        <SelectTest name="fruit" value="banana" onValueChange={() => {}} />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+
+    await act(async () => {
+      form.reset();
+      await Promise.resolve();
+      expect(new FormData(form).get('fruit')).toBe('banana');
+    });
+  });
 });
 
 /**
