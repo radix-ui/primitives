@@ -2,51 +2,73 @@
 
 ## 1.9.0
 
-### Added a `thumbAlignment` prop to `Slider.Root`
+### AccessibleIcon
 
-- `"edge-proportional"`: Stops thumbs at the slider's edges, keeping them within its bounds. The value is proportional to the pointer's position along the slider, so a dragged thumb moves slightly less than the pointer. This is the default and matches existing behavior.
-- `"edge"`: Stops thumbs at the slider's edges like `"edge-proportional"`, while keeping the point where a thumb was grabbed under the pointer as it is dragged.
-- `"center"`: Centers thumbs on the slider's edges at the minimum and maximum values, letting them extend past the edges.
-
-### Added a `collisionStrategy` prop to Popper-based content components. Set it to `"shift"` to keep the content on its preferred side and shift it into view on collision instead of flipping it to the opposite side (the default `"flip"` behavior). This prop is available on:
-
-- `Popover.Content`
-- `Tooltip.Content`
-- `HoverCard.Content`
-- `DropdownMenu.Content`
-- `ContextMenu.Content`
-- `Menubar.Content`
-- `Select.Content` (with `position="popper"`)
-
-### Other updates
-
-- Added `Portal.Provider` to set a default portal container via context.
-- Added an `origin` prop to `Slider.Range`. With a single thumb, the range fills from `origin` to the thumb instead of from `min`, which suits sliders centered on a value such as `0`.
 - Fixed `AccessibleIcon` throwing when its child is a lazy reference, such as an icon rendered by an async Server Component.
-- Fixed `Home` and `End` moving the first or last thumb instead of the focused thumb in sliders with multiple thumbs.
-- Fixed `Select` items remaining selectable when the `Select` becomes disabled while open.
-- Fixed a non-modal `Popover` mounting focus guards, which could move focus to an invisible, non-semantic element.
+
+### NavigationMenu
+
+- Improved `NavigationMenu` performance by avoiding unnecessary re-renders when opening and closing items.
+
+### PasswordToggleField
+
+- Fixed `PasswordToggleField.Toggle` rendering with the same `id` as the input.
+
+### Popper
+
+- Added a `collisionStrategy` prop to Popper-based content components. Set it to `"shift"` to keep the content on its preferred side and shift it into view on collision instead of flipping it to the opposite side (the default `"flip"` behavior). This prop is available on:
+  - `Popover.Content`
+  - `Tooltip.Content`
+  - `HoverCard.Content`
+  - `DropdownMenu.Content`
+  - `ContextMenu.Content`
+  - `Menubar.Content`
+  - `Select.Content` (with `position="popper"`)
 - Improved the performance of mounting Popper-based components while they're closed.
 - Fixed a `virtualRef` anchor being lost after its component was hidden and shown again by `<Activity>`.
-- Fixed a hydration error when a `Portal` is given a `container` that already exists while hydrating.
+
+### Portal
+
+- Added `Portal.Provider` to set a default portal container via context.
 - Fixed `Portal` re-rendering right after it mounts in React 18 and later, except during hydration.
-- Fixed `Presence` re-rendering right after it mounts while not present.
-- Fixed `PasswordToggleField.Toggle` rendering with the same `id` as the input.
+- Fixed a hydration error when a `Portal` is given a `container` that already exists while hydrating.
+
+### Radio Group
+
 - Added support for all arrow keys in `RadioGroup` regardless of `orientation`, matching native radio groups and the WAI-ARIA radio group pattern.
-- Fixed `useId` scheduling a redundant update after mount in React 18 and later.
+
+### Select
+
+- Fixed `Select` items remaining selectable when the `Select` becomes disabled while open.
+
+### Slider
+
+- Added a `thumbAlignment` prop to `Slider.Root`
+  - `"edge-proportional"`: Stops thumbs at the slider's edges, keeping them within its bounds. The value is proportional to the pointer's position along the slider, so a dragged thumb moves slightly less than the pointer. This is the default and matches existing behavior.
+  - `"edge"`: Stops thumbs at the slider's edges like `"edge-proportional"`, while keeping the point where a thumb was grabbed under the pointer as it is dragged.
+  - `"center"`: Centers thumbs on the slider's edges at the minimum and maximum values, letting them extend past the edges.
+- Added an `origin` prop to `Slider.Range`. With a single thumb, the range fills from `origin` to the thumb instead of from `min`, which suits sliders centered on a value such as `0`.
+- Fixed `Home` and `End` moving the first or last thumb instead of the focused thumb in sliders with multiple thumbs.
 - Fixed focus jumping to a different thumb when the thumb being moved reaches another thumb's value.
+- Fixed values being rounded off the step grid when `min` has more decimal places than `step`.
 - Fixed `onValueCommit` being called before `onValueChange` for keyboard interactions. Each key press now calls `onValueChange` and then `onValueCommit`, matching pointer interactions.
-- Fixed `onValueCommit` being called during render for keyboard interactions in uncontrolled sliders, which caused a React warning and could call it twice in Strict Mode.
 - Fixed `minStepsBetweenThumbs` producing floating-point values or blocking valid steps when using a fractional step.
-- Fixed a bug that moved focus to a `Slider` thumb after a form reset.
+- Fixed moving focus to a `Slider` thumb after a form reset.
 - Fixed pointer presses on the track not moving stacked thumbs when `preserveThumbOrder` is enabled.
 - Fixed pressing an element inside `Slider.Thumb` moving the thumb as if the track was pressed.
 - Fixed touch drags on a `Slider` stopping after the first move in some browsers. `Slider.Root` now sets `touch-action: none` by default for non-disabled sliders.
-- Fixed a bug where `onValueCommit` was not called when a slider drag ended after a touch was cancelled.
-- Fixed values being rounded off the step grid when `min` has more decimal places than `step`.
-- Improved `NavigationMenu` performance by avoiding unnecessary re-renders when opening and closing items.
+- Fixed `onValueCommit` being called during render for keyboard interactions in uncontrolled sliders, which caused a React warning and could call it twice in Strict Mode.
+- Fixed `onValueCommit` not being called when a slider drag ended after a touch was cancelled.
+
+### Tooltip
+
 - Fixed a closed `Tooltip` re-rendering when its trigger mounts.
-- Updated dependencies: `@radix-ui/react-accessible-icon@1.2.4`, `@radix-ui/react-portal@1.3.0`, `@radix-ui/react-slider@1.7.0`, `@radix-ui/react-select@2.5.0`, `@radix-ui/react-use-size@1.1.8`, `@radix-ui/react-popover@1.4.0`, `@radix-ui/react-popper@1.5.0`, `@radix-ui/react-tooltip@1.5.0`, `@radix-ui/react-hover-card@1.3.0`, `@radix-ui/react-menu@2.3.0`, `@radix-ui/react-dropdown-menu@2.3.0`, `@radix-ui/react-context-menu@2.5.0`, `@radix-ui/react-menubar@1.3.0`, `@radix-ui/react-presence@1.1.14`, `@radix-ui/react-password-toggle-field@0.2.5`, `@radix-ui/react-radio-group@1.5.5`, `@radix-ui/react-navigation-menu@1.4.5`, `@radix-ui/react-dialog@1.3.5`, `@radix-ui/react-toast@1.3.5`, `@radix-ui/react-checkbox@1.4.5`, `@radix-ui/react-switch@1.4.5`, `@radix-ui/react-collapsible@1.2.5`, `@radix-ui/react-scroll-area@1.4.4`, `@radix-ui/react-tabs@1.2.5`, `@radix-ui/react-accordion@1.3.5`, `@radix-ui/react-form@0.3.4`, `@radix-ui/react-roving-focus@1.2.5`, `@radix-ui/react-alert-dialog@1.2.5`, `@radix-ui/react-one-time-password-field@0.2.5`, `@radix-ui/react-toggle-group@1.2.5`, `@radix-ui/react-toolbar@1.2.5`
+
+### Other updates
+
+- Fixed non-modal popover components mounting focus guards, which could move focus to an invisible, non-semantic element.
+- Fixed `Presence` re-rendering right after it mounts while not present.
+- Fixed `useId` scheduling a redundant update after mount in React 18 and later.
 
 ## 1.8.4
 
