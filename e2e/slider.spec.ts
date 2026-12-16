@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { visitStory } from './helpers';
 
 async function getBox(locator: Locator) {
@@ -9,7 +9,44 @@ async function getBox(locator: Locator) {
   return box;
 }
 
+async function touchDrag(
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  steps: number,
+) {
+  const client = await page.context().newCDPSession(page);
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+  for (let step = 1; step <= steps; step++) {
+    const x = from.x + ((to.x - from.x) * step) / steps;
+    const y = from.y + ((to.y - from.y) * step) / steps;
+    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+  }
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
 test.describe('Slider', () => {
+  // Regression tests for https://github.com/radix-ui/primitives/issues/3010
+  test.describe('given a touch drag', () => {
+    test.beforeEach(async ({ page }) => {
+      await visitStory(page, 'slider--styled');
+    });
+
+    test('should keep moving the thumb until the touch ends', async ({ page }) => {
+      const slider = await getBox(page.getByTestId('slider'));
+      const y = slider.y + slider.height / 2;
+
+      await touchDrag(
+        page,
+        { x: slider.x + slider.width * 0.1, y },
+        { x: slider.x + slider.width * 0.9, y },
+        10,
+      );
+
+      await expect(page.getByRole('slider')).toHaveAttribute('aria-valuenow', '90');
+    });
+  });
+
   test.describe('given a range with `edge` thumb alignment', () => {
     test.beforeEach(async ({ page }) => {
       await visitStory(page, 'slider--edge-thumb-alignment-range');

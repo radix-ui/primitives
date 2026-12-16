@@ -2275,6 +2275,46 @@ describe('Slider.Root', () => {
     fireEvent.click(root);
     expect(onClick).toHaveBeenCalled();
   });
+
+  // Regression tests for https://github.com/radix-ui/primitives/issues/3010
+  it('sets `touch-action: none` by default', () => {
+    render(
+      <Slider.Root defaultValue={[50]} data-testid="root">
+        <Slider.Track>
+          <Slider.Range />
+        </Slider.Track>
+        <Slider.Thumb />
+      </Slider.Root>,
+    );
+
+    expect(screen.getByTestId('root').style.touchAction).toBe('none');
+  });
+
+  it('allows the `style` prop to override `touch-action`', () => {
+    render(
+      <Slider.Root defaultValue={[50]} data-testid="root" style={{ touchAction: 'pan-y' }}>
+        <Slider.Track>
+          <Slider.Range />
+        </Slider.Track>
+        <Slider.Thumb />
+      </Slider.Root>,
+    );
+
+    expect(screen.getByTestId('root').style.touchAction).toBe('pan-y');
+  });
+
+  it('does not set `touch-action` when disabled', () => {
+    render(
+      <Slider.Root defaultValue={[50]} data-testid="root" disabled>
+        <Slider.Track>
+          <Slider.Range />
+        </Slider.Track>
+        <Slider.Thumb />
+      </Slider.Root>,
+    );
+
+    expect(screen.getByTestId('root').style.touchAction).toBe('');
+  });
 });
 
 describe('Slider.Track', () => {

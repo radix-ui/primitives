@@ -7,7 +7,7 @@ import styles from './slider.stories.module.css';
 export default { title: 'Components/Slider' };
 
 export const Styled = () => (
-  <Slider.Root className={styles.root}>
+  <Slider.Root className={styles.root} data-testid="slider">
     <Slider.Track className={styles.track}>
       <Slider.Range className={styles.range} />
     </Slider.Track>
