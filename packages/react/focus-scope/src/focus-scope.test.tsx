@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import userEvent from '@testing-library/user-event';
 import { cleanup, render, waitFor, fireEvent, screen } from '@testing-library/react';
 import * as FocusScope from './focus-scope';
@@ -353,6 +354,99 @@ describe('FocusScope', () => {
       visibleLast.focus();
       await userEvent.tab();
       await waitFor(() => expect(visibleFirst).toHaveFocus());
+    });
+  });
+
+  describe('given a portalled FocusScope nested in another that mount in the same update', () => {
+    // Regression tests for https://github.com/radix-ui/primitives/issues/4383
+    it('focuses the nested scope', () => {
+      render(
+        <FocusScope.Root>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(screen.getByText('child')).toHaveFocus();
+    });
+
+    it('auto-focuses the parent scope before the nested scope', () => {
+      const calls: string[] = [];
+
+      render(
+        <FocusScope.Root onMountAutoFocus={() => calls.push('parent')}>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root onMountAutoFocus={() => calls.push('child')}>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(calls).toEqual(['parent', 'child']);
+    });
+
+    it('keeps the focus of the parent scope when the nested scope prevents auto-focus', () => {
+      render(
+        <FocusScope.Root>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root onMountAutoFocus={(event) => event.preventDefault()}>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(screen.getByText('parent')).toHaveFocus();
+    });
+
+    it('traps focus in the nested scope rather than the parent scope', async () => {
+      render(
+        <FocusScope.Root trapped>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root trapped>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(screen.getByText('child')).toHaveFocus();
+      screen.getByText('parent').focus();
+      await waitFor(() => expect(screen.getByText('child')).toHaveFocus());
+    });
+
+    it('focuses the most deeply nested scope', () => {
+      render(
+        <FocusScope.Root>
+          <button type="button">grandparent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root>
+              <button type="button">parent</button>
+              {ReactDOM.createPortal(
+                <FocusScope.Root>
+                  <button type="button">child</button>
+                </FocusScope.Root>,
+                document.body,
+              )}
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(screen.getByText('child')).toHaveFocus();
     });
   });
 });

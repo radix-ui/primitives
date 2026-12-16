@@ -150,6 +150,20 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
       },
     );
 
+    // Focus moving into an ancestor layer while this layer mounts comes from
+    // the ancestor's own mount auto-focus when both open in the same commit,
+    // rather than from the user leaving this layer
+    //
+    // See https://github.com/radix-ui/primitives/issues/4383
+    const isMountingRef = React.useRef(true);
+    React.useEffect(() => {
+      isMountingRef.current = true;
+      const timerId = window.setTimeout(() => {
+        isMountingRef.current = false;
+      }, 0);
+      return () => window.clearTimeout(timerId);
+    }, []);
+
     const focusOutside = useFocusOutside((event) => {
       if (deferPointerDownOutside && isDeferredPointerDownOutsideRef.current) {
         return;
@@ -158,6 +172,12 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
       const target = event.target as HTMLElement;
       const isFocusInBranch = [...context.branches].some((branch) => branch.contains(target));
       if (isFocusInBranch) return;
+      if (
+        isMountingRef.current &&
+        isInsideAncestorLayer(context.parentLayerRefs, parentLayerRef, target)
+      ) {
+        return;
+      }
       onFocusOutside?.(event);
       onInteractOutside?.(event);
       if (!event.defaultPrevented) onDismiss?.();
@@ -308,6 +328,21 @@ function addLayer(
   for (const orderedLayer of layers) {
     context.layers.add(orderedLayer);
   }
+}
+
+function isInsideAncestorLayer(
+  parentLayerRefs: WeakMap<DismissableLayerElement, ParentLayerRef>,
+  parentLayerRef: ParentLayerRef | null,
+  target: Node,
+) {
+  let ancestorLayer = parentLayerRef?.current;
+  while (ancestorLayer) {
+    if (ancestorLayer.contains(target)) {
+      return true;
+    }
+    ancestorLayer = parentLayerRefs.get(ancestorLayer)?.current;
+  }
+  return false;
 }
 
 function isNestedLayer(

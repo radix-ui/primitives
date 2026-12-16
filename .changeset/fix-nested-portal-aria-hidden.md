@@ -1,5 +1,6 @@
 ---
 '@radix-ui/react-dismissable-layer': patch
+'@radix-ui/react-focus-scope': patch
 '@radix-ui/react-portal': patch
 '@radix-ui/react-dialog': patch
 '@radix-ui/react-popover': patch

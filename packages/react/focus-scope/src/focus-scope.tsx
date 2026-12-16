@@ -9,6 +9,22 @@ const EVENT_OPTIONS = { bubbles: false, cancelable: true };
 
 type FocusableTarget = HTMLElement | { focus(): void };
 
+/**
+ * Lets a scope nested in another one's React tree wait for its parent to mount
+ * before mounting itself. Effects run from the inside out, so when both mount
+ * in the same commit the nested scope would otherwise auto-focus first and then
+ * lose focus (and its place at the top of the stack) to its parent.
+ *
+ * See: https://github.com/radix-ui/primitives/issues/4383
+ */
+interface FocusScopeMountState {
+  isMounted: boolean;
+  pendingNestedMounts: Set<() => void>;
+}
+
+const ParentFocusScopeContext = React.createContext<FocusScopeMountState | null>(null);
+ParentFocusScopeContext.displayName = 'ParentFocusScopeContext';
+
 /* -------------------------------------------------------------------------------------------------
  * FocusScope
  * -----------------------------------------------------------------------------------------------*/
@@ -109,6 +125,12 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
       },
     }).current;
 
+    const parentMountState = React.useContext(ParentFocusScopeContext);
+    const mountState = React.useRef<FocusScopeMountState>({
+      isMounted: false,
+      pendingNestedMounts: new Set(),
+    }).current;
+
     // Takes care of trapping focus if focus is moved outside programmatically for example
     React.useEffect(() => {
       if (!trapped) {
@@ -202,7 +224,20 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
     }, [trapped, container, focusScope.paused, isTargetInScope]);
 
     React.useEffect(() => {
-      if (container) {
+      let unmount: (() => void) | undefined;
+
+      function mount() {
+        if (container) {
+          unmount = mountFocusScope(container);
+        }
+        mountState.isMounted = true;
+        for (const mountNestedScope of mountState.pendingNestedMounts) {
+          mountNestedScope();
+        }
+        mountState.pendingNestedMounts.clear();
+      }
+
+      function mountFocusScope(container: HTMLElement) {
         focusScopesStack.add(focusScope);
         const previouslyFocusedElement = document.activeElement as HTMLElement | null;
         const hasFocusedCandidate = container.contains(previouslyFocusedElement);
@@ -241,7 +276,19 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
           }, 0);
         };
       }
-    }, [container, onMountAutoFocus, onUnmountAutoFocus, focusScope]);
+
+      if (parentMountState && !parentMountState.isMounted) {
+        parentMountState.pendingNestedMounts.add(mount);
+      } else {
+        mount();
+      }
+
+      return () => {
+        parentMountState?.pendingNestedMounts.delete(mount);
+        mountState.isMounted = false;
+        unmount?.();
+      };
+    }, [container, onMountAutoFocus, onUnmountAutoFocus, focusScope, mountState, parentMountState]);
 
     // Takes care of looping focus (when tabbing whilst at the edges)
     const handleKeyDown = React.useCallback(
@@ -281,7 +328,9 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
     );
 
     return (
-      <Primitive.div tabIndex={-1} {...scopeProps} ref={composedRefs} onKeyDown={handleKeyDown} />
+      <ParentFocusScopeContext.Provider value={mountState}>
+        <Primitive.div tabIndex={-1} {...scopeProps} ref={composedRefs} onKeyDown={handleKeyDown} />
+      </ParentFocusScopeContext.Provider>
     );
   },
 );

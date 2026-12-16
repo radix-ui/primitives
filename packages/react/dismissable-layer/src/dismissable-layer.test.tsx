@@ -766,6 +766,74 @@ describe('given a layer nested in a layer that disables outside pointer events',
     expect(onParentDismiss).not.toHaveBeenCalled();
   });
 
+  // Regression test for https://github.com/radix-ui/primitives/issues/4383
+  it('does not dismiss the nested layer when the parent focuses itself as both mount in the same update', () => {
+    const onChildDismiss = vi.fn();
+
+    render(
+      <ParentLayerFocusingOnMount>
+        {ReactDOM.createPortal(
+          <DismissableLayer.Root onDismiss={onChildDismiss}>
+            <button type="button">child</button>
+          </DismissableLayer.Root>,
+          document.body,
+        )}
+      </ParentLayerFocusingOnMount>,
+    );
+
+    expect(screen.getByText('parent')).toHaveFocus();
+    expect(onChildDismiss).not.toHaveBeenCalled();
+  });
+
+  it('dismisses the nested layer when focus moves into the parent after they mount', async () => {
+    const onChildDismiss = vi.fn();
+
+    render(
+      <DismissableLayer.Root disableOutsidePointerEvents>
+        <button type="button">parent</button>
+        {ReactDOM.createPortal(
+          <DismissableLayer.Root onDismiss={onChildDismiss}>
+            <button type="button">child</button>
+          </DismissableLayer.Root>,
+          document.body,
+        )}
+      </DismissableLayer.Root>,
+    );
+    await waitForDocumentPointerDownListener();
+
+    act(() => screen.getByText('parent').focus());
+
+    expect(onChildDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('dismisses the nested layer when focus moves outside of all layers as they mount', () => {
+    const onChildDismiss = vi.fn();
+
+    function App() {
+      const outsideRef = React.useRef<HTMLButtonElement>(null);
+      React.useEffect(() => outsideRef.current?.focus(), []);
+      return (
+        <>
+          <button type="button" ref={outsideRef}>
+            outside
+          </button>
+          <DismissableLayer.Root disableOutsidePointerEvents>
+            {ReactDOM.createPortal(
+              <DismissableLayer.Root onDismiss={onChildDismiss}>
+                <button type="button">child</button>
+              </DismissableLayer.Root>,
+              document.body,
+            )}
+          </DismissableLayer.Root>
+        </>
+      );
+    }
+
+    render(<App />);
+
+    expect(onChildDismiss).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a sibling layer that mounts later above the nested layers', () => {
     function App() {
       const [showSibling, setShowSibling] = React.useState(false);
@@ -960,6 +1028,21 @@ describe('DismissableLayer.Branch', () => {
     expect(onClick).toHaveBeenCalled();
   });
 });
+
+// Focuses its own button from an effect that runs after those of its nested
+// layers, like the mount auto-focus of a `FocusScope` wrapping a layer
+function ParentLayerFocusingOnMount({ children }: { children: React.ReactNode }) {
+  const buttonRef = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => buttonRef.current?.focus(), []);
+  return (
+    <DismissableLayer.Root disableOutsidePointerEvents>
+      <button type="button" ref={buttonRef}>
+        parent
+      </button>
+      {children}
+    </DismissableLayer.Root>
+  );
+}
 
 function cleanupLayer() {
   cleanup();
