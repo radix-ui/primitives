@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Skipped re-rendering closed tooltip component when its trigger mounts.
+Fixed a closed `Tooltip` re-rendering when its trigger mounts.

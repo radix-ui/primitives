@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Improved popper-based component performance on initial render while the content element is hidden.
+Improved the performance of mounting Popper-based components while they're closed.
