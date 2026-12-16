@@ -2,7 +2,7 @@ import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { axe } from 'vitest-axe';
 import type { RenderResult } from '@testing-library/react';
-import { cleanup, render, fireEvent, screen, act, within } from '@testing-library/react';
+import { cleanup, render, fireEvent, screen, act, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as RadioGroup from './radio-group';
 import { afterEach, describe, it, beforeEach, vi, expect } from 'vitest';
@@ -1286,6 +1286,138 @@ describe('RadioGroup', () => {
         unmount();
         iframe.remove();
       });
+    });
+  });
+
+  describe('given an uncontrolled RadioGroup in a form with an action', () => {
+    function ActionForm() {
+      const [saved, formAction] = React.useActionState(
+        (_previous: string | null, formData: FormData) => formData.get('pet') as string | null,
+        null,
+      );
+      return (
+        <form action={formAction}>
+          <ClassicRadioGroup name="pet" defaultValue={saved ?? undefined} />
+          <output data-testid="saved">{String(saved)}</output>
+          <button type="submit">Save</button>
+        </form>
+      );
+    }
+
+    it('should keep the `defaultValue` saved by the action after the form resets', async () => {
+      const { container } = render(<ActionForm />);
+      const form = container.querySelector('form')!;
+      const inputs = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+
+      const radios = screen.getAllByRole(RADIO_ROLE);
+      await act(async () => fireEvent.click(radios[1]!));
+      await act(async () => fireEvent.click(screen.getByText('Save')));
+      await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('2'));
+
+      expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+      expect(inputs[1]!.checked).toBe(true);
+      expect(new FormData(form).get('pet')).toBe('2');
+    });
+
+    it('should keep the `defaultValue` saved by each action after the form resets', async () => {
+      const { container } = render(<ActionForm />);
+      const form = container.querySelector('form')!;
+      const inputs = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+
+      const radios = screen.getAllByRole(RADIO_ROLE);
+      await act(async () => fireEvent.click(radios[1]!));
+      await act(async () => fireEvent.click(screen.getByText('Save')));
+      await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('2'));
+
+      await act(async () => fireEvent.click(radios[2]!));
+      await act(async () => fireEvent.click(screen.getByText('Save')));
+      await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('3'));
+
+      expect(radios[1]).toHaveAttribute('aria-checked', 'false');
+      expect(radios[2]).toHaveAttribute('aria-checked', 'true');
+      expect(inputs[1]!.checked).toBe(false);
+      expect(inputs[2]!.checked).toBe(true);
+      expect(new FormData(form).get('pet')).toBe('3');
+    });
+  });
+
+  describe('given an uncontrolled RadioGroup whose `defaultValue` changes', () => {
+    function FormWithDefault({ defaultValue }: { defaultValue?: string }) {
+      return (
+        <form>
+          <ClassicRadioGroup name="pet" defaultValue={defaultValue} />
+        </form>
+      );
+    }
+
+    it('should reset to the current `defaultValue`', async () => {
+      const { rerender, container } = render(<FormWithDefault defaultValue="1" />);
+      rerender(<FormWithDefault defaultValue="2" />);
+      const form = container.querySelector('form')!;
+      const inputs = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+
+      const radios = screen.getAllByRole(RADIO_ROLE);
+      expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+
+      await act(async () => form.reset());
+      expect(radios[0]).toHaveAttribute('aria-checked', 'false');
+      expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+      expect(inputs[0]!.checked).toBe(false);
+      expect(inputs[1]!.checked).toBe(true);
+      expect(new FormData(form).get('pet')).toBe('2');
+    });
+
+    it('should reset to no selection when `defaultValue` is removed', async () => {
+      const { rerender, container } = render(<FormWithDefault defaultValue="1" />);
+      rerender(<FormWithDefault />);
+      const form = container.querySelector('form')!;
+      const inputs = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+
+      const radios = screen.getAllByRole(RADIO_ROLE);
+      expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+
+      await act(async () => form.reset());
+      radios.forEach((radio) => expect(radio).toHaveAttribute('aria-checked', 'false'));
+      inputs.forEach((input) => expect(input.checked).toBe(false));
+      expect(new FormData(form).get('pet')).toBeNull();
+    });
+
+    it('should reset the form value to the current `defaultValue` after the user selects it', async () => {
+      const { rerender, container } = render(<FormWithDefault defaultValue="1" />);
+      const form = container.querySelector('form')!;
+      const inputs = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+
+      const radios = screen.getAllByRole(RADIO_ROLE);
+      await act(async () => fireEvent.click(radios[1]!));
+      rerender(<FormWithDefault defaultValue="2" />);
+      expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+
+      await act(async () => form.reset());
+      expect(radios[0]).toHaveAttribute('aria-checked', 'false');
+      expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+      expect(inputs[0]!.checked).toBe(false);
+      expect(inputs[1]!.checked).toBe(true);
+      expect(new FormData(form).get('pet')).toBe('2');
+    });
+  });
+
+  describe('given a controlled RadioGroup with a `defaultValue` in a form', () => {
+    it('should reset the form value to the value it was rendered with first', async () => {
+      const { container } = render(
+        <form>
+          <ClassicRadioGroup name="pet" value="1" defaultValue="2" onValueChange={() => void 0} />
+        </form>,
+      );
+      const form = container.querySelector('form')!;
+      const inputs = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+
+      await act(async () => form.reset());
+      const radios = screen.getAllByRole(RADIO_ROLE);
+      expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+      expect(radios[1]).toHaveAttribute('aria-checked', 'false');
+      expect(inputs[0]!.checked).toBe(true);
+      expect(inputs[1]!.checked).toBe(false);
+      expect(new FormData(form).get('pet')).toBe('1');
     });
   });
 });

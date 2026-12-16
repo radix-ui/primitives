@@ -6,6 +6,7 @@ import { createContextScope } from '@radix-ui/react-context';
 import { Primitive } from '@radix-ui/react-primitive';
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
 import { createRovingFocusGroupScope } from '@radix-ui/react-roving-focus';
+import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useDirection } from '@radix-ui/react-direction';
 import {
@@ -39,6 +40,7 @@ type RadioGroupContextValue = {
   required: boolean;
   disabled: boolean;
   value: string | null;
+  resetValue: string | null;
   onValueChange(value: string): void;
   orientation?: React.ComponentPropsWithoutRef<typeof RovingFocusGroup.Root>['orientation'];
 };
@@ -86,21 +88,24 @@ const RadioGroup = /* @__PURE__ */ React.forwardRef<RadioGroupElement, RadioGrou
       onChange: onValueChange as (value: string | null) => void,
       caller: RADIO_GROUP_NAME,
     });
+    // An uncontrolled group resets to its current `defaultValue`, like native
+    // radios
+    const [initialValue] = React.useState(value);
+    const resetValue = valueProp === undefined ? (defaultValue ?? null) : initialValue;
     const [control, setControl] = React.useState<RadioGroupElement | null>(null);
     const isFieldsetDisabled = useFieldsetDisabled(control);
     const disabled = disabledProp || isFieldsetDisabled;
     const composedRefs = useComposedRefs(forwardedRef, setControl);
 
-    const initialValueRef = React.useRef(value);
+    const handleReset = useCallbackRef(() => setValue(resetValue));
     React.useEffect(() => {
       const associatedForm =
         form && control ? getOwnerDocument(control).getElementById(form) : control?.closest('form');
       if (isFormElement(associatedForm)) {
-        const reset = () => setValue(initialValueRef.current);
-        associatedForm.addEventListener('reset', reset);
-        return () => associatedForm.removeEventListener('reset', reset);
+        associatedForm.addEventListener('reset', handleReset);
+        return () => associatedForm.removeEventListener('reset', handleReset);
       }
-    }, [control, form, setValue]);
+    }, [control, form, handleReset]);
 
     return (
       <RadioGroupProvider
@@ -110,6 +115,7 @@ const RadioGroup = /* @__PURE__ */ React.forwardRef<RadioGroupElement, RadioGrou
         required={required}
         disabled={disabled}
         value={value}
+        resetValue={resetValue}
         onValueChange={setValue}
         orientation={orientation}
       >
@@ -163,6 +169,7 @@ function RadioGroupItemProvider(props: ScopedProps<RadioGroupItemProviderProps>)
     <RadioProvider
       {...radioScope}
       checked={context.value === value}
+      resetChecked={context.resetValue === value}
       disabled={isDisabled}
       required={context.required}
       name={context.name}

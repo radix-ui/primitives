@@ -21,6 +21,7 @@ type RadioUserClick = {
 
 type RadioContextValue = {
   checked: boolean;
+  resetChecked: boolean;
   disabled: boolean | undefined;
   required: boolean | undefined;
   name: string | undefined;
@@ -44,6 +45,7 @@ const [RadioProviderImpl, useRadioContext] = createRadioContext<RadioContextValu
 
 interface RadioProviderProps {
   checked?: boolean | undefined;
+  resetChecked?: boolean | undefined;
   required?: boolean | undefined;
   disabled?: boolean | undefined;
   name?: string | undefined;
@@ -57,6 +59,7 @@ function RadioProvider(props: ScopedProps<RadioProviderProps>) {
   const {
     __scopeRadio,
     checked = false,
+    resetChecked: resetCheckedProp,
     children,
     disabled: disabledProp,
     form,
@@ -68,6 +71,7 @@ function RadioProvider(props: ScopedProps<RadioProviderProps>) {
     internal_do_not_use_render,
   } = props;
 
+  const [initialChecked] = React.useState(checked);
   const [control, setControl] = React.useState<HTMLButtonElement | null>(null);
   const isFieldsetDisabled = useFieldsetDisabled(control);
   const disabled = disabledProp || isFieldsetDisabled;
@@ -85,6 +89,7 @@ function RadioProvider(props: ScopedProps<RadioProviderProps>) {
 
   const context: RadioContextValue = {
     checked,
+    resetChecked: resetCheckedProp ?? initialChecked,
     disabled,
     required,
     name,
@@ -272,6 +277,7 @@ const RadioBubbleInput = /* @__PURE__ */ React.forwardRef<HTMLInputElement, Radi
     const {
       control,
       checked,
+      resetChecked,
       required,
       disabled,
       name,
@@ -345,12 +351,11 @@ const RadioBubbleInput = /* @__PURE__ */ React.forwardRef<HTMLInputElement, Radi
       }
     }, [bubbleInput, checked, userClick]);
 
-    const defaultCheckedRef = React.useRef(checked);
     return (
       <Primitive.input
         type="radio"
         aria-hidden
-        defaultChecked={defaultCheckedRef.current}
+        defaultChecked={resetChecked}
         required={required}
         disabled={disabled}
         name={name}
