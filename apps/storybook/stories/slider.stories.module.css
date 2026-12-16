@@ -6,8 +6,6 @@
   flex-shrink: 0;
   /* ensures no selection */
   user-select: none;
-  /* disable browser handling of all panning and zooming gestures on touch devices */
-  touch-action: none;
 }
 
 .root {

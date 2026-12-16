@@ -13,11 +13,11 @@ export {
   Trigger as unstable_Trigger,
   Thumb,
   BubbleInput as unstable_BubbleInput,
-} from './switch';
+} from './switch.js';
 export type {
   SwitchProps,
   SwitchProviderProps as unstable_SwitchProviderProps,
   SwitchTriggerProps as unstable_SwitchTriggerProps,
   SwitchThumbProps,
   SwitchBubbleInputProps as unstable_SwitchBubbleInputProps,
-} from './switch';
+} from './switch.js';

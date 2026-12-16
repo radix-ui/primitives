@@ -1,6 +1,4 @@
-/* oxlint-disable no-restricted-globals */
-export const canUseDOM = !!(
-  typeof window !== 'undefined' &&
-  window.document &&
-  window.document.createElement
-);
+export {
+  /** @deprecated */
+  canUseDOM,
+} from '@radix-ui/utils/can-use-dom';

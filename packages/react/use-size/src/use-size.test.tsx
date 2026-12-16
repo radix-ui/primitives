@@ -1,6 +1,17 @@
 import * as React from 'react';
 import { render, screen, cleanup, waitFor, act } from '@testing-library/react';
-import { afterEach, beforeAll, afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  vi,
+} from 'vitest';
+import type { Size } from './index';
 import { useSize } from './use-size';
 
 type BorderBoxSize = { inlineSize: number; blockSize: number };
@@ -76,8 +87,19 @@ afterAll(() => {
   }
 });
 
-function SizeProbe({ element }: { element: HTMLElement | null }) {
+type OnSizeChange = (size: Size | undefined) => void;
+
+function SizeProbe({
+  element,
+  onSizeChange,
+}: {
+  element: HTMLElement | null;
+  onSizeChange?: OnSizeChange | undefined;
+}) {
   const size = useSize(element);
+  React.useEffect(() => {
+    onSizeChange?.(size);
+  }, [size, onSizeChange]);
   return <div data-testid="output">{size ? `${size.width}x${size.height}` : 'none'}</div>;
 }
 
@@ -85,18 +107,52 @@ function SizeProbe({ element }: { element: HTMLElement | null }) {
  * Renders a real element into the DOM, then reports its measured size. Toggling `disabled`
  * passes `null` to `useSize` to exercise the reset path.
  */
-function Harness({ disabled = false }: { disabled?: boolean | undefined }) {
+function Harness({
+  disabled = false,
+  onSizeChange,
+}: {
+  disabled?: boolean | undefined;
+  onSizeChange?: OnSizeChange | undefined;
+}) {
   const [node, setNode] = React.useState<HTMLElement | null>(null);
   return (
     <>
       <div ref={setNode} data-testid="box" />
-      <SizeProbe element={disabled ? null : node} />
+      <SizeProbe element={disabled ? null : node} onSizeChange={onSizeChange} />
+    </>
+  );
+}
+
+/**
+ * Renders two real elements and passes the `active` one to `useSize`.
+ */
+function SwitchingHarness({
+  active,
+  onSizeChange,
+}: {
+  active: 'first' | 'second';
+  onSizeChange?: OnSizeChange | undefined;
+}) {
+  const [firstNode, setFirstNode] = React.useState<HTMLElement | null>(null);
+  const [secondNode, setSecondNode] = React.useState<HTMLElement | null>(null);
+  return (
+    <>
+      <div ref={setFirstNode} data-testid="first-box" />
+      <div ref={setSecondNode} data-testid="second-box" />
+      <SizeProbe
+        element={active === 'first' ? firstNode : secondNode}
+        onSizeChange={onSizeChange}
+      />
     </>
   );
 }
 
 function getOutput() {
   return screen.getByTestId('output').textContent;
+}
+
+function nextAnimationFrame() {
+  return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 }
 
 describe('useSize', () => {
@@ -111,6 +167,10 @@ describe('useSize', () => {
     cleanup();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('returns the exported `Size` type', () => {
+    expectTypeOf(useSize).returns.toEqualTypeOf<Size | undefined>();
   });
 
   it('returns `undefined` when the element is `null`', () => {
@@ -188,6 +248,24 @@ describe('useSize', () => {
     await waitFor(() => expect(getOutput()).toBe('none'));
   });
 
+  it('measures the size again when the element is restored after becoming `null`', async () => {
+    mockOffsetWidth = 80;
+    mockOffsetHeight = 30;
+    const { rerender } = render(<Harness />);
+    expect(getOutput()).toBe('80x30');
+    rerender(<Harness disabled />);
+    await waitFor(() => expect(getOutput()).toBe('none'));
+
+    rerender(<Harness />);
+    expect(getOutput()).toBe('80x30');
+
+    act(() => {
+      MockResizeObserver.latest.emit([{ borderBoxSize: { inlineSize: 80, blockSize: 30 } }]);
+    });
+    await act(() => nextAnimationFrame());
+    expect(getOutput()).toBe('80x30');
+  });
+
   // Regression test for https://github.com/radix-ui/primitives/issues/2313
   describe('requestAnimationFrame batching', () => {
     it('defers observer-driven updates to the next animation frame', async () => {
@@ -260,6 +338,153 @@ describe('useSize', () => {
       cleanup();
       await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
       expect(consoleError).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('unchanged sizes', () => {
+    it('does not update when the observer reports the initially measured size', async () => {
+      mockOffsetWidth = 100;
+      mockOffsetHeight = 50;
+      const onSizeChange = vi.fn<OnSizeChange>();
+      render(<Harness onSizeChange={onSizeChange} />);
+      expect(onSizeChange).toHaveBeenLastCalledWith({ width: 100, height: 50 });
+      onSizeChange.mockClear();
+
+      act(() => {
+        MockResizeObserver.latest.emit([{ borderBoxSize: { inlineSize: 100, blockSize: 50 } }]);
+      });
+      await act(() => nextAnimationFrame());
+
+      expect(onSizeChange).not.toHaveBeenCalled();
+      expect(getOutput()).toBe('100x50');
+    });
+
+    it('does not update when the offset fallback reports the initially measured size', async () => {
+      mockOffsetWidth = 100;
+      mockOffsetHeight = 50;
+      const onSizeChange = vi.fn<OnSizeChange>();
+      render(<Harness onSizeChange={onSizeChange} />);
+      expect(onSizeChange).toHaveBeenLastCalledWith({ width: 100, height: 50 });
+      onSizeChange.mockClear();
+
+      act(() => {
+        // No `borderBoxSize` key; read `offsetWidth`/`offsetHeight`.
+        MockResizeObserver.latest.emit([{}]);
+      });
+      await act(() => nextAnimationFrame());
+
+      expect(onSizeChange).not.toHaveBeenCalled();
+      expect(getOutput()).toBe('100x50');
+    });
+
+    it('does not update when the observer repeats the last reported size', async () => {
+      const onSizeChange = vi.fn<OnSizeChange>();
+      render(<Harness onSizeChange={onSizeChange} />);
+      onSizeChange.mockClear();
+
+      act(() => {
+        MockResizeObserver.latest.emit([{ borderBoxSize: { inlineSize: 200, blockSize: 100 } }]);
+      });
+      await act(() => nextAnimationFrame());
+      expect(onSizeChange).toHaveBeenCalledTimes(1);
+      expect(onSizeChange).toHaveBeenLastCalledWith({ width: 200, height: 100 });
+      onSizeChange.mockClear();
+
+      act(() => {
+        MockResizeObserver.latest.emit([{ borderBoxSize: { inlineSize: 200, blockSize: 100 } }]);
+      });
+      await act(() => nextAnimationFrame());
+
+      expect(onSizeChange).not.toHaveBeenCalled();
+      expect(getOutput()).toBe('200x100');
+    });
+
+    it('updates when the size changes back to the initially measured size', async () => {
+      mockOffsetWidth = 100;
+      mockOffsetHeight = 50;
+      const onSizeChange = vi.fn<OnSizeChange>();
+      render(<Harness onSizeChange={onSizeChange} />);
+      onSizeChange.mockClear();
+
+      act(() => {
+        MockResizeObserver.latest.emit([{ borderBoxSize: { inlineSize: 200, blockSize: 100 } }]);
+      });
+      await act(() => nextAnimationFrame());
+      expect(onSizeChange).toHaveBeenLastCalledWith({ width: 200, height: 100 });
+      onSizeChange.mockClear();
+
+      act(() => {
+        MockResizeObserver.latest.emit([{ borderBoxSize: { inlineSize: 100, blockSize: 50 } }]);
+      });
+      await act(() => nextAnimationFrame());
+
+      expect(onSizeChange).toHaveBeenCalledTimes(1);
+      expect(onSizeChange).toHaveBeenLastCalledWith({ width: 100, height: 50 });
+      expect(getOutput()).toBe('100x50');
+    });
+
+    it('updates when only the width changes', async () => {
+      mockOffsetWidth = 100;
+      mockOffsetHeight = 50;
+      const onSizeChange = vi.fn<OnSizeChange>();
+      render(<Harness onSizeChange={onSizeChange} />);
+      onSizeChange.mockClear();
+
+      act(() => {
+        MockResizeObserver.latest.emit([{ borderBoxSize: { inlineSize: 101, blockSize: 50 } }]);
+      });
+      await act(() => nextAnimationFrame());
+
+      expect(onSizeChange).toHaveBeenCalledTimes(1);
+      expect(onSizeChange).toHaveBeenLastCalledWith({ width: 101, height: 50 });
+      expect(getOutput()).toBe('101x50');
+    });
+
+    it('updates when only the height changes', async () => {
+      mockOffsetWidth = 100;
+      mockOffsetHeight = 50;
+      const onSizeChange = vi.fn<OnSizeChange>();
+      render(<Harness onSizeChange={onSizeChange} />);
+      onSizeChange.mockClear();
+
+      act(() => {
+        MockResizeObserver.latest.emit([{ borderBoxSize: { inlineSize: 100, blockSize: 51 } }]);
+      });
+      await act(() => nextAnimationFrame());
+
+      expect(onSizeChange).toHaveBeenCalledTimes(1);
+      expect(onSizeChange).toHaveBeenLastCalledWith({ width: 100, height: 51 });
+      expect(getOutput()).toBe('100x51');
+    });
+
+    it('does not update when switching to an element with the same size', () => {
+      mockOffsetWidth = 100;
+      mockOffsetHeight = 50;
+      const onSizeChange = vi.fn<OnSizeChange>();
+      const { rerender } = render(<SwitchingHarness active="first" onSizeChange={onSizeChange} />);
+      expect(onSizeChange).toHaveBeenLastCalledWith({ width: 100, height: 50 });
+      onSizeChange.mockClear();
+
+      rerender(<SwitchingHarness active="second" onSizeChange={onSizeChange} />);
+
+      expect(MockResizeObserver.latest.observed.has(screen.getByTestId('second-box'))).toBe(true);
+      expect(onSizeChange).not.toHaveBeenCalled();
+      expect(getOutput()).toBe('100x50');
+    });
+
+    it('updates when switching to an element with a different size', () => {
+      mockOffsetWidth = 100;
+      mockOffsetHeight = 50;
+      const onSizeChange = vi.fn<OnSizeChange>();
+      const { rerender } = render(<SwitchingHarness active="first" onSizeChange={onSizeChange} />);
+      onSizeChange.mockClear();
+
+      mockOffsetWidth = 150;
+      rerender(<SwitchingHarness active="second" onSizeChange={onSizeChange} />);
+
+      expect(onSizeChange).toHaveBeenCalledTimes(1);
+      expect(onSizeChange).toHaveBeenLastCalledWith({ width: 150, height: 50 });
+      expect(getOutput()).toBe('150x50');
     });
   });
 });

@@ -15,7 +15,7 @@ export {
   Scrollbar,
   Thumb,
   Corner,
-} from './scroll-area';
+} from './scroll-area.js';
 export type {
   ScrollAreaProps,
   ScrollAreaViewportProps,
@@ -23,4 +23,4 @@ export type {
   ScrollAreaScrollbarProps,
   ScrollAreaThumbProps,
   ScrollAreaCornerProps,
-} from './scroll-area';
+} from './scroll-area.js';

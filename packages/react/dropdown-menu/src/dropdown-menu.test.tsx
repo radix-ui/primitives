@@ -214,6 +214,37 @@ describe('pointer movement while closing', () => {
   });
 });
 
+describe('given a closed DropdownMenu', () => {
+  afterEach(cleanupModal);
+
+  it('positions the content against the trigger once it opens', async () => {
+    render(<DropdownMenuTest />);
+    await act(async () => {});
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    const getBoundingClientRect = vi.spyOn(trigger, 'getBoundingClientRect');
+
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    await act(async () => {});
+
+    expect(screen.getByRole('menu')).toBeVisible();
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
+
+  it('positions the sub content against the sub trigger once it opens', async () => {
+    render(<DropdownMenuWithSubTest />);
+    fireEvent.keyDown(screen.getByText(TRIGGER_TEXT), { key: 'Enter' });
+    const subTrigger = await waitFor(() => screen.getByText(SUB_TRIGGER_TEXT));
+    await act(async () => {});
+    const getBoundingClientRect = vi.spyOn(subTrigger, 'getBoundingClientRect');
+
+    fireEvent.keyDown(subTrigger, { key: 'ArrowRight' });
+    await act(async () => {});
+
+    expect(screen.getByText(SUB_ITEM_TEXT)).toBeVisible();
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
+});
+
 describe('given a DropdownMenu with `asChild` on the Content', () => {
   afterEach(cleanupModal);
 

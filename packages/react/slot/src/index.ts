@@ -5,5 +5,5 @@ export {
   Root,
   createSlot,
   createSlottable,
-} from './slot';
-export type { SlotProps } from './slot';
+} from './slot.js';
+export type { SlotProps } from './slot.js';

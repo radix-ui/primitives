@@ -131,6 +131,18 @@ test.describe('Dialog', () => {
       await page.keyboard.press('Tab');
       await expect(page.getByText('close', { exact: true })).toBeFocused();
     });
+
+    // Regression test for https://github.com/radix-ui/primitives/issues/2436
+    test('does not steal focus when an unfocused element is removed while focus moves', async ({
+      page,
+    }) => {
+      await page.getByText('open', { exact: true }).click();
+      await page.getByLabel('field with hint').click();
+      await expect(page.getByText('hint', { exact: true })).toBeVisible();
+      await page.keyboard.press('Tab');
+      await expect(page.getByText('hint', { exact: true })).toHaveCount(0);
+      await expect(page.getByLabel('next field')).toBeFocused();
+    });
   });
 
   test.describe('given a non-modal dialog', () => {
