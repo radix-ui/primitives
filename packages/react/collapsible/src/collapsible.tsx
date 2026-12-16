@@ -158,9 +158,9 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   const [isPresent, setIsPresent] = React.useState(present);
   const ref = React.useRef<CollapsibleContentImplElement>(null);
   const composedRefs = useComposedRefs(forwardedRef, ref);
-  const heightRef = React.useRef<number | undefined>(0);
+  const heightRef = React.useRef<number | undefined>(undefined);
   const height = heightRef.current;
-  const widthRef = React.useRef<number | undefined>(0);
+  const widthRef = React.useRef<number | undefined>(undefined);
   const width = widthRef.current;
   // when opening we want it to immediately open to retrieve dimensions
   // when closing we delay `present` to retrieve dimensions before closing
@@ -214,8 +214,10 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
       {...contentProps}
       ref={composedRefs}
       style={{
-        [`--radix-collapsible-content-height` as any]: height ? `${height}px` : undefined,
-        [`--radix-collapsible-content-width` as any]: width ? `${width}px` : undefined,
+        [`--radix-collapsible-content-height` as any]:
+          height !== undefined ? `${height}px` : undefined,
+        [`--radix-collapsible-content-width` as any]:
+          width !== undefined ? `${width}px` : undefined,
         ...props.style,
       }}
     >
