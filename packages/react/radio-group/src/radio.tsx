@@ -20,6 +20,7 @@ type RadioUserClick = {
 
 type RadioContextValue = {
   checked: boolean;
+  resetChecked: boolean;
   disabled: boolean | undefined;
   required: boolean | undefined;
   name: string | undefined;
@@ -43,6 +44,7 @@ const [RadioProviderImpl, useRadioContext] = createRadioContext<RadioContextValu
 
 interface RadioProviderProps {
   checked?: boolean | undefined;
+  resetChecked?: boolean | undefined;
   required?: boolean | undefined;
   disabled?: boolean | undefined;
   name?: string | undefined;
@@ -56,6 +58,7 @@ function RadioProvider(props: ScopedProps<RadioProviderProps>) {
   const {
     __scopeRadio,
     checked = false,
+    resetChecked: resetCheckedProp,
     children,
     disabled,
     form,
@@ -67,6 +70,7 @@ function RadioProvider(props: ScopedProps<RadioProviderProps>) {
     internal_do_not_use_render,
   } = props;
 
+  const [initialChecked] = React.useState(checked);
   const [control, setControl] = React.useState<HTMLButtonElement | null>(null);
   const [bubbleInput, setBubbleInput] = React.useState<HTMLInputElement | null>(null);
   // The latest user click on the trigger that checks the radio. The bubble
@@ -82,6 +86,7 @@ function RadioProvider(props: ScopedProps<RadioProviderProps>) {
 
   const context: RadioContextValue = {
     checked,
+    resetChecked: resetCheckedProp ?? initialChecked,
     disabled,
     required,
     name,
@@ -269,6 +274,7 @@ const RadioBubbleInput = /* @__PURE__ */ React.forwardRef<HTMLInputElement, Radi
     const {
       control,
       checked,
+      resetChecked,
       required,
       disabled,
       name,
@@ -342,12 +348,11 @@ const RadioBubbleInput = /* @__PURE__ */ React.forwardRef<HTMLInputElement, Radi
       }
     }, [bubbleInput, checked, userClick]);
 
-    const defaultCheckedRef = React.useRef(checked);
     return (
       <Primitive.input
         type="radio"
         aria-hidden
-        defaultChecked={defaultCheckedRef.current}
+        defaultChecked={resetChecked}
         required={required}
         disabled={disabled}
         name={name}
