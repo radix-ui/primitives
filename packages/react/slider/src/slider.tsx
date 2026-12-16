@@ -504,8 +504,9 @@ const SliderOrientation = /* @__PURE__ */ React.forwardRef<
           ref={composedRefs}
           style={{
             // Touch browsers otherwise take over a drag as a pan gesture and
-            // cancel the pointer after its first move
-            touchAction: 'none',
+            // cancel the pointer after its first move. Disabled sliders can't
+            // be dragged.
+            touchAction: context.disabled ? undefined : 'none',
             ...sliderProps.style,
             '--radix-slider-thumb-transform': thumbTransform,
           }}

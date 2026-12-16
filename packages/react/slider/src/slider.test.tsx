@@ -2302,6 +2302,19 @@ describe('Slider.Root', () => {
 
     expect(screen.getByTestId('root').style.touchAction).toBe('pan-y');
   });
+
+  it('does not set `touch-action` when disabled', () => {
+    render(
+      <Slider.Root defaultValue={[50]} data-testid="root" disabled>
+        <Slider.Track>
+          <Slider.Range />
+        </Slider.Track>
+        <Slider.Thumb />
+      </Slider.Root>,
+    );
+
+    expect(screen.getByTestId('root').style.touchAction).toBe('');
+  });
 });
 
 describe('Slider.Track', () => {
