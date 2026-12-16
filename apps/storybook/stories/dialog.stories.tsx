@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Dialog, DropdownMenu, HoverCard, Popover } from 'radix-ui';
+import { Dialog, DropdownMenu, HoverCard, Popover, Select } from 'radix-ui';
 import styles from './dialog.stories.module.css';
 import { ExternalOverlayTrigger } from './external-overlay';
 
@@ -823,5 +823,137 @@ export const NestedLayersInModalDialog = () => {
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+};
+
+const NESTED_LAYERS = ['popover', 'modal popover', 'dropdown menu', 'select'] as const;
+type NestedLayer = (typeof NESTED_LAYERS)[number];
+
+const nestedContentStyle: React.CSSProperties = {
+  background: 'white',
+  border: '1px solid #ccc',
+  borderRadius: 6,
+  boxShadow: '0 2px 10px rgb(0 0 0 / 0.12)',
+  padding: 8,
+};
+
+/**
+ * Verification for https://github.com/radix-ui/primitives/issues/4380,
+ * https://github.com/radix-ui/primitives/issues/4382 and
+ * https://github.com/radix-ui/primitives/issues/4383
+ *
+ * Opens a modal `Dialog` along with a nested layer, either in the same update or from an effect
+ * once the Dialog opens. The nested layer should stay open, receive focus and pointer input, and be
+ * exposed to assistive technology.
+ */
+export const NestedLayerOpeningWithDialog = () => {
+  const [dialogOpen, setDialogOpen] = React.useState(false);
+  const [nestedLayer, setNestedLayer] = React.useState<NestedLayer>('popover');
+  const [nestedOpen, setNestedOpen] = React.useState(false);
+  const [openNestedFromEffect, setOpenNestedFromEffect] = React.useState(false);
+
+  React.useEffect(() => {
+    if (dialogOpen && openNestedFromEffect) {
+      setNestedOpen(true);
+    }
+  }, [dialogOpen, openNestedFromEffect]);
+
+  function openWith(layer: NestedLayer, fromEffect: boolean) {
+    setNestedLayer(layer);
+    setOpenNestedFromEffect(fromEffect);
+    setDialogOpen(true);
+    if (!fromEffect) {
+      setNestedOpen(true);
+    }
+  }
+
+  return (
+    <>
+      {NESTED_LAYERS.map((layer) => (
+        <div key={layer} style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+          <button type="button" onClick={() => openWith(layer, false)}>
+            open dialog with {layer}
+          </button>
+          <button type="button" onClick={() => openWith(layer, true)}>
+            open dialog with {layer} from effect
+          </button>
+        </div>
+      ))}
+
+      <Dialog.Root
+        open={dialogOpen}
+        onOpenChange={(open) => {
+          setDialogOpen(open);
+          if (!open) {
+            setNestedOpen(false);
+          }
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className={styles.overlay} />
+          <Dialog.Content className={styles.contentDefault} data-testid="dialog-content">
+            <Dialog.Title>Settings</Dialog.Title>
+            <Dialog.Description>A dialog containing a {nestedLayer}.</Dialog.Description>
+            <Dialog.Close>close</Dialog.Close>
+
+            {nestedLayer === 'popover' || nestedLayer === 'modal popover' ? (
+              <Popover.Root
+                open={nestedOpen}
+                onOpenChange={setNestedOpen}
+                modal={nestedLayer === 'modal popover'}
+              >
+                <Popover.Trigger>more</Popover.Trigger>
+                <Popover.Portal>
+                  <Popover.Content
+                    data-testid="nested-content"
+                    sideOffset={5}
+                    style={nestedContentStyle}
+                  >
+                    <button type="button">first action</button>
+                    <button type="button">last action</button>
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+            ) : null}
+
+            {nestedLayer === 'dropdown menu' ? (
+              <DropdownMenu.Root open={nestedOpen} onOpenChange={setNestedOpen}>
+                <DropdownMenu.Trigger>more</DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content
+                    data-testid="nested-content"
+                    sideOffset={5}
+                    style={nestedContentStyle}
+                  >
+                    <DropdownMenu.Item>first item</DropdownMenu.Item>
+                    <DropdownMenu.Item>last item</DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            ) : null}
+
+            {nestedLayer === 'select' ? (
+              <Select.Root open={nestedOpen} onOpenChange={setNestedOpen} defaultValue="first">
+                <Select.Trigger aria-label="choose an option">
+                  <Select.Value />
+                </Select.Trigger>
+                <Select.Portal>
+                  <Select.Content data-testid="nested-content" style={nestedContentStyle}>
+                    <Select.Viewport>
+                      <Select.Item value="first">
+                        <Select.ItemText>first option</Select.ItemText>
+                      </Select.Item>
+                      <Select.Item value="last">
+                        <Select.ItemText>last option</Select.ItemText>
+                      </Select.Item>
+                    </Select.Viewport>
+                  </Select.Content>
+                </Select.Portal>
+              </Select.Root>
+            ) : null}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
   );
 };

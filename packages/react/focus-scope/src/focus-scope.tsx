@@ -283,16 +283,27 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
           focusScope.pause();
 
           // Captured so the parent's trap sees this scope as active by the time
-          // it handles the same event
-          const handleFocusIn = (event: FocusEvent) => {
-            if (isTargetInScope(event.target)) {
-              stopWaitingForFocus?.();
-              focusScope.resume();
-              focusScopesStack.add(focusScope);
+          // it handles the same event. Browsers dispatch `focusout` before
+          // `focusin`, and the parent's trap reclaims focus on the former.
+          const activate = () => {
+            stopWaitingForFocus?.();
+            focusScope.resume();
+            focusScopesStack.add(focusScope);
+          };
+          const handleFocusOut = (event: FocusEvent) => {
+            if (isTargetInScope(event.relatedTarget)) {
+              activate();
             }
           };
+          const handleFocusIn = (event: FocusEvent) => {
+            if (isTargetInScope(event.target)) {
+              activate();
+            }
+          };
+          ownerDocument.addEventListener('focusout', handleFocusOut, { capture: true });
           ownerDocument.addEventListener('focusin', handleFocusIn, { capture: true });
           stopWaitingForFocus = () => {
+            ownerDocument.removeEventListener('focusout', handleFocusOut, { capture: true });
             ownerDocument.removeEventListener('focusin', handleFocusIn, { capture: true });
             stopWaitingForFocus = undefined;
           };

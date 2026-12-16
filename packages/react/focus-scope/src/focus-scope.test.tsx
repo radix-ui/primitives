@@ -528,6 +528,31 @@ describe('FocusScope', () => {
       screen.getByText('parent').focus();
       await waitFor(() => expect(screen.getByText('child')).toHaveFocus());
     });
+
+    // Like `Select`, which prevents auto-focus and focuses its selected item later
+    it('does not reclaim focus as it moves into a nested scope that prevented auto-focus', () => {
+      render(
+        <FocusScope.Root trapped loop>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root trapped loop onMountAutoFocus={(event) => event.preventDefault()}>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+      const parentButton = screen.getByText('parent');
+      const childButton = screen.getByText('child');
+      expect(parentButton).toHaveFocus();
+      const focusParentButton = vi.spyOn(parentButton, 'focus');
+
+      fireEvent.focusOut(parentButton, { relatedTarget: childButton });
+      childButton.focus();
+
+      expect(focusParentButton).not.toHaveBeenCalled();
+      expect(childButton).toHaveFocus();
+    });
   });
 });
 
