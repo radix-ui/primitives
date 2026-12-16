@@ -297,6 +297,67 @@ describe('Checkbox', () => {
     });
   });
 
+  describe('given a Checkbox with external form association', () => {
+    it('should restore its `defaultChecked` value when the external form is reset', async () => {
+      const { container } = render(
+        <>
+          <form id="checkbox-reset-form">
+            <button type="reset">Reset</button>
+          </form>
+          <Checkbox.Root
+            name="accept"
+            aria-label="basic checkbox"
+            form="checkbox-reset-form"
+            defaultChecked
+          />
+        </>,
+      );
+      const form = container.querySelector('form')!;
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+      const checkbox = screen.getByRole(CHECKBOX_ROLE);
+      await act(async () => fireEvent.click(checkbox));
+      expect(checkbox).toHaveAttribute('aria-checked', 'false');
+
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Reset' })));
+      expect(checkbox).toHaveAttribute('aria-checked', 'true');
+      expect(input.checked).toBe(true);
+      expect(new FormData(form).get('accept')).toBe('on');
+    });
+
+    it('should restore its initial `checked` value when the external form is reset', async () => {
+      function ControlledCheckbox() {
+        const [checked, setChecked] = React.useState<Checkbox.CheckedState>(true);
+        return (
+          <>
+            <form id="checkbox-reset-form">
+              <button type="reset">Reset</button>
+            </form>
+            <Checkbox.Root
+              name="accept"
+              aria-label="basic checkbox"
+              form="checkbox-reset-form"
+              checked={checked}
+              onCheckedChange={setChecked}
+            />
+          </>
+        );
+      }
+      const { container } = render(<ControlledCheckbox />);
+      const form = container.querySelector('form')!;
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+      const checkbox = screen.getByRole(CHECKBOX_ROLE);
+      await act(async () => fireEvent.click(checkbox));
+      expect(checkbox).toHaveAttribute('aria-checked', 'false');
+
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Reset' })));
+      expect(checkbox).toHaveAttribute('aria-checked', 'true');
+      expect(input.checked).toBe(true);
+      expect(new FormData(form).get('accept')).toBe('on');
+    });
+  });
+
   describe('given an uncontrolled Checkbox in a form with an action', () => {
     function ActionForm() {
       const [saved, formAction] = React.useActionState(

@@ -157,6 +157,7 @@ const CheckboxTrigger = /* @__PURE__ */ React.forwardRef<HTMLButtonElement, Chec
       disabled,
       checked,
       required,
+      form,
       setControl,
       setChecked,
       onUserClick,
@@ -168,12 +169,12 @@ const CheckboxTrigger = /* @__PURE__ */ React.forwardRef<HTMLButtonElement, Chec
 
     const handleReset = useCallbackRef(() => setChecked(resetChecked));
     React.useEffect(() => {
-      const form = control?.form;
-      if (form) {
-        form.addEventListener('reset', handleReset);
-        return () => form.removeEventListener('reset', handleReset);
+      const associatedForm = form ? control?.ownerDocument.getElementById(form) : control?.form;
+      if (associatedForm instanceof HTMLFormElement) {
+        associatedForm.addEventListener('reset', handleReset);
+        return () => associatedForm.removeEventListener('reset', handleReset);
       }
-    }, [control, handleReset]);
+    }, [control, form, handleReset]);
 
     return (
       <Primitive.button

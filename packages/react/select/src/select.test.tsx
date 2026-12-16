@@ -714,6 +714,47 @@ describe('given a controlled Select with a `defaultValue` in a form', () => {
   });
 });
 
+describe('given a controlled Select in a form whose parent ignores the reset', () => {
+  afterEach(cleanup);
+
+  it('should keep the form value matching the selection', async () => {
+    const { rerender, container } = render(
+      <form>
+        {/* Keep the content open so the items (and their selection state) stay mounted. */}
+        <SelectTest
+          name="fruit"
+          value="apple"
+          onValueChange={() => {}}
+          open
+          onOpenChange={() => {}}
+        />
+      </form>,
+    );
+    rerender(
+      <form>
+        <SelectTest
+          name="fruit"
+          value="banana"
+          onValueChange={() => {}}
+          open
+          onOpenChange={() => {}}
+        />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+
+    await act(async () => form.reset());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(apple).toHaveAttribute('data-state', 'unchecked');
+    expect(banana).toHaveAttribute('data-state', 'checked');
+    expect(new FormData(form).get('fruit')).toBe('banana');
+  });
+});
+
 /**
  * The scroll buttons mount off the viewport's scroll offsets, which jsdom
  * always reports as zero. We fake the metrics then re-notify the `scroll`
