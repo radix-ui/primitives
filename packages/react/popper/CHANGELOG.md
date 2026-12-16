@@ -1,5 +1,12 @@
 # @radix-ui/react-popper
 
+## 1.5.0
+
+- Added a `collisionStrategy` prop to `Popper.Content`. Set it to `"shift"` to keep the content on its preferred side and shift it into view on collision instead of flipping it to the opposite side (the default `"flip"` behavior).
+- Improved the performance of mounting Popper-based components while they're closed.
+- Fixed a `virtualRef` anchor being lost after its component was hidden and shown again by `<Activity>`.
+- Updated dependencies: `@radix-ui/react-use-size@1.1.8`
+
 ## 1.4.3
 
 - Added `src` directory to published files for sourcemap support.

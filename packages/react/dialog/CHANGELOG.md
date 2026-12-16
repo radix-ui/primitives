@@ -1,5 +1,9 @@
 # @radix-ui/react-dialog
 
+## 1.3.5
+
+- Updated dependencies: `@radix-ui/react-portal@1.3.0`, `@radix-ui/react-presence@1.1.14`, `@radix-ui/react-id@1.1.7`
+
 ## 1.3.4
 
 - Added `src` directory to published files for sourcemap support.

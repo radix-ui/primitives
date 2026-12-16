@@ -1,5 +1,9 @@
 # @radix-ui/react-toast
 
+## 1.3.5
+
+- Updated dependencies: `@radix-ui/react-portal@1.3.0`, `@radix-ui/react-presence@1.1.14`
+
 ## 1.3.4
 
 - Added `src` directory to published files for sourcemap support.
