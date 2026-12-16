@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
@@ -694,6 +695,101 @@ describe('DismissableLayer', () => {
 
     expect(onEscapeKeyDown).toHaveBeenCalledTimes(1);
     expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('given a layer nested in a layer that disables outside pointer events', () => {
+  afterEach(cleanupLayer);
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4382
+  it('enables pointer events on the nested layer when both mount in the same update', () => {
+    function App() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            open
+          </button>
+          {open ? (
+            <DismissableLayer.Root disableOutsidePointerEvents data-testid="parent">
+              <DismissableLayer.Root data-testid="child" />
+            </DismissableLayer.Root>
+          ) : null}
+        </>
+      );
+    }
+
+    render(<App />);
+    fireEvent.click(screen.getByText('open'));
+
+    expect(screen.getByTestId('parent').style.pointerEvents).toBe('auto');
+    expect(screen.getByTestId('child').style.pointerEvents).toBe('auto');
+  });
+
+  it('enables pointer events on the nested layer when it renders in a portal', () => {
+    render(
+      <DismissableLayer.Root disableOutsidePointerEvents data-testid="parent">
+        {ReactDOM.createPortal(<DismissableLayer.Root data-testid="child" />, document.body)}
+      </DismissableLayer.Root>,
+    );
+
+    expect(screen.getByTestId('child').style.pointerEvents).toBe('auto');
+  });
+
+  it('disables pointer events on the parent when the nested layer also disables them', () => {
+    render(
+      <DismissableLayer.Root disableOutsidePointerEvents data-testid="grandparent">
+        <DismissableLayer.Root disableOutsidePointerEvents data-testid="parent">
+          <DismissableLayer.Root data-testid="child" />
+        </DismissableLayer.Root>
+      </DismissableLayer.Root>,
+    );
+
+    expect(screen.getByTestId('grandparent').style.pointerEvents).toBe('none');
+    expect(screen.getByTestId('parent').style.pointerEvents).toBe('auto');
+    expect(screen.getByTestId('child').style.pointerEvents).toBe('auto');
+  });
+
+  it('dismisses the nested layer first on the escape key when both mount in the same update', () => {
+    const onParentDismiss = vi.fn();
+    const onChildDismiss = vi.fn();
+
+    render(
+      <DismissableLayer.Root disableOutsidePointerEvents onDismiss={onParentDismiss}>
+        <DismissableLayer.Root onDismiss={onChildDismiss} />
+      </DismissableLayer.Root>,
+    );
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(onChildDismiss).toHaveBeenCalledTimes(1);
+    expect(onParentDismiss).not.toHaveBeenCalled();
+  });
+
+  it('keeps a sibling layer that mounts later above the nested layers', () => {
+    function App() {
+      const [showSibling, setShowSibling] = React.useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setShowSibling(true)}>
+            show sibling
+          </button>
+          <DismissableLayer.Root data-testid="parent">
+            <DismissableLayer.Root data-testid="child" />
+          </DismissableLayer.Root>
+          {showSibling ? (
+            <DismissableLayer.Root disableOutsidePointerEvents data-testid="sibling" />
+          ) : null}
+        </>
+      );
+    }
+
+    render(<App />);
+    fireEvent.click(screen.getByText('show sibling'));
+
+    expect(screen.getByTestId('parent').style.pointerEvents).toBe('none');
+    expect(screen.getByTestId('child').style.pointerEvents).toBe('none');
+    expect(screen.getByTestId('sibling').style.pointerEvents).toBe('auto');
   });
 });
 

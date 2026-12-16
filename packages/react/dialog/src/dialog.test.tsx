@@ -842,6 +842,40 @@ describe('given a modal Dialog containing a nested Portal', () => {
     expect(screen.getByText(OPEN_TEXT).closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
+  // Regression test for https://github.com/radix-ui/primitives/issues/4382
+  it('enables pointer events on a layer in the nested Portal when both open in the same update', () => {
+    function DialogWithNestedLayer() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            {OPEN_TEXT}
+          </button>
+          <Dialog.Root open={open}>
+            <Dialog.Portal>
+              <Dialog.Content>
+                <Dialog.Title>{TITLE_TEXT}</Dialog.Title>
+                {open ? (
+                  <Portal.Root>
+                    <DismissableLayer data-testid="nested-layer">
+                      <button type="button">nested</button>
+                    </DismissableLayer>
+                  </Portal.Root>
+                ) : null}
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+        </>
+      );
+    }
+
+    render(<DialogWithNestedLayer />);
+    fireEvent.click(screen.getByText(OPEN_TEXT));
+
+    expect(document.body.style.pointerEvents).toBe('none');
+    expect(screen.getByTestId('nested-layer').style.pointerEvents).toBe('auto');
+  });
+
   it('does not hide a Portal nested inside another nested Portal', () => {
     render(
       <Dialog.Root defaultOpen>
