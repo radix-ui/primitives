@@ -157,6 +157,61 @@ describe('DismissableLayer', () => {
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
+  it('does not dismiss when window regains focus on the previously focused outside element', async () => {
+    const onFocusOutside = vi.fn();
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer({
+      onPointerDownOutside: (event) => event.preventDefault(),
+      onFocusOutside,
+      onDismiss,
+    });
+
+    const outsideButton = screen.getByText('outside');
+    outsideButton.focus();
+    onFocusOutside.mockClear();
+    onDismiss.mockClear();
+
+    fireEvent(window, new Event('blur'));
+    fireEvent(window, new Event('focus'));
+    fireEvent.focusIn(outsideButton);
+
+    expect(onFocusOutside).not.toHaveBeenCalled();
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    // After the scheduled clear, normal focus navigation to another outside element still dismisses
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+
+    fireEvent.focusIn(outsideButton);
+    expect(onFocusOutside).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('still dismisses when window regains focus onto a different outside element', () => {
+    const onFocusOutside = vi.fn();
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer(
+      { onFocusOutside, onDismiss },
+      <button type="button">other outside</button>,
+    );
+
+    const outsideButton = screen.getByText('outside');
+    const otherOutsideButton = screen.getByText('other outside');
+    outsideButton.focus();
+    onFocusOutside.mockClear();
+    onDismiss.mockClear();
+
+    fireEvent(window, new Event('blur'));
+    fireEvent(window, new Event('focus'));
+    fireEvent.focusIn(otherOutsideButton);
+
+    expect(onFocusOutside).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
   it('does not dismiss when interacting with a branch', async () => {
     const onDismiss = vi.fn();
 
