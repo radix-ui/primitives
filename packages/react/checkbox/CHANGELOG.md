@@ -1,5 +1,9 @@
 # @radix-ui/react-checkbox
 
+## 1.4.5
+
+- Updated dependencies: `@radix-ui/react-use-size@1.1.8`, `@radix-ui/react-presence@1.1.14`
+
 ## 1.4.4
 
 - Added `src` directory to published files for sourcemap support.

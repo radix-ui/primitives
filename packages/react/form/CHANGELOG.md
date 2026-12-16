@@ -1,5 +1,9 @@
 # @radix-ui/react-form
 
+## 0.3.4
+
+- Updated dependencies: `@radix-ui/react-id@1.1.7`
+
 ## 0.3.3
 
 - Added `src` directory to published files for sourcemap support.

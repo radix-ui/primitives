@@ -1,5 +1,22 @@
 # @radix-ui/react-popover
 
+## 1.4.0
+
+### Added a `collisionStrategy` prop to Popper-based content components. Set it to `"shift"` to keep the content on its preferred side and shift it into view on collision instead of flipping it to the opposite side (the default `"flip"` behavior). This prop is available on:
+
+- `Popover.Content`
+- `Tooltip.Content`
+- `HoverCard.Content`
+- `DropdownMenu.Content`
+- `ContextMenu.Content`
+- `Menubar.Content`
+- `Select.Content` (with `position="popper"`)
+
+### Other updates
+
+- Fixed a non-modal `Popover` mounting focus guards, which could move focus to an invisible, non-semantic element.
+- Updated dependencies: `@radix-ui/react-portal@1.3.0`, `@radix-ui/react-popper@1.5.0`, `@radix-ui/react-presence@1.1.14`, `@radix-ui/react-id@1.1.7`
+
 ## 1.3.4
 
 - Added `src` directory to published files for sourcemap support.

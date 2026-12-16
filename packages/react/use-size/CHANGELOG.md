@@ -1,5 +1,10 @@
 # @radix-ui/react-use-size
 
+## 1.1.8
+
+- Fixed `useSize` triggering a re-render when the element's width and height are unchanged.
+- Added a `Size` type export.
+
 ## 1.1.7
 
 - Added `src` directory to published files for sourcemap support.

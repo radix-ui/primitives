@@ -1,5 +1,10 @@
 # @radix-ui/react-navigation-menu
 
+## 1.4.5
+
+- Improved `NavigationMenu` performance by avoiding unnecessary re-renders when opening and closing items.
+- Updated dependencies: `@radix-ui/react-presence@1.1.14`, `@radix-ui/react-id@1.1.7`
+
 ## 1.4.4
 
 - Added `src` directory to published files for sourcemap support.

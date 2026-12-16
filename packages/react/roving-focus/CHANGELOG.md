@@ -1,5 +1,9 @@
 # @radix-ui/react-roving-focus
 
+## 1.2.5
+
+- Updated dependencies: `@radix-ui/react-id@1.1.7`
+
 ## 1.2.4
 
 - Added `src` directory to published files for sourcemap support.

@@ -1,5 +1,9 @@
 # @radix-ui/react-accessible-icon
 
+## 1.2.4
+
+- Fixed `AccessibleIcon` throwing when its child is a lazy reference, such as an icon rendered by an async Server Component.
+
 ## 1.2.3
 
 - Added `src` directory to published files for sourcemap support.

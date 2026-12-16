@@ -1,5 +1,10 @@
 # @radix-ui/react-radio-group
 
+## 1.5.5
+
+- Added support for all arrow keys in `RadioGroup` regardless of `orientation`, matching native radio groups and the WAI-ARIA radio group pattern.
+- Updated dependencies: `@radix-ui/react-use-size@1.1.8`, `@radix-ui/react-presence@1.1.14`, `@radix-ui/react-roving-focus@1.2.5`
+
 ## 1.5.4
 
 - Added `src` directory to published files for sourcemap support.

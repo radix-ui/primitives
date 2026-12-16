@@ -1,5 +1,9 @@
 # @radix-ui/react-toolbar
 
+## 1.2.5
+
+- Updated dependencies: `@radix-ui/react-roving-focus@1.2.5`, `@radix-ui/react-toggle-group@1.2.5`
+
 ## 1.2.4
 
 - Added `src` directory to published files for sourcemap support.

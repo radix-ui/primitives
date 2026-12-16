@@ -1,5 +1,21 @@
 # @radix-ui/react-context-menu
 
+## 2.5.0
+
+### Added a `collisionStrategy` prop to Popper-based content components. Set it to `"shift"` to keep the content on its preferred side and shift it into view on collision instead of flipping it to the opposite side (the default `"flip"` behavior). This prop is available on:
+
+- `Popover.Content`
+- `Tooltip.Content`
+- `HoverCard.Content`
+- `DropdownMenu.Content`
+- `ContextMenu.Content`
+- `Menubar.Content`
+- `Select.Content` (with `position="popper"`)
+
+### Other updates
+
+- Updated dependencies: `@radix-ui/react-menu@2.3.0`
+
 ## 2.4.4
 
 - Added `src` directory to published files for sourcemap support.

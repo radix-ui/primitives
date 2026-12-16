@@ -1,5 +1,9 @@
 # @radix-ui/react-scroll-area
 
+## 1.4.4
+
+- Updated dependencies: `@radix-ui/react-presence@1.1.14`
+
 ## 1.4.3
 
 - Added `src` directory to published files for sourcemap support.
