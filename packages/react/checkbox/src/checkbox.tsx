@@ -3,6 +3,7 @@ import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { composeEventHandlers, getOwnerWindow } from '@radix-ui/utils/dom';
 import { useFieldsetDisabled } from '@radix-ui/utils/react';
+import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
 import { useSize } from '@radix-ui/react-use-size';
@@ -35,7 +36,6 @@ type CheckboxContextValue<State extends CheckedState | boolean = CheckedState> =
   userClick: CheckboxUserClick | null;
   onUserClick: (userClick: CheckboxUserClick) => void;
   required: boolean | undefined;
-  defaultChecked: boolean | undefined;
   uncontrolledDefaultChecked: State | boolean | undefined;
   isFormControl: boolean;
   bubbleInput: HTMLInputElement | null;
@@ -113,7 +113,6 @@ function CheckboxProvider<State extends CheckedState = CheckedState>(
     userClick: userClick,
     onUserClick: setUserClick,
     required: required,
-    defaultChecked: isIndeterminate(defaultChecked) ? false : defaultChecked,
     uncontrolledDefaultChecked: checkedProp === undefined ? (defaultChecked ?? false) : undefined,
     isFormControl: isFormControl,
     bubbleInput,
@@ -165,20 +164,17 @@ const CheckboxTrigger = /* @__PURE__ */ React.forwardRef<HTMLButtonElement, Chec
 
     const initialCheckedStateRef = React.useRef(checked);
     // An uncontrolled checkbox resets to its current `defaultChecked`, like a
-    // native checkbox. React resets a form after a form action, and the default
-    // may have changed since mount.
-    // Updated during render: React resets the form before it runs effects.
-    const uncontrolledDefaultCheckedRef = React.useRef(uncontrolledDefaultChecked);
-    uncontrolledDefaultCheckedRef.current = uncontrolledDefaultChecked;
+    // native checkbox.
+    const handleReset = useCallbackRef(() => {
+      setChecked(uncontrolledDefaultChecked ?? initialCheckedStateRef.current);
+    });
     React.useEffect(() => {
       const form = control?.form;
       if (form) {
-        const reset = () =>
-          setChecked(uncontrolledDefaultCheckedRef.current ?? initialCheckedStateRef.current);
-        form.addEventListener('reset', reset);
-        return () => form.removeEventListener('reset', reset);
+        form.addEventListener('reset', handleReset);
+        return () => form.removeEventListener('reset', handleReset);
       }
-    }, [control, setChecked]);
+    }, [control, handleReset]);
 
     return (
       <Primitive.button
@@ -341,7 +337,7 @@ const CheckboxBubbleInput = /* @__PURE__ */ React.forwardRef<
       control,
       userClick,
       checked,
-      defaultChecked,
+      uncontrolledDefaultChecked,
       required,
       disabled,
       name,
@@ -417,11 +413,13 @@ const CheckboxBubbleInput = /* @__PURE__ */ React.forwardRef<
     }, [bubbleInput, checked, userClick]);
 
     const defaultCheckedRef = React.useRef(isIndeterminate(checked) ? false : checked);
+
+    const defaultChecked = uncontrolledDefaultChecked ?? defaultCheckedRef.current;
     return (
       <Primitive.input
         type="checkbox"
         aria-hidden
-        defaultChecked={defaultChecked ?? defaultCheckedRef.current}
+        defaultChecked={isIndeterminate(defaultChecked) ? false : defaultChecked}
         required={required}
         disabled={disabled}
         name={name}
