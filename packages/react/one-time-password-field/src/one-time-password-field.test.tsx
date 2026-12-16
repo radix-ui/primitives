@@ -290,6 +290,139 @@ describe('given an uncontrolled OneTimePasswordField whose `defaultValue` change
   });
 });
 
+describe('given a OneTimePasswordField with `autoSubmit` in a form that is reset', () => {
+  afterEach(cleanup);
+
+  it('should not submit the form when it resets to a complete `defaultValue`', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    const onAutoSubmit = vi.fn();
+    const user = userEvent.setup();
+    const { container } = render(
+      <form onSubmit={onSubmit}>
+        <OneTimePasswordField.Root
+          name="code"
+          defaultValue="1234"
+          autoSubmit
+          onAutoSubmit={onAutoSubmit}
+        >
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.HiddenInput />
+        </OneTimePasswordField.Root>
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox');
+
+    await user.click(inputs[3]!);
+    await user.keyboard('{Backspace}');
+    expect(getInputValues(inputs)).toBe('1,2,3,');
+
+    await act(async () => form.reset());
+    expect(getInputValues(inputs)).toBe('1,2,3,4');
+    expect(onAutoSubmit).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('should submit the form when the user completes the code after it resets', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    const onAutoSubmit = vi.fn();
+    const user = userEvent.setup();
+    const { container } = render(
+      <form onSubmit={onSubmit}>
+        <OneTimePasswordField.Root
+          name="code"
+          defaultValue="1234"
+          autoSubmit
+          onAutoSubmit={onAutoSubmit}
+        >
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.HiddenInput />
+        </OneTimePasswordField.Root>
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox');
+
+    await user.click(inputs[3]!);
+    await user.keyboard('{Backspace}');
+    await act(async () => form.reset());
+    await user.click(inputs[3]!);
+    await user.keyboard('{Backspace}');
+    await user.click(inputs[3]!);
+    await user.keyboard('4');
+
+    expect(getInputValues(inputs)).toBe('1,2,3,4');
+    expect(onAutoSubmit).toHaveBeenCalledTimes(1);
+    expect(onAutoSubmit).toHaveBeenLastCalledWith('1234');
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('should submit the form when the user completes the code after a parent ignores the reset', async () => {
+    function ControlledField(props: {
+      onAutoSubmit: (value: string) => void;
+      onSubmit: (event: React.FormEvent) => void;
+    }) {
+      const [value, setValue] = React.useState('1234');
+      const isResettingRef = React.useRef(false);
+      return (
+        <form
+          onSubmit={props.onSubmit}
+          onResetCapture={() => {
+            isResettingRef.current = true;
+          }}
+        >
+          <OneTimePasswordField.Root
+            name="code"
+            value={value}
+            onValueChange={(nextValue) => {
+              if (isResettingRef.current) {
+                isResettingRef.current = false;
+                return;
+              }
+              setValue(nextValue);
+            }}
+            autoSubmit
+            onAutoSubmit={props.onAutoSubmit}
+          >
+            <OneTimePasswordField.Input />
+            <OneTimePasswordField.Input />
+            <OneTimePasswordField.Input />
+            <OneTimePasswordField.Input />
+            <OneTimePasswordField.HiddenInput />
+          </OneTimePasswordField.Root>
+        </form>
+      );
+    }
+
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    const onAutoSubmit = vi.fn();
+    const user = userEvent.setup();
+    const { container } = render(
+      <ControlledField onSubmit={onSubmit} onAutoSubmit={onAutoSubmit} />,
+    );
+    const form = container.querySelector('form')!;
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox');
+
+    await user.click(inputs[3]!);
+    await user.keyboard('{Backspace}');
+    await act(async () => form.reset());
+    expect(getInputValues(inputs)).toBe('1,2,3,');
+
+    await user.click(inputs[3]!);
+    await user.keyboard('4');
+    expect(getInputValues(inputs)).toBe('1,2,3,4');
+    expect(onAutoSubmit).toHaveBeenCalledTimes(1);
+    expect(onAutoSubmit).toHaveBeenLastCalledWith('1234');
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('given a controlled OneTimePasswordField in a form that is reset', () => {
   afterEach(cleanup);
 

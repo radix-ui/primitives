@@ -260,6 +260,55 @@ describe('given an uncontrolled Switch whose `defaultChecked` changes', () => {
     expect(input.checked).toBe(false);
     expect(new FormData(form).get('notifications')).toBeNull();
   });
+
+  it('should keep the form value when `defaultChecked` changes after the form resets', async () => {
+    const { rerender, container } = render(<FormWithDefault defaultChecked={false} />);
+    const form = container.querySelector('form')!;
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    await act(async () => form.reset());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    rerender(<FormWithDefault defaultChecked />);
+
+    expect(screen.getByRole(SWITCH_ROLE)).toHaveAttribute('aria-checked', 'false');
+    expect(input.checked).toBe(false);
+    expect(new FormData(form).get('notifications')).toBeNull();
+  });
+});
+
+describe('given a controlled Switch in a form whose parent ignores the reset', () => {
+  afterEach(cleanup);
+
+  it('should keep the form value matching the checked state', async () => {
+    const { rerender, container } = render(
+      <form>
+        <Switch.Root
+          name="notifications"
+          aria-label="notifications"
+          checked
+          onCheckedChange={() => void 0}
+        />
+      </form>,
+    );
+    rerender(
+      <form>
+        <Switch.Root
+          name="notifications"
+          aria-label="notifications"
+          checked={false}
+          onCheckedChange={() => void 0}
+        />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    await act(async () => form.reset());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(screen.getByRole(SWITCH_ROLE)).toHaveAttribute('aria-checked', 'false');
+    expect(input.checked).toBe(false);
+    expect(new FormData(form).get('notifications')).toBeNull();
+  });
 });
 
 describe('given a controlled Switch with a `defaultChecked` in a form', () => {

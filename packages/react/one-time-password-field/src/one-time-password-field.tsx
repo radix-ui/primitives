@@ -300,9 +300,13 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
     const latestValueRef = React.useRef(value);
     latestValueRef.current = value;
 
+    // The value a form reset restores
+    const resetValueToSkipRef = React.useRef<string | null>(null);
+
     // Update function *specifically* for event handlers.
     const dispatch = React.useCallback<Dispatcher>(
       (action) => {
+        resetValueToSkipRef.current = null;
         const value = latestValueRef.current;
         switch (action.type) {
           case 'SET_CHAR': {
@@ -446,6 +450,7 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
     }, [locateForm]);
 
     const handleReset = useCallbackRef(() => {
+      resetValueToSkipRef.current = resetValue.join('');
       setValue((prevValue) =>
         prevValue.join('') === resetValue.join('') ? prevValue : resetValue,
       );
@@ -465,6 +470,12 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
       const previousValue = valueRef.current;
       valueRef.current = currentValue;
       if (previousValue === currentValue) {
+        return;
+      }
+
+      const isResetValue = resetValueToSkipRef.current === currentValue;
+      resetValueToSkipRef.current = null;
+      if (isResetValue) {
         return;
       }
 
