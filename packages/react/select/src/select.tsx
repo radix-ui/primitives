@@ -74,6 +74,7 @@ interface SelectContextValue {
   onValueNodeHasChildrenChange(hasChildren: boolean): void;
   contentId: string;
   value: string | undefined;
+  resetValue: string | undefined;
   onValueChange(value: string): void;
   hasConsumerStoppedPropagationRef: React.RefObject<boolean>;
   userSelection: SelectUserSelection | null;
@@ -218,15 +219,18 @@ function SelectProvider(props: ScopedProps<SelectProviderProps>) {
     setValue(nextValue);
   };
 
-  const initialValueRef = React.useRef(value);
+  // An uncontrolled select resets to its current `defaultValue`, like a native
+  // select
+  const [initialValue] = React.useState(value);
+  const resetValue = valueProp === undefined ? defaultValue : initialValue;
+  const handleReset = useCallbackRef(() => setValue(resetValue));
   React.useEffect(() => {
     const associatedForm = form ? trigger?.ownerDocument.getElementById(form) : trigger?.form;
     if (associatedForm instanceof HTMLFormElement) {
-      const reset = () => setValue(initialValueRef.current);
-      associatedForm.addEventListener('reset', reset);
-      return () => associatedForm.removeEventListener('reset', reset);
+      associatedForm.addEventListener('reset', handleReset);
+      return () => associatedForm.removeEventListener('reset', handleReset);
     }
-  }, [form, trigger, setValue]);
+  }, [form, trigger, handleReset]);
 
   // We set this to true by default so that events bubble to forms without JS (SSR)
   const isFormControl = trigger ? !!form || !!trigger.closest('form') : true;
@@ -264,6 +268,7 @@ function SelectProvider(props: ScopedProps<SelectProviderProps>) {
     onValueNodeHasChildrenChange: setValueNodeHasChildren,
     contentId,
     value,
+    resetValue,
     onValueChange: setValue,
     hasConsumerStoppedPropagationRef,
     userSelection,
@@ -1832,11 +1837,32 @@ const SelectBubbleInput = /* @__PURE__ */ React.forwardRef<
     const context = useSelectContext(BUBBLE_INPUT_NAME, __scopeSelect);
     const { value, onValueChange, required, disabled, name, autoComplete, form, userSelection } =
       context;
-    const { nativeOptions, nativeSelectKey } = context;
+    const { resetValue, nativeOptions, nativeSelectKey } = context;
     const ref = React.useRef<SelectBubbleInputElement>(null);
     const composedRefs = useComposedRefs(forwardedRef, ref);
     const selectValue = value ?? '';
     const prevValueRef = React.useRef(selectValue);
+
+    // React only applies `defaultValue` when the select mounts, so the option
+    // the browser restores on reset is updated here before the reset happens.
+    const handleReset = useCallbackRef(() => {
+      const select = ref.current;
+      if (!select) {
+        return;
+      }
+      const resetSelectValue = resetValue ?? '';
+      for (const option of Array.from(select.options)) {
+        option.defaultSelected = option.value === resetSelectValue;
+      }
+    });
+    React.useEffect(() => {
+      const associatedForm = ref.current?.form;
+      if (associatedForm) {
+        associatedForm.addEventListener('reset', handleReset);
+        return () => associatedForm.removeEventListener('reset', handleReset);
+      }
+    }, [form, handleReset]);
+
     // The user selection this input last accounted for, so each selection
     // notifies the form once.
     const handledUserSelectionRef = React.useRef(userSelection);
