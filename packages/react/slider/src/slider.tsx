@@ -8,6 +8,7 @@ import {
 import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
+import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useDirection } from '@radix-ui/react-direction';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
@@ -216,19 +217,24 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
     });
     const valuesBeforeSlideStartRef = React.useRef(values);
 
-    const initialValuesRef = React.useRef(values);
+    // An uncontrolled slider resets to its current `defaultValue`, like a native
+    // range input
+    const [initialValues] = React.useState(values);
+    const resetValues = value === undefined ? defaultValue : initialValues;
+    const handleReset = useCallbackRef(() => {
+      interactionRef.current = null;
+      setValues((prevValues = []) =>
+        String(prevValues) === String(resetValues) ? prevValues : resetValues,
+      );
+    });
     React.useEffect(() => {
       const associatedForm =
         form && control ? getOwnerDocument(control).getElementById(form) : control?.closest('form');
       if (isFormElement(associatedForm)) {
-        const reset = () => {
-          interactionRef.current = null;
-          setValues(initialValuesRef.current);
-        };
-        associatedForm.addEventListener('reset', reset);
-        return () => associatedForm.removeEventListener('reset', reset);
+        associatedForm.addEventListener('reset', handleReset);
+        return () => associatedForm.removeEventListener('reset', handleReset);
       }
-    }, [control, form, setValues]);
+    }, [control, form, handleReset]);
 
     function handleSlideStart(value: number, thumbIndex: number) {
       updateValues(value, thumbIndex);
