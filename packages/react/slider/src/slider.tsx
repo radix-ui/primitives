@@ -184,6 +184,10 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
     const [control, setControl] = React.useState<HTMLSpanElement | null>(null);
     const composedRefs = useComposedRefs(forwardedRef, setControl);
 
+    // Whether the pending value change should be committed once `onValueChange`
+    // has been called so that a commit always follows the change it commits.
+    const isCommitPendingRef = React.useRef(false);
+
     const [values = [], setValues] = useControllableState({
       prop: value,
       defaultProp: defaultValue,
@@ -196,6 +200,10 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
           });
         }
         onValueChange(value);
+        if (isCommitPendingRef.current) {
+          isCommitPendingRef.current = false;
+          onValueCommit(value);
+        }
       },
     });
     const valuesBeforeSlideStartRef = React.useRef(values);
@@ -270,12 +278,7 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
       const requested = getNextValues(values);
       if (requested?.hasChanged) {
         setUserRequestedValues(requested.nextValues);
-        // Updaters can run during render, so `onValueCommit` is called here
-        // rather than in `setValues`. Only keyboard interactions commit, and
-        // their render-time `values` are always current.
-        if (commit) {
-          onValueCommit(requested.nextValues);
-        }
+        isCommitPendingRef.current = commit;
       }
 
       setValues((prevValues = []) => {
