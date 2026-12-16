@@ -1,5 +1,6 @@
 ---
 '@radix-ui/react-popper': patch
+'radix-ui': patch
 ---
 
-Fixed `Popper.Anchor` positioning when `PopoverAnchor` and `PopoverTrigger` coexist as siblings or with CSS absolute positioning
+Fixed `Popover.Content` not being positioned against `Popover.Anchor` when the anchor is rendered before `Popover.Trigger`.

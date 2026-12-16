@@ -144,9 +144,14 @@ const PopperAnchor = /* @__PURE__ */ React.forwardRef<PopperAnchorElement, Poppe
     const composedRefs = useComposedRefs(forwardedRef, callbackRef);
 
     React.useEffect(() => {
-      // Consumer can anchor the popper to something that isn't
-      // a DOM node e.g. pointer position, so we override the
-      // `anchorRef` with their virtual ref in this case.
+      // Consumer can anchor the popper to something that isn't a DOM node e.g.
+      // pointer position, so we override the `anchorRef` with their virtual ref
+      // in this case.
+      //
+      // Compare against the popper's current anchor since another anchor may
+      // have claimed the popper and then unmounted.
+      //
+      // see https://github.com/radix-ui/primitives/issues/3659
       const desiredAnchor = virtualRef?.current || ref.current;
       if (context.anchorRef.current !== desiredAnchor) {
         onAnchorChange(desiredAnchor);
