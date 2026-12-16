@@ -406,6 +406,51 @@ describe('Slider', () => {
     });
   });
 
+  // Regression tests for https://github.com/radix-ui/primitives/issues/4288
+  describe('when a dragged thumb ties with another thumb', () => {
+    it('keeps moving the dragged thumb after a controlled parent separates the thumbs', () => {
+      function RangeSlider() {
+        const [value, setValue] = React.useState([100, 103]);
+        return (
+          <Slider.Root
+            data-testid="slider"
+            min={100}
+            max={110}
+            step={1}
+            value={value}
+            onValueChange={(nextValue) => {
+              // Both thumbs can't sit at the minimum, so the upper thumb is
+              // moved up a step instead.
+              const isTiedAtMinimum = nextValue.every((thumbValue) => thumbValue === 100);
+              setValue(isTiedAtMinimum ? [100, 101] : nextValue);
+            }}
+          >
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+            <Slider.Thumb />
+          </Slider.Root>
+        );
+      }
+      render(<RangeSlider />);
+
+      // With a width of 100 over the [100, 110] range, each unit of value
+      // equals 10px (e.g. 103 → 30px).
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      shimPointerCapture(slider);
+
+      // Grab the upper thumb and drag it onto the lower thumb at the minimum.
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 30 });
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 0 });
+      expect(getThumbValues()).toEqual([100, 101]);
+
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 50 });
+      expect(getThumbValues()).toEqual([100, 105]);
+    });
+  });
+
   describe('when a key press commits a value', () => {
     it('calls `onValueCommit` once per change in strict mode', async () => {
       const user = userEvent.setup();
