@@ -557,27 +557,6 @@ function useFocusOutside(
     const ownerWindow = ownerDocument.defaultView;
     let clearLastFocusedTimer: number | undefined;
 
-    const handleWindowBlur = () => {
-      if (clearLastFocusedTimer !== undefined) {
-        ownerWindow?.clearTimeout(clearLastFocusedTimer);
-        clearLastFocusedTimer = undefined;
-      }
-      lastFocusedBeforeWindowBlurRef.current = ownerDocument.activeElement;
-    };
-
-    const handleWindowFocus = () => {
-      if (!ownerWindow) {
-        lastFocusedBeforeWindowBlurRef.current = null;
-        return;
-      }
-      // Clear after the current task so focusin fired during tab/window focus
-      // restoration still matches, while subsequent in-page focus changes work normally.
-      clearLastFocusedTimer = ownerWindow.setTimeout(() => {
-        lastFocusedBeforeWindowBlurRef.current = null;
-        clearLastFocusedTimer = undefined;
-      }, 0);
-    };
-
     const handleFocus = (event: FocusEvent) => {
       if (
         event.target &&
@@ -592,15 +571,43 @@ function useFocusOutside(
     };
 
     ownerDocument.addEventListener('focusin', handleFocus);
-    ownerWindow?.addEventListener('blur', handleWindowBlur);
-    ownerWindow?.addEventListener('focus', handleWindowFocus);
+
+    if (!ownerWindow) {
+      return () => {
+        ownerDocument.removeEventListener('focusin', handleFocus);
+        lastFocusedBeforeWindowBlurRef.current = null;
+      };
+    }
+
+    const handleWindowBlur = () => {
+      if (clearLastFocusedTimer !== undefined) {
+        ownerWindow.clearTimeout(clearLastFocusedTimer);
+        clearLastFocusedTimer = undefined;
+      }
+      lastFocusedBeforeWindowBlurRef.current = ownerDocument.activeElement;
+    };
+
+    const handleWindowFocus = () => {
+      if (clearLastFocusedTimer !== undefined) {
+        ownerWindow.clearTimeout(clearLastFocusedTimer);
+      }
+      // Clear after the current task so focusin fired during tab/window focus
+      // restoration still matches, while subsequent in-page focus changes work normally.
+      clearLastFocusedTimer = ownerWindow.setTimeout(() => {
+        lastFocusedBeforeWindowBlurRef.current = null;
+        clearLastFocusedTimer = undefined;
+      }, 0);
+    };
+
+    ownerWindow.addEventListener('blur', handleWindowBlur);
+    ownerWindow.addEventListener('focus', handleWindowFocus);
 
     return () => {
       ownerDocument.removeEventListener('focusin', handleFocus);
-      ownerWindow?.removeEventListener('blur', handleWindowBlur);
-      ownerWindow?.removeEventListener('focus', handleWindowFocus);
+      ownerWindow.removeEventListener('blur', handleWindowBlur);
+      ownerWindow.removeEventListener('focus', handleWindowFocus);
       if (clearLastFocusedTimer !== undefined) {
-        ownerWindow?.clearTimeout(clearLastFocusedTimer);
+        ownerWindow.clearTimeout(clearLastFocusedTimer);
       }
       lastFocusedBeforeWindowBlurRef.current = null;
     };
