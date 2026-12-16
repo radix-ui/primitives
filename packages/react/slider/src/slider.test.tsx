@@ -499,6 +499,149 @@ describe('Slider', () => {
       expect(consoleError).not.toHaveBeenCalled();
       consoleError.mockRestore();
     });
+
+    it('calls `onValueCommit` with the new value for each arrow key press', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root defaultValue={[50]} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}{ArrowUp}{ArrowLeft}{ArrowDown}');
+
+      expect(handleValueCommit.mock.calls).toEqual([[[51]], [[52]], [[51]], [[50]]]);
+    });
+
+    it('calls `onValueCommit` with the new value for each larger step', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root defaultValue={[50]} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{PageUp}{PageDown}{Shift>}{ArrowUp}{ArrowDown}{/Shift}');
+
+      expect(handleValueCommit.mock.calls).toEqual([[[60]], [[50]], [[60]], [[50]]]);
+    });
+
+    it('calls `onValueCommit` with the new value when Home and End move the thumb', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root defaultValue={[50]} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{End}{Home}');
+
+      expect(handleValueCommit.mock.calls).toEqual([[[100]], [[0]]]);
+    });
+
+    it('calls `onValueCommit` with the new value for each key press in a controlled slider', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+
+      function ControlledSlider() {
+        const [value, setValue] = React.useState([50]);
+        return (
+          <Slider.Root value={value} onValueChange={setValue} onValueCommit={handleValueCommit}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+        );
+      }
+
+      render(<ControlledSlider />);
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}{ArrowRight}');
+
+      expect(handleValueCommit.mock.calls).toEqual([[[51]], [[52]]]);
+    });
+
+    it('does not call `onValueCommit` when a key press does not change the value', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root defaultValue={[100]} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}{PageUp}{End}');
+
+      expect(handleValueCommit).not.toHaveBeenCalled();
+    });
+
+    it('does not call `onValueCommit` when `minStepsBetweenThumbs` blocks a key press', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root
+          defaultValue={[50, 51]}
+          minStepsBetweenThumbs={1}
+          onValueCommit={handleValueCommit}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      const [firstThumb] = screen.getAllByRole('slider');
+      firstThumb!.focus();
+      await user.keyboard('{ArrowRight}');
+
+      expect(getThumbValues()).toEqual([50, 51]);
+      expect(handleValueCommit).not.toHaveBeenCalled();
+    });
+
+    it('does not call `onValueCommit` again when the thumb loses focus', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <>
+          <Slider.Root defaultValue={[50]} onValueCommit={handleValueCommit}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+          <button type="button">Next</button>
+        </>,
+      );
+
+      await user.tab();
+      await user.keyboard('{ArrowRight}');
+      await user.tab();
+
+      expect(screen.getByRole('button')).toHaveFocus();
+      expect(handleValueCommit).toHaveBeenCalledExactlyOnceWith([51]);
+    });
   });
 
   describe('when pressing an element inside a thumb', () => {
