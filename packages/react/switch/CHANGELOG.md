@@ -1,5 +1,9 @@
 # @radix-ui/react-switch
 
+## 1.4.5
+
+- Updated dependencies: `@radix-ui/react-use-size@1.1.8`
+
 ## 1.4.4
 
 - Added `src` directory to published files for sourcemap support.

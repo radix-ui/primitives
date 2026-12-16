@@ -1,5 +1,9 @@
 # @radix-ui/react-accordion
 
+## 1.3.5
+
+- Updated dependencies: `@radix-ui/react-id@1.1.7`, `@radix-ui/react-collapsible@1.2.5`
+
 ## 1.3.4
 
 - Added `src` directory to published files for sourcemap support.
