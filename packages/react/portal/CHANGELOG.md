@@ -3,8 +3,8 @@
 ## 1.3.0
 
 - Added `Portal.Provider` to set a default portal container via context.
-- Fixed a hydration error when a `Portal` is given a `container` that already exists while hydrating.
 - Fixed `Portal` re-rendering right after it mounts in React 18 and later, except during hydration.
+- Fixed a hydration error when a `Portal` is given a `container` that already exists while hydrating.
 
 ## 1.2.3
 

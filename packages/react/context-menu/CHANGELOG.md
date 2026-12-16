@@ -2,10 +2,7 @@
 
 ## 2.5.0
 
-Added a `collisionStrategy` prop to `ContextMenu.Content`. Set it to `"shift"` to keep the content on its preferred side and shift it into view on collision instead of flipping it to the opposite side (the default `"flip"` behavior).
-
-### Other updates
-
+- Added a `collisionStrategy` prop to `ContextMenu.Content` and `ContextMenu.SubContent`. Set it to `"shift"` to keep the content on its preferred side and shift it into view on collision instead of flipping it to the opposite side (the default `"flip"` behavior).
 - Updated dependencies: `@radix-ui/react-menu@2.3.0`
 
 ## 2.4.4

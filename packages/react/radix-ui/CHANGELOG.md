@@ -2,17 +2,21 @@
 
 ## 1.9.0
 
-### AccessibleIcon
+### Accessible Icon
 
 - Fixed `AccessibleIcon` throwing when its child is a lazy reference, such as an icon rendered by an async Server Component.
 
-### NavigationMenu
+### Navigation Menu
 
 - Improved `NavigationMenu` performance by avoiding unnecessary re-renders when opening and closing items.
 
-### PasswordToggleField
+### Password Toggle Field
 
 - Fixed `PasswordToggleField.Toggle` rendering with the same `id` as the input.
+
+### Popover
+
+- Fixed a non-modal `Popover` mounting focus guards, which could move focus to an invisible, non-semantic element.
 
 ### Popper
 
@@ -20,9 +24,9 @@
   - `Popover.Content`
   - `Tooltip.Content`
   - `HoverCard.Content`
-  - `DropdownMenu.Content`
-  - `ContextMenu.Content`
-  - `Menubar.Content`
+  - `DropdownMenu.Content` and `DropdownMenu.SubContent`
+  - `ContextMenu.Content` and `ContextMenu.SubContent`
+  - `Menubar.Content` and `Menubar.SubContent`
   - `Select.Content` (with `position="popper"`)
 - Improved the performance of mounting Popper-based components while they're closed.
 - Fixed a `virtualRef` anchor being lost after its component was hidden and shown again by `<Activity>`.
@@ -43,7 +47,7 @@
 
 ### Slider
 
-- Added a `thumbAlignment` prop to `Slider.Root`
+- Added a `thumbAlignment` prop to `Slider.Root`.
   - `"edge-proportional"`: Stops thumbs at the slider's edges, keeping them within its bounds. The value is proportional to the pointer's position along the slider, so a dragged thumb moves slightly less than the pointer. This is the default and matches existing behavior.
   - `"edge"`: Stops thumbs at the slider's edges like `"edge-proportional"`, while keeping the point where a thumb was grabbed under the pointer as it is dragged.
   - `"center"`: Centers thumbs on the slider's edges at the minimum and maximum values, letting them extend past the edges.
@@ -53,7 +57,7 @@
 - Fixed values being rounded off the step grid when `min` has more decimal places than `step`.
 - Fixed `onValueCommit` being called before `onValueChange` for keyboard interactions. Each key press now calls `onValueChange` and then `onValueCommit`, matching pointer interactions.
 - Fixed `minStepsBetweenThumbs` producing floating-point values or blocking valid steps when using a fractional step.
-- Fixed moving focus to a `Slider` thumb after a form reset.
+- Fixed focus moving to a `Slider` thumb after a form reset.
 - Fixed pointer presses on the track not moving stacked thumbs when `preserveThumbOrder` is enabled.
 - Fixed pressing an element inside `Slider.Thumb` moving the thumb as if the track was pressed.
 - Fixed touch drags on a `Slider` stopping after the first move in some browsers. `Slider.Root` now sets `touch-action: none` by default for non-disabled sliders.
@@ -66,7 +70,6 @@
 
 ### Other updates
 
-- Fixed non-modal popover components mounting focus guards, which could move focus to an invisible, non-semantic element.
 - Fixed `Presence` re-rendering right after it mounts while not present.
 - Fixed `useId` scheduling a redundant update after mount in React 18 and later.
 

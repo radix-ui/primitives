@@ -2,8 +2,8 @@
 
 ## 1.1.8
 
-- Fixed `useSize` triggering a re-render when the element's width and height are unchanged.
 - Added a `Size` type export.
+- Fixed `useSize` triggering a re-render when the element's width and height are unchanged.
 
 ## 1.1.7
 

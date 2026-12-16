@@ -2,10 +2,7 @@
 
 ## 1.3.0
 
-Added a `collisionStrategy` prop to `HoverCard.Content`. Set it to `"shift"` to keep the content on its preferred side and shift it into view on collision instead of flipping it to the opposite side (the default `"flip"` behavior).
-
-### Other updates
-
+- Added a `collisionStrategy` prop to `HoverCard.Content`. Set it to `"shift"` to keep the content on its preferred side and shift it into view on collision instead of flipping it to the opposite side (the default `"flip"` behavior).
 - Updated dependencies: `@radix-ui/react-portal@1.3.0`, `@radix-ui/react-popper@1.5.0`, `@radix-ui/react-presence@1.1.14`
 
 ## 1.2.4
