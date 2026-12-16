@@ -158,8 +158,6 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   const [isPresent, setIsPresent] = React.useState(present);
   const ref = React.useRef<CollapsibleContentImplElement>(null);
   const composedRefs = useComposedRefs(forwardedRef, ref);
-  // `undefined` until measured, so the variables are only set from a real
-  // measurement, which may legitimately be `0` (e.g. empty content).
   const heightRef = React.useRef<number | undefined>(undefined);
   const height = heightRef.current;
   const widthRef = React.useRef<number | undefined>(undefined);
