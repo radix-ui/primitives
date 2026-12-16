@@ -212,6 +212,34 @@ describe('given a closed Popover', () => {
   });
 });
 
+describe('given a modal Popover containing a nested Popover', () => {
+  afterEach(cleanupModal);
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4380
+  it('does not hide the nested Popover when both open in the same update', async () => {
+    render(
+      <Popover.Root defaultOpen modal>
+        <Popover.Trigger>outer trigger</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content data-testid="outer-content">
+            <Popover.Root open>
+              <Popover.Anchor>inner anchor</Popover.Anchor>
+              <Popover.Portal>
+                <Popover.Content data-testid="inner-content">inner</Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+
+    expect(screen.getByTestId('inner-content').closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.getByTestId('outer-content').closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.getByText('outer trigger').closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+});
+
 describe('given a Popover with a custom anchor', () => {
   afterEach(() => {
     cleanupModal();

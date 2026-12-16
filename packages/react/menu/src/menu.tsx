@@ -15,7 +15,11 @@ import {
 import { useId } from '@radix-ui/react-id';
 import * as PopperPrimitive from '@radix-ui/react-popper';
 import { createPopperScope } from '@radix-ui/react-popper';
-import { Portal as PortalPrimitive } from '@radix-ui/react-portal';
+import {
+  Portal as PortalPrimitive,
+  unstable_PortalRegistryProvider as PortalRegistryProvider,
+  unstable_usePortalRegistry as usePortalRegistry,
+} from '@radix-ui/react-portal';
 import { Presence } from '@radix-ui/react-presence';
 import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitive';
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
@@ -281,36 +285,40 @@ const MenuRootContentModal = /* @__PURE__ */ React.forwardRef<
     const context = useMenuContext(CONTENT_NAME, props.__scopeMenu);
     const ref = React.useRef<MenuRootContentTypeElement>(null);
     const composedRefs = useComposedRefs(forwardedRef, ref);
+    const portalRegistry = usePortalRegistry();
 
-    // Hide everything from ARIA except the `MenuContent`
+    // Hide everything from ARIA except the `MenuContent` and layers portalled
+    // from within it
     React.useEffect(() => {
       const content = ref.current;
       if (content) {
         const ownerDocument = content.ownerDocument;
-        return hideOthers(new Set([content]), ownerDocument.body);
+        return hideOthers(new Set([content, ...portalRegistry.elements]), ownerDocument.body);
       }
-    }, []);
+    }, [portalRegistry]);
 
     return (
-      <MenuContentImpl
-        {...props}
-        ref={composedRefs}
-        // we make sure we're not trapping once it's been closed
-        // (closed !== unmounted when animating out)
-        trapFocus={context.open}
-        // make sure to only disable pointer events when open
-        // this avoids blocking interactions while animating out
-        disableOutsidePointerEvents={context.open}
-        disableOutsideScroll
-        // When focus is trapped, a `focusout` event may still happen.
-        // We make sure we don't trigger our `onDismiss` in such case.
-        onFocusOutside={composeEventHandlers(
-          props.onFocusOutside,
-          (event) => event.preventDefault(),
-          { checkForDefaultPrevented: false },
-        )}
-        onDismiss={() => context.onOpenChange(false)}
-      />
+      <PortalRegistryProvider registry={portalRegistry}>
+        <MenuContentImpl
+          {...props}
+          ref={composedRefs}
+          // we make sure we're not trapping once it's been closed
+          // (closed !== unmounted when animating out)
+          trapFocus={context.open}
+          // make sure to only disable pointer events when open
+          // this avoids blocking interactions while animating out
+          disableOutsidePointerEvents={context.open}
+          disableOutsideScroll
+          // When focus is trapped, a `focusout` event may still happen.
+          // We make sure we don't trigger our `onDismiss` in such case.
+          onFocusOutside={composeEventHandlers(
+            props.onFocusOutside,
+            (event) => event.preventDefault(),
+            { checkForDefaultPrevented: false },
+          )}
+          onDismiss={() => context.onOpenChange(false)}
+        />
+      </PortalRegistryProvider>
     );
   },
 );

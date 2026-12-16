@@ -137,6 +137,140 @@ describe('Portal.Root', () => {
   });
 });
 
+describe('usePortalRegistry', () => {
+  afterEach(cleanup);
+
+  it('makes nested portals available in effects of the same commit', () => {
+    let elementsInEffect: Element[] = [];
+
+    function Layer({ children }: { children: React.ReactNode }) {
+      const registry = Portal.usePortalRegistry();
+      React.useEffect(() => {
+        elementsInEffect = [...registry.elements];
+      }, [registry]);
+      return (
+        <Portal.PortalRegistryProvider registry={registry}>
+          {children}
+        </Portal.PortalRegistryProvider>
+      );
+    }
+
+    render(
+      <Layer>
+        <Portal.Root data-testid="nested-portal" />
+      </Layer>,
+    );
+
+    expect(elementsInEffect).toEqual([screen.getByTestId('nested-portal')]);
+  });
+
+  it('does not register portals outside of the provider', () => {
+    let registry: Portal.PortalRegistry | undefined;
+
+    function Layer({ children }: { children: React.ReactNode }) {
+      registry = Portal.usePortalRegistry();
+      return (
+        <Portal.PortalRegistryProvider registry={registry}>
+          {children}
+        </Portal.PortalRegistryProvider>
+      );
+    }
+
+    render(
+      <>
+        <Portal.Root data-testid="outside-portal" />
+        <Layer>
+          <Portal.Root data-testid="nested-portal" />
+        </Layer>
+      </>,
+    );
+
+    expect([...registry!.elements]).toEqual([screen.getByTestId('nested-portal')]);
+  });
+
+  it('registers portals with every ancestor registry', () => {
+    const registries: Record<string, Portal.PortalRegistry> = {};
+
+    function Layer({ name, children }: { name: string; children?: React.ReactNode }) {
+      const registry = Portal.usePortalRegistry();
+      registries[name] = registry;
+      return (
+        <Portal.PortalRegistryProvider registry={registry}>
+          {children}
+        </Portal.PortalRegistryProvider>
+      );
+    }
+
+    render(
+      <Layer name="outer">
+        <Portal.Root data-testid="outer-portal">
+          <Layer name="inner">
+            <Portal.Root data-testid="inner-portal" />
+          </Layer>
+        </Portal.Root>
+      </Layer>,
+    );
+
+    const outerPortal = screen.getByTestId('outer-portal');
+    const innerPortal = screen.getByTestId('inner-portal');
+    expect(registries.outer!.elements).toEqual(new Set([outerPortal, innerPortal]));
+    expect(registries.inner!.elements).toEqual(new Set([innerPortal]));
+  });
+
+  it('removes portals from every ancestor registry when they unmount', () => {
+    const registries: Record<string, Portal.PortalRegistry> = {};
+
+    function Layer({ name, children }: { name: string; children?: React.ReactNode }) {
+      const registry = Portal.usePortalRegistry();
+      registries[name] = registry;
+      return (
+        <Portal.PortalRegistryProvider registry={registry}>
+          {children}
+        </Portal.PortalRegistryProvider>
+      );
+    }
+
+    function App({ showInnerPortal }: { showInnerPortal: boolean }) {
+      return (
+        <Layer name="outer">
+          <Layer name="inner">{showInnerPortal ? <Portal.Root /> : null}</Layer>
+        </Layer>
+      );
+    }
+
+    const { rerender } = render(<App showInnerPortal />);
+    expect(registries.outer!.elements.size).toBe(1);
+    expect(registries.inner!.elements.size).toBe(1);
+
+    rerender(<App showInnerPortal={false} />);
+    expect(registries.outer!.elements.size).toBe(0);
+    expect(registries.inner!.elements.size).toBe(0);
+  });
+
+  it('registers the child element when `asChild` is set', () => {
+    let registry: Portal.PortalRegistry | undefined;
+
+    function Layer({ children }: { children: React.ReactNode }) {
+      registry = Portal.usePortalRegistry();
+      return (
+        <Portal.PortalRegistryProvider registry={registry}>
+          {children}
+        </Portal.PortalRegistryProvider>
+      );
+    }
+
+    render(
+      <Layer>
+        <Portal.Root asChild>
+          <section data-testid="child" />
+        </Portal.Root>
+      </Layer>,
+    );
+
+    expect([...registry!.elements]).toEqual([screen.getByTestId('child')]);
+  });
+});
+
 describe('Portal.Provider', () => {
   afterEach(cleanup);
 

@@ -806,6 +806,101 @@ describe('given a Dialog inside a `Portal.Provider`', () => {
   });
 });
 
+describe('given a modal Dialog containing a nested Portal', () => {
+  afterEach(cleanupModal);
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4380
+  it('does not hide the nested Portal when both open in the same update', () => {
+    function DialogWithNestedPortal() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            {OPEN_TEXT}
+          </button>
+          <Dialog.Root open={open}>
+            <Dialog.Portal>
+              <Dialog.Content data-testid="content">
+                <Dialog.Title>{TITLE_TEXT}</Dialog.Title>
+                {open ? (
+                  <Portal.Root data-testid="nested-portal">
+                    <button type="button">nested</button>
+                  </Portal.Root>
+                ) : null}
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+        </>
+      );
+    }
+
+    render(<DialogWithNestedPortal />);
+    fireEvent.click(screen.getByText(OPEN_TEXT));
+
+    expect(screen.getByTestId('nested-portal').closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.getByTestId('content').closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.getByText(OPEN_TEXT).closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it('does not hide a Portal nested inside another nested Portal', () => {
+    render(
+      <Dialog.Root defaultOpen>
+        <Dialog.Portal>
+          <Dialog.Content>
+            <Dialog.Title>{TITLE_TEXT}</Dialog.Title>
+            <Portal.Root>
+              <Portal.Root data-testid="deeply-nested-portal" />
+            </Portal.Root>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>,
+    );
+
+    expect(screen.getByTestId('deeply-nested-portal').closest('[aria-hidden="true"]')).toBeNull();
+  });
+
+  it('hides a Portal outside of the Dialog that opens in the same update', () => {
+    render(
+      <>
+        <Portal.Root data-testid="outside-portal" />
+        <Dialog.Root defaultOpen>
+          <Dialog.Portal>
+            <Dialog.Content>
+              <Dialog.Title>{TITLE_TEXT}</Dialog.Title>
+              <Portal.Root data-testid="nested-portal" />
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </>,
+    );
+
+    expect(screen.getByTestId('outside-portal')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByTestId('nested-portal').closest('[aria-hidden="true"]')).toBeNull();
+  });
+
+  it('hides the Dialog content behind a nested modal Dialog that opens in the same update', () => {
+    render(
+      <Dialog.Root defaultOpen>
+        <Dialog.Portal>
+          <Dialog.Content data-testid="outer-content">
+            <Dialog.Title>outer</Dialog.Title>
+            <Dialog.Root defaultOpen>
+              <Dialog.Portal>
+                <Dialog.Content data-testid="inner-content">
+                  <Dialog.Title>inner</Dialog.Title>
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>,
+    );
+
+    expect(screen.getByTestId('inner-content').closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.getByTestId('outer-content').closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+});
+
 describe('Dialog.Trigger', () => {
   afterEach(cleanupModal);
 
