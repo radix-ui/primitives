@@ -315,7 +315,9 @@ describe('Checkbox', () => {
     }
 
     it('should keep the `defaultChecked` saved by the action after the form resets', async () => {
-      render(<ActionForm />);
+      const { container } = render(<ActionForm />);
+      const form = container.querySelector('form')!;
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
 
       const checkbox = screen.getByRole(CHECKBOX_ROLE);
       await act(async () => fireEvent.click(checkbox));
@@ -324,14 +326,36 @@ describe('Checkbox', () => {
 
       expect(checkbox).toHaveAttribute('aria-checked', 'true');
       expect(screen.getByTestId(INDICATOR_TEST_ID)).toBeInTheDocument();
+      expect(input.checked).toBe(true);
+      expect(new FormData(form).get('accept')).toBe('on');
+    });
+
+    it('should keep the `defaultChecked` saved by each action after the form resets', async () => {
+      const { container } = render(<ActionForm />);
+      const form = container.querySelector('form')!;
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+      const checkbox = screen.getByRole(CHECKBOX_ROLE);
+      await act(async () => fireEvent.click(checkbox));
+      await act(async () => fireEvent.click(screen.getByText('Save')));
+      await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('true'));
+
+      await act(async () => fireEvent.click(checkbox));
+      await act(async () => fireEvent.click(screen.getByText('Save')));
+      await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('false'));
+
+      expect(checkbox).toHaveAttribute('aria-checked', 'false');
+      expect(screen.queryByTestId(INDICATOR_TEST_ID)).not.toBeInTheDocument();
+      expect(input.checked).toBe(false);
+      expect(new FormData(form).get('accept')).toBeNull();
     });
   });
 
   describe('given an uncontrolled Checkbox whose `defaultChecked` changes', () => {
-    function FormWithDefault({ defaultChecked }: { defaultChecked: boolean }) {
+    function FormWithDefault({ defaultChecked }: { defaultChecked?: boolean }) {
       return (
         <form>
-          <Checkbox.Root aria-label="basic checkbox" defaultChecked={defaultChecked}>
+          <Checkbox.Root name="accept" aria-label="basic checkbox" defaultChecked={defaultChecked}>
             <Checkbox.Indicator data-testid={INDICATOR_TEST_ID} />
           </Checkbox.Root>
         </form>
@@ -341,12 +365,47 @@ describe('Checkbox', () => {
     it('should reset to the current `defaultChecked`', async () => {
       const { rerender, container } = render(<FormWithDefault defaultChecked={false} />);
       rerender(<FormWithDefault defaultChecked />);
+      const form = container.querySelector('form')!;
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
 
       const checkbox = screen.getByRole(CHECKBOX_ROLE);
       expect(checkbox).toHaveAttribute('aria-checked', 'false');
 
-      await act(async () => container.querySelector('form')!.reset());
+      await act(async () => form.reset());
       expect(checkbox).toHaveAttribute('aria-checked', 'true');
+      expect(input.checked).toBe(true);
+      expect(new FormData(form).get('accept')).toBe('on');
+    });
+
+    it('should reset to unchecked when `defaultChecked` is removed', async () => {
+      const { rerender, container } = render(<FormWithDefault defaultChecked />);
+      rerender(<FormWithDefault />);
+      const form = container.querySelector('form')!;
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+      const checkbox = screen.getByRole(CHECKBOX_ROLE);
+      expect(checkbox).toHaveAttribute('aria-checked', 'true');
+
+      await act(async () => form.reset());
+      expect(checkbox).toHaveAttribute('aria-checked', 'false');
+      expect(input.checked).toBe(false);
+      expect(new FormData(form).get('accept')).toBeNull();
+    });
+
+    it('should reset the form value to unchecked when `defaultChecked` is removed after the user unchecks it', async () => {
+      const { rerender, container } = render(<FormWithDefault defaultChecked />);
+      const form = container.querySelector('form')!;
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+      const checkbox = screen.getByRole(CHECKBOX_ROLE);
+      await act(async () => fireEvent.click(checkbox));
+      rerender(<FormWithDefault />);
+      expect(checkbox).toHaveAttribute('aria-checked', 'false');
+
+      await act(async () => form.reset());
+      expect(checkbox).toHaveAttribute('aria-checked', 'false');
+      expect(input.checked).toBe(false);
+      expect(new FormData(form).get('accept')).toBeNull();
     });
   });
 
@@ -356,6 +415,7 @@ describe('Checkbox', () => {
       const { rerender, container } = render(
         <form>
           <Checkbox.Root
+            name="accept"
             aria-label="basic checkbox"
             checked={false}
             onCheckedChange={onCheckedChange}
@@ -364,12 +424,42 @@ describe('Checkbox', () => {
       );
       rerender(
         <form>
-          <Checkbox.Root aria-label="basic checkbox" checked onCheckedChange={onCheckedChange} />
+          <Checkbox.Root
+            name="accept"
+            aria-label="basic checkbox"
+            checked
+            onCheckedChange={onCheckedChange}
+          />
         </form>,
       );
+      const form = container.querySelector('form')!;
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
 
-      await act(async () => container.querySelector('form')!.reset());
+      await act(async () => form.reset());
       expect(onCheckedChange).toHaveBeenLastCalledWith(false);
+      expect(input.checked).toBe(false);
+      expect(new FormData(form).get('accept')).toBeNull();
+    });
+
+    it('should reset the form value to the checked state it was rendered with first when `defaultChecked` is also set', async () => {
+      const { container } = render(
+        <form>
+          <Checkbox.Root
+            name="accept"
+            aria-label="basic checkbox"
+            checked={false}
+            defaultChecked
+            onCheckedChange={() => void 0}
+          />
+        </form>,
+      );
+      const form = container.querySelector('form')!;
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+      await act(async () => form.reset());
+      expect(screen.getByRole(CHECKBOX_ROLE)).toHaveAttribute('aria-checked', 'false');
+      expect(input.checked).toBe(false);
+      expect(new FormData(form).get('accept')).toBeNull();
     });
   });
 
