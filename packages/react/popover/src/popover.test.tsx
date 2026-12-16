@@ -212,6 +212,112 @@ describe('given a closed Popover', () => {
   });
 });
 
+describe('given a Popover with a custom anchor', () => {
+  afterEach(() => {
+    cleanupModal();
+    vi.restoreAllMocks();
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/3659
+  it('positions the content against an anchor rendered before the trigger', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        if (this.dataset.testid === 'anchor') {
+          return DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 });
+        }
+        if (this.dataset.testid === 'trigger') {
+          return DOMRect.fromRect({ x: 300, y: 200, width: 60, height: 30 });
+        }
+        return DOMRect.fromRect();
+      },
+    );
+    render(
+      <Popover.Root>
+        <Popover.Anchor data-testid="anchor">Anchor</Popover.Anchor>
+        <Popover.Trigger data-testid="trigger">{TRIGGER_TEXT}</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content avoidCollisions={false}>{CONTENT_TEXT}</Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    await act(async () => {});
+
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/3659
+  it('positions the content against an anchor rendered before the trigger when open by default', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        if (this.dataset.testid === 'anchor') {
+          return DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 });
+        }
+        if (this.dataset.testid === 'trigger') {
+          return DOMRect.fromRect({ x: 300, y: 200, width: 60, height: 30 });
+        }
+        return DOMRect.fromRect();
+      },
+    );
+    render(
+      <Popover.Root defaultOpen>
+        <Popover.Anchor data-testid="anchor">Anchor</Popover.Anchor>
+        <Popover.Trigger data-testid="trigger">{TRIGGER_TEXT}</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content avoidCollisions={false}>{CONTENT_TEXT}</Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+  });
+
+  it('moves the content back to the trigger when the anchor unmounts', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        if (this.dataset.testid === 'anchor') {
+          return DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 });
+        }
+        if (this.dataset.testid === 'trigger') {
+          return DOMRect.fromRect({ x: 300, y: 200, width: 60, height: 30 });
+        }
+        return DOMRect.fromRect();
+      },
+    );
+    function Test() {
+      const [hasAnchor, setHasAnchor] = React.useState(true);
+      return (
+        <Popover.Root defaultOpen>
+          {hasAnchor ? <Popover.Anchor data-testid="anchor">Anchor</Popover.Anchor> : null}
+          <Popover.Trigger data-testid="trigger">{TRIGGER_TEXT}</Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content avoidCollisions={false}>
+              {CONTENT_TEXT}
+              <button onClick={() => setHasAnchor(false)}>remove anchor</button>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      );
+    }
+    render(<Test />);
+    await act(async () => {});
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('remove anchor'));
+    });
+    await act(async () => {});
+
+    expect(wrapper?.style.transform).toBe('translate(330px, 230px)');
+  });
+});
+
 describe('Popover.Anchor', () => {
   afterEach(cleanupModal);
 
