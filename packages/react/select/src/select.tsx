@@ -1855,13 +1855,33 @@ const SelectBubbleInput = /* @__PURE__ */ React.forwardRef<
         option.defaultSelected = option.value === resetSelectValue;
       }
     });
+
+    // The browser resets the select after all `reset` listeners run, which can
+    // be after React renders the reset, or when a controlled parent ignores
+    // it. The select is re-synced once the reset is done.
+    const syncAfterReset = useCallbackRef(() => {
+      const select = ref.current;
+      if (select) {
+        select.value = selectValue;
+      }
+    });
     React.useEffect(() => {
       const associatedForm = ref.current?.form;
-      if (associatedForm) {
-        associatedForm.addEventListener('reset', handleReset);
-        return () => associatedForm.removeEventListener('reset', handleReset);
+      if (!associatedForm) {
+        return;
       }
-    }, [form, handleReset]);
+      let timerId: number | undefined;
+      const resetSelect = () => {
+        handleReset();
+        window.clearTimeout(timerId);
+        timerId = window.setTimeout(syncAfterReset);
+      };
+      associatedForm.addEventListener('reset', resetSelect);
+      return () => {
+        associatedForm.removeEventListener('reset', resetSelect);
+        window.clearTimeout(timerId);
+      };
+    }, [form, handleReset, syncAfterReset]);
 
     // The user selection this input last accounted for, so each selection
     // notifies the form once.
