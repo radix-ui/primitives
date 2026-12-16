@@ -1451,6 +1451,9 @@ importers:
       '@radix-ui/react-roving-focus':
         specifier: workspace:*
         version: link:../roving-focus
+      '@radix-ui/react-use-callback-ref':
+        specifier: workspace:*
+        version: link:../use-callback-ref
       '@radix-ui/react-use-controllable-state':
         specifier: workspace:*
         version: link:../use-controllable-state
@@ -1813,6 +1816,9 @@ importers:
       '@radix-ui/react-roving-focus':
         specifier: workspace:*
         version: link:../roving-focus
+      '@radix-ui/react-use-callback-ref':
+        specifier: workspace:*
+        version: link:../use-callback-ref
       '@radix-ui/react-use-controllable-state':
         specifier: workspace:*
         version: link:../use-controllable-state
@@ -2284,6 +2290,9 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
+      '@radix-ui/react-use-callback-ref':
+        specifier: workspace:*
+        version: link:../use-callback-ref
       '@radix-ui/react-use-controllable-state':
         specifier: workspace:*
         version: link:../use-controllable-state
@@ -2364,6 +2373,9 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
+      '@radix-ui/react-use-callback-ref':
+        specifier: workspace:*
+        version: link:../use-callback-ref
       '@radix-ui/react-use-controllable-state':
         specifier: workspace:*
         version: link:../use-controllable-state
