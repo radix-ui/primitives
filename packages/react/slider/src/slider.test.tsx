@@ -644,6 +644,72 @@ describe('Slider', () => {
     });
   });
 
+  describe('when a key press changes the value', () => {
+    it('calls `onValueCommit` after `onValueChange` in an uncontrolled slider', async () => {
+      const user = userEvent.setup();
+      const calls: { callback: string; value: number[] }[] = [];
+      render(
+        <Slider.Root
+          defaultValue={[50]}
+          onValueChange={(value) => calls.push({ callback: 'onValueChange', value })}
+          onValueCommit={(value) => calls.push({ callback: 'onValueCommit', value })}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}{End}');
+
+      expect(calls).toEqual([
+        { callback: 'onValueChange', value: [51] },
+        { callback: 'onValueCommit', value: [51] },
+        { callback: 'onValueChange', value: [100] },
+        { callback: 'onValueCommit', value: [100] },
+      ]);
+    });
+
+    it('calls `onValueCommit` after `onValueChange` in a controlled slider', async () => {
+      const user = userEvent.setup();
+      const calls: { callback: string; value: number[] }[] = [];
+
+      function ControlledSlider() {
+        const [value, setValue] = React.useState([50]);
+        return (
+          <Slider.Root
+            value={value}
+            onValueChange={(nextValue) => {
+              calls.push({ callback: 'onValueChange', value: nextValue });
+              setValue(nextValue);
+            }}
+            onValueCommit={(nextValue) =>
+              calls.push({ callback: 'onValueCommit', value: nextValue })
+            }
+          >
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+        );
+      }
+
+      render(<ControlledSlider />);
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}{End}');
+
+      expect(calls).toEqual([
+        { callback: 'onValueChange', value: [51] },
+        { callback: 'onValueCommit', value: [51] },
+        { callback: 'onValueChange', value: [100] },
+        { callback: 'onValueCommit', value: [100] },
+      ]);
+    });
+  });
+
   describe('when pressing an element inside a thumb', () => {
     it('focuses the thumb without moving it', () => {
       const handleValueCommit = vi.fn();
