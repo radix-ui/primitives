@@ -1873,6 +1873,9 @@ const SelectBubbleInput = /* @__PURE__ */ React.forwardRef<
       let timerId: number | undefined;
       const resetSelect = () => {
         handleReset();
+        // A script's `form.reset()` is done by the next microtask, but a reset
+        // by the user is only done after each listener's microtasks run
+        queueMicrotask(syncAfterReset);
         window.clearTimeout(timerId);
         timerId = window.setTimeout(syncAfterReset);
       };

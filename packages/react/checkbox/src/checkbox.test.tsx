@@ -356,6 +356,159 @@ describe('Checkbox', () => {
       expect(input.checked).toBe(true);
       expect(new FormData(form).get('accept')).toBe('on');
     });
+
+    it('should restore its `defaultChecked` value when an external form in a shadow root is reset', async () => {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const shadowRoot = host.attachShadow({ mode: 'open' });
+      const container = document.createElement('div');
+      shadowRoot.appendChild(container);
+      render(
+        <>
+          <form id="checkbox-reset-form" />
+          <Checkbox.Root
+            name="accept"
+            aria-label="basic checkbox"
+            form="checkbox-reset-form"
+            defaultChecked
+          />
+        </>,
+        { container },
+      );
+      const form = shadowRoot.querySelector('form')!;
+      const input = shadowRoot.querySelector('input[type="checkbox"]') as HTMLInputElement;
+      const checkbox = shadowRoot.querySelector('[role="checkbox"]')!;
+
+      await act(async () => fireEvent.click(checkbox));
+      expect(checkbox).toHaveAttribute('aria-checked', 'false');
+
+      await act(async () => form.reset());
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+      expect(checkbox).toHaveAttribute('aria-checked', 'true');
+      expect(input.checked).toBe(true);
+      expect(new FormData(form).get('accept')).toBe('on');
+      cleanup();
+      host.remove();
+    });
+  });
+
+  describe('given an uncontrolled Checkbox in a form inside an iframe', () => {
+    it('should restore its `defaultChecked` value when the form is reset', async () => {
+      const iframe = document.createElement('iframe');
+      document.body.appendChild(iframe);
+      const iframeDocument = iframe.contentDocument!;
+      const container = iframeDocument.createElement('div');
+      iframeDocument.body.appendChild(container);
+      render(
+        <form>
+          <Checkbox.Root name="accept" aria-label="basic checkbox" defaultChecked />
+        </form>,
+        { container },
+      );
+      const form = iframeDocument.querySelector('form')!;
+      const input = iframeDocument.querySelector('input[type="checkbox"]') as HTMLInputElement;
+      const checkbox = iframeDocument.querySelector('[role="checkbox"]')!;
+
+      await act(async () => fireEvent.click(checkbox));
+      expect(checkbox).toHaveAttribute('aria-checked', 'false');
+
+      await act(async () => form.reset());
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+      expect(checkbox).toHaveAttribute('aria-checked', 'true');
+      expect(input.checked).toBe(true);
+      expect(new FormData(form).get('accept')).toBe('on');
+      cleanup();
+      iframe.remove();
+    });
+  });
+
+  describe('given an uncontrolled Checkbox that is associated with a form after it is checked', () => {
+    function LateFormCheckbox() {
+      const [form, setForm] = React.useState<string | undefined>(undefined);
+      return (
+        <>
+          <form id="late-checkbox-form" />
+          <Checkbox.Root name="accept" aria-label="basic checkbox" form={form} />
+          <button type="button" onClick={() => setForm('late-checkbox-form')}>
+            Associate
+          </button>
+        </>
+      );
+    }
+
+    it('should include its checked state in the form value', async () => {
+      const { container } = render(<LateFormCheckbox />);
+      const form = container.querySelector('form')!;
+
+      await act(async () => fireEvent.click(screen.getByRole(CHECKBOX_ROLE)));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Associate' })));
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+      expect(screen.getByRole(CHECKBOX_ROLE)).toHaveAttribute('aria-checked', 'true');
+      expect(input.checked).toBe(true);
+      expect(new FormData(form).get('accept')).toBe('on');
+    });
+
+    it('should reset to unchecked', async () => {
+      const { container } = render(<LateFormCheckbox />);
+      const form = container.querySelector('form')!;
+
+      await act(async () => fireEvent.click(screen.getByRole(CHECKBOX_ROLE)));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Associate' })));
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+      await act(async () => form.reset());
+      expect(screen.getByRole(CHECKBOX_ROLE)).toHaveAttribute('aria-checked', 'false');
+      expect(input.checked).toBe(false);
+      expect(new FormData(form).get('accept')).toBeNull();
+    });
+  });
+
+  describe('given a controlled Checkbox that is associated with a form after it is checked', () => {
+    function LateFormCheckbox() {
+      const [form, setForm] = React.useState<string | undefined>(undefined);
+      const [checked, setChecked] = React.useState<Checkbox.CheckedState>(false);
+      return (
+        <>
+          <form id="late-checkbox-form" />
+          <Checkbox.Root
+            name="accept"
+            aria-label="basic checkbox"
+            form={form}
+            checked={checked}
+            onCheckedChange={setChecked}
+          />
+          <button type="button" onClick={() => setForm('late-checkbox-form')}>
+            Associate
+          </button>
+        </>
+      );
+    }
+
+    it('should include its checked state in the form value', async () => {
+      const { container } = render(<LateFormCheckbox />);
+      const form = container.querySelector('form')!;
+
+      await act(async () => fireEvent.click(screen.getByRole(CHECKBOX_ROLE)));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Associate' })));
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+      expect(screen.getByRole(CHECKBOX_ROLE)).toHaveAttribute('aria-checked', 'true');
+      expect(input.checked).toBe(true);
+      expect(new FormData(form).get('accept')).toBe('on');
+    });
+
+    it('should reset to the checked state it was rendered with first', async () => {
+      const { container } = render(<LateFormCheckbox />);
+      const form = container.querySelector('form')!;
+
+      await act(async () => fireEvent.click(screen.getByRole(CHECKBOX_ROLE)));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Associate' })));
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+      await act(async () => form.reset());
+      expect(screen.getByRole(CHECKBOX_ROLE)).toHaveAttribute('aria-checked', 'false');
+      expect(input.checked).toBe(false);
+      expect(new FormData(form).get('accept')).toBeNull();
+    });
   });
 
   describe('given an uncontrolled Checkbox in a form with an action', () => {
@@ -543,6 +696,38 @@ describe('Checkbox', () => {
       expect(screen.getByRole(CHECKBOX_ROLE)).toHaveAttribute('aria-checked', 'false');
       expect(input.checked).toBe(false);
       expect(new FormData(form).get('accept')).toBeNull();
+    });
+
+    it('should match the checked state as soon as the code that resets the form finishes when the parent ignores the reset', async () => {
+      const { rerender, container } = render(
+        <form>
+          <Checkbox.Root
+            name="accept"
+            aria-label="basic checkbox"
+            checked
+            onCheckedChange={() => void 0}
+          />
+        </form>,
+      );
+      rerender(
+        <form>
+          <Checkbox.Root
+            name="accept"
+            aria-label="basic checkbox"
+            checked={false}
+            onCheckedChange={() => void 0}
+          />
+        </form>,
+      );
+      const form = container.querySelector('form')!;
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+      await act(async () => {
+        form.reset();
+        await Promise.resolve();
+        expect(input.checked).toBe(false);
+        expect(new FormData(form).get('accept')).toBeNull();
+      });
     });
 
     it('should reset the form value to the checked state it was rendered with first when `defaultChecked` is also set', async () => {

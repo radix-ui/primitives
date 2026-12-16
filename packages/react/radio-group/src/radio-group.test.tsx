@@ -946,6 +946,84 @@ describe('RadioGroup', () => {
       expect(inputs[1]!.checked).toBe(true);
       expect(new FormData(form).get('pet')).toBe('2');
     });
+
+    it('should match the selection as soon as the code that resets the form finishes', async () => {
+      const { rerender, container } = render(
+        <form>
+          <ClassicRadioGroup name="pet" value="1" onValueChange={() => void 0} />
+        </form>,
+      );
+      rerender(
+        <form>
+          <ClassicRadioGroup name="pet" value="2" onValueChange={() => void 0} />
+        </form>,
+      );
+      const form = container.querySelector('form')!;
+      const inputs = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+
+      await act(async () => {
+        form.reset();
+        await Promise.resolve();
+        expect(inputs[0]!.checked).toBe(false);
+        expect(inputs[1]!.checked).toBe(true);
+        expect(new FormData(form).get('pet')).toBe('2');
+      });
+    });
+  });
+
+  describe('given a RadioGroup in a form whose default item mounts after another item is selected', () => {
+    function ShippingForm(props: { isStandardShown: boolean }) {
+      return (
+        <form>
+          <RadioGroup.Root aria-label="shipping" name="shipping" defaultValue="standard">
+            <RadioGroup.Item value="express" aria-label="express" />
+            {props.isStandardShown && <RadioGroup.Item value="standard" aria-label="standard" />}
+          </RadioGroup.Root>
+        </form>
+      );
+    }
+
+    it('should keep the form value matching the selection', async () => {
+      const { rerender, container } = render(<ShippingForm isStandardShown={false} />);
+      const form = container.querySelector('form')!;
+
+      await act(async () => fireEvent.click(screen.getByRole(RADIO_ROLE, { name: 'express' })));
+      rerender(<ShippingForm isStandardShown />);
+      const inputs = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+      expect(screen.getByRole(RADIO_ROLE, { name: 'express' })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      expect(screen.getByRole(RADIO_ROLE, { name: 'standard' })).toHaveAttribute(
+        'aria-checked',
+        'false',
+      );
+      expect(inputs[0]!.checked).toBe(true);
+      expect(inputs[1]!.checked).toBe(false);
+      expect(new FormData(form).get('shipping')).toBe('express');
+    });
+
+    it('should reset to the default item', async () => {
+      const { rerender, container } = render(<ShippingForm isStandardShown={false} />);
+      const form = container.querySelector('form')!;
+
+      await act(async () => fireEvent.click(screen.getByRole(RADIO_ROLE, { name: 'express' })));
+      rerender(<ShippingForm isStandardShown />);
+      const inputs = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+
+      await act(async () => form.reset());
+      expect(screen.getByRole(RADIO_ROLE, { name: 'express' })).toHaveAttribute(
+        'aria-checked',
+        'false',
+      );
+      expect(screen.getByRole(RADIO_ROLE, { name: 'standard' })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      expect(inputs[0]!.checked).toBe(false);
+      expect(inputs[1]!.checked).toBe(true);
+      expect(new FormData(form).get('shipping')).toBe('standard');
+    });
   });
 
   describe('given a controlled RadioGroup with a `defaultValue` in a form', () => {

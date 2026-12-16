@@ -309,6 +309,131 @@ describe('given a controlled Switch in a form whose parent ignores the reset', (
     expect(input.checked).toBe(false);
     expect(new FormData(form).get('notifications')).toBeNull();
   });
+
+  it('should match the checked state as soon as the code that resets the form finishes', async () => {
+    const { rerender, container } = render(
+      <form>
+        <Switch.Root
+          name="notifications"
+          aria-label="notifications"
+          checked
+          onCheckedChange={() => void 0}
+        />
+      </form>,
+    );
+    rerender(
+      <form>
+        <Switch.Root
+          name="notifications"
+          aria-label="notifications"
+          checked={false}
+          onCheckedChange={() => void 0}
+        />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    await act(async () => {
+      form.reset();
+      await Promise.resolve();
+      expect(input.checked).toBe(false);
+      expect(new FormData(form).get('notifications')).toBeNull();
+    });
+  });
+});
+
+describe('given an uncontrolled Switch that is associated with a form after it is checked', () => {
+  afterEach(cleanup);
+
+  function LateFormSwitch() {
+    const [form, setForm] = React.useState<string | undefined>(undefined);
+    return (
+      <>
+        <form id="late-switch-form" />
+        <Switch.Root name="notifications" aria-label="notifications" form={form} />
+        <button type="button" onClick={() => setForm('late-switch-form')}>
+          Associate
+        </button>
+      </>
+    );
+  }
+
+  it('should include its checked state in the form value', async () => {
+    const { container } = render(<LateFormSwitch />);
+    const form = container.querySelector('form')!;
+
+    await act(async () => fireEvent.click(screen.getByRole(SWITCH_ROLE)));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Associate' })));
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(screen.getByRole(SWITCH_ROLE)).toHaveAttribute('aria-checked', 'true');
+    expect(input.checked).toBe(true);
+    expect(new FormData(form).get('notifications')).toBe('on');
+  });
+
+  it('should reset to unchecked', async () => {
+    const { container } = render(<LateFormSwitch />);
+    const form = container.querySelector('form')!;
+
+    await act(async () => fireEvent.click(screen.getByRole(SWITCH_ROLE)));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Associate' })));
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    await act(async () => form.reset());
+    expect(screen.getByRole(SWITCH_ROLE)).toHaveAttribute('aria-checked', 'false');
+    expect(input.checked).toBe(false);
+    expect(new FormData(form).get('notifications')).toBeNull();
+  });
+});
+
+describe('given a controlled Switch that is associated with a form after it is checked', () => {
+  afterEach(cleanup);
+
+  function LateFormSwitch() {
+    const [form, setForm] = React.useState<string | undefined>(undefined);
+    const [checked, setChecked] = React.useState(false);
+    return (
+      <>
+        <form id="late-switch-form" />
+        <Switch.Root
+          name="notifications"
+          aria-label="notifications"
+          form={form}
+          checked={checked}
+          onCheckedChange={setChecked}
+        />
+        <button type="button" onClick={() => setForm('late-switch-form')}>
+          Associate
+        </button>
+      </>
+    );
+  }
+
+  it('should include its checked state in the form value', async () => {
+    const { container } = render(<LateFormSwitch />);
+    const form = container.querySelector('form')!;
+
+    await act(async () => fireEvent.click(screen.getByRole(SWITCH_ROLE)));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Associate' })));
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(screen.getByRole(SWITCH_ROLE)).toHaveAttribute('aria-checked', 'true');
+    expect(input.checked).toBe(true);
+    expect(new FormData(form).get('notifications')).toBe('on');
+  });
+
+  it('should reset to the checked state it was rendered with first', async () => {
+    const { container } = render(<LateFormSwitch />);
+    const form = container.querySelector('form')!;
+
+    await act(async () => fireEvent.click(screen.getByRole(SWITCH_ROLE)));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Associate' })));
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    await act(async () => form.reset());
+    expect(screen.getByRole(SWITCH_ROLE)).toHaveAttribute('aria-checked', 'false');
+    expect(input.checked).toBe(false);
+    expect(new FormData(form).get('notifications')).toBeNull();
+  });
 });
 
 describe('given a controlled Switch with a `defaultChecked` in a form', () => {
