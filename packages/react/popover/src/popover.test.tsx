@@ -316,6 +316,38 @@ describe('given a modal Popover containing a nested Popover', () => {
     act(() => screen.getByText('outer action').focus());
     expect(screen.getByText('inner action')).toHaveFocus();
   });
+
+  it('keeps focus trapped in the modal Popover when a nested modal Popover opening with it prevents auto-focus', async () => {
+    render(
+      <>
+        <button type="button">outside</button>
+        <Popover.Root defaultOpen modal>
+          <Popover.Anchor>outer anchor</Popover.Anchor>
+          <Popover.Portal>
+            <Popover.Content>
+              <button type="button">outer first</button>
+              <button type="button">outer last</button>
+              <Popover.Root open modal>
+                <Popover.Anchor>inner anchor</Popover.Anchor>
+                <Popover.Portal>
+                  <Popover.Content onOpenAutoFocus={(event) => event.preventDefault()}>
+                    <button type="button">inner action</button>
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      </>,
+    );
+    await act(async () => {});
+    expect(screen.getByText('outer first')).toHaveFocus();
+
+    const outerFirst = screen.getByText('outer first');
+    fireEvent.keyDown(outerFirst, { key: 'Tab', shiftKey: true });
+
+    expect(screen.getByText('outer last')).toHaveFocus();
+  });
 });
 
 describe('given a Popover with a custom anchor', () => {

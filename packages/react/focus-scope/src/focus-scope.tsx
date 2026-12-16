@@ -19,7 +19,15 @@ type FocusableTarget = HTMLElement | { focus(): void };
  */
 interface FocusScopeMountState {
   isMounted: boolean;
-  pendingNestedMounts: Set<() => void>;
+  pendingNestedMounts: Set<(parentMount: ParentMount) => void>;
+}
+
+interface ParentMount {
+  /**
+   * The focused element before the outermost scope mounting along with this one
+   * auto-focused.
+   */
+  focusedElementBeforeMount: HTMLElement | null;
 }
 
 const ParentFocusScopeContext = React.createContext<FocusScopeMountState | null>(null);
@@ -226,21 +234,33 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
     React.useEffect(() => {
       let unmount: (() => void) | undefined;
 
-      function mount() {
+      function mount(parentMount?: ParentMount) {
+        // Scopes mounting with their parent judge focus by where it was before
+        // the parent auto-focused, which may have moved it into them
+        const focusedElementBeforeMount = parentMount
+          ? parentMount.focusedElementBeforeMount
+          : (document.activeElement as HTMLElement | null);
         if (container) {
-          unmount = mountFocusScope(container);
+          unmount = mountFocusScope(container, focusedElementBeforeMount, Boolean(parentMount));
         }
         mountState.isMounted = true;
         for (const mountNestedScope of mountState.pendingNestedMounts) {
-          mountNestedScope();
+          mountNestedScope({ focusedElementBeforeMount });
         }
         mountState.pendingNestedMounts.clear();
       }
 
-      function mountFocusScope(container: HTMLElement) {
+      function mountFocusScope(
+        container: HTMLElement,
+        focusedElementBeforeMount: HTMLElement | null,
+        isMountingWithParent: boolean,
+      ) {
         focusScopesStack.add(focusScope);
-        const previouslyFocusedElement = document.activeElement as HTMLElement | null;
-        const hasFocusedCandidate = container.contains(previouslyFocusedElement);
+        const focusedElement = document.activeElement as HTMLElement | null;
+        const hasFocusedCandidate = container.contains(focusedElementBeforeMount);
+        const previouslyFocusedElement = container.contains(focusedElement)
+          ? focusedElementBeforeMount
+          : focusedElement;
 
         if (!hasFocusedCandidate) {
           const mountEvent = new CustomEvent(AUTOFOCUS_ON_MOUNT, EVENT_OPTIONS);
@@ -248,15 +268,39 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
           container.dispatchEvent(mountEvent);
           if (!mountEvent.defaultPrevented) {
             focusFirst(removeLinks(getTabbableCandidates(container)), { select: true });
-            if (document.activeElement === previouslyFocusedElement) {
+            if (document.activeElement === focusedElement && !container.contains(focusedElement)) {
               focus(container);
             }
           }
         }
 
+        // When auto-focus leaves focus in the parent that mounted alongside
+        // this scope, the parent keeps trapping it until focus moves in here
+        const ownerDocument = container.ownerDocument;
+        let stopWaitingForFocus: (() => void) | undefined;
+        if (isMountingWithParent && !isTargetInScope(ownerDocument.activeElement)) {
+          focusScopesStack.remove(focusScope);
+          focusScope.pause();
+
+          // Captured so the parent's trap sees this scope as active by the time
+          // it handles the same event
+          const handleFocusIn = (event: FocusEvent) => {
+            if (isTargetInScope(event.target)) {
+              stopWaitingForFocus?.();
+              focusScope.resume();
+              focusScopesStack.add(focusScope);
+            }
+          };
+          ownerDocument.addEventListener('focusin', handleFocusIn, { capture: true });
+          stopWaitingForFocus = () => {
+            ownerDocument.removeEventListener('focusin', handleFocusIn, { capture: true });
+            stopWaitingForFocus = undefined;
+          };
+        }
+
         return () => {
+          stopWaitingForFocus?.();
           container.removeEventListener(AUTOFOCUS_ON_MOUNT, onMountAutoFocus);
-          const ownerDocument = container.ownerDocument;
           const UnmountEvent = CustomEvent;
 
           // We hit a react bug (fixed in v17) with focusing in unmount.
@@ -288,7 +332,15 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
         mountState.isMounted = false;
         unmount?.();
       };
-    }, [container, onMountAutoFocus, onUnmountAutoFocus, focusScope, mountState, parentMountState]);
+    }, [
+      container,
+      onMountAutoFocus,
+      onUnmountAutoFocus,
+      focusScope,
+      mountState,
+      parentMountState,
+      isTargetInScope,
+    ]);
 
     // Takes care of looping focus (when tabbing whilst at the edges)
     const handleKeyDown = React.useCallback(

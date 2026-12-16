@@ -448,6 +448,86 @@ describe('FocusScope', () => {
 
       expect(screen.getByText('child')).toHaveFocus();
     });
+
+    it('lets an inline nested scope auto-focus when the parent focused into it', () => {
+      const onChildMountAutoFocus = vi.fn((event: Event) => {
+        event.preventDefault();
+        screen.getByLabelText('child field').focus();
+      });
+
+      function App() {
+        const [open, setOpen] = React.useState(false);
+        return (
+          <>
+            <button type="button" onClick={() => setOpen(true)}>
+              open
+            </button>
+            {open ? (
+              <FocusScope.Root>
+                <FocusScope.Root onMountAutoFocus={onChildMountAutoFocus}>
+                  <button type="button">cancel</button>
+                  <TestField label="child field" />
+                </FocusScope.Root>
+              </FocusScope.Root>
+            ) : null}
+          </>
+        );
+      }
+
+      render(<App />);
+      const openButton = screen.getByText('open');
+      openButton.focus();
+      fireEvent.click(openButton);
+
+      expect(onChildMountAutoFocus).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText('child field')).toHaveFocus();
+    });
+
+    it('keeps the parent trap when the nested scope prevents auto-focus', async () => {
+      render(
+        <>
+          <button type="button">outside</button>
+          <FocusScope.Root trapped loop>
+            <button type="button">parent first</button>
+            <button type="button">parent last</button>
+            {ReactDOM.createPortal(
+              <FocusScope.Root trapped loop onMountAutoFocus={(event) => event.preventDefault()}>
+                <button type="button">child</button>
+              </FocusScope.Root>,
+              document.body,
+            )}
+          </FocusScope.Root>
+        </>,
+      );
+
+      expect(screen.getByText('parent first')).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByText('parent last')).toHaveFocus();
+
+      screen.getByText('outside').focus();
+      await waitFor(() => expect(screen.getByText('parent last')).toHaveFocus());
+    });
+
+    it('moves the trap to the nested scope once focus moves into it', async () => {
+      render(
+        <FocusScope.Root trapped loop>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root trapped loop onMountAutoFocus={(event) => event.preventDefault()}>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(screen.getByText('parent')).toHaveFocus();
+      screen.getByText('child').focus();
+      expect(screen.getByText('child')).toHaveFocus();
+
+      screen.getByText('parent').focus();
+      await waitFor(() => expect(screen.getByText('child')).toHaveFocus());
+    });
   });
 });
 
