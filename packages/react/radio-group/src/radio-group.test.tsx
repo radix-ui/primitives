@@ -1399,6 +1399,49 @@ describe('RadioGroup', () => {
       expect(inputs[1]!.checked).toBe(true);
       expect(new FormData(form).get('pet')).toBe('2');
     });
+
+    it('should keep the form value when `defaultValue` changes after the form resets', async () => {
+      const { rerender, container } = render(<FormWithDefault defaultValue="1" />);
+      const form = container.querySelector('form')!;
+      const inputs = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+
+      await act(async () => form.reset());
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+      rerender(<FormWithDefault defaultValue="2" />);
+
+      const radios = screen.getAllByRole(RADIO_ROLE);
+      expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+      expect(radios[1]).toHaveAttribute('aria-checked', 'false');
+      expect(inputs[0]!.checked).toBe(true);
+      expect(inputs[1]!.checked).toBe(false);
+      expect(new FormData(form).get('pet')).toBe('1');
+    });
+  });
+
+  describe('given a controlled RadioGroup in a form whose parent ignores the reset', () => {
+    it('should keep the form value matching the selection', async () => {
+      const { rerender, container } = render(
+        <form>
+          <ClassicRadioGroup name="pet" value="1" onValueChange={() => void 0} />
+        </form>,
+      );
+      rerender(
+        <form>
+          <ClassicRadioGroup name="pet" value="2" onValueChange={() => void 0} />
+        </form>,
+      );
+      const form = container.querySelector('form')!;
+      const inputs = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+
+      await act(async () => form.reset());
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+      const radios = screen.getAllByRole(RADIO_ROLE);
+      expect(radios[0]).toHaveAttribute('aria-checked', 'false');
+      expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+      expect(inputs[0]!.checked).toBe(false);
+      expect(inputs[1]!.checked).toBe(true);
+      expect(new FormData(form).get('pet')).toBe('2');
+    });
   });
 
   describe('given a controlled RadioGroup with a `defaultValue` in a form', () => {

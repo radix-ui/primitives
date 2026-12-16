@@ -411,6 +411,32 @@ const CheckboxBubbleInput = /* @__PURE__ */ React.forwardRef<
       }
     }, [bubbleInput, checked, userClick]);
 
+    // The browser resets the input to `defaultChecked` after all `reset`
+    // listeners run, which can be after React renders the reset, or when a
+    // controlled parent ignores it. The input is re-synced once the reset is
+    // done, which also stops later `defaultChecked` changes from checking it.
+    const syncAfterReset = useCallbackRef(() => {
+      if (bubbleInput) {
+        bubbleInput.checked = isIndeterminate(checked) ? false : checked;
+      }
+    });
+    React.useEffect(() => {
+      const associatedForm = bubbleInput?.form;
+      if (!associatedForm) {
+        return;
+      }
+      let timerId: number | undefined;
+      const handleReset = () => {
+        window.clearTimeout(timerId);
+        timerId = window.setTimeout(syncAfterReset);
+      };
+      associatedForm.addEventListener('reset', handleReset);
+      return () => {
+        associatedForm.removeEventListener('reset', handleReset);
+        window.clearTimeout(timerId);
+      };
+    }, [bubbleInput, form, syncAfterReset]);
+
     return (
       <Primitive.input
         type="checkbox"
