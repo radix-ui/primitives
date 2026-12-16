@@ -3,4 +3,4 @@
 "@radix-ui/react-slider": patch
 ---
 
-Fixed a bug where a thumb being moved would switch focus to a different thumb when it slides past overlapping thumb values.
+Fixed focus jumping to a different thumb when the thumb being moved reaches another thumb's value.

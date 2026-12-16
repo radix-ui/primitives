@@ -3,4 +3,4 @@
 "radix-ui": patch
 ---
 
-Apply `Home` and `End` to the focused thumb in sliders with multiple thumbs.
+Fixed `Home` and `End` moving the first or last thumb instead of the focused thumb in sliders with multiple thumbs.
