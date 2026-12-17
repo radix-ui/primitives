@@ -321,6 +321,24 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
       return () => document.removeEventListener('pointerup', handlePointerUp);
     }, [handlePointerUp]);
 
+    const { open, onClose } = context;
+    const handleBlur = React.useCallback(
+      function handleBlur() {
+        // The trigger may blur just before the window does.
+        window.removeEventListener('blur', handleBlur);
+        hasPointerMoveOpenedRef.current = false;
+        onClose();
+      },
+      [onClose],
+    );
+
+    React.useEffect(() => {
+      if (open && hasPointerMoveOpenedRef.current) {
+        window.addEventListener('blur', handleBlur);
+      }
+      return () => window.removeEventListener('blur', handleBlur);
+    }, [open, handleBlur]);
+
     return (
       <PopperPrimitive.Anchor asChild {...popperScope}>
         <Primitive.button
@@ -342,11 +360,16 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
             ) {
               context.onTriggerEnter();
               hasPointerMoveOpenedRef.current = true;
+              // Switching windows can skip pointerleave, even during the open delay.
+              window.addEventListener('blur', handleBlur);
             }
           })}
           onPointerLeave={composeEventHandlers(props.onPointerLeave, () => {
             context.onTriggerLeave();
             hasPointerMoveOpenedRef.current = false;
+            if (!open) {
+              window.removeEventListener('blur', handleBlur);
+            }
           })}
           onPointerDown={composeEventHandlers(props.onPointerDown, () => {
             if (context.open) {
@@ -358,7 +381,7 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
           onFocus={composeEventHandlers(props.onFocus, () => {
             if (!isPointerDownRef.current) context.onOpen();
           })}
-          onBlur={composeEventHandlers(props.onBlur, context.onClose)}
+          onBlur={composeEventHandlers(props.onBlur, handleBlur)}
           onClick={composeEventHandlers(props.onClick, context.onClose)}
         />
       </PopperPrimitive.Anchor>
