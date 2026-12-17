@@ -1115,6 +1115,22 @@ describe('given a modal Dialog containing a nested Portal into a shadow root con
     expect(shadowHost).toHaveAttribute('aria-hidden', 'true');
   });
 
+  it('keeps a live region inside the shadow root exposed once a nested Portal that opened with the Dialog closes', async () => {
+    const liveRegion = document.createElement('div');
+    liveRegion.setAttribute('aria-live', 'polite');
+    shadowHost.shadowRoot!.append(liveRegion);
+    render(<DialogWithNestedPortal defaultNestedOpen />);
+    expect(shadowContent).toHaveAttribute('aria-hidden', 'true');
+    expect(liveRegion).not.toHaveAttribute('aria-hidden');
+
+    fireEvent.click(screen.getByText('toggle nested'));
+    await act(async () => {});
+
+    expect(shadowHost).not.toHaveAttribute('aria-hidden');
+    expect(liveRegion).not.toHaveAttribute('aria-hidden');
+    expect(shadowContent).toHaveAttribute('aria-hidden', 'true');
+  });
+
   it('restores the shadow host once the Dialog closes', () => {
     const { unmount } = render(<DialogWithNestedPortal />);
     fireEvent.click(screen.getByText('toggle nested'));

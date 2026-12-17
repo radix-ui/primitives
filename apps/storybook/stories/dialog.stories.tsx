@@ -1022,23 +1022,25 @@ export const NestedLayersInExternalContainer = () => {
 // Verification for https://github.com/radix-ui/primitives/issues/4390
 export const NestedLayerInShadowRootContainer = () => {
   const [portalHost, setPortalHost] = React.useState<HTMLElement | null>(null);
+  const [selectPortalHost, setSelectPortalHost] = React.useState<HTMLElement | null>(null);
 
   const attachShadowRoot = React.useCallback((shadowHost: HTMLDivElement | null) => {
     if (!shadowHost) {
       return;
     }
-    const shadowRoot = shadowHost.shadowRoot ?? shadowHost.attachShadow({ mode: 'open' });
-    let container = shadowRoot.querySelector<HTMLElement>('[data-testid="shadow-portal-host"]');
-    if (!container) {
-      const content = document.createElement('p');
-      content.setAttribute('data-testid', 'shadow-content');
-      content.textContent = 'Content inside the shadow root';
-      shadowRoot.append(content);
-      container = document.createElement('div');
-      container.setAttribute('data-testid', 'shadow-portal-host');
-      shadowRoot.append(container);
+    if (!shadowHost.shadowRoot) {
+      shadowHost.attachShadow({ mode: 'open' }).innerHTML = `
+        <p data-testid="shadow-content">Content inside the shadow root</p>
+        <div aria-live="polite" data-testid="shadow-live-region"></div>
+        <div data-testid="shadow-portal-host"></div>
+        <div data-testid="shadow-select-portal-host"></div>
+      `;
     }
-    setPortalHost(container);
+    const shadowRoot = shadowHost.shadowRoot!;
+    setPortalHost(shadowRoot.querySelector<HTMLElement>('[data-testid="shadow-portal-host"]'));
+    setSelectPortalHost(
+      shadowRoot.querySelector<HTMLElement>('[data-testid="shadow-select-portal-host"]'),
+    );
   }, []);
 
   return (
@@ -1060,6 +1062,27 @@ export const NestedLayerInShadowRootContainer = () => {
                   style={nestedContentStyle}
                 >
                   More settings
+                  <Select.Root defaultValue="first">
+                    <Select.Trigger aria-label="choose an option">
+                      <Select.Value />
+                    </Select.Trigger>
+                    <Select.Portal container={selectPortalHost}>
+                      <Select.Content
+                        data-testid="select-content"
+                        position="popper"
+                        style={nestedContentStyle}
+                      >
+                        <Select.Viewport>
+                          <Select.Item value="first">
+                            <Select.ItemText>first option</Select.ItemText>
+                          </Select.Item>
+                          <Select.Item value="last">
+                            <Select.ItemText>last option</Select.ItemText>
+                          </Select.Item>
+                        </Select.Viewport>
+                      </Select.Content>
+                    </Select.Portal>
+                  </Select.Root>
                 </Popover.Content>
               </Popover.Portal>
             </Popover.Root>

@@ -565,7 +565,7 @@ describe('suppressOthers', () => {
       );
 
       expect(webComp.root.innerHTML).toMatchInlineSnapshot(
-        `"<div class="App"><input id="input"><input id="another-input"></div>"`,
+        `"<div class="App"><input id="input"><input id="another-input" data-suppressed="true" aria-hidden="true"></div>"`,
       );
 
       const unsuppressShadowRoot = suppressOthers(new Set([webComp.getTarget()]), webComp.root);
@@ -574,6 +574,7 @@ describe('suppressOthers', () => {
 
       unsuppressShadowRoot();
       unsuppressBody();
+      expect(webComp.root.querySelector('[aria-hidden]')).toBe(null);
       document.body.innerHTML = '';
 
       // assert error
@@ -1470,6 +1471,92 @@ describe('elements kept after others are hidden', () => {
     expect(document.body.querySelector('[aria-hidden]')).toBe(null);
   });
 
+  it('hides unrelated content inside the shadow root of a target', () => {
+    const host = document.createElement('div');
+    const outside = document.createElement('div');
+    document.body.append(host, outside);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    const style = document.createElement('style');
+    const unrelated = document.createElement('div');
+    const targetContainer = document.createElement('div');
+    const target = document.createElement('div');
+    const targetContent = document.createElement('div');
+    target.append(targetContent);
+    targetContainer.append(target);
+    shadowRoot.append(style, unrelated, targetContainer);
+
+    const hidden = hideOthers(new Set([target]), document.body);
+
+    expect(outside.getAttribute('aria-hidden')).toBe('true');
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+    expect(unrelated.getAttribute('aria-hidden')).toBe('true');
+    expect(targetContainer.hasAttribute('aria-hidden')).toBe(false);
+    expect(target.hasAttribute('aria-hidden')).toBe(false);
+    expect(targetContent.hasAttribute('aria-hidden')).toBe(false);
+    expect(style.hasAttribute('aria-hidden')).toBe(false);
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(shadowRoot.querySelector('[aria-hidden]')).toBe(null);
+    expect(shadowRoot.querySelector('[data-aria-hidden]')).toBe(null);
+  });
+
+  it('hides a parent layer inside the same shadow root as a target', () => {
+    const host = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(host, modal);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    const parentLayer = document.createElement('div');
+    const nestedLayer = document.createElement('div');
+    shadowRoot.append(parentLayer, nestedLayer);
+
+    const outerHidden = hideOthers(new Set([modal]), document.body);
+    outerHidden.keep(parentLayer);
+    outerHidden.keep(nestedLayer);
+    const innerHidden = hideOthers(new Set([nestedLayer]), document.body);
+
+    expect(parentLayer.getAttribute('aria-hidden')).toBe('true');
+    expect(nestedLayer.hasAttribute('aria-hidden')).toBe(false);
+
+    innerHidden();
+
+    expect(parentLayer.hasAttribute('aria-hidden')).toBe(false);
+    expect(nestedLayer.hasAttribute('aria-hidden')).toBe(false);
+
+    outerHidden();
+  });
+
+  it('keeps the shadow host exposed for a live region once a target inside its shadow root is kept, released and removed', async () => {
+    const host = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(host, modal);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    const liveRegion = document.createElement('div');
+    liveRegion.setAttribute('aria-live', 'polite');
+    const unrelated = document.createElement('div');
+    const target = document.createElement('div');
+    shadowRoot.append(liveRegion, unrelated, target);
+
+    const hidden = hideOthers(new Set([modal, target]), document.body);
+    expect(liveRegion.hasAttribute('aria-hidden')).toBe(false);
+    expect(unrelated.getAttribute('aria-hidden')).toBe('true');
+
+    const release = hidden.keep(target);
+    release();
+    target.remove();
+    await Promise.resolve();
+
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+    expect(liveRegion.hasAttribute('aria-hidden')).toBe(false);
+    expect(unrelated.getAttribute('aria-hidden')).toBe('true');
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(shadowRoot.querySelector('[aria-hidden]')).toBe(null);
+  });
+
   it('stops hiding the hidden ancestor of a shadow host whose shadow root gets a kept element', async () => {
     const container = document.createElement('div');
     const containerContent = document.createElement('div');
@@ -1555,6 +1642,61 @@ describe('elements kept after others are hidden', () => {
 
     expect(host.getAttribute('aria-hidden')).toBe('true');
     expect(unrelated.hasAttribute('aria-hidden')).toBe(false);
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(shadowRoot.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('keeps live regions inside the shadow root of a kept element added later exposed', () => {
+    const host = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(host, modal);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    const liveRegionContainer = document.createElement('div');
+    const liveRegion = document.createElement('div');
+    liveRegion.setAttribute('aria-live', 'polite');
+    const liveRegionSibling = document.createElement('div');
+    liveRegionContainer.append(liveRegion, liveRegionSibling);
+    shadowRoot.append(liveRegionContainer);
+
+    const hidden = hideOthers(new Set([modal]), document.body);
+    const kept = document.createElement('div');
+    shadowRoot.append(kept);
+    hidden.keep(kept);
+
+    expect(liveRegionContainer.hasAttribute('aria-hidden')).toBe(false);
+    expect(liveRegion.hasAttribute('aria-hidden')).toBe(false);
+    expect(liveRegionSibling.getAttribute('aria-hidden')).toBe('true');
+
+    hidden();
+
+    expect(shadowRoot.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('keeps the shadow host exposed for a live region once a kept element added later inside its shadow root is released and removed', async () => {
+    const host = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(host, modal);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    const liveRegion = document.createElement('div');
+    liveRegion.setAttribute('aria-live', 'polite');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(liveRegion, portalContainer);
+
+    const hidden = hideOthers(new Set([modal]), document.body);
+    const kept = document.createElement('div');
+    portalContainer.append(kept);
+    const release = hidden.keep(kept);
+
+    release();
+    kept.remove();
+    await Promise.resolve();
+
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+    expect(liveRegion.hasAttribute('aria-hidden')).toBe(false);
+    expect(portalContainer.getAttribute('aria-hidden')).toBe('true');
 
     hidden();
 

@@ -504,7 +504,7 @@ describe('suppressOthers', () => {
       );
 
       expect(webComp.root.innerHTML).toMatchInlineSnapshot(
-        `"<div class="App"><input id="input"><input id="another-input"></div>"`,
+        `"<div class="App"><input id="input"><input id="another-input" data-suppressed="true" aria-hidden="true"></div>"`,
       );
 
       const unsuppressShadowRoot = suppressOthers(new Set([webComp.getTarget()]), webComp.root);
@@ -513,6 +513,7 @@ describe('suppressOthers', () => {
 
       unsuppressShadowRoot();
       unsuppressBody();
+      expect(webComp.root.querySelector('[aria-hidden]')).toBe(null);
       document.body.innerHTML = '';
 
       // assert error

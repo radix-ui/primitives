@@ -269,13 +269,16 @@ function applyAttributeToOthers(
   // them. A kept element is keyed by itself rather than by its shadow host, so
   // that it is released when it is removed even though the host remains.
   const keptTargets = new Map<Element, Element>(targets);
-  for (const [target, correctedTarget] of targets) {
-    if (correctedTarget !== target) {
-      visibleAncestors.add(correctedTarget);
-    }
-  }
   for (const target of querySelectorAll(parentNode, EXCLUDED_SELECTOR)) {
     keptTargets.set(target, target);
+  }
+  const shadowRoots = new Set<ShadowRoot>();
+  for (const [target, correctedTarget] of targets) {
+    const shadowRoot = correctedTarget === target ? null : getContainingShadowRoot(target);
+    if (shadowRoot) {
+      shadowRoots.add(shadowRoot);
+      keepExcludedElementsInShadowRoot(shadowRoot);
+    }
   }
 
   let elementsToKeep = new Set<Node>();
@@ -283,6 +286,9 @@ function applyAttributeToOthers(
   let isReleased = false;
 
   hideOutsideKeptTargets(parentNode, keptTargets.values());
+  for (const shadowRoot of shadowRoots) {
+    hideInsideShadowRoot(shadowRoot);
+  }
   lockCount++;
 
   addEventListener(parentNode, EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
@@ -328,6 +334,29 @@ function applyAttributeToOthers(
     deep(root);
     elementsToKeep.clear();
     elementsToStop.clear();
+  }
+
+  // `deep` does not descend into shadow roots, so the shadow host of a kept
+  // element stands in for it, and the shadow root is walked separately from the
+  // kept elements inside it. Excluded elements inside it are kept along with
+  // the host, independently of the element that exposed it.
+  function keepExcludedElementsInShadowRoot(shadowRoot: ShadowRoot) {
+    visibleAncestors.add(shadowRoot.host);
+    for (const element of querySelectorAll(shadowRoot, EXCLUDED_SELECTOR)) {
+      if (!keptTargets.has(element)) {
+        keptTargets.set(element, shadowRoot.host);
+      }
+    }
+  }
+
+  function hideInsideShadowRoot(shadowRoot: ShadowRoot) {
+    const targetsInShadowRoot: Element[] = [];
+    for (const target of keptTargets.keys()) {
+      if (contains(shadowRoot, target)) {
+        targetsInShadowRoot.push(target);
+      }
+    }
+    hideOutsideKeptTargets(shadowRoot, targetsInShadowRoot);
   }
 
   function hideNode(node: Element) {
@@ -410,9 +439,6 @@ function applyAttributeToOthers(
   // it leads to unmounts (eg. a viewport replaced by a remounted one). Anything
   // else was added after this call ran and is left alone.
   //
-  // `deep` does not descend into shadow roots, so revealing the shadow host of
-  // an element inside one would expose the whole shadow root. The siblings
-  // along the path to the element inside its shadow root are hidden as well.
   function handleExcludedElementMount(event: Event) {
     keepAddedElement(event.target as Element);
   }
@@ -460,10 +486,13 @@ function applyAttributeToOthers(
     }
 
     // The hidden ancestor is the shadow host or above it
-    hideOutsideKeptTargets(hiddenAncestor, [correctedTarget]);
     const shadowRoot = getContainingShadowRoot(element);
     if (shadowRoot) {
-      hideOutsideKeptTargets(shadowRoot, [element]);
+      keepExcludedElementsInShadowRoot(shadowRoot);
+    }
+    hideOutsideKeptTargets(hiddenAncestor, [correctedTarget]);
+    if (shadowRoot) {
+      hideInsideShadowRoot(shadowRoot);
     }
   }
 

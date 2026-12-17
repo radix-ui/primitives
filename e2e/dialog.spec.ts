@@ -544,7 +544,39 @@ test.describe('given a modal dialog containing a popover that portals into a sha
     await expect.poll(() => isHidden(page.getByTestId('shadow-content'))).toBe(true);
   });
 
-  test('hides the shadow host again once the popover closes', async ({ page }) => {
+  test('keeps the live region inside the shadow root exposed after the popover closes', async ({
+    page,
+  }) => {
+    await page.getByText('open popover', { exact: true }).click();
+    await expect(page.getByTestId('popover-content')).toBeVisible();
+    await expect.poll(() => isHidden(page.getByTestId('shadow-live-region'))).toBe(false);
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('popover-content')).toHaveCount(0);
+
+    await expect.poll(() => isHidden(page.getByTestId('shadow-live-region'))).toBe(false);
+    await expect.poll(() => isHidden(page.getByTestId('shadow-content'))).toBe(true);
+  });
+
+  test('hides the popover while a select inside it is open in the same shadow root', async ({
+    page,
+  }) => {
+    await page.getByText('open popover', { exact: true }).click();
+    await expect(page.getByTestId('popover-content')).toBeVisible();
+
+    await page.getByLabel('choose an option').click();
+    await expect(page.getByTestId('select-content')).toBeVisible();
+
+    await expect.poll(() => isHidden(page.getByTestId('popover-content'))).toBe(true);
+    await expect.poll(() => isHidden(page.getByTestId('select-content'))).toBe(false);
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('select-content')).toHaveCount(0);
+
+    await expect.poll(() => isHidden(page.getByTestId('popover-content'))).toBe(false);
+  });
+
+  test('hides the popover container again once the popover closes', async ({ page }) => {
     await page.getByText('open popover', { exact: true }).click();
     await expect(page.getByTestId('popover-content')).toBeVisible();
 
@@ -552,7 +584,7 @@ test.describe('given a modal dialog containing a popover that portals into a sha
 
     await expect(page.getByTestId('popover-content')).toHaveCount(0);
     await expect(page.getByTestId('dialog-content')).toBeVisible();
-    await expect.poll(() => isHidden(page.getByTestId('shadow-host'))).toBe(true);
+    await expect.poll(() => isHidden(page.getByTestId('shadow-portal-host'))).toBe(true);
   });
 
   test('restores the shadow host once the dialog closes', async ({ page }) => {
