@@ -1019,6 +1019,85 @@ export const NestedLayersInExternalContainer = () => {
   );
 };
 
+// Verification for https://github.com/radix-ui/primitives/issues/4390
+export const NestedLayerInShadowRootContainer = () => {
+  const [portalHost, setPortalHost] = React.useState<HTMLElement | null>(null);
+  const [selectPortalHost, setSelectPortalHost] = React.useState<HTMLElement | null>(null);
+
+  const attachShadowRoot = React.useCallback((shadowHost: HTMLDivElement | null) => {
+    if (!shadowHost) {
+      return;
+    }
+    if (!shadowHost.shadowRoot) {
+      shadowHost.attachShadow({ mode: 'open' }).innerHTML = `
+        <p data-testid="shadow-content">Content inside the shadow root</p>
+        <div aria-live="polite" data-testid="shadow-live-region"></div>
+        <div data-testid="shadow-portal-host"></div>
+        <div data-testid="shadow-select-portal-host"></div>
+      `;
+    }
+    const shadowRoot = shadowHost.shadowRoot!;
+    setPortalHost(shadowRoot.querySelector<HTMLElement>('[data-testid="shadow-portal-host"]'));
+    setSelectPortalHost(
+      shadowRoot.querySelector<HTMLElement>('[data-testid="shadow-select-portal-host"]'),
+    );
+  }, []);
+
+  return (
+    <>
+      <Dialog.Root>
+        <Dialog.Trigger>open dialog</Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Overlay className={styles.overlay} />
+          <Dialog.Content className={styles.contentDefault} data-testid="dialog-content">
+            <Dialog.Title>Settings</Dialog.Title>
+            <Dialog.Description>A dialog containing a popover.</Dialog.Description>
+            <Dialog.Close>close dialog</Dialog.Close>
+            <Popover.Root>
+              <Popover.Trigger>open popover</Popover.Trigger>
+              <Popover.Portal container={portalHost}>
+                <Popover.Content
+                  data-testid="popover-content"
+                  sideOffset={5}
+                  style={nestedContentStyle}
+                >
+                  More settings
+                  <Select.Root defaultValue="first">
+                    <Select.Trigger aria-label="choose an option">
+                      <Select.Value />
+                    </Select.Trigger>
+                    <Select.Portal container={selectPortalHost}>
+                      <Select.Content
+                        data-testid="select-content"
+                        position="popper"
+                        style={nestedContentStyle}
+                      >
+                        <Select.Viewport>
+                          <Select.Item value="first">
+                            <Select.ItemText>first option</Select.ItemText>
+                          </Select.Item>
+                          <Select.Item value="last">
+                            <Select.ItemText>last option</Select.ItemText>
+                          </Select.Item>
+                        </Select.Viewport>
+                      </Select.Content>
+                    </Select.Portal>
+                  </Select.Root>
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <div
+        ref={attachShadowRoot}
+        data-testid="shadow-host"
+        style={{ position: 'relative', zIndex: 1 }}
+      />
+    </>
+  );
+};
+
 // Verification for https://github.com/radix-ui/primitives/issues/4385
 export const InsideFormWithShadowingControls = () => (
   <>

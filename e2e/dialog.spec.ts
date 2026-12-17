@@ -501,6 +501,109 @@ test.describe('given a modal dialog containing a select that portals into an ext
   });
 });
 
+// Regression tests for https://github.com/radix-ui/primitives/issues/4390
+test.describe('given a modal dialog containing a popover that portals into a shadow root container', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'dialog--nested-layer-in-shadow-root-container');
+    await page.getByText('open dialog', { exact: true }).click();
+    await expect(page.getByTestId('dialog-content')).toBeVisible();
+  });
+
+  // `closest` stops at the shadow root, so walk up through shadow hosts
+  function isHidden(locator: Locator) {
+    return locator.evaluate((element) => {
+      let node: Node | null = element;
+      while (node) {
+        if (node instanceof Element && node.getAttribute('aria-hidden') === 'true') {
+          return true;
+        }
+        node = node instanceof ShadowRoot ? node.host : node.parentNode;
+      }
+      return false;
+    });
+  }
+
+  test('hides the shadow host when the dialog opens', async ({ page }) => {
+    await expect.poll(() => isHidden(page.getByTestId('shadow-host'))).toBe(true);
+  });
+
+  test('exposes the popover when it opens after the dialog', async ({ page }) => {
+    await page.getByText('open popover', { exact: true }).click();
+    const popoverContent = page.getByTestId('popover-content');
+    await expect(popoverContent).toBeVisible();
+
+    await expect.poll(() => isHidden(popoverContent)).toBe(false);
+  });
+
+  test('keeps hiding other content inside the shadow root when the popover opens', async ({
+    page,
+  }) => {
+    await page.getByText('open popover', { exact: true }).click();
+    await expect(page.getByTestId('popover-content')).toBeVisible();
+
+    await expect.poll(() => isHidden(page.getByTestId('shadow-content'))).toBe(true);
+  });
+
+  test('keeps the live region inside the shadow root exposed after the popover closes', async ({
+    page,
+  }) => {
+    await page.getByText('open popover', { exact: true }).click();
+    await expect(page.getByTestId('popover-content')).toBeVisible();
+    await expect.poll(() => isHidden(page.getByTestId('shadow-live-region'))).toBe(false);
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('popover-content')).toHaveCount(0);
+
+    await expect.poll(() => isHidden(page.getByTestId('shadow-live-region'))).toBe(false);
+    await expect.poll(() => isHidden(page.getByTestId('shadow-content'))).toBe(true);
+  });
+
+  test('hides the popover while a select inside it is open in the same shadow root', async ({
+    page,
+  }) => {
+    await page.getByText('open popover', { exact: true }).click();
+    await expect(page.getByTestId('popover-content')).toBeVisible();
+
+    await page.getByLabel('choose an option').click();
+    await expect(page.getByTestId('select-content')).toBeVisible();
+
+    await expect.poll(() => isHidden(page.getByTestId('popover-content'))).toBe(true);
+    await expect.poll(() => isHidden(page.getByTestId('select-content'))).toBe(false);
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('select-content')).toHaveCount(0);
+
+    await expect.poll(() => isHidden(page.getByTestId('popover-content'))).toBe(false);
+  });
+
+  test('hides the popover container again once the popover closes', async ({ page }) => {
+    await page.getByText('open popover', { exact: true }).click();
+    await expect(page.getByTestId('popover-content')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByTestId('popover-content')).toHaveCount(0);
+    await expect(page.getByTestId('dialog-content')).toBeVisible();
+    await expect.poll(() => isHidden(page.getByTestId('shadow-portal-host'))).toBe(true);
+  });
+
+  test('restores the shadow host once the dialog closes', async ({ page }) => {
+    await page.getByText('open popover', { exact: true }).click();
+    await expect(page.getByTestId('popover-content')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('popover-content')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('dialog-content')).toHaveCount(0);
+
+    await expect.poll(() => isHidden(page.getByTestId('shadow-host'))).toBe(false);
+    await expect.poll(() => isHidden(page.getByTestId('shadow-content'))).toBe(false);
+    expect(await page.evaluate(() => document.querySelectorAll('[data-aria-hidden]').length)).toBe(
+      0,
+    );
+  });
+});
+
 // Regression tests for https://github.com/radix-ui/primitives/issues/4380,
 // https://github.com/radix-ui/primitives/issues/4382 and
 // https://github.com/radix-ui/primitives/issues/4383
