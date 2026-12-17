@@ -222,6 +222,26 @@ export const OutsideField = () => {
   );
 };
 
+export const ControlledSelect = () => {
+  const [value, setValue] = React.useState('1');
+
+  return (
+    <Form.Root className={styles.form}>
+      <Form.Field name="amount">
+        <Form.Label>Amount</Form.Label>
+        <Form.Control asChild>
+          <select value={value} onChange={(event) => setValue(event.target.value)}>
+            <option value="1">One</option>
+            <option value="2">Two</option>
+            <option value="3">Three</option>
+          </select>
+        </Form.Control>
+      </Form.Field>
+      <pre>Value: {value}</pre>
+    </Form.Root>
+  );
+};
+
 async function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

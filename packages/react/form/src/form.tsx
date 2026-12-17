@@ -385,6 +385,11 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
       if (control) {
         // We only want validate on change (native `change` event, not React's `onChange`). This is primarily
         // a UX decision, we don't want to validate on every keystroke and React's `onChange` is the `input` event.
+        // A `select` is the exception: React's `onChange` is its native `change` event, so it is
+        // validated from `onChange` below.
+        if (isSelectElement(control)) {
+          return;
+        }
         const handleChange = () => updateControlValidity(control);
         control.addEventListener('change', handleChange);
         return () => control.removeEventListener('change', handleChange);
@@ -445,9 +450,16 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
           const control = event.currentTarget;
           updateControlValidity(control);
         })}
-        onChange={composeEventHandlers(props.onChange, (_event) => {
+        onChange={composeEventHandlers(props.onChange, (event) => {
           // reset validity when user changes value
           resetControlValidity();
+          // A native `change` listener on a `select` runs before React's `onChange`, and the state
+          // it sets re-renders the control in between. React then puts a controlled `select` back
+          // to its current `value`, so `onChange` would never see the option the user picked.
+          const control = event.currentTarget;
+          if (isSelectElement(control)) {
+            updateControlValidity(control);
+          }
         })}
       />
     );
@@ -679,6 +691,10 @@ function validityStateToObject(validity: ValidityState) {
     object[key] = validity[key as ValidityStateKey];
   }
   return object as Record<ValidityStateKey, boolean>;
+}
+
+function isSelectElement(element: Element) {
+  return element.tagName === 'SELECT';
 }
 
 function isHTMLElement(element: any): element is HTMLElement {

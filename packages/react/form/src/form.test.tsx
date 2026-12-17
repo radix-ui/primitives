@@ -493,6 +493,35 @@ describe('Form.Control', () => {
     fireEvent.click(control);
     expect(onClick).toHaveBeenCalled();
   });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/3467
+  it('validates a native `select` when its value changes', async () => {
+    render(
+      <Form.Root>
+        <Form.Field name="country">
+          <Form.Label>Country</Form.Label>
+          <Form.Control asChild>
+            <select required defaultValue="fr">
+              <option value="">Choose a country</option>
+              <option value="fr">France</option>
+            </select>
+          </Form.Control>
+          <Form.Message match="valueMissing">Please choose a country.</Form.Message>
+        </Form.Field>
+      </Form.Root>,
+    );
+
+    const control = screen.getByLabelText('Country');
+    await act(async () => {
+      fireEvent.change(control, { target: { value: '' } });
+    });
+    expect(screen.getByText('Please choose a country.')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.change(control, { target: { value: 'fr' } });
+    });
+    expect(screen.queryByText('Please choose a country.')).not.toBeInTheDocument();
+  });
 });
 
 describe('Form.Message', () => {
