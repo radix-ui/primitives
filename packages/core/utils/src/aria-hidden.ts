@@ -362,11 +362,7 @@ function applyAttributeToOthers(
 
   function hideOutsideKeptTargets(root: DomParentNode, targetsToKeep: Iterable<Element>) {
     elementsToKeep = new Set();
-    elementsToStop = new Set();
-    for (const [target, correctedTarget] of keptTargets) {
-      elementsToStop.add(target);
-      elementsToStop.add(correctedTarget);
-    }
+    elementsToStop = new Set(keptTargets.keys());
     for (const target of targetsToKeep) {
       keep(target);
     }
@@ -388,8 +384,8 @@ function applyAttributeToOthers(
     }
   }
 
-  // Slots that render light DOM nodes are kept along with the shadow host,
-  // which `deep` does not descend into, but do not keep it exposed themselves
+  // Slots that render light DOM nodes are kept so that the kept nodes among
+  // them are not hidden, but do not keep the shadow host exposed themselves
   function hideInsideShadowRoot(shadowRoot: ShadowRoot) {
     const targetsInShadowRoot = getRenderingSlots(shadowRoot);
     for (const target of keptTargets.keys()) {
@@ -471,18 +467,6 @@ function applyAttributeToOthers(
     return false;
   }
 
-  function isInsideKeptTarget(node: Element) {
-    for (const [target, correctedTarget] of keptTargets) {
-      if (
-        contains(target, node) ||
-        (correctedTarget !== target && contains(correctedTarget, node))
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   // `deep` never descends into the nodes it hides, so an element that mounts
   // later has at most one hidden ancestor, and nothing beneath that ancestor
   // was hidden by this call. Revealing it and hiding the siblings along the
@@ -514,7 +498,7 @@ function applyAttributeToOthers(
     let hiddenAncestor: Element | null = null;
     let isInsideVisibleAncestor = false;
     let node: Element | null = element;
-    while (node && node !== parentNode) {
+    while (node) {
       if (hiddenNodes.has(node)) {
         hiddenAncestor = node;
         break;
@@ -522,7 +506,7 @@ function applyAttributeToOthers(
       if (visibleAncestors.has(node)) {
         isInsideVisibleAncestor = true;
       }
-      node = getComposedParentElement(node);
+      node = getParentElementInside(node);
     }
 
     if (!hiddenAncestor && !isInsideVisibleAncestor) {
@@ -568,10 +552,10 @@ function applyAttributeToOthers(
     // be collected now and acted on once it has been removed. They include its
     // shadow host, which stays connected and may need to be hidden again.
     const ancestors: Element[] = [];
-    let ancestor = getComposedParentElement(element);
-    while (ancestor && ancestor !== parentNode) {
+    let ancestor = getParentElementInside(element);
+    while (ancestor) {
       ancestors.push(ancestor);
-      ancestor = getComposedParentElement(ancestor);
+      ancestor = getParentElementInside(ancestor);
     }
     const shadowRoot = correctedTarget === element ? null : getContainingShadowRoot(element);
 
@@ -599,7 +583,7 @@ function applyAttributeToOthers(
         if (!isConnected(ancestor)) {
           continue;
         }
-        if (containsKeptTarget(ancestor) || isInsideKeptTarget(ancestor)) {
+        if (containsKeptTarget(ancestor) || isInsideKeptElement(ancestor)) {
           break;
         }
         if (visibleAncestors.has(ancestor) && !containsRenderingSlot(shadowRoot, ancestor)) {
@@ -620,6 +604,12 @@ function applyAttributeToOthers(
       }
       hideNode(nodeToHide);
     });
+  }
+
+  // Steps out of shadow roots inside `parentNode` but not out of `parentNode`,
+  // which may itself be a shadow root
+  function getParentElementInside(node: Element): Element | null {
+    return getParentNode(node) === parentNode ? null : getComposedParentElement(node);
   }
 
   function keep(el: Node | null) {

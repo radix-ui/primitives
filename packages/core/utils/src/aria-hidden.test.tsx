@@ -1811,6 +1811,127 @@ describe('elements kept after others are hidden', () => {
     expect(document.body.querySelector('[aria-hidden]')).toBe(null);
   });
 
+  it('hides unrelated light DOM children of the shadow host of a target', () => {
+    const host = document.createElement('div');
+    const main = document.createElement('main');
+    const slottedTarget = document.createElement('div');
+    slottedTarget.slot = 'dialog';
+    host.append(main, slottedTarget);
+    document.body.append(host);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    shadowRoot.innerHTML = `
+      <slot></slot>
+      <slot name="dialog"></slot>
+      <div id="portal-container"></div>
+    `;
+    const portal = document.createElement('div');
+    shadowRoot.getElementById('portal-container')!.append(portal);
+
+    const hidden = hideOthers(new Set([slottedTarget, portal]), document.body);
+
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+    expect(main.getAttribute('aria-hidden')).toBe('true');
+    expect(slottedTarget.hasAttribute('aria-hidden')).toBe(false);
+    expect(portal.hasAttribute('aria-hidden')).toBe(false);
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('hides unrelated light DOM children of the shadow host of a kept element added later', async () => {
+    const host = document.createElement('div');
+    const modal = document.createElement('div');
+    const main = document.createElement('main');
+    host.append(main);
+    document.body.append(host, modal);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    shadowRoot.innerHTML = `<slot></slot><div id="portal-container"></div>`;
+
+    const hidden = hideOthers(new Set([modal]), document.body);
+    const kept = document.createElement('div');
+    shadowRoot.getElementById('portal-container')!.append(kept);
+    const release = hidden.keep(kept);
+
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+    expect(main.getAttribute('aria-hidden')).toBe('true');
+
+    release();
+    kept.remove();
+    await Promise.resolve();
+
+    expect(host.getAttribute('aria-hidden')).toBe('true');
+    expect(main.hasAttribute('aria-hidden')).toBe(false);
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('hides a light DOM child of a shadow host again once a kept element added inside it is released while a target inside the shadow root remains', async () => {
+    const host = document.createElement('div');
+    const lightContainer = document.createElement('div');
+    host.append(lightContainer);
+    document.body.append(host);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    shadowRoot.innerHTML = `<slot></slot><div id="portal-container"></div>`;
+    const portal = document.createElement('div');
+    shadowRoot.getElementById('portal-container')!.append(portal);
+
+    const hidden = hideOthers(new Set([portal]), document.body);
+    expect(lightContainer.getAttribute('aria-hidden')).toBe('true');
+
+    const kept = document.createElement('div');
+    lightContainer.append(kept);
+    const release = hidden.keep(kept);
+
+    expect(lightContainer.hasAttribute('aria-hidden')).toBe(false);
+
+    release();
+    kept.remove();
+    await Promise.resolve();
+
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+    expect(lightContainer.getAttribute('aria-hidden')).toBe('true');
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('keeps and releases an element added later when the parent node is a shadow root', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    const container = document.createElement('div');
+    const containerContent = document.createElement('div');
+    container.append(containerContent);
+    const modal = document.createElement('div');
+    shadowRoot.append(container, modal);
+
+    const hidden = hideOthers(new Set([modal]), shadowRoot);
+    expect(container.getAttribute('aria-hidden')).toBe('true');
+
+    const kept = document.createElement('div');
+    container.append(kept);
+    const release = hidden.keep(kept);
+
+    expect(container.hasAttribute('aria-hidden')).toBe(false);
+    expect(containerContent.getAttribute('aria-hidden')).toBe('true');
+
+    release();
+    kept.remove();
+    await Promise.resolve();
+
+    expect(container.getAttribute('aria-hidden')).toBe('true');
+    expect(containerContent.hasAttribute('aria-hidden')).toBe(false);
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+
+    hidden();
+
+    expect(shadowRoot.querySelector('[aria-hidden]')).toBe(null);
+  });
+
   it('hides slots that render nothing inside the shadow root of a kept element added later', () => {
     const host = document.createElement('div');
     const modal = document.createElement('div');
