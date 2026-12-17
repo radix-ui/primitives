@@ -491,8 +491,12 @@ function applyAttributeToOthers(
   }
 
   function keepAddedElement(element: Element) {
+    if (keptTargets.has(element)) {
+      return;
+    }
+
     const correctedTarget = getCorrectedTarget(parentNode, element);
-    if (!correctedTarget || keptTargets.has(element)) {
+    if (!correctedTarget) {
       return;
     }
 
