@@ -1,5 +1,9 @@
 # @radix-ui/react-slider
 
+## 1.7.1
+
+- Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-collection@1.2.4`, `@radix-ui/react-primitive@2.2.4`
+
 ## 1.7.0
 
 - Added a `thumbAlignment` prop to `Slider.Root`.

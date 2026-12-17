@@ -1,5 +1,9 @@
 # @radix-ui/react-visually-hidden
 
+## 1.2.17
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.4`
+
 ## 1.2.16
 
 - Added `src` directory to published files for sourcemap support.
