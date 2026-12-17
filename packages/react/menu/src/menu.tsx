@@ -697,7 +697,16 @@ const MenuItem = /* @__PURE__ */ React.forwardRef<MenuItemElement, MenuItemProps
         if (itemSelectEvent.defaultPrevented) {
           isPointerDownRef.current = false;
         } else {
-          rootContext.onClose();
+          const button = menuItem as HTMLElement as HTMLButtonElement;
+          if (button.type === 'submit' && button.form) {
+            // Closing can unmount the item before the browser submits its form, which cancels the
+            // submission. Close in the next task, once the browser has submitted the form or a
+            // later click listener has prevented it.
+            // See: https://github.com/radix-ui/primitives/issues/3789
+            setTimeout(rootContext.onClose);
+          } else {
+            rootContext.onClose();
+          }
         }
       }
     };
