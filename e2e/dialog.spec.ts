@@ -390,7 +390,7 @@ test.describe('given a modal dialog inside a form with controls that shadow DOM 
 // Regression tests for https://github.com/radix-ui/primitives/issues/4384
 test.describe('given a modal dialog containing a popover that portals into an external container', () => {
   test.beforeEach(async ({ page }) => {
-    await visitStory(page, 'dialog--nested-popover-in-external-container');
+    await visitStory(page, 'dialog--nested-layers-in-external-container');
     await page.getByText('open dialog', { exact: true }).click();
     await expect(page.getByTestId('dialog-content')).toBeVisible();
   });
@@ -437,6 +437,67 @@ test.describe('given a modal dialog containing a popover that portals into an ex
     expect(await page.evaluate(() => document.querySelectorAll('[data-aria-hidden]').length)).toBe(
       0,
     );
+  });
+});
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/4384
+test.describe('given a modal dialog containing a select that portals into an external container', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'dialog--nested-layers-in-external-container');
+    await page.getByText('open dialog', { exact: true }).click();
+    await expect(page.getByTestId('dialog-content')).toBeVisible();
+  });
+
+  function isHidden(locator: Locator) {
+    return locator.evaluate((element) => element.closest('[aria-hidden="true"]') !== null);
+  }
+
+  test('exposes the select when it opens after the dialog', async ({ page }) => {
+    await page.getByLabel('choose an option').click();
+    const selectContent = page.getByTestId('select-content');
+    await expect(selectContent).toBeVisible();
+
+    await expect.poll(() => isHidden(selectContent)).toBe(false);
+    await expect.poll(() => isHidden(page.getByTestId('portal-host-content'))).toBe(true);
+  });
+
+  test('hides the external container again once the select is dismissed', async ({ page }) => {
+    await page.getByLabel('choose an option').click();
+    await expect(page.getByTestId('select-content')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByTestId('select-content')).toHaveCount(0);
+    await expect(page.getByTestId('dialog-content')).toBeVisible();
+    await expect.poll(() => isHidden(page.getByTestId('portal-host'))).toBe(true);
+  });
+
+  test('hides the external container again once an option is picked', async ({ page }) => {
+    await page.getByLabel('choose an option').click();
+    await expect(page.getByTestId('select-content')).toBeVisible();
+
+    await page.getByRole('option', { name: 'last option' }).click();
+
+    await expect(page.getByTestId('select-content')).toHaveCount(0);
+    await expect(page.getByTestId('dialog-content')).toBeVisible();
+    await expect.poll(() => isHidden(page.getByTestId('portal-host'))).toBe(true);
+  });
+
+  test('hides content added to the external container after the select closes', async ({
+    page,
+  }) => {
+    await page.getByLabel('choose an option').click();
+    await expect(page.getByTestId('select-content')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('select-content')).toHaveCount(0);
+
+    await page.getByTestId('portal-host').evaluate((portalHost) => {
+      const addedContent = document.createElement('p');
+      addedContent.setAttribute('data-testid', 'added-content');
+      portalHost.append(addedContent);
+    });
+
+    await expect.poll(() => isHidden(page.getByTestId('added-content'))).toBe(true);
   });
 });
 
