@@ -88,8 +88,24 @@ interface PortalRegistry {
   /**
    * Adds `element` to this registry and its ancestors. Returns a function that
    * removes it again.
+   *
+   * @returns A function that removes the element from the registry.
    */
   register: (element: Element) => () => void;
+  /**
+   * Calls `listener` with each registered element, now and as they register,
+   * and the function it returns once that element unregisters.
+   *
+   * @returns A function that stops calling the listener.
+   */
+  subscribe: (listener: PortalRegistryListener) => () => void;
+}
+
+type PortalRegistryListener = (element: Element) => (() => void) | void;
+
+interface PortalRegistrySubscription {
+  listener: PortalRegistryListener;
+  cleanups: Map<Element, () => void>;
 }
 
 const PortalRegistryContext = React.createContext<PortalRegistry | null>(null);
@@ -109,19 +125,44 @@ function usePortalRegistry(): PortalRegistry {
   const parentRegistry = React.useContext(PortalRegistryContext);
   const [registry] = React.useState<PortalRegistry>(() => {
     const elements = new Set<Element>();
+    const subscriptions = new Set<PortalRegistrySubscription>();
     return {
       elements,
       register(element) {
         elements.add(element);
+        for (const subscription of subscriptions) {
+          notifySubscription(subscription, element);
+        }
         const unregisterFromParent = parentRegistry?.register(element);
         return () => {
           elements.delete(element);
+          for (const { cleanups } of subscriptions) {
+            cleanups.get(element)?.();
+            cleanups.delete(element);
+          }
           unregisterFromParent?.();
+        };
+      },
+      subscribe(listener) {
+        const subscription: PortalRegistrySubscription = { listener, cleanups: new Map() };
+        subscriptions.add(subscription);
+        for (const element of elements) {
+          notifySubscription(subscription, element);
+        }
+        return () => {
+          subscriptions.delete(subscription);
         };
       },
     };
   });
   return registry;
+}
+
+function notifySubscription(subscription: PortalRegistrySubscription, element: Element) {
+  const cleanup = subscription.listener(element);
+  if (cleanup) {
+    subscription.cleanups.set(element, cleanup);
+  }
 }
 
 /* -----------------------------------------------------------------------------------------------*/

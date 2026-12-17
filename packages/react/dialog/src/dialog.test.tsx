@@ -967,6 +967,79 @@ describe('given a modal Dialog containing a nested Portal', () => {
   });
 });
 
+// See https://github.com/radix-ui/primitives/issues/4384
+describe('given a modal Dialog containing a nested Portal into an external container', () => {
+  let portalHost: HTMLElement;
+
+  beforeEach(() => {
+    portalHost = document.createElement('div');
+    portalHost.append(document.createElement('p'));
+    document.body.append(portalHost);
+  });
+
+  afterEach(() => {
+    cleanupModal();
+    portalHost.remove();
+  });
+
+  function DialogWithNestedPortal({ defaultNestedOpen = false }) {
+    const [nestedOpen, setNestedOpen] = React.useState(defaultNestedOpen);
+    return (
+      <Dialog.Root defaultOpen>
+        <Dialog.Portal>
+          <Dialog.Content>
+            <Dialog.Title>{TITLE_TEXT}</Dialog.Title>
+            <button type="button" onClick={() => setNestedOpen((open) => !open)}>
+              toggle nested
+            </button>
+            {nestedOpen ? <Portal.Root container={portalHost} data-testid="nested-portal" /> : null}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    );
+  }
+
+  // Regression tests for https://github.com/radix-ui/primitives/issues/4384
+  it('exposes the nested Portal when it opens after the Dialog', () => {
+    render(<DialogWithNestedPortal />);
+    expect(portalHost).toHaveAttribute('aria-hidden', 'true');
+
+    fireEvent.click(screen.getByText('toggle nested'));
+
+    expect(screen.getByTestId('nested-portal').closest('[aria-hidden="true"]')).toBeNull();
+    expect(portalHost.querySelector('p')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('hides the external container again once the nested Portal closes', async () => {
+    render(<DialogWithNestedPortal />);
+    fireEvent.click(screen.getByText('toggle nested'));
+    fireEvent.click(screen.getByText('toggle nested'));
+    await act(async () => {});
+
+    expect(portalHost).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('hides the external container once a nested Portal that opened with the Dialog closes', async () => {
+    render(<DialogWithNestedPortal defaultNestedOpen />);
+    expect(screen.getByTestId('nested-portal').closest('[aria-hidden="true"]')).toBeNull();
+
+    fireEvent.click(screen.getByText('toggle nested'));
+    await act(async () => {});
+
+    expect(portalHost).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('restores the external container once the Dialog closes', () => {
+    const { unmount } = render(<DialogWithNestedPortal />);
+    fireEvent.click(screen.getByText('toggle nested'));
+
+    unmount();
+
+    expect(portalHost).not.toHaveAttribute('aria-hidden');
+    expect(portalHost.querySelector('p')).not.toHaveAttribute('aria-hidden');
+  });
+});
+
 describe('Dialog.Trigger', () => {
   afterEach(cleanupModal);
 

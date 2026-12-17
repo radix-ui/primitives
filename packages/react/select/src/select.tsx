@@ -727,7 +727,19 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
         const portalledElements = [...portalRegistry.elements].filter(
           (element) => element.ownerDocument === ownerDocument,
         );
-        return hideOthers(new Set([content, ...portalledElements]), ownerDocument.body);
+        const hiddenOthers = hideOthers(
+          new Set([content, ...portalledElements]),
+          ownerDocument.body,
+        );
+        const unsubscribe = portalRegistry.subscribe((element) => {
+          if (element.ownerDocument === ownerDocument) {
+            return hiddenOthers.keep(element);
+          }
+        });
+        return () => {
+          unsubscribe();
+          hiddenOthers();
+        };
       }
     }, [content, portalRegistry]);
 

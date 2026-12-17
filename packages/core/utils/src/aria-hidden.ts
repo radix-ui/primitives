@@ -9,6 +9,19 @@ import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 
 type Undo = () => void;
 
+/**
+ * Undoes the call that returned it when invoked.
+ */
+type HiddenOthers = Undo & {
+  /**
+   * Keeps `element`, added after the call ran, exposed if it was placed inside
+   * a node the call hid. Returns a function to call while `element` is still
+   * connected (eg. in a layout effect cleanup) that hides the node again once
+   * `element` has been removed.
+   */
+  keep(element: Element): Undo;
+};
+
 type DomParentNode = Element | ShadowRoot;
 
 let counterMap = /* @__PURE__ */ new WeakMap<Element, number>();
@@ -226,7 +239,7 @@ function applyAttributeToOthers(
   parentNode: DomParentNode,
   markerName: string,
   controlAttribute: string,
-): Undo {
+): HiddenOthers {
   const targets = correctTargets(parentNode, originalTargets);
 
   const markerCounter = markerMap.get(markerName) ?? new WeakMap<Element, number>();
@@ -251,7 +264,7 @@ function applyAttributeToOthers(
   addEventListener(parentNode, EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
   addEventListener(parentNode, EXCLUDED_ELEMENT_UNMOUNT_EVENT, handleExcludedElementUnmount);
 
-  return () => {
+  const undo = () => {
     isReleased = true;
     removeEventListener(parentNode, EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
     removeEventListener(parentNode, EXCLUDED_ELEMENT_UNMOUNT_EVENT, handleExcludedElementUnmount);
@@ -268,6 +281,15 @@ function applyAttributeToOthers(
       markerMap.clear();
     }
   };
+
+  return Object.assign(undo, {
+    keep(element: Element): Undo {
+      if (!isReleased) {
+        keepAddedElement(element);
+      }
+      return () => releaseRemovedElement(element);
+    },
+  });
 
   function hideOutsideKeptTargets(root: DomParentNode, targetsToKeep: Iterable<Element>) {
     elementsToKeep = new Set();
@@ -354,7 +376,14 @@ function applyAttributeToOthers(
   // it leads to unmounts (eg. a viewport replaced by a remounted one). Anything
   // else was added after this call ran and is left alone.
   function handleExcludedElementMount(event: Event) {
-    const element = event.target as Element;
+    keepAddedElement(event.target as Element);
+  }
+
+  function handleExcludedElementUnmount(event: Event) {
+    releaseRemovedElement(event.target as Element);
+  }
+
+  function keepAddedElement(element: Element) {
     let hiddenAncestor: Element | null = null;
     let isInsideVisibleAncestor = false;
     let node: Element | null = element;
@@ -378,8 +407,7 @@ function applyAttributeToOthers(
     }
   }
 
-  function handleExcludedElementUnmount(event: Event) {
-    const element = event.target as Element;
+  function releaseRemovedElement(element: Element) {
     if (!keptTargets.has(element)) {
       return;
     }
@@ -481,7 +509,7 @@ function hideOthers(
   originalTargets: Set<Element>,
   parentNode: DomParentNode,
   markerName = 'data-aria-hidden',
-): Undo {
+): HiddenOthers {
   return applyAttributeToOthers(originalTargets, parentNode, markerName, 'aria-hidden');
 }
 
@@ -497,7 +525,7 @@ function inertOthers(
   originalTargets: Set<Element>,
   parentNode: DomParentNode,
   markerName = 'data-inert-ed',
-): Undo {
+): HiddenOthers {
   return applyAttributeToOthers(originalTargets, parentNode, markerName, 'inert');
 }
 
@@ -518,7 +546,7 @@ function suppressOthers(
   originalTargets: Set<Element>,
   parentNode: DomParentNode,
   markerName = 'data-suppressed',
-): Undo {
+): HiddenOthers {
   return (supportsInert() ? inertOthers : hideOthers)(originalTargets, parentNode, markerName);
 }
 
@@ -530,4 +558,4 @@ export {
   supportsInert,
   suppressOthers,
 };
-export type { Undo };
+export type { HiddenOthers, Undo };

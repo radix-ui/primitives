@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { visitStory } from './helpers';
 
 test.describe('Dialog', () => {
@@ -384,6 +384,59 @@ test.describe('given a modal dialog inside a form with controls that shadow DOM 
       0,
     );
     expect(errors).toEqual([]);
+  });
+});
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/4384
+test.describe('given a modal dialog containing a popover that portals into an external container', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'dialog--nested-popover-in-external-container');
+    await page.getByText('open dialog', { exact: true }).click();
+    await expect(page.getByTestId('dialog-content')).toBeVisible();
+  });
+
+  function isHidden(locator: Locator) {
+    return locator.evaluate((element) => element.closest('[aria-hidden="true"]') !== null);
+  }
+
+  test('hides the external container when the dialog opens', async ({ page }) => {
+    await expect.poll(() => isHidden(page.getByTestId('portal-host'))).toBe(true);
+  });
+
+  test('exposes the popover when it opens after the dialog', async ({ page }) => {
+    await page.getByText('open popover', { exact: true }).click();
+    const popoverContent = page.getByTestId('popover-content');
+    await expect(popoverContent).toBeVisible();
+
+    await expect.poll(() => isHidden(popoverContent)).toBe(false);
+    await expect.poll(() => isHidden(page.getByTestId('portal-host-content'))).toBe(true);
+  });
+
+  test('hides the external container again once the popover closes', async ({ page }) => {
+    await page.getByText('open popover', { exact: true }).click();
+    await expect(page.getByTestId('popover-content')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByTestId('popover-content')).toHaveCount(0);
+    await expect(page.getByTestId('dialog-content')).toBeVisible();
+    await expect.poll(() => isHidden(page.getByTestId('portal-host'))).toBe(true);
+  });
+
+  test('restores the external container once the dialog closes', async ({ page }) => {
+    await page.getByText('open popover', { exact: true }).click();
+    await expect(page.getByTestId('popover-content')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('popover-content')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('dialog-content')).toHaveCount(0);
+
+    await expect.poll(() => isHidden(page.getByTestId('portal-host'))).toBe(false);
+    await expect.poll(() => isHidden(page.getByTestId('portal-host-content'))).toBe(false);
+    expect(await page.evaluate(() => document.querySelectorAll('[data-aria-hidden]').length)).toBe(
+      0,
+    );
   });
 });
 

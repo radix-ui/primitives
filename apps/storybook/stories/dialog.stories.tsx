@@ -958,7 +958,43 @@ export const NestedLayerOpeningWithDialog = () => {
   );
 };
 
-// Fixture for regression test, see https://github.com/radix-ui/primitives/issues/4385
+// Verification for https://github.com/radix-ui/primitives/issues/4384
+export const NestedPopoverInExternalContainer = () => {
+  const [portalHost, setPortalHost] = React.useState<HTMLElement | null>(null);
+
+  return (
+    <>
+      <Dialog.Root>
+        <Dialog.Trigger>open dialog</Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Overlay className={styles.overlay} />
+          <Dialog.Content className={styles.contentDefault} data-testid="dialog-content">
+            <Dialog.Title>Settings</Dialog.Title>
+            <Dialog.Description>A dialog containing a popover.</Dialog.Description>
+            <Dialog.Close>close dialog</Dialog.Close>
+            <Popover.Root>
+              <Popover.Trigger>open popover</Popover.Trigger>
+              <Popover.Portal container={portalHost}>
+                <Popover.Content
+                  data-testid="popover-content"
+                  sideOffset={5}
+                  style={nestedContentStyle}
+                >
+                  More settings
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <div ref={setPortalHost} data-testid="portal-host">
+        <p data-testid="portal-host-content">other content in the portal host</p>
+      </div>
+    </>
+  );
+};
+
+// Verification for https://github.com/radix-ui/primitives/issues/4385
 export const InsideFormWithShadowingControls = () => (
   <>
     <form>
