@@ -1076,6 +1076,10 @@ describe('forms with controls that shadow DOM properties', () => {
     'contains',
     'isConnected',
     'host',
+    'querySelectorAll',
+    'addEventListener',
+    'removeEventListener',
+    'dispatchEvent',
   ];
 
   // Browsers let a form's controls replace its built-in properties (eg.
@@ -1200,6 +1204,80 @@ describe('forms with controls that shadow DOM properties', () => {
 
       expect(getHiddenIds()).toEqual(['sibling']);
       expect(error).not.toHaveBeenCalled();
+
+      undo();
+
+      expect(getHiddenIds()).toEqual([]);
+    },
+  );
+
+  it.each(SHADOWED_PROPERTIES)(
+    'hides others inside a form root with a control named "%s"',
+    async (name) => {
+      document.body.innerHTML = `
+        <form id="form">
+          <input id="control" name="${name}">
+          <div id="live" aria-live="polite"></div>
+          <div id="sibling"></div>
+          <div id="target"></div>
+        </form>
+      `;
+      const form = document.querySelector('form')!;
+      shadowFormProperty(form, name);
+
+      const undo = hideOthers(new Set([document.getElementById('target')!]), form);
+
+      expect(getHiddenIds()).toEqual(['control', 'sibling']);
+
+      const excluded = document.createElement('div');
+      excluded.id = 'excluded';
+      excluded.setAttribute('data-radix-aria-hidden-exclude', '');
+      document.getElementById('sibling')!.append(excluded);
+      notifyExcludedElementMounted(excluded);
+
+      expect(getHiddenIds()).toEqual(['control']);
+
+      notifyExcludedElementUnmounting(excluded);
+      excluded.remove();
+      await Promise.resolve();
+
+      expect(getHiddenIds()).toEqual(['control', 'sibling']);
+
+      undo();
+
+      expect(getHiddenIds()).toEqual([]);
+    },
+  );
+
+  it.each(SHADOWED_PROPERTIES)(
+    'tracks an excluded form with a control named "%s" that mounts and unmounts',
+    async (name) => {
+      document.body.innerHTML = `
+        <div id="app">
+          <div id="app-content"></div>
+        </div>
+        <div id="modal"></div>
+      `;
+
+      const undo = hideOthers(new Set([document.getElementById('modal')!]), document.body);
+
+      expect(getHiddenIds()).toEqual(['app']);
+
+      const form = document.createElement('form');
+      form.id = 'form';
+      form.setAttribute('data-radix-aria-hidden-exclude', '');
+      form.innerHTML = `<input id="control" name="${name}">`;
+      document.getElementById('app')!.append(form);
+      shadowFormProperty(form, name);
+      notifyExcludedElementMounted(form);
+
+      expect(getHiddenIds()).toEqual(['app-content']);
+
+      notifyExcludedElementUnmounting(form);
+      form.remove();
+      await Promise.resolve();
+
+      expect(getHiddenIds()).toEqual(['app']);
 
       undo();
 

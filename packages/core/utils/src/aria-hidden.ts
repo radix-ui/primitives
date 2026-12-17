@@ -51,7 +51,10 @@ const EXCLUDED_ELEMENT_UNMOUNT_EVENT = 'radix-aria-hidden-exclude-unmount';
  * so it is not left inside a hidden subtree.
  */
 function notifyExcludedElementMounted(element: Element): void {
-  element.dispatchEvent(new Event(EXCLUDED_ELEMENT_MOUNT_EVENT, { bubbles: true, composed: true }));
+  dispatchEvent(
+    element,
+    new Event(EXCLUDED_ELEMENT_MOUNT_EVENT, { bubbles: true, composed: true }),
+  );
 }
 
 /**
@@ -63,7 +66,8 @@ function notifyExcludedElementMounted(element: Element): void {
  * layout effect cleanup) or the notification cannot reach them.
  */
 function notifyExcludedElementUnmounting(element: Element): void {
-  element.dispatchEvent(
+  dispatchEvent(
+    element,
     new Event(EXCLUDED_ELEMENT_UNMOUNT_EVENT, { bubbles: true, composed: true }),
   );
 }
@@ -94,6 +98,10 @@ function getNativeDomMembers() {
     getAttribute: Element.prototype.getAttribute,
     setAttribute: Element.prototype.setAttribute,
     removeAttribute: Element.prototype.removeAttribute,
+    querySelectorAll: Element.prototype.querySelectorAll,
+    addEventListener: EventTarget.prototype.addEventListener,
+    removeEventListener: EventTarget.prototype.removeEventListener,
+    dispatchEvent: EventTarget.prototype.dispatchEvent,
   };
 }
 
@@ -147,6 +155,25 @@ function setAttribute(element: Element, name: string, value: string): void {
 
 function removeAttribute(element: Element, name: string): void {
   getNativeDom().removeAttribute.call(element, name);
+}
+
+function querySelectorAll(parent: DomParentNode, selectors: string): NodeListOf<Element> {
+  // Shadow roots have no named properties, so only elements need the native method
+  return isElement(parent)
+    ? getNativeDom().querySelectorAll.call(parent, selectors)
+    : parent.querySelectorAll(selectors);
+}
+
+function addEventListener(target: EventTarget, type: string, listener: EventListener): void {
+  getNativeDom().addEventListener.call(target, type, listener);
+}
+
+function removeEventListener(target: EventTarget, type: string, listener: EventListener): void {
+  getNativeDom().removeEventListener.call(target, type, listener);
+}
+
+function dispatchEvent(target: EventTarget, event: Event): void {
+  getNativeDom().dispatchEvent.call(target, event);
 }
 
 function unwrapHost(node: Node): Element | null {
@@ -210,7 +237,7 @@ function applyAttributeToOthers(
   // node that is hidden again go stale, so hidden ancestors take precedence.
   const visibleAncestors = new WeakSet<Node>();
   const keptTargets = new Set<Element>(targets);
-  for (const target of parentNode.querySelectorAll(EXCLUDED_SELECTOR)) {
+  for (const target of querySelectorAll(parentNode, EXCLUDED_SELECTOR)) {
     keptTargets.add(target);
   }
 
@@ -221,13 +248,13 @@ function applyAttributeToOthers(
   hideOutsideKeptTargets(parentNode, keptTargets);
   lockCount++;
 
-  parentNode.addEventListener(EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
-  parentNode.addEventListener(EXCLUDED_ELEMENT_UNMOUNT_EVENT, handleExcludedElementUnmount);
+  addEventListener(parentNode, EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
+  addEventListener(parentNode, EXCLUDED_ELEMENT_UNMOUNT_EVENT, handleExcludedElementUnmount);
 
   return () => {
     isReleased = true;
-    parentNode.removeEventListener(EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
-    parentNode.removeEventListener(EXCLUDED_ELEMENT_UNMOUNT_EVENT, handleExcludedElementUnmount);
+    removeEventListener(parentNode, EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
+    removeEventListener(parentNode, EXCLUDED_ELEMENT_UNMOUNT_EVENT, handleExcludedElementUnmount);
     for (const node of hiddenNodes) {
       unhideNode(node);
     }
