@@ -2,15 +2,24 @@
 
 ## 1.9.1
 
+### Collapsible
+
 - Fixed `--radix-collapsible-content-height` and `--radix-collapsible-content-width` being undefined when the measured content size is `0`.
+
+### Dismissable Layer
+
 - Fixed `DismissableLayer` unexpectedly dismissing via `onFocusOutside` when returning to a browser tab or window while focus was already on an outside element.
-- Fixed [portal regression](#4382) with nested layers inside a modal `Dialog`, `Popover`, `Menu` or `Select` when both open in the same update.
+
+## Popover
+
 - Fixed `Popover.Content` not being positioned against `Popover.Anchor` when the anchor is rendered before `Popover.Trigger`.
+
+### Other updates
+
+- Fixed [portal regression](#4382) with nested layers inside a modal element when both open in the same update.
 - Fixed nested modal layers that open later into an external container being hidden from the accessibility tree.
-- Fixed refs not being cleared when a `Presence` child is replaced by one without them.
 - Fixed aria-hidden utilities throwing, hanging, or hiding the wrong elements when a `<form>` contains a control whose `name` or `id` matches a built-in DOM property.
-- Fixed nested layers that open later into a container inside a shadow root staying hidden from assistive technology while a modal layer is open.
-- Updated dependencies: `@radix-ui/react-collapsible@1.2.6`, `@radix-ui/react-dismissable-layer@1.2.5`, `@radix-ui/react-focus-scope@1.3.5`, `@radix-ui/react-portal@1.3.1`, `@radix-ui/react-dialog@1.3.6`, `@radix-ui/react-popover@1.4.1`, `@radix-ui/react-menu@2.3.1`, `@radix-ui/react-select@2.5.1`, `@radix-ui/react-popper@1.5.1`, `@radix-ui/utils@0.0.6`, `@radix-ui/react-presence@1.1.15`, `@radix-ui/react-accordion@1.3.6`, `@radix-ui/react-hover-card@1.3.1`, `@radix-ui/react-navigation-menu@1.4.6`, `@radix-ui/react-toast@1.3.6`, `@radix-ui/react-tooltip@1.5.1`, `@radix-ui/react-alert-dialog@1.2.6`, `@radix-ui/react-context-menu@2.5.1`, `@radix-ui/react-dropdown-menu@2.3.1`, `@radix-ui/react-menubar@1.3.1`, `@radix-ui/react-accessible-icon@1.2.5`, `@radix-ui/react-avatar@1.3.5`, `@radix-ui/react-checkbox@1.4.6`, `@radix-ui/react-form@0.3.5`, `@radix-ui/react-one-time-password-field@0.2.6`, `@radix-ui/react-password-toggle-field@0.2.6`, `@radix-ui/react-radio-group@1.5.6`, `@radix-ui/react-roving-focus@1.2.6`, `@radix-ui/react-scroll-area@1.4.5`, `@radix-ui/react-slider@1.7.1`, `@radix-ui/react-slot@1.5.4`, `@radix-ui/react-switch@1.4.6`, `@radix-ui/react-tabs@1.2.6`, `@radix-ui/react-toggle@1.2.5`, `@radix-ui/react-toolbar@1.2.6`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-toggle-group@1.2.6`, `@radix-ui/react-collection@1.2.4`, `@radix-ui/react-primitive@2.2.4`, `@radix-ui/react-arrow@1.1.21`, `@radix-ui/react-aspect-ratio@1.2.4`, `@radix-ui/react-label@2.1.21`, `@radix-ui/react-progress@1.2.5`, `@radix-ui/react-separator@1.2.4`, `@radix-ui/react-visually-hidden@1.2.17`
+- Fixed refs not being cleared when a `Presence` child is replaced by one without them.
 
 ## 1.9.0
 

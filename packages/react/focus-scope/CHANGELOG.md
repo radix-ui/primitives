@@ -2,7 +2,7 @@
 
 ## 1.3.5
 
-- Fixed [portal regression](#4382) with nested layers inside a modal `Dialog`, `Popover`, `Menu` or `Select` when both open in the same update.
+- Fixed [portal regression](#4382) with nested layers inside a modal element when both open in the same update.
 - Fixed a trapped `FocusScope` recursing unboundedly when an element outside the scope refocuses itself on blur; focus restoration is now guarded against re-entrancy.
 - Updated dependencies: `@radix-ui/react-primitive@2.2.4`
 

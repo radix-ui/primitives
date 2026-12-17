@@ -2,7 +2,7 @@
 
 ## 2.3.1
 
-- Fixed [portal regression](#4382) with nested layers inside a modal `Dialog`, `Popover`, `Menu` or `Select` when both open in the same update.
+- Fixed [portal regression](#4382) with nested layers inside a modal element when both open in the same update.
 - Fixed nested modal layers that open later into an external container being hidden from the accessibility tree.
 - Updated dependencies: `@radix-ui/react-dismissable-layer@1.2.5`, `@radix-ui/react-focus-scope@1.3.5`, `@radix-ui/react-portal@1.3.1`, `@radix-ui/react-popper@1.5.1`, `@radix-ui/utils@0.0.6`, `@radix-ui/react-presence@1.1.15`, `@radix-ui/react-roving-focus@1.2.6`, `@radix-ui/react-slot@1.5.4`, `@radix-ui/react-collection@1.2.4`, `@radix-ui/react-primitive@2.2.4`
 

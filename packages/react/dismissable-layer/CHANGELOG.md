@@ -3,7 +3,7 @@
 ## 1.2.5
 
 - Fixed `DismissableLayer` unexpectedly dismissing via `onFocusOutside` when returning to a browser tab or window while focus was already on an outside element.
-- Fixed [portal regression](#4382) with nested layers inside a modal `Dialog`, `Popover`, `Menu` or `Select` when both open in the same update.
+- Fixed [portal regression](#4382) with nested layers inside a modal element when both open in the same update.
 - Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-primitive@2.2.4`
 
 ## 1.2.4
