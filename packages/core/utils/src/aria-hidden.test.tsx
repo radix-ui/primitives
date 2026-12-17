@@ -594,6 +594,32 @@ describe('suppressOthers', () => {
   });
 });
 
+describe('targets inside a shadow root', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('keeps the shadow host of a link target', () => {
+    const host = document.createElement('div');
+    const sibling = document.createElement('div');
+    document.body.append(host, sibling);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    // Links have a `host` property of their own (eg. "example.com")
+    const link = document.createElement('a');
+    link.href = 'https://example.com/';
+    shadowRoot.append(link);
+
+    const undo = hideOthers(new Set([link]), document.body);
+
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+    expect(sibling.getAttribute('aria-hidden')).toBe('true');
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+});
+
 describe('excluded elements that mount or unmount while others are hidden', () => {
   afterEach(() => {
     document.body.innerHTML = '';
@@ -1058,6 +1084,389 @@ describe('excluded elements that mount or unmount while others are hidden', () =
     expect(appContent.getAttribute('aria-hidden')).toBe('true');
     expect(app.hasAttribute('aria-hidden')).toBe(false);
     expect(document.body.querySelector('[data-aria-hidden]')).toBe(null);
+  });
+});
+
+// In browsers, a form exposes its controls as properties that take precedence
+// over its own DOM properties and methods (eg. `<input name="children">` makes
+// `form.children` the input). jsdom does not implement this, so these tests
+// define the same properties on the form.
+describe('forms with controls named after DOM properties', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('hides the other children of a form with a control named "children"', () => {
+    const form = document.createElement('form');
+    const sibling = document.createElement('p');
+    const control = document.createElement('input');
+    control.name = 'children';
+    const live = document.createElement('div');
+    live.setAttribute('aria-live', 'polite');
+    form.append(sibling, control, live);
+    Object.defineProperty(form, 'children', { value: control });
+    const modal = document.createElement('div');
+    document.body.append(form, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+
+    expect(form.hasAttribute('aria-hidden')).toBe(false);
+    expect(live.hasAttribute('aria-hidden')).toBe(false);
+    expect(sibling.getAttribute('aria-hidden')).toBe('true');
+    expect(control.getAttribute('aria-hidden')).toBe('true');
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(document.body.querySelector('[data-aria-hidden]')).toBe(null);
+  });
+
+  it('hides the siblings of a form with controls named "firstElementChild" and "nextElementSibling"', () => {
+    const wrapper = document.createElement('div');
+    const form = document.createElement('form');
+    const sibling = document.createElement('p');
+    const firstElementChild = document.createElement('input');
+    firstElementChild.name = 'firstElementChild';
+    const nextElementSibling = document.createElement('input');
+    nextElementSibling.name = 'nextElementSibling';
+    const live = document.createElement('div');
+    live.setAttribute('aria-live', 'polite');
+    form.append(sibling, firstElementChild, nextElementSibling, live);
+    Object.defineProperty(form, 'firstElementChild', { value: firstElementChild });
+    Object.defineProperty(form, 'nextElementSibling', { value: nextElementSibling });
+    const afterForm = document.createElement('div');
+    wrapper.append(form, afterForm);
+    const modal = document.createElement('div');
+    document.body.append(wrapper, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+
+    expect(sibling.getAttribute('aria-hidden')).toBe('true');
+    expect(afterForm.getAttribute('aria-hidden')).toBe('true');
+    expect(live.hasAttribute('aria-hidden')).toBe(false);
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('hides the other children of a form with controls named "firstChild", "nextSibling" and "nodeType"', () => {
+    const form = document.createElement('form');
+    const firstChild = document.createElement('input');
+    firstChild.name = 'firstChild';
+    const nextSibling = document.createElement('input');
+    nextSibling.name = 'nextSibling';
+    const nodeType = document.createElement('input');
+    nodeType.name = 'nodeType';
+    const live = document.createElement('div');
+    live.setAttribute('aria-live', 'polite');
+    form.append(nextSibling, nodeType, firstChild, live);
+    Object.defineProperty(form, 'firstChild', { value: firstChild });
+    Object.defineProperty(form, 'nextSibling', { value: nextSibling });
+    Object.defineProperty(form, 'nodeType', { value: nodeType });
+    const afterForm = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(form, afterForm, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+
+    expect(form.hasAttribute('aria-hidden')).toBe(false);
+    expect(firstChild.getAttribute('aria-hidden')).toBe('true');
+    expect(nextSibling.getAttribute('aria-hidden')).toBe('true');
+    expect(nodeType.getAttribute('aria-hidden')).toBe('true');
+    expect(afterForm.getAttribute('aria-hidden')).toBe('true');
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('keeps the ancestors of a live region in a form with a control named "parentNode"', () => {
+    const wrapper = document.createElement('div');
+    const form = document.createElement('form');
+    const control = document.createElement('input');
+    control.name = 'parentNode';
+    const live = document.createElement('div');
+    live.setAttribute('aria-live', 'polite');
+    form.append(control, live);
+    Object.defineProperty(form, 'parentNode', { value: control });
+    const other = document.createElement('div');
+    wrapper.append(form, other);
+    const modal = document.createElement('div');
+    document.body.append(wrapper, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+
+    expect(wrapper.hasAttribute('aria-hidden')).toBe(false);
+    expect(form.hasAttribute('aria-hidden')).toBe(false);
+    expect(other.getAttribute('aria-hidden')).toBe('true');
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('hides a form with controls named "getAttribute" and "setAttribute"', () => {
+    const form = document.createElement('form');
+    const getAttribute = document.createElement('input');
+    getAttribute.name = 'getAttribute';
+    const setAttribute = document.createElement('input');
+    setAttribute.name = 'setAttribute';
+    form.append(getAttribute, setAttribute);
+    Object.defineProperty(form, 'getAttribute', { value: getAttribute });
+    Object.defineProperty(form, 'setAttribute', { value: setAttribute });
+    const modal = document.createElement('div');
+    document.body.append(form, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+
+    expect(form.matches('[aria-hidden="true"][data-aria-hidden="true"]')).toBe(true);
+
+    undo();
+
+    expect(form.hasAttribute('aria-hidden')).toBe(false);
+  });
+
+  it('restores a form with a control named "removeAttribute"', () => {
+    const form = document.createElement('form');
+    const control = document.createElement('input');
+    control.name = 'removeAttribute';
+    form.append(control);
+    Object.defineProperty(form, 'removeAttribute', { value: control });
+    const afterForm = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(form, afterForm, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+    expect(form.getAttribute('aria-hidden')).toBe('true');
+    expect(afterForm.getAttribute('aria-hidden')).toBe('true');
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(document.body.querySelector('[data-aria-hidden]')).toBe(null);
+  });
+
+  it('keeps hiding a control named "parentElement" when an excluded element mounts in its form', async () => {
+    const form = document.createElement('form');
+    const control = document.createElement('input');
+    control.name = 'parentElement';
+    const live = document.createElement('div');
+    live.setAttribute('aria-live', 'polite');
+    form.append(control, live);
+    // The form's parent is now the control and the control's parent is the
+    // form, so a walk that does not stop at the control never ends. Listeners
+    // left behind by other failing tests can do that, so end it here instead
+    let reads = 0;
+    Object.defineProperty(form, 'parentElement', {
+      get() {
+        reads += 1;
+        return reads > 100 ? null : control;
+      },
+    });
+    const modal = document.createElement('div');
+    document.body.append(form, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+    expect(control.getAttribute('aria-hidden')).toBe('true');
+
+    const excluded = document.createElement('div');
+    excluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    form.append(excluded);
+    notifyExcludedElementMounted(excluded);
+    await Promise.resolve();
+
+    expect(control.getAttribute('aria-hidden')).toBe('true');
+    expect(getNearestAttribute(excluded, 'aria-hidden', document.body)).toBe(null);
+    expect(reads).toBe(0);
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('hides the ancestors of an excluded element that unmounts from a form with a control named "contains"', async () => {
+    const wrapper = document.createElement('div');
+    const form = document.createElement('form');
+    const control = document.createElement('input');
+    control.name = 'contains';
+    const excluded = document.createElement('div');
+    excluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    form.append(control, excluded);
+    Object.defineProperty(form, 'contains', { value: control });
+    wrapper.append(form);
+    const modal = document.createElement('div');
+    document.body.append(wrapper, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+    expect(wrapper.hasAttribute('aria-hidden')).toBe(false);
+
+    notifyExcludedElementUnmounting(excluded);
+    excluded.remove();
+    await Promise.resolve();
+
+    expect(wrapper.getAttribute('aria-hidden')).toBe('true');
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('does not hide a form with a control named "isConnected" that unmounts along with an excluded element', async () => {
+    const form = document.createElement('form');
+    const control = document.createElement('input');
+    control.name = 'isConnected';
+    const excluded = document.createElement('div');
+    excluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    form.append(control, excluded);
+    Object.defineProperty(form, 'isConnected', { value: control });
+    const modal = document.createElement('div');
+    document.body.append(form, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+    expect(form.hasAttribute('aria-hidden')).toBe(false);
+
+    notifyExcludedElementUnmounting(excluded);
+    form.remove();
+    await Promise.resolve();
+
+    expect(form.hasAttribute('aria-hidden')).toBe(false);
+
+    undo();
+
+    expect(form.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('supports a form with controls named "querySelectorAll" and "addEventListener" as the parent node', async () => {
+    const form = document.createElement('form');
+    const other = document.createElement('p');
+    const querySelectorAll = document.createElement('input');
+    querySelectorAll.name = 'querySelectorAll';
+    const addEventListener = document.createElement('input');
+    addEventListener.name = 'addEventListener';
+    const modal = document.createElement('div');
+    form.append(other, querySelectorAll, addEventListener, modal);
+    Object.defineProperty(form, 'querySelectorAll', { value: querySelectorAll });
+    Object.defineProperty(form, 'addEventListener', { value: addEventListener });
+    document.body.append(form);
+
+    const undo = hideOthers(new Set([modal]), form);
+
+    expect(other.getAttribute('aria-hidden')).toBe('true');
+
+    const excluded = document.createElement('div');
+    excluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    other.append(excluded);
+    notifyExcludedElementMounted(excluded);
+    await Promise.resolve();
+
+    expect(other.hasAttribute('aria-hidden')).toBe(false);
+
+    undo();
+
+    expect(form.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('stops listening on a form with a control named "removeEventListener" as the parent node', async () => {
+    const form = document.createElement('form');
+    const other = document.createElement('p');
+    const control = document.createElement('input');
+    control.name = 'removeEventListener';
+    const modal = document.createElement('div');
+    form.append(other, control, modal);
+    Object.defineProperty(form, 'removeEventListener', { value: control });
+    document.body.append(form);
+
+    const undo = hideOthers(new Set([modal]), form);
+    undo();
+
+    expect(form.querySelector('[aria-hidden]')).toBe(null);
+
+    other.setAttribute('aria-hidden', 'true');
+    const excluded = document.createElement('div');
+    excluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    other.append(excluded);
+    notifyExcludedElementMounted(excluded);
+    await Promise.resolve();
+
+    expect(other.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('notifies about an excluded form with a control named "dispatchEvent"', async () => {
+    const app = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(app, modal);
+
+    const undo = hideOthers(new Set([modal]), document.body);
+
+    const form = document.createElement('form');
+    form.setAttribute('data-radix-aria-hidden-exclude', '');
+    const control = document.createElement('input');
+    control.name = 'dispatchEvent';
+    form.append(control);
+    Object.defineProperty(form, 'dispatchEvent', { value: control });
+    app.append(form);
+    notifyExcludedElementMounted(form);
+    await Promise.resolve();
+
+    expect(app.hasAttribute('aria-hidden')).toBe(false);
+
+    notifyExcludedElementUnmounting(form);
+    form.remove();
+    await Promise.resolve();
+
+    expect(app.getAttribute('aria-hidden')).toBe('true');
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('hides an element that is named "parentNode" on the document', () => {
+    // `<img name="parentNode">` makes `document.parentNode` the image
+    const image = document.createElement('img');
+    image.setAttribute('name', 'parentNode');
+    const modal = document.createElement('div');
+    document.body.append(image, modal);
+    Object.defineProperty(document, 'parentNode', { value: image, configurable: true });
+
+    try {
+      const undo = hideOthers(new Set([modal]), document.body);
+
+      expect(image.getAttribute('aria-hidden')).toBe('true');
+
+      undo();
+    } finally {
+      delete (document as any).parentNode;
+    }
+
+    expect(document.parentNode).toBe(null);
+  });
+
+  it('hides the other children of a form with a control named "children" inside a shadow root', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    const form = document.createElement('form');
+    const sibling = document.createElement('p');
+    const control = document.createElement('input');
+    control.name = 'children';
+    const live = document.createElement('div');
+    live.setAttribute('aria-live', 'polite');
+    form.append(sibling, control, live);
+    Object.defineProperty(form, 'children', { value: control });
+    const modal = document.createElement('div');
+    shadowRoot.append(form, modal);
+
+    const undo = hideOthers(new Set([modal]), shadowRoot);
+
+    expect(form.hasAttribute('aria-hidden')).toBe(false);
+    expect(sibling.getAttribute('aria-hidden')).toBe('true');
+    expect(control.getAttribute('aria-hidden')).toBe('true');
+
+    undo();
+
+    expect(shadowRoot.querySelector('[aria-hidden]')).toBe(null);
   });
 });
 

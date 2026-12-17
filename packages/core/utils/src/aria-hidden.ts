@@ -51,7 +51,10 @@ const EXCLUDED_ELEMENT_UNMOUNT_EVENT = 'radix-aria-hidden-exclude-unmount';
  * so it is not left inside a hidden subtree.
  */
 function notifyExcludedElementMounted(element: Element): void {
-  element.dispatchEvent(new Event(EXCLUDED_ELEMENT_MOUNT_EVENT, { bubbles: true, composed: true }));
+  dispatchEvent(
+    element,
+    new Event(EXCLUDED_ELEMENT_MOUNT_EVENT, { bubbles: true, composed: true }),
+  );
 }
 
 /**
@@ -63,23 +66,131 @@ function notifyExcludedElementMounted(element: Element): void {
  * layout effect cleanup) or the notification cannot reach them.
  */
 function notifyExcludedElementUnmounting(element: Element): void {
-  element.dispatchEvent(
+  dispatchEvent(
+    element,
     new Event(EXCLUDED_ELEMENT_UNMOUNT_EVENT, { bubbles: true, composed: true }),
   );
 }
 
-function unwrapHost(node: DomParentNode): Element | null {
-  return node && ((node as ShadowRoot).host || unwrapHost(node.parentNode as Element));
+const ELEMENT_NODE = 1;
+const DOCUMENT_FRAGMENT_NODE = 11;
+
+// A form exposes its controls as properties that take precedence over its own
+// DOM properties and methods, so `<input name="children">` turns
+// `form.children` into the input. The document does the same for some named
+// elements (eg. `<img name="parentNode">`). Any node walked here can be a form
+// or the document, so nodes are read through the DOM prototypes instead.
+//
+// See https://html.spec.whatwg.org/multipage/forms.html#the-form-element and
+// https://html.spec.whatwg.org/multipage/dom.html#dom-document-nameditem
+interface NodeGetters {
+  parentNode: (this: Node) => ParentNode | null;
+  parentElement: (this: Node) => HTMLElement | null;
+  firstChild: (this: Node) => ChildNode | null;
+  nextSibling: (this: Node) => ChildNode | null;
+  nodeType: (this: Node) => number;
+  isConnected: (this: Node) => boolean;
+}
+
+let nodeGetters: NodeGetters | undefined;
+
+function getNodeGetters(): NodeGetters {
+  if (!nodeGetters) {
+    const getter = <Name extends keyof NodeGetters>(name: Name) => {
+      return Object.getOwnPropertyDescriptor(Node.prototype, name)!.get as NodeGetters[Name];
+    };
+    nodeGetters = {
+      parentNode: getter('parentNode'),
+      parentElement: getter('parentElement'),
+      firstChild: getter('firstChild'),
+      nextSibling: getter('nextSibling'),
+      nodeType: getter('nodeType'),
+      isConnected: getter('isConnected'),
+    };
+  }
+  return nodeGetters;
+}
+
+function getParentNode(node: Node): ParentNode | null {
+  return getNodeGetters().parentNode.call(node);
+}
+
+function getParentElement(node: Node): HTMLElement | null {
+  return getNodeGetters().parentElement.call(node);
+}
+
+function isConnected(node: Node): boolean {
+  return getNodeGetters().isConnected.call(node);
+}
+
+function containsNode(node: Node, other: Node): boolean {
+  return Node.prototype.contains.call(node, other);
+}
+
+function getChildElements(parent: DomParentNode): Element[] {
+  const { firstChild, nextSibling, nodeType } = getNodeGetters();
+  const children: Element[] = [];
+  for (let child = firstChild.call(parent); child; child = nextSibling.call(child)) {
+    if (nodeType.call(child) === ELEMENT_NODE) {
+      children.push(child as Element);
+    }
+  }
+  return children;
+}
+
+function querySelectorAll(root: DomParentNode, selector: string): NodeListOf<Element> {
+  const prototype =
+    getNodeGetters().nodeType.call(root) === ELEMENT_NODE
+      ? Element.prototype
+      : DocumentFragment.prototype;
+  return prototype.querySelectorAll.call(root, selector);
+}
+
+function addEventListener(target: EventTarget, type: string, listener: EventListener): void {
+  EventTarget.prototype.addEventListener.call(target, type, listener);
+}
+
+function removeEventListener(target: EventTarget, type: string, listener: EventListener): void {
+  EventTarget.prototype.removeEventListener.call(target, type, listener);
+}
+
+function dispatchEvent(target: EventTarget, event: Event): void {
+  EventTarget.prototype.dispatchEvent.call(target, event);
+}
+
+function getAttribute(element: Element, name: string): string | null {
+  return Element.prototype.getAttribute.call(element, name);
+}
+
+function setAttribute(element: Element, name: string, value: string): void {
+  Element.prototype.setAttribute.call(element, name, value);
+}
+
+function removeAttribute(element: Element, name: string): void {
+  Element.prototype.removeAttribute.call(element, name);
+}
+
+function unwrapHost(node: Node | null): Element | null {
+  if (!node) {
+    return null;
+  }
+  if (
+    getNodeGetters().nodeType.call(node) === DOCUMENT_FRAGMENT_NODE &&
+    (node as ShadowRoot).host
+  ) {
+    return (node as ShadowRoot).host;
+  }
+  return unwrapHost(getParentNode(node));
 }
 
 function correctTargets(parent: DomParentNode, targets: Set<Element>): Set<Element> {
   const correctedTargets = new Set<Element>();
   for (const target of targets) {
-    if (parent.contains(target)) {
+    if (containsNode(parent, target)) {
       correctedTargets.add(target);
     } else {
       const correctedTarget = unwrapHost(target);
-      if (correctedTarget && parent.contains(correctedTarget)) {
+      if (correctedTarget && containsNode(parent, correctedTarget)) {
         correctedTargets.add(correctedTarget);
       } else {
         if (IS_DEVELOPMENT) {
@@ -122,7 +233,7 @@ function applyAttributeToOthers(
   // node that is hidden again go stale, so hidden ancestors take precedence.
   const visibleAncestors = new WeakSet<Node>();
   const keptTargets = new Set<Element>(targets);
-  for (const target of parentNode.querySelectorAll(EXCLUDED_SELECTOR)) {
+  for (const target of querySelectorAll(parentNode, EXCLUDED_SELECTOR)) {
     keptTargets.add(target);
   }
 
@@ -133,13 +244,13 @@ function applyAttributeToOthers(
   hideOutsideKeptTargets(parentNode, keptTargets);
   lockCount++;
 
-  parentNode.addEventListener(EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
-  parentNode.addEventListener(EXCLUDED_ELEMENT_UNMOUNT_EVENT, handleExcludedElementUnmount);
+  addEventListener(parentNode, EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
+  addEventListener(parentNode, EXCLUDED_ELEMENT_UNMOUNT_EVENT, handleExcludedElementUnmount);
 
   return () => {
     isReleased = true;
-    parentNode.removeEventListener(EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
-    parentNode.removeEventListener(EXCLUDED_ELEMENT_UNMOUNT_EVENT, handleExcludedElementUnmount);
+    removeEventListener(parentNode, EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
+    removeEventListener(parentNode, EXCLUDED_ELEMENT_UNMOUNT_EVENT, handleExcludedElementUnmount);
     for (const node of hiddenNodes) {
       unhideNode(node);
     }
@@ -166,7 +277,7 @@ function applyAttributeToOthers(
   }
 
   function hideNode(node: Element) {
-    const attr = node.getAttribute(controlAttribute);
+    const attr = getAttribute(node, controlAttribute);
     // `inert` is a boolean attribute, so `inert="false"` is still inert
     const alreadyHidden =
       controlAttribute === 'inert' ? attr !== null : attr !== null && attr !== 'false';
@@ -182,11 +293,11 @@ function applyAttributeToOthers(
     }
 
     if (markerValue === 1) {
-      node.setAttribute(markerName, 'true');
+      setAttribute(node, markerName, 'true');
     }
 
     if (!alreadyHidden) {
-      node.setAttribute(controlAttribute, 'true');
+      setAttribute(node, controlAttribute, 'true');
     }
   }
 
@@ -200,20 +311,20 @@ function applyAttributeToOthers(
 
     if (!counterValue) {
       if (!uncontrolledNodes.has(node)) {
-        node.removeAttribute(controlAttribute);
+        removeAttribute(node, controlAttribute);
       }
 
       uncontrolledNodes.delete(node);
     }
 
     if (!markerValue) {
-      node.removeAttribute(markerName);
+      removeAttribute(node, markerName);
     }
   }
 
   function containsKeptTarget(node: Element) {
     for (const target of keptTargets) {
-      if (node.contains(target)) {
+      if (containsNode(node, target)) {
         return true;
       }
     }
@@ -222,7 +333,7 @@ function applyAttributeToOthers(
 
   function isInsideKeptTarget(node: Element) {
     for (const target of keptTargets) {
-      if (target.contains(node)) {
+      if (containsNode(target, node)) {
         return true;
       }
     }
@@ -251,7 +362,7 @@ function applyAttributeToOthers(
       if (visibleAncestors.has(node)) {
         isInsideVisibleAncestor = true;
       }
-      node = node.parentElement;
+      node = getParentElement(node);
     }
 
     if (hiddenAncestor) {
@@ -272,15 +383,15 @@ function applyAttributeToOthers(
     // The element is still connected when it notifies us, so its ancestors must
     // be collected now and acted on once it has been removed
     const ancestors: Element[] = [];
-    let ancestor = element.parentElement;
+    let ancestor = getParentElement(element);
     while (ancestor && ancestor !== parentNode) {
       ancestors.push(ancestor);
-      ancestor = ancestor.parentElement;
+      ancestor = getParentElement(ancestor);
     }
 
     queueMicrotask(() => {
       // Still connected if it was remounted in place (eg. in StrictMode)
-      if (isReleased || element.isConnected) {
+      if (isReleased || isConnected(element)) {
         return;
       }
 
@@ -291,7 +402,7 @@ function applyAttributeToOthers(
       let nodeToHide: Element | null = null;
       for (const ancestor of ancestors) {
         // Removed along with the element
-        if (!ancestor.isConnected) {
+        if (!isConnected(ancestor)) {
           continue;
         }
         if (containsKeptTarget(ancestor) || isInsideKeptTarget(ancestor)) {
@@ -307,7 +418,7 @@ function applyAttributeToOthers(
       }
 
       for (const node of hiddenNodes) {
-        if (nodeToHide.contains(node)) {
+        if (containsNode(nodeToHide, node)) {
           unhideNode(node);
         }
       }
@@ -321,7 +432,7 @@ function applyAttributeToOthers(
     }
 
     elementsToKeep.add(el);
-    keep(el.parentNode!);
+    keep(getParentNode(el) ?? undefined);
   }
 
   function deep(parent: DomParentNode | null) {
@@ -330,7 +441,7 @@ function applyAttributeToOthers(
     }
 
     visibleAncestors.add(parent);
-    for (const node of parent.children) {
+    for (const node of getChildElements(parent)) {
       if (SKIPPED_ELEMENTS.has(node.localName)) {
         continue;
       }
