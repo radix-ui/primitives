@@ -1,5 +1,26 @@
 # radix-ui
 
+## 1.9.1
+
+### Collapsible
+
+- Fixed `--radix-collapsible-content-height` and `--radix-collapsible-content-width` being undefined when the measured content size is `0`.
+
+### Dismissable Layer
+
+- Fixed `DismissableLayer` unexpectedly dismissing via `onFocusOutside` when returning to a browser tab or window while focus was already on an outside element.
+
+## Popover
+
+- Fixed `Popover.Content` not being positioned against `Popover.Anchor` when the anchor is rendered before `Popover.Trigger`.
+
+### Other updates
+
+- Fixed portal regression with nested layers inside a modal element when both open in the same update.
+- Fixed nested modal layers that open later into an external container being hidden from the accessibility tree.
+- Fixed aria-hidden utilities throwing, hanging, or hiding the wrong elements when a `<form>` contains a control whose `name` or `id` matches a built-in DOM property.
+- Fixed refs not being cleared when a `Presence` child is replaced by one without them.
+
 ## 1.9.0
 
 ### Accessible Icon

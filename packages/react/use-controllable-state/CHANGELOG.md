@@ -1,5 +1,9 @@
 # @radix-ui/react-use-controllable-state
 
+## 1.3.4
+
+- Updated dependencies: `@radix-ui/utils@0.0.6`
+
 ## 1.3.3
 
 - Added `src` directory to published files for sourcemap support.

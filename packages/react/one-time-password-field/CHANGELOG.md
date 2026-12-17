@@ -1,5 +1,9 @@
 # @radix-ui/react-one-time-password-field
 
+## 0.2.6
+
+- Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-roving-focus@1.2.6`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-collection@1.2.4`, `@radix-ui/react-primitive@2.2.4`
+
 ## 0.2.5
 
 - Updated dependencies: `@radix-ui/react-roving-focus@1.2.5`

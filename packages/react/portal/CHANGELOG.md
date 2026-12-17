@@ -1,5 +1,11 @@
 # @radix-ui/react-portal
 
+## 1.3.1
+
+- Fixed portal regression with nested layers inside a modal element when both open in the same update.
+- Fixed nested modal layers that open later into an external container being hidden from the accessibility tree.
+- Updated dependencies: `@radix-ui/react-primitive@2.2.4`
+
 ## 1.3.0
 
 - Added `Portal.Provider` to set a default portal container via context.

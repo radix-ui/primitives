@@ -1,5 +1,11 @@
 # @radix-ui/react-dismissable-layer
 
+## 1.2.5
+
+- Fixed `DismissableLayer` unexpectedly dismissing via `onFocusOutside` when returning to a browser tab or window while focus was already on an outside element.
+- Fixed portal regression with nested layers inside a modal element when both open in the same update.
+- Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-primitive@2.2.4`
+
 ## 1.2.4
 
 - Added `src` directory to published files for sourcemap support.

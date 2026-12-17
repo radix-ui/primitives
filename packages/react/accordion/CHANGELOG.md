@@ -1,5 +1,9 @@
 # @radix-ui/react-accordion
 
+## 1.3.6
+
+- Updated dependencies: `@radix-ui/react-collapsible@1.2.6`, `@radix-ui/utils@0.0.6`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-collection@1.2.4`, `@radix-ui/react-primitive@2.2.4`
+
 ## 1.3.5
 
 - Updated dependencies: `@radix-ui/react-id@1.1.7`, `@radix-ui/react-collapsible@1.2.5`

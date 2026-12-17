@@ -1,5 +1,9 @@
 # @radix-ui/react-announce
 
+## 0.3.4
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.4`
+
 ## 0.3.3
 
 - Added `src` directory to published files for sourcemap support.

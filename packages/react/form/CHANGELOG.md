@@ -1,5 +1,9 @@
 # @radix-ui/react-form
 
+## 0.3.5
+
+- Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-primitive@2.2.4`, `@radix-ui/react-label@2.1.21`
+
 ## 0.3.4
 
 - Updated dependencies: `@radix-ui/react-id@1.1.7`
