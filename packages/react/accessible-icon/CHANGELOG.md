@@ -1,5 +1,9 @@
 # @radix-ui/react-accessible-icon
 
+## 1.2.5
+
+- Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-visually-hidden@1.2.17`
+
 ## 1.2.4
 
 - Fixed `AccessibleIcon` throwing when its child is a lazy reference, such as an icon rendered by an async Server Component.

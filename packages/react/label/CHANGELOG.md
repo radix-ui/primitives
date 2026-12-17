@@ -1,5 +1,9 @@
 # @radix-ui/react-label
 
+## 2.1.21
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.4`
+
 ## 2.1.20
 
 - Added `src` directory to published files for sourcemap support.

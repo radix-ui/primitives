@@ -1,5 +1,11 @@
 # @radix-ui/react-select
 
+## 2.5.1
+
+- Fixed [portal regression](#4382) with nested layers inside a modal `Dialog`, `Popover`, `Menu` or `Select` when both open in the same update.
+- Fixed nested modal layers that open later into an external container being hidden from the accessibility tree.
+- Updated dependencies: `@radix-ui/react-dismissable-layer@1.2.5`, `@radix-ui/react-focus-scope@1.3.5`, `@radix-ui/react-portal@1.3.1`, `@radix-ui/react-popper@1.5.1`, `@radix-ui/utils@0.0.6`, `@radix-ui/react-presence@1.1.15`, `@radix-ui/react-slot@1.5.4`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-collection@1.2.4`, `@radix-ui/react-primitive@2.2.4`, `@radix-ui/react-visually-hidden@1.2.17`
+
 ## 2.5.0
 
 - Added a `collisionStrategy` prop to `Select.Content` (with `position="popper"`). Set it to `"shift"` to keep the content on its preferred side and shift it into view on collision instead of flipping it to the opposite side (the default `"flip"` behavior).

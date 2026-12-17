@@ -1,5 +1,9 @@
 # @radix-ui/react-password-toggle-field
 
+## 0.2.6
+
+- Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-primitive@2.2.4`
+
 ## 0.2.5
 
 - Fixed `PasswordToggleField.Toggle` rendering with the same `id` as the input.

@@ -1,5 +1,9 @@
 # @radix-ui/react-alert-dialog
 
+## 1.2.6
+
+- Updated dependencies: `@radix-ui/react-dialog@1.3.6`, `@radix-ui/utils@0.0.6`, `@radix-ui/react-primitive@2.2.4`
+
 ## 1.2.5
 
 - Updated dependencies: `@radix-ui/react-dialog@1.3.5`

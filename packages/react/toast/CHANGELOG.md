@@ -1,5 +1,9 @@
 # @radix-ui/react-toast
 
+## 1.3.6
+
+- Updated dependencies: `@radix-ui/react-dismissable-layer@1.2.5`, `@radix-ui/react-portal@1.3.1`, `@radix-ui/utils@0.0.6`, `@radix-ui/react-presence@1.1.15`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-collection@1.2.4`, `@radix-ui/react-primitive@2.2.4`, `@radix-ui/react-visually-hidden@1.2.17`
+
 ## 1.3.5
 
 - Updated dependencies: `@radix-ui/react-portal@1.3.0`, `@radix-ui/react-presence@1.1.14`
