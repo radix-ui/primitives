@@ -1373,6 +1373,134 @@ describe('elements kept after others are hidden', () => {
 
     expect(document.body.querySelector('[aria-hidden]')).toBe(null);
   });
+
+  // Regression tests for https://github.com/radix-ui/primitives/issues/4390
+  it('stops hiding the shadow host of a kept element added later inside its shadow root', () => {
+    const host = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(host, modal);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+
+    const hidden = hideOthers(new Set([modal]), document.body);
+    expect(host.getAttribute('aria-hidden')).toBe('true');
+
+    const kept = document.createElement('div');
+    shadowRoot.append(kept);
+    hidden.keep(kept);
+
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(document.body.querySelector('[data-aria-hidden]')).toBe(null);
+  });
+
+  it('hides the shadow host again once a kept element inside its shadow root is released and removed', async () => {
+    const host = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(host, modal);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+
+    const hidden = hideOthers(new Set([modal]), document.body);
+    const kept = document.createElement('div');
+    shadowRoot.append(kept);
+    const release = hidden.keep(kept);
+
+    release();
+    kept.remove();
+    await Promise.resolve();
+
+    expect(host.getAttribute('aria-hidden')).toBe('true');
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(document.body.querySelector('[data-aria-hidden]')).toBe(null);
+  });
+
+  it('keeps the shadow host exposed while another kept element inside its shadow root remains', async () => {
+    const host = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(host, modal);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+
+    const hidden = hideOthers(new Set([modal]), document.body);
+    const firstKept = document.createElement('div');
+    const secondKept = document.createElement('div');
+    shadowRoot.append(firstKept, secondKept);
+    const releaseFirst = hidden.keep(firstKept);
+    const releaseSecond = hidden.keep(secondKept);
+
+    releaseFirst();
+    firstKept.remove();
+    await Promise.resolve();
+
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+
+    releaseSecond();
+    secondKept.remove();
+    await Promise.resolve();
+
+    expect(host.getAttribute('aria-hidden')).toBe('true');
+
+    hidden();
+  });
+
+  it('hides the shadow host once a target inside its shadow root is kept, released and removed', async () => {
+    const host = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(host, modal);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    const target = document.createElement('div');
+    shadowRoot.append(target);
+
+    const hidden = hideOthers(new Set([modal, target]), document.body);
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+
+    const release = hidden.keep(target);
+    release();
+    target.remove();
+    await Promise.resolve();
+
+    expect(host.getAttribute('aria-hidden')).toBe('true');
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('stops hiding the hidden ancestor of a shadow host whose shadow root gets a kept element', async () => {
+    const container = document.createElement('div');
+    const containerContent = document.createElement('div');
+    const host = document.createElement('div');
+    const modal = document.createElement('div');
+    container.append(containerContent, host);
+    document.body.append(container, modal);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+
+    const hidden = hideOthers(new Set([modal]), document.body);
+    expect(container.getAttribute('aria-hidden')).toBe('true');
+
+    const kept = document.createElement('div');
+    shadowRoot.append(kept);
+    const release = hidden.keep(kept);
+
+    expect(container.hasAttribute('aria-hidden')).toBe(false);
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+    expect(containerContent.getAttribute('aria-hidden')).toBe('true');
+
+    release();
+    kept.remove();
+    await Promise.resolve();
+
+    expect(container.getAttribute('aria-hidden')).toBe('true');
+    expect(containerContent.hasAttribute('aria-hidden')).toBe(false);
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
 });
 
 export function getNearestAttribute(

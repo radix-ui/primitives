@@ -200,26 +200,29 @@ function unwrapHost(node: Node): Element | null {
   return unwrapHost(parent);
 }
 
-function correctTargets(parent: DomParentNode, targets: Set<Element>): Set<Element> {
-  const correctedTargets = new Set<Element>();
+/**
+ * Returns the node inside `parent` that stands in for `target`: `target`
+ * itself, or the host of the shadow root it is in.
+ */
+function getCorrectedTarget(parent: DomParentNode, target: Element): Element | null {
+  if (contains(parent, target)) {
+    return target;
+  }
+  const host = unwrapHost(target);
+  return host && contains(parent, host) ? host : null;
+}
+
+/**
+ * Maps each target to the node inside `parent` that stands in for it.
+ */
+function correctTargets(parent: DomParentNode, targets: Set<Element>): Map<Element, Element> {
+  const correctedTargets = new Map<Element, Element>();
   for (const target of targets) {
-    if (contains(parent, target)) {
-      correctedTargets.add(target);
-    } else {
-      const correctedTarget = unwrapHost(target);
-      if (correctedTarget && contains(parent, correctedTarget)) {
-        correctedTargets.add(correctedTarget);
-      } else {
-        if (IS_DEVELOPMENT) {
-          console.error(
-            'aria-hidden',
-            target,
-            'in not contained inside',
-            parent,
-            '. Doing nothing',
-          );
-        }
-      }
+    const correctedTarget = getCorrectedTarget(parent, target);
+    if (correctedTarget) {
+      correctedTargets.set(target, correctedTarget);
+    } else if (IS_DEVELOPMENT) {
+      console.error('aria-hidden', target, 'in not contained inside', parent, '. Doing nothing');
     }
   }
 
@@ -249,16 +252,24 @@ function applyAttributeToOthers(
   // Nodes left visible because they lead to a kept target. Entries inside a
   // node that is hidden again go stale, so hidden ancestors take precedence.
   const visibleAncestors = new WeakSet<Node>();
-  const keptTargets = new Set<Element>(targets);
+  // Kept elements mapped to the node inside `parentNode` that stands in for
+  // them. A kept element is keyed by itself rather than by its shadow host, so
+  // that it is released when it is removed even though the host remains.
+  const keptTargets = new Map<Element, Element>(targets);
+  for (const [target, correctedTarget] of targets) {
+    if (correctedTarget !== target) {
+      visibleAncestors.add(correctedTarget);
+    }
+  }
   for (const target of querySelectorAll(parentNode, EXCLUDED_SELECTOR)) {
-    keptTargets.add(target);
+    keptTargets.set(target, target);
   }
 
   let elementsToKeep = new Set<Node>();
   let elementsToStop = new Set<Node>();
   let isReleased = false;
 
-  hideOutsideKeptTargets(parentNode, keptTargets);
+  hideOutsideKeptTargets(parentNode, keptTargets.values());
   lockCount++;
 
   addEventListener(parentNode, EXCLUDED_ELEMENT_MOUNT_EVENT, handleExcludedElementMount);
@@ -293,7 +304,7 @@ function applyAttributeToOthers(
 
   function hideOutsideKeptTargets(root: DomParentNode, targetsToKeep: Iterable<Element>) {
     elementsToKeep = new Set();
-    elementsToStop = new Set(keptTargets);
+    elementsToStop = new Set(keptTargets.values());
     for (const target of targetsToKeep) {
       keep(target);
     }
@@ -349,7 +360,7 @@ function applyAttributeToOthers(
   }
 
   function containsKeptTarget(node: Element) {
-    for (const target of keptTargets) {
+    for (const target of keptTargets.values()) {
       if (contains(node, target)) {
         return true;
       }
@@ -358,7 +369,7 @@ function applyAttributeToOthers(
   }
 
   function isInsideKeptTarget(node: Element) {
-    for (const target of keptTargets) {
+    for (const target of keptTargets.values()) {
       if (contains(target, node)) {
         return true;
       }
@@ -375,6 +386,9 @@ function applyAttributeToOthers(
   // this call left visible, since that node may be hidden once the kept target
   // it leads to unmounts (eg. a viewport replaced by a remounted one). Anything
   // else was added after this call ran and is left alone.
+  //
+  // `deep` does not descend into shadow roots, so an element inside one is
+  // walked from its shadow host, which stands in for it like initial targets.
   function handleExcludedElementMount(event: Event) {
     keepAddedElement(event.target as Element);
   }
@@ -384,9 +398,14 @@ function applyAttributeToOthers(
   }
 
   function keepAddedElement(element: Element) {
+    const correctedTarget = getCorrectedTarget(parentNode, element);
+    if (!correctedTarget || keptTargets.has(element)) {
+      return;
+    }
+
     let hiddenAncestor: Element | null = null;
     let isInsideVisibleAncestor = false;
-    let node: Element | null = element;
+    let node: Element | null = correctedTarget;
     while (node && node !== parentNode) {
       if (hiddenNodes.has(node)) {
         hiddenAncestor = node;
@@ -398,24 +417,32 @@ function applyAttributeToOthers(
       node = getParentElement(node);
     }
 
+    if (!hiddenAncestor && !isInsideVisibleAncestor) {
+      return;
+    }
+
+    keptTargets.set(element, correctedTarget);
+    if (correctedTarget !== element) {
+      visibleAncestors.add(correctedTarget);
+    }
     if (hiddenAncestor) {
-      keptTargets.add(element);
       unhideNode(hiddenAncestor);
-      hideOutsideKeptTargets(hiddenAncestor, [element]);
-    } else if (isInsideVisibleAncestor) {
-      keptTargets.add(element);
+      hideOutsideKeptTargets(hiddenAncestor, [correctedTarget]);
     }
   }
 
   function releaseRemovedElement(element: Element) {
-    if (!keptTargets.has(element)) {
+    const correctedTarget = keptTargets.get(element);
+    if (!correctedTarget) {
       return;
     }
 
     // The element is still connected when it notifies us, so its ancestors must
-    // be collected now and acted on once it has been removed
+    // be collected now and acted on once it has been removed. They include its
+    // shadow host, which stays connected and may need to be hidden again.
     const ancestors: Element[] = [];
-    let ancestor = getParentElement(element);
+    let ancestor: Element | null =
+      correctedTarget === element ? getParentElement(element) : correctedTarget;
     while (ancestor && ancestor !== parentNode) {
       ancestors.push(ancestor);
       ancestor = getParentElement(ancestor);
