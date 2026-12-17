@@ -16,7 +16,7 @@
 
 ### Other updates
 
-- Fixed [portal regression](#4382) with nested layers inside a modal element when both open in the same update.
+- Fixed portal regression with nested layers inside a modal element when both open in the same update.
 - Fixed nested modal layers that open later into an external container being hidden from the accessibility tree.
 - Fixed aria-hidden utilities throwing, hanging, or hiding the wrong elements when a `<form>` contains a control whose `name` or `id` matches a built-in DOM property.
 - Fixed refs not being cleared when a `Presence` child is replaced by one without them.

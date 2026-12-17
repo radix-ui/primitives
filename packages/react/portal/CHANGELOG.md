@@ -2,7 +2,7 @@
 
 ## 1.3.1
 
-- Fixed [portal regression](#4382) with nested layers inside a modal element when both open in the same update.
+- Fixed portal regression with nested layers inside a modal element when both open in the same update.
 - Fixed nested modal layers that open later into an external container being hidden from the accessibility tree.
 - Updated dependencies: `@radix-ui/react-primitive@2.2.4`
 
