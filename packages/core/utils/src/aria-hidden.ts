@@ -68,18 +68,106 @@ function notifyExcludedElementUnmounting(element: Element): void {
   );
 }
 
-function unwrapHost(node: DomParentNode): Element | null {
-  return node && ((node as ShadowRoot).host || unwrapHost(node.parentNode as Element));
+// A `<form>` exposes its controls as named properties that take precedence over
+// built-in ones, so `<input name="children">` replaces `form.children`. DOM
+// properties and methods are read from their prototypes so that a form's
+// controls cannot shadow them. We cache the native DOM members to avoid
+// recomputing them on every call.
+//
+// - https://html.spec.whatwg.org/multipage/forms.html#the-form-element
+// - https://github.com/radix-ui/primitives/issues/4385
+let nativeDom: ReturnType<typeof getNativeDomMembers> | undefined;
+
+function getNativeDomMembers() {
+  const getNativeGetter = <T, K extends keyof T>(prototype: T, name: K) =>
+    Object.getOwnPropertyDescriptor(prototype, name)!.get! as (this: T) => T[K];
+
+  return {
+    nodeType: getNativeGetter(Node.prototype, 'nodeType'),
+    parentNode: getNativeGetter(Node.prototype, 'parentNode'),
+    parentElement: getNativeGetter(Node.prototype, 'parentElement'),
+    isConnected: getNativeGetter(Node.prototype, 'isConnected'),
+    contains: Node.prototype.contains,
+    localName: getNativeGetter(Element.prototype, 'localName'),
+    firstElementChild: getNativeGetter(Element.prototype, 'firstElementChild'),
+    nextElementSibling: getNativeGetter(Element.prototype, 'nextElementSibling'),
+    getAttribute: Element.prototype.getAttribute,
+    setAttribute: Element.prototype.setAttribute,
+    removeAttribute: Element.prototype.removeAttribute,
+  };
+}
+
+function getNativeDom() {
+  nativeDom ??= getNativeDomMembers();
+  return nativeDom;
+}
+
+function isElement(node: Node): node is Element {
+  return getNativeDom().nodeType.call(node) === Node.ELEMENT_NODE;
+}
+
+function getParentNode(node: Node): ParentNode | null {
+  return getNativeDom().parentNode.call(node);
+}
+
+function getParentElement(node: Node): Element | null {
+  return getNativeDom().parentElement.call(node);
+}
+
+function isConnected(node: Node): boolean {
+  return getNativeDom().isConnected.call(node);
+}
+
+function contains(node: Node, other: Node): boolean {
+  return getNativeDom().contains.call(node, other);
+}
+
+function getLocalName(element: Element): string {
+  return getNativeDom().localName.call(element);
+}
+
+function getFirstElementChild(parent: DomParentNode): Element | null {
+  // Shadow roots have no named properties, so only elements need the native getter
+  return isElement(parent)
+    ? getNativeDom().firstElementChild.call(parent)
+    : parent.firstElementChild;
+}
+
+function getNextElementSibling(element: Element): Element | null {
+  return getNativeDom().nextElementSibling.call(element);
+}
+
+function getAttribute(element: Element, name: string): string | null {
+  return getNativeDom().getAttribute.call(element, name);
+}
+
+function setAttribute(element: Element, name: string, value: string): void {
+  getNativeDom().setAttribute.call(element, name, value);
+}
+
+function removeAttribute(element: Element, name: string): void {
+  getNativeDom().removeAttribute.call(element, name);
+}
+
+function unwrapHost(node: Node): Element | null {
+  const parent = getParentNode(node);
+  if (!parent) {
+    return null;
+  }
+  if (getNativeDom().nodeType.call(parent) === Node.DOCUMENT_FRAGMENT_NODE) {
+    return (parent as ShadowRoot).host ?? null;
+  }
+  return unwrapHost(parent);
 }
 
 function correctTargets(parent: DomParentNode, targets: Set<Element>): Set<Element> {
   const correctedTargets = new Set<Element>();
   for (const target of targets) {
-    if (parent.contains(target)) {
+    if (contains(parent, target)) {
       correctedTargets.add(target);
     } else {
       const correctedTarget = unwrapHost(target);
-      if (correctedTarget && parent.contains(correctedTarget)) {
+      if (correctedTarget && contains(parent, correctedTarget)) {
         correctedTargets.add(correctedTarget);
       } else {
         if (IS_DEVELOPMENT) {
@@ -166,7 +254,7 @@ function applyAttributeToOthers(
   }
 
   function hideNode(node: Element) {
-    const attr = node.getAttribute(controlAttribute);
+    const attr = getAttribute(node, controlAttribute);
     // `inert` is a boolean attribute, so `inert="false"` is still inert
     const alreadyHidden =
       controlAttribute === 'inert' ? attr !== null : attr !== null && attr !== 'false';
@@ -182,11 +270,11 @@ function applyAttributeToOthers(
     }
 
     if (markerValue === 1) {
-      node.setAttribute(markerName, 'true');
+      setAttribute(node, markerName, 'true');
     }
 
     if (!alreadyHidden) {
-      node.setAttribute(controlAttribute, 'true');
+      setAttribute(node, controlAttribute, 'true');
     }
   }
 
@@ -200,20 +288,20 @@ function applyAttributeToOthers(
 
     if (!counterValue) {
       if (!uncontrolledNodes.has(node)) {
-        node.removeAttribute(controlAttribute);
+        removeAttribute(node, controlAttribute);
       }
 
       uncontrolledNodes.delete(node);
     }
 
     if (!markerValue) {
-      node.removeAttribute(markerName);
+      removeAttribute(node, markerName);
     }
   }
 
   function containsKeptTarget(node: Element) {
     for (const target of keptTargets) {
-      if (node.contains(target)) {
+      if (contains(node, target)) {
         return true;
       }
     }
@@ -222,7 +310,7 @@ function applyAttributeToOthers(
 
   function isInsideKeptTarget(node: Element) {
     for (const target of keptTargets) {
-      if (target.contains(node)) {
+      if (contains(target, node)) {
         return true;
       }
     }
@@ -251,7 +339,7 @@ function applyAttributeToOthers(
       if (visibleAncestors.has(node)) {
         isInsideVisibleAncestor = true;
       }
-      node = node.parentElement;
+      node = getParentElement(node);
     }
 
     if (hiddenAncestor) {
@@ -272,15 +360,15 @@ function applyAttributeToOthers(
     // The element is still connected when it notifies us, so its ancestors must
     // be collected now and acted on once it has been removed
     const ancestors: Element[] = [];
-    let ancestor = element.parentElement;
+    let ancestor = getParentElement(element);
     while (ancestor && ancestor !== parentNode) {
       ancestors.push(ancestor);
-      ancestor = ancestor.parentElement;
+      ancestor = getParentElement(ancestor);
     }
 
     queueMicrotask(() => {
       // Still connected if it was remounted in place (eg. in StrictMode)
-      if (isReleased || element.isConnected) {
+      if (isReleased || isConnected(element)) {
         return;
       }
 
@@ -291,7 +379,7 @@ function applyAttributeToOthers(
       let nodeToHide: Element | null = null;
       for (const ancestor of ancestors) {
         // Removed along with the element
-        if (!ancestor.isConnected) {
+        if (!isConnected(ancestor)) {
           continue;
         }
         if (containsKeptTarget(ancestor) || isInsideKeptTarget(ancestor)) {
@@ -307,7 +395,7 @@ function applyAttributeToOthers(
       }
 
       for (const node of hiddenNodes) {
-        if (nodeToHide.contains(node)) {
+        if (contains(nodeToHide, node)) {
           unhideNode(node);
         }
       }
@@ -315,13 +403,13 @@ function applyAttributeToOthers(
     });
   }
 
-  function keep(el: Node | undefined) {
+  function keep(el: Node | null) {
     if (!el || elementsToKeep.has(el)) {
       return;
     }
 
     elementsToKeep.add(el);
-    keep(el.parentNode!);
+    keep(getParentNode(el));
   }
 
   function deep(parent: DomParentNode | null) {
@@ -330,8 +418,12 @@ function applyAttributeToOthers(
     }
 
     visibleAncestors.add(parent);
-    for (const node of parent.children) {
-      if (SKIPPED_ELEMENTS.has(node.localName)) {
+    for (
+      let node = getFirstElementChild(parent);
+      node !== null;
+      node = getNextElementSibling(node)
+    ) {
+      if (SKIPPED_ELEMENTS.has(getLocalName(node))) {
         continue;
       }
 

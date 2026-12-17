@@ -1061,6 +1061,153 @@ describe('excluded elements that mount or unmount while others are hidden', () =
   });
 });
 
+describe('forms with controls that shadow DOM properties', () => {
+  const SHADOWED_PROPERTIES = [
+    'children',
+    'firstElementChild',
+    'nextElementSibling',
+    'parentNode',
+    'parentElement',
+    'localName',
+    'nodeType',
+    'getAttribute',
+    'setAttribute',
+    'removeAttribute',
+    'contains',
+    'isConnected',
+    'host',
+  ];
+
+  // Browsers let a form's controls replace its built-in properties (eg.
+  // `<input name="children">` replaces `form.children`), but jsdom does not
+  function shadowFormProperty(form: HTMLFormElement, name: string) {
+    const control = form.querySelector(`[name="${name}"]`)!;
+    Object.defineProperty(form, name, { configurable: true, value: control });
+  }
+
+  function getHiddenIds(root: ParentNode = document.body) {
+    return Array.from(root.querySelectorAll('[aria-hidden]'), (element) => element.id);
+  }
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it.each(SHADOWED_PROPERTIES)(
+    'hides the other content of a kept form with a control named "%s"',
+    (name) => {
+      document.body.innerHTML = `
+        <div id="app">
+          <form id="form">
+            <input id="control" name="${name}">
+            <div id="live" aria-live="polite"></div>
+            <div id="inside-form"></div>
+          </form>
+          <div id="after-form"></div>
+        </div>
+        <div id="modal"></div>
+      `;
+      shadowFormProperty(document.querySelector('form')!, name);
+
+      const undo = hideOthers(new Set([document.getElementById('modal')!]), document.body);
+
+      expect(getHiddenIds()).toEqual(['control', 'inside-form', 'after-form']);
+
+      undo();
+
+      expect(getHiddenIds()).toEqual([]);
+    },
+  );
+
+  it.each(SHADOWED_PROPERTIES)('hides and restores a form with a control named "%s"', (name) => {
+    document.body.innerHTML = `
+      <div id="app">
+        <form id="form">
+          <input id="control" name="${name}">
+        </form>
+        <div id="after-form"></div>
+        <div id="live" aria-live="polite"></div>
+      </div>
+      <div id="modal"></div>
+    `;
+    shadowFormProperty(document.querySelector('form')!, name);
+
+    const undo = hideOthers(new Set([document.getElementById('modal')!]), document.body);
+
+    expect(getHiddenIds()).toEqual(['form', 'after-form']);
+    expect(document.querySelectorAll('[data-aria-hidden]')).toHaveLength(2);
+
+    undo();
+
+    expect(getHiddenIds()).toEqual([]);
+    expect(document.querySelectorAll('[data-aria-hidden]')).toHaveLength(0);
+  });
+
+  it.each(SHADOWED_PROPERTIES)(
+    'tracks excluded elements that mount and unmount inside a form with a control named "%s"',
+    async (name) => {
+      document.body.innerHTML = `
+        <div id="app">
+          <form id="form">
+            <input id="control" name="${name}">
+            <div id="form-content"></div>
+          </form>
+        </div>
+        <div id="modal"></div>
+      `;
+      const form = document.querySelector('form')!;
+      shadowFormProperty(form, name);
+
+      const undo = hideOthers(new Set([document.getElementById('modal')!]), document.body);
+
+      expect(getHiddenIds()).toEqual(['app']);
+
+      const excluded = document.createElement('div');
+      excluded.id = 'excluded';
+      excluded.setAttribute('data-radix-aria-hidden-exclude', '');
+      form.append(excluded);
+      notifyExcludedElementMounted(excluded);
+
+      expect(getHiddenIds()).toEqual(['control', 'form-content']);
+
+      notifyExcludedElementUnmounting(excluded);
+      excluded.remove();
+      await Promise.resolve();
+
+      expect(getHiddenIds()).toEqual(['app']);
+
+      undo();
+
+      expect(getHiddenIds()).toEqual([]);
+    },
+  );
+
+  it.each(SHADOWED_PROPERTIES)(
+    'keeps the shadow host of a target inside a form with a control named "%s"',
+    (name) => {
+      document.body.innerHTML = '<div id="sibling"></div><div id="host"></div>';
+      const shadowRoot = document.getElementById('host')!.attachShadow({ mode: 'open' });
+      shadowRoot.innerHTML = `
+        <form id="form">
+          <input id="control" name="${name}">
+          <div id="target"></div>
+        </form>
+      `;
+      shadowFormProperty(shadowRoot.querySelector('form')!, name);
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const undo = hideOthers(new Set([shadowRoot.getElementById('target')!]), document.body);
+
+      expect(getHiddenIds()).toEqual(['sibling']);
+      expect(error).not.toHaveBeenCalled();
+
+      undo();
+
+      expect(getHiddenIds()).toEqual([]);
+    },
+  );
+});
+
 export function getNearestAttribute(
   node: Element,
   name: string,
