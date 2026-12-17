@@ -958,7 +958,68 @@ export const NestedLayerOpeningWithDialog = () => {
   );
 };
 
-// Fixture for regression test, see https://github.com/radix-ui/primitives/issues/4385
+// Verification for https://github.com/radix-ui/primitives/issues/4384
+export const NestedLayersInExternalContainer = () => {
+  const [portalHost, setPortalHost] = React.useState<HTMLElement | null>(null);
+
+  return (
+    <>
+      <Dialog.Root>
+        <Dialog.Trigger>open dialog</Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Overlay className={styles.overlay} />
+          <Dialog.Content className={styles.contentDefault} data-testid="dialog-content">
+            <Dialog.Title>Settings</Dialog.Title>
+            <Dialog.Description>A dialog containing a popover and a select.</Dialog.Description>
+            <Dialog.Close>close dialog</Dialog.Close>
+            <Popover.Root>
+              <Popover.Trigger>open popover</Popover.Trigger>
+              <Popover.Portal container={portalHost}>
+                <Popover.Content
+                  data-testid="popover-content"
+                  sideOffset={5}
+                  style={nestedContentStyle}
+                >
+                  More settings
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+            <Select.Root defaultValue="first">
+              <Select.Trigger aria-label="choose an option">
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Portal container={portalHost}>
+                <Select.Content
+                  data-testid="select-content"
+                  position="popper"
+                  style={nestedContentStyle}
+                >
+                  <Select.Viewport>
+                    <Select.Item value="first">
+                      <Select.ItemText>first option</Select.ItemText>
+                    </Select.Item>
+                    <Select.Item value="last">
+                      <Select.ItemText>last option</Select.ItemText>
+                    </Select.Item>
+                  </Select.Viewport>
+                </Select.Content>
+              </Select.Portal>
+            </Select.Root>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <div
+        ref={setPortalHost}
+        data-testid="portal-host"
+        style={{ position: 'relative', zIndex: 1 }}
+      >
+        <p data-testid="portal-host-content">other content in the portal host</p>
+      </div>
+    </>
+  );
+};
+
+// Verification for https://github.com/radix-ui/primitives/issues/4385
 export const InsideFormWithShadowingControls = () => (
   <>
     <form>

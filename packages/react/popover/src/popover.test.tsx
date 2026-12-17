@@ -386,6 +386,37 @@ describe('given a modal Popover containing a nested Popover', () => {
 
     expect(screen.getByText('outer last')).toHaveFocus();
   });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4384
+  it('exposes a nested Popover that opens later into an external container', async () => {
+    const portalHost = document.createElement('div');
+    document.body.append(portalHost);
+
+    render(
+      <Popover.Root defaultOpen modal>
+        <Popover.Anchor>outer anchor</Popover.Anchor>
+        <Popover.Portal>
+          <Popover.Content>
+            <Popover.Root>
+              <Popover.Trigger>inner trigger</Popover.Trigger>
+              <Popover.Portal container={portalHost}>
+                <Popover.Content data-testid="inner-content">inner</Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+    expect(portalHost).toHaveAttribute('aria-hidden', 'true');
+
+    fireEvent.click(screen.getByText('inner trigger'));
+    await act(async () => {});
+
+    expect(screen.getByTestId('inner-content').closest('[aria-hidden="true"]')).toBeNull();
+
+    portalHost.remove();
+  });
 });
 
 describe('given a Popover with a custom anchor', () => {

@@ -269,6 +269,93 @@ describe('usePortalRegistry', () => {
 
     expect([...registry!.elements]).toEqual([screen.getByTestId('child')]);
   });
+
+  it('notifies subscribers of registered elements and of those that register later', () => {
+    let registry: Portal.PortalRegistry | undefined;
+
+    function Layer({ children }: { children: React.ReactNode }) {
+      registry = Portal.usePortalRegistry();
+      return (
+        <Portal.PortalRegistryProvider registry={registry}>
+          {children}
+        </Portal.PortalRegistryProvider>
+      );
+    }
+
+    function App({ showLaterPortal }: { showLaterPortal: boolean }) {
+      return (
+        <Layer>
+          <Portal.Root data-testid="first-portal" />
+          {showLaterPortal ? <Portal.Root data-testid="later-portal" /> : null}
+        </Layer>
+      );
+    }
+
+    const { rerender } = render(<App showLaterPortal={false} />);
+    const listener = vi.fn();
+    registry!.subscribe(listener);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenLastCalledWith(screen.getByTestId('first-portal'));
+
+    rerender(<App showLaterPortal />);
+
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(listener).toHaveBeenLastCalledWith(screen.getByTestId('later-portal'));
+  });
+
+  it('calls the cleanup of a subscriber while the element is still connected', () => {
+    let registry: Portal.PortalRegistry | undefined;
+
+    function Layer({ children }: { children: React.ReactNode }) {
+      registry = Portal.usePortalRegistry();
+      return (
+        <Portal.PortalRegistryProvider registry={registry}>
+          {children}
+        </Portal.PortalRegistryProvider>
+      );
+    }
+
+    function App({ showPortal }: { showPortal: boolean }) {
+      return <Layer>{showPortal ? <Portal.Root /> : null}</Layer>;
+    }
+
+    const { rerender } = render(<App showPortal />);
+    const isConnectedOnCleanup: boolean[] = [];
+    registry!.subscribe((element) => () => isConnectedOnCleanup.push(element.isConnected));
+
+    rerender(<App showPortal={false} />);
+
+    expect(isConnectedOnCleanup).toEqual([true]);
+  });
+
+  it('stops notifying a subscriber once it unsubscribes', () => {
+    let registry: Portal.PortalRegistry | undefined;
+
+    function Layer({ children }: { children: React.ReactNode }) {
+      registry = Portal.usePortalRegistry();
+      return (
+        <Portal.PortalRegistryProvider registry={registry}>
+          {children}
+        </Portal.PortalRegistryProvider>
+      );
+    }
+
+    function App({ showPortal }: { showPortal: boolean }) {
+      return <Layer>{showPortal ? <Portal.Root /> : null}</Layer>;
+    }
+
+    const { rerender } = render(<App showPortal />);
+    const cleanup = vi.fn();
+    const listener = vi.fn(() => cleanup);
+    const unsubscribe = registry!.subscribe(listener);
+    unsubscribe();
+
+    rerender(<App showPortal={false} />);
+    rerender(<App showPortal />);
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(cleanup).not.toHaveBeenCalled();
+  });
 });
 
 describe('Portal.Provider', () => {

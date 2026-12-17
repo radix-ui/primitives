@@ -1286,6 +1286,95 @@ describe('forms with controls that shadow DOM properties', () => {
   );
 });
 
+describe('elements kept after others are hidden', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('stops hiding the ancestors of a kept element added later', () => {
+    const host = document.createElement('div');
+    const hostContent = document.createElement('div');
+    const modal = document.createElement('div');
+    host.append(hostContent);
+    document.body.append(host, modal);
+
+    const hidden = hideOthers(new Set([modal]), document.body);
+    expect(host.getAttribute('aria-hidden')).toBe('true');
+
+    const kept = document.createElement('div');
+    host.append(kept);
+    hidden.keep(kept);
+
+    expect(getNearestAttribute(kept, 'aria-hidden', document.body)).toBe(null);
+    expect(hostContent.getAttribute('aria-hidden')).toBe('true');
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(document.body.querySelector('[data-aria-hidden]')).toBe(null);
+  });
+
+  it('hides the ancestors of a kept element again once it is released and removed', async () => {
+    const host = document.createElement('div');
+    const hostContent = document.createElement('div');
+    const modal = document.createElement('div');
+    host.append(hostContent);
+    document.body.append(host, modal);
+
+    const hidden = hideOthers(new Set([modal]), document.body);
+    const kept = document.createElement('div');
+    host.append(kept);
+    const release = hidden.keep(kept);
+
+    release();
+    kept.remove();
+    await Promise.resolve();
+
+    expect(host.getAttribute('aria-hidden')).toBe('true');
+    expect(hostContent.hasAttribute('aria-hidden')).toBe(false);
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('only stops hiding a kept element for the call that keeps it', () => {
+    const host = document.createElement('div');
+    const firstModal = document.createElement('div');
+    const secondModal = document.createElement('div');
+    document.body.append(host, firstModal, secondModal);
+
+    const firstHidden = hideOthers(new Set([firstModal]), document.body);
+    const secondHidden = hideOthers(new Set([secondModal]), document.body);
+    const kept = document.createElement('div');
+    host.append(kept);
+    firstHidden.keep(kept);
+
+    expect(host.getAttribute('aria-hidden')).toBe('true');
+
+    secondHidden();
+
+    expect(getNearestAttribute(kept, 'aria-hidden', document.body)).toBe(null);
+
+    firstHidden();
+  });
+
+  it('does nothing when keeping an element after being undone', () => {
+    const host = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(host, modal);
+
+    const hidden = hideOthers(new Set([modal]), document.body);
+    hidden();
+
+    const kept = document.createElement('div');
+    host.append(kept);
+    hidden.keep(kept)();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+});
+
 export function getNearestAttribute(
   node: Element,
   name: string,
