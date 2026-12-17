@@ -60,6 +60,47 @@ describe('ref stability', () => {
     render(<App />);
     expect(received).toBeInstanceOf(HTMLButtonElement);
   });
+
+  it('detaches the child ref when the child is replaced by one without it', () => {
+    const ref = vi.fn();
+    function Test({ present }: { present: boolean }) {
+      return (
+        <Presence present={present}>
+          {({ present }) => (present ? <div data-testid="content" ref={ref} /> : <span />)}
+        </Presence>
+      );
+    }
+    const { rerender } = render(<Test present />);
+    expect(ref).toHaveBeenLastCalledWith(screen.getByTestId('content'));
+
+    rerender(<Test present={false} />);
+
+    expect(ref).toHaveBeenLastCalledWith(null);
+  });
+
+  it('detaches the child ref it attached when the child ref changes', () => {
+    const firstRef = vi.fn();
+    const secondRef = vi.fn();
+    function Test({
+      childRef,
+      isMounted,
+    }: {
+      childRef: (node: HTMLElement | null) => void;
+      isMounted: boolean;
+    }) {
+      return isMounted ? (
+        <Presence present>
+          <div data-testid="content" ref={childRef} />
+        </Presence>
+      ) : null;
+    }
+    const { rerender } = render(<Test childRef={firstRef} isMounted />);
+    rerender(<Test childRef={secondRef} isMounted />);
+
+    rerender(<Test childRef={secondRef} isMounted={false} />);
+
+    expect(firstRef).toHaveBeenLastCalledWith(null);
+  });
 });
 
 describe('mount/unmount behavior', () => {
