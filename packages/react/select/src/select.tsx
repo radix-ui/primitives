@@ -724,7 +724,10 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
     React.useEffect(() => {
       if (content) {
         const ownerDocument = content.ownerDocument;
-        return hideOthers(new Set([content, ...portalRegistry.elements]), ownerDocument.body);
+        const portalledElements = [...portalRegistry.elements].filter(
+          (element) => element.ownerDocument === ownerDocument,
+        );
+        return hideOthers(new Set([content, ...portalledElements]), ownerDocument.body);
       }
     }, [content, portalRegistry]);
 

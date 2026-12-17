@@ -293,7 +293,10 @@ const MenuRootContentModal = /* @__PURE__ */ React.forwardRef<
       const content = ref.current;
       if (content) {
         const ownerDocument = content.ownerDocument;
-        return hideOthers(new Set([content, ...portalRegistry.elements]), ownerDocument.body);
+        const portalledElements = [...portalRegistry.elements].filter(
+          (element) => element.ownerDocument === ownerDocument,
+        );
+        return hideOthers(new Set([content, ...portalledElements]), ownerDocument.body);
       }
     }, [portalRegistry]);
 

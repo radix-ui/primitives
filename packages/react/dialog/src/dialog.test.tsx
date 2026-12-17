@@ -893,6 +893,38 @@ describe('given a modal Dialog containing a nested Portal', () => {
     expect(screen.getByTestId('deeply-nested-portal').closest('[aria-hidden="true"]')).toBeNull();
   });
 
+  it('does not warn about a nested Portal rendered into another document', () => {
+    const consoleErrorMock = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+
+    const { unmount } = render(
+      <Dialog.Root defaultOpen>
+        <Dialog.Portal>
+          <Dialog.Content>
+            <Dialog.Title>{TITLE_TEXT}</Dialog.Title>
+            <Portal.Root container={iframeBody} data-testid="iframe-portal" />
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>,
+    );
+
+    expect(iframeBody.querySelector('[data-testid="iframe-portal"]')).not.toBeNull();
+    expect(consoleErrorMock).not.toHaveBeenCalledWith(
+      'aria-hidden',
+      expect.anything(),
+      'in not contained inside',
+      expect.anything(),
+      '. Doing nothing',
+    );
+
+    unmount();
+
+    consoleErrorMock.mockRestore();
+    iframe.remove();
+  });
+
   it('hides a Portal outside of the Dialog that opens in the same update', () => {
     render(
       <>

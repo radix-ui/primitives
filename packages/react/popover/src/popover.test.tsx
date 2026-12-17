@@ -239,6 +239,44 @@ describe('given a modal Popover containing a nested Popover', () => {
     expect(screen.getByText('outer trigger').closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
+  it('does not warn about a nested Popover rendered into another document', async () => {
+    const consoleErrorMock = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+
+    const { unmount } = render(
+      <Popover.Root defaultOpen modal>
+        <Popover.Trigger>outer trigger</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content>
+            <Popover.Root open>
+              <Popover.Anchor>inner anchor</Popover.Anchor>
+              <Popover.Portal container={iframeBody}>
+                <Popover.Content data-testid="inner-content">inner</Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+
+    expect(iframeBody.querySelector('[data-testid="inner-content"]')).not.toBeNull();
+    expect(consoleErrorMock).not.toHaveBeenCalledWith(
+      'aria-hidden',
+      expect.anything(),
+      'in not contained inside',
+      expect.anything(),
+      '. Doing nothing',
+    );
+
+    unmount();
+
+    consoleErrorMock.mockRestore();
+    iframe.remove();
+  });
+
   // Regression tests for https://github.com/radix-ui/primitives/issues/4383
   it('keeps the nested Popover open and focused when both open in the same update', async () => {
     const onInnerOpenChange = vi.fn();
