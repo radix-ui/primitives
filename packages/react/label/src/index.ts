@@ -3,5 +3,5 @@ export {
   Label,
   //
   Root,
-} from './label';
-export type { LabelProps } from './label';
+} from './label.js';
+export type { LabelProps } from './label.js';

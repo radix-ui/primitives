@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { PRIMITIVE_NODES } from './nodes.mjs';
-import { Providers } from './providers';
-import { PrimitiveNode } from './primitive-node';
+import { Providers } from './providers.js';
+import { PrimitiveNode } from './primitive-node.js';
 
 // IMPORTANT: This is intentionally a Server Component authored in an RSC-safe
 // way. For every `Primitive.<node>`, it authors the `asChild` child element

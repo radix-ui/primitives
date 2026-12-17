@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { createCollection } from '@radix-ui/react-collection';
 import { useDirection } from '@radix-ui/react-direction';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useId } from '@radix-ui/react-id';

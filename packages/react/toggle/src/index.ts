@@ -3,5 +3,5 @@ export {
   Toggle,
   //
   Root,
-} from './toggle';
-export type { ToggleProps } from './toggle';
+} from './toggle.js';
+export type { ToggleProps } from './toggle.js';

@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/react-arrow",
-  "version": "1.1.17",
+  "version": "1.1.20",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -24,6 +24,9 @@
   },
   "files": [
     "dist",
+    "src",
+    "!src/**/*.test.*",
+    "!src/**/__snapshots__",
     "README.md"
   ],
   "sideEffects": false,
@@ -31,7 +34,8 @@
     "lint": "oxlint --max-warnings 0 src",
     "clean": "rm -rf dist",
     "reset": "rm -rf dist node_modules",
-    "typecheck": "tsc --noEmit",
+    "types:check:pkg": "tsc --noEmit -p tsconfig.lib.json",
+    "types:check:test": "tsc --noEmit -p tsconfig.test.json",
     "build": "radix-build"
   },
   "dependencies": {

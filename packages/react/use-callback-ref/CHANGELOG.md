@@ -1,5 +1,14 @@
 # @radix-ui/react-use-callback-ref
 
+## 1.1.7
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.6`
+
+## 1.1.6
+
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.5`
+
 ## 1.1.5
 
 - Fixed timing bugs in `useCallbackRef`.

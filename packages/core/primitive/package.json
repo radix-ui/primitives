@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/primitive",
-  "version": "1.2.0",
+  "version": "1.2.3",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -28,6 +28,8 @@
   "files": [
     "dist",
     "src",
+    "!src/**/*.test.*",
+    "!src/**/__snapshots__",
     "README.md"
   ],
   "sideEffects": false,
@@ -35,12 +37,12 @@
     "lint": "oxlint --max-warnings 0 src",
     "clean": "rm -rf dist",
     "reset": "rm -rf dist node_modules",
-    "typecheck": "tsc --noEmit",
-    "bench": "node bench/aria-hidden.bench.mts",
+    "types:check:pkg": "tsc --noEmit -p tsconfig.lib.json",
+    "types:check:test": "tsc --noEmit -p tsconfig.test.json",
     "build": "radix-build"
   },
   "dependencies": {
-    "@radix-ui/env-check": "workspace:*"
+    "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {
     "@repo/builder": "workspace:*",

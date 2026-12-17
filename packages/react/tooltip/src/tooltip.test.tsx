@@ -291,8 +291,114 @@ describe('Tooltip rendering', () => {
   });
 });
 
+describe('given a closed Tooltip', () => {
+  afterEach(cleanup);
+
+  it('does not re-render the trigger while the content is closed', async () => {
+    let triggerRenderCount = 0;
+    const TriggerButton = React.forwardRef<HTMLButtonElement, React.ComponentProps<'button'>>(
+      function TriggerButton(props, forwardedRef) {
+        triggerRenderCount++;
+        return <button {...props} ref={forwardedRef} />;
+      },
+    );
+
+    render(
+      <Tooltip.Provider>
+        <Tooltip.Root>
+          <Tooltip.Trigger asChild>
+            <TriggerButton>Trigger</TriggerButton>
+          </Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content>Content</Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
+      </Tooltip.Provider>,
+    );
+    await act(async () => {});
+
+    expect(triggerRenderCount).toBe(1);
+  });
+
+  it('mounts in a single commit while the content is closed', async () => {
+    const onRender = vi.fn();
+
+    render(
+      <React.Profiler id="tooltip" onRender={onRender}>
+        <Tooltip.Provider>
+          <Tooltip.Root>
+            <Tooltip.Trigger>Trigger</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Content</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+        </Tooltip.Provider>
+      </React.Profiler>,
+    );
+    await act(async () => {});
+
+    expect(onRender).toHaveBeenCalledTimes(1);
+  });
+
+  it('positions the content against the trigger once it opens', async () => {
+    function Test(props: { open: boolean }) {
+      return (
+        <Tooltip.Provider>
+          <Tooltip.Root open={props.open}>
+            <Tooltip.Trigger>Trigger</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Content</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+        </Tooltip.Provider>
+      );
+    }
+
+    const { rerender } = render(<Test open={false} />);
+    await act(async () => {});
+    const getBoundingClientRect = vi.spyOn(screen.getByText('Trigger'), 'getBoundingClientRect');
+
+    rerender(<Test open />);
+    await act(async () => {});
+
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
+});
+
 describe('Tooltip behavior', () => {
   afterEach(cleanup);
+
+  it('closes when the pointer leaves a trigger that was replaced while open', async () => {
+    function Test(props: { triggerKey: string }) {
+      return (
+        <Tooltip.Provider>
+          <Tooltip.Root delayDuration={0}>
+            <Tooltip.Trigger key={props.triggerKey}>Trigger</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Content</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+        </Tooltip.Provider>
+      );
+    }
+
+    const { rerender } = render(<Test triggerKey="a" />);
+    await userEvent.hover(screen.getByText('Trigger'));
+    await waitFor(() => {
+      expect(screen.getByText('Content')).toBeVisible();
+    });
+
+    rerender(<Test triggerKey="b" />);
+    const replacedTrigger = screen.getByText('Trigger');
+
+    fireEvent.pointerLeave(replacedTrigger, { clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(document, { clientX: 100, clientY: 100 });
+
+    await waitFor(() => {
+      expect(screen.queryByText('Content')).not.toBeInTheDocument();
+    });
+  });
 
   // Regression test for https://github.com/radix-ui/primitives/issues/2375
   it('hovering one tooltip does not re-render sibling tooltips', async () => {

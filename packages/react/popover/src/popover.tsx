@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { DismissableLayer } from '@radix-ui/react-dismissable-layer';
@@ -20,7 +20,7 @@ import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 import { createSlot } from '@radix-ui/react-slot';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
-import { hideOthers } from '@radix-ui/primitive';
+import { hideOthers } from '@radix-ui/utils/aria-hidden';
 import { RemoveScroll } from 'react-remove-scroll';
 
 import type { Scope } from '@radix-ui/react-context';
@@ -274,6 +274,10 @@ const PopoverContentModal = /* @__PURE__ */ React.forwardRef<
     const composedRefs = useComposedRefs(forwardedRef, contentRef);
     const isRightClickOutsideRef = React.useRef(false);
 
+    // Make sure the whole tree has focus guards as our `Popover` may be
+    // the last element in the DOM (because of the `Portal`)
+    useFocusGuards();
+
     // Allows nested portalled layers to register themselves as branches of this
     // modal `Popover` so focus isn't reclaimed and scroll isn't locked for
     // them. See: https://github.com/radix-ui/primitives/issues/3423
@@ -466,10 +470,6 @@ const PopoverContentImpl = /* @__PURE__ */ React.forwardRef<
     const [contentNode, setContentNode] = React.useState<PopoverContentImplElement | null>(null);
     const composedRefs = useComposedRefs(forwardedRef, setContentNode);
     useFocusScopeBranch(contentNode);
-
-    // Make sure the whole tree has focus guards as our `Popover` may be
-    // the last element in the DOM (because of the `Portal`)
-    useFocusGuards();
 
     return (
       <FocusScopeBranchProvider registry={branchRegistry}>

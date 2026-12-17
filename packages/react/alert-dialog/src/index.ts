@@ -21,7 +21,7 @@ export {
   Cancel,
   Title,
   Description,
-} from './alert-dialog';
+} from './alert-dialog.js';
 export type {
   AlertDialogProps,
   AlertDialogTriggerProps,
@@ -32,4 +32,4 @@ export type {
   AlertDialogCancelProps,
   AlertDialogTitleProps,
   AlertDialogDescriptionProps,
-} from './alert-dialog';
+} from './alert-dialog.js';

@@ -1,5 +1,39 @@
 # @radix-ui/react-slider
 
+## 1.7.0
+
+- Added a `thumbAlignment` prop to `Slider.Root`.
+  - `"edge-proportional"`: Stops thumbs at the slider's edges, keeping them within its bounds. The value is proportional to the pointer's position along the slider, so a dragged thumb moves slightly less than the pointer. This is the default and matches existing behavior.
+  - `"edge"`: Stops thumbs at the slider's edges like `"edge-proportional"`, while keeping the point where a thumb was grabbed under the pointer as it is dragged.
+  - `"center"`: Centers thumbs on the slider's edges at the minimum and maximum values, letting them extend past the edges.
+- Added an `origin` prop to `Slider.Range`. With a single thumb, the range fills from `origin` to the thumb instead of from `min`, which suits sliders centered on a value such as `0`.
+- Fixed `Home` and `End` moving the first or last thumb instead of the focused thumb in sliders with multiple thumbs.
+- Fixed focus jumping to a different thumb when the thumb being moved reaches another thumb's value.
+- Fixed values being rounded off the step grid when `min` has more decimal places than `step`.
+- Fixed `onValueCommit` being called before `onValueChange` for keyboard interactions. Each key press now calls `onValueChange` and then `onValueCommit`, matching pointer interactions.
+- Fixed `minStepsBetweenThumbs` producing floating-point values or blocking valid steps when using a fractional step.
+- Fixed focus moving to a `Slider` thumb after a form reset.
+- Fixed pointer presses on the track not moving stacked thumbs when `preserveThumbOrder` is enabled.
+- Fixed pressing an element inside `Slider.Thumb` moving the thumb as if the track was pressed.
+- Fixed touch drags on a `Slider` stopping after the first move in some browsers. `Slider.Root` now sets `touch-action: none` by default for non-disabled sliders.
+- Fixed `onValueCommit` being called during render for keyboard interactions in uncontrolled sliders, which caused a React warning and could call it twice in Strict Mode.
+- Fixed `onValueCommit` not being called when a slider drag ended after a touch was cancelled.
+- Updated dependencies: `@radix-ui/react-use-size@1.1.8`
+
+## 1.6.4
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-collection@1.2.3`, `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/react-context@1.3.2`, `@radix-ui/react-direction@1.2.2`, `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-use-controllable-state@1.3.3`, `@radix-ui/react-use-layout-effect@1.1.6`, `@radix-ui/react-use-size@1.1.7`, `@radix-ui/utils@0.0.5`
+
+## 1.6.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-use-controllable-state@1.3.2`, `@radix-ui/react-collection@1.2.2`, `@radix-ui/react-primitive@2.2.2`
+
+## 1.6.2
+
+- Removed `aria-disabled` attribute for enabled slider elements.
+- Updated dependencies: `@radix-ui/react-use-controllable-state@1.3.1`, `@radix-ui/primitive@1.2.1`, `@radix-ui/react-context@1.3.1`, `@radix-ui/number@1.1.4`, `@radix-ui/react-collection@1.2.1`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-direction@1.2.1`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-layout-effect@1.1.5`, `@radix-ui/react-use-size@1.1.6`
+
 ## 1.6.1
 
 - Fixed a type regression where callback props that were previously declared as methods rejected handlers whose parameter is narrower than the prop's.

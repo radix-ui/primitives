@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { cleanup, render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import * as Menubar from './menubar';
 
@@ -39,6 +39,50 @@ describe('aria-controls', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(trigger).toHaveAttribute('aria-controls', content.id);
     expect(document.getElementById(content.id)).toBe(content);
+  });
+});
+
+describe('given a closed Menubar menu', () => {
+  afterEach(cleanup);
+
+  it('does not re-render the trigger while the content is closed', async () => {
+    let triggerRenderCount = 0;
+    const TriggerButton = React.forwardRef<HTMLButtonElement, React.ComponentProps<'button'>>(
+      function TriggerButton(props, forwardedRef) {
+        triggerRenderCount++;
+        return <button {...props} ref={forwardedRef} />;
+      },
+    );
+
+    render(
+      <Menubar.Root>
+        <Menubar.Menu value="file">
+          <Menubar.Trigger asChild>
+            <TriggerButton>{TRIGGER_TEXT}</TriggerButton>
+          </Menubar.Trigger>
+          <Menubar.Portal>
+            <Menubar.Content>
+              <Menubar.Item>{ITEM_TEXT}</Menubar.Item>
+            </Menubar.Content>
+          </Menubar.Portal>
+        </Menubar.Menu>
+      </Menubar.Root>,
+    );
+    await act(async () => {});
+
+    expect(triggerRenderCount).toBe(1);
+  });
+
+  it('positions the content against the trigger once it opens', async () => {
+    const { rerender } = render(<MenubarTest value="" />);
+    await act(async () => {});
+    const getBoundingClientRect = vi.spyOn(screen.getByText(TRIGGER_TEXT), 'getBoundingClientRect');
+
+    rerender(<MenubarTest value="file" />);
+    await act(async () => {});
+
+    expect(screen.getByRole('menu')).toBeVisible();
+    expect(getBoundingClientRect).toHaveBeenCalled();
   });
 });
 

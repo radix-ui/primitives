@@ -1,7 +1,9 @@
 'use client';
 export {
   Portal,
+  PortalProvider,
   //
   Root,
-} from './portal';
-export type { PortalProps } from './portal';
+  Provider,
+} from './portal.js';
+export type { PortalProps, PortalProviderProps } from './portal.js';

@@ -13,11 +13,11 @@ export {
   Portal,
   Content,
   Arrow,
-} from './hover-card';
+} from './hover-card.js';
 export type {
   HoverCardProps,
   HoverCardTriggerProps,
   HoverCardPortalProps,
   HoverCardContentProps,
   HoverCardArrowProps,
-} from './hover-card';
+} from './hover-card.js';

@@ -1,6 +1,6 @@
 import * as React from 'react';
 import type { RenderResult } from '@testing-library/react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import * as Popover from './popover';
 
@@ -175,6 +175,149 @@ describe('given a Popover with `asChild` on the Content', () => {
   );
 });
 
+describe('given a closed Popover', () => {
+  afterEach(cleanupModal);
+
+  it('positions the content against the trigger once it opens', async () => {
+    render(<PopoverTest />);
+    await act(async () => {});
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    const getBoundingClientRect = vi.spyOn(trigger, 'getBoundingClientRect');
+
+    fireEvent.click(trigger);
+    await act(async () => {});
+
+    expect(screen.getByText(CONTENT_TEXT)).toBeVisible();
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
+
+  it('positions the content against a custom anchor once it opens', async () => {
+    render(
+      <Popover.Root>
+        <Popover.Trigger>{TRIGGER_TEXT}</Popover.Trigger>
+        <Popover.Anchor>Anchor</Popover.Anchor>
+        <Popover.Portal>
+          <Popover.Content>{CONTENT_TEXT}</Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+    const getBoundingClientRect = vi.spyOn(screen.getByText('Anchor'), 'getBoundingClientRect');
+
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    await act(async () => {});
+
+    expect(screen.getByText(CONTENT_TEXT)).toBeVisible();
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
+});
+
+describe('given a Popover with a custom anchor', () => {
+  afterEach(() => {
+    cleanupModal();
+    vi.restoreAllMocks();
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/3659
+  it('positions the content against an anchor rendered before the trigger', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        if (this.dataset.testid === 'anchor') {
+          return DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 });
+        }
+        if (this.dataset.testid === 'trigger') {
+          return DOMRect.fromRect({ x: 300, y: 200, width: 60, height: 30 });
+        }
+        return DOMRect.fromRect();
+      },
+    );
+    render(
+      <Popover.Root>
+        <Popover.Anchor data-testid="anchor">Anchor</Popover.Anchor>
+        <Popover.Trigger data-testid="trigger">{TRIGGER_TEXT}</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content avoidCollisions={false}>{CONTENT_TEXT}</Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    await act(async () => {});
+
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/3659
+  it('positions the content against an anchor rendered before the trigger when open by default', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        if (this.dataset.testid === 'anchor') {
+          return DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 });
+        }
+        if (this.dataset.testid === 'trigger') {
+          return DOMRect.fromRect({ x: 300, y: 200, width: 60, height: 30 });
+        }
+        return DOMRect.fromRect();
+      },
+    );
+    render(
+      <Popover.Root defaultOpen>
+        <Popover.Anchor data-testid="anchor">Anchor</Popover.Anchor>
+        <Popover.Trigger data-testid="trigger">{TRIGGER_TEXT}</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content avoidCollisions={false}>{CONTENT_TEXT}</Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+  });
+
+  it('moves the content back to the trigger when the anchor unmounts', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        if (this.dataset.testid === 'anchor') {
+          return DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 });
+        }
+        if (this.dataset.testid === 'trigger') {
+          return DOMRect.fromRect({ x: 300, y: 200, width: 60, height: 30 });
+        }
+        return DOMRect.fromRect();
+      },
+    );
+    function Test() {
+      const [hasAnchor, setHasAnchor] = React.useState(true);
+      return (
+        <Popover.Root defaultOpen>
+          {hasAnchor ? <Popover.Anchor data-testid="anchor">Anchor</Popover.Anchor> : null}
+          <Popover.Trigger data-testid="trigger">{TRIGGER_TEXT}</Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content avoidCollisions={false}>
+              {CONTENT_TEXT}
+              <button onClick={() => setHasAnchor(false)}>remove anchor</button>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      );
+    }
+    render(<Test />);
+    await act(async () => {});
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('remove anchor'));
+    });
+    await act(async () => {});
+
+    expect(wrapper?.style.transform).toBe('translate(330px, 230px)');
+  });
+});
+
 describe('Popover.Anchor', () => {
   afterEach(cleanupModal);
 
@@ -230,6 +373,40 @@ describe('Popover.Anchor', () => {
 
     fireEvent.click(anchor);
     expect(onClick).toHaveBeenCalled();
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4331
+  it('keeps a `virtualRef` anchor after an `<Activity>` hide and show', async () => {
+    const virtualAnchor = {
+      getBoundingClientRect: () => DOMRect.fromRect({ x: 280, y: 200, width: 160, height: 40 }),
+    };
+
+    function Test({ mode }: { mode: 'visible' | 'hidden' }) {
+      const virtualRef = React.useRef(virtualAnchor);
+      return (
+        <React.Activity mode={mode}>
+          <Popover.Root>
+            <Popover.Trigger>{TRIGGER_TEXT}</Popover.Trigger>
+            <Popover.Anchor virtualRef={virtualRef} />
+            <Popover.Portal>
+              <Popover.Content>{CONTENT_TEXT}</Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+        </React.Activity>
+      );
+    }
+
+    const rendered = render(<Test mode="visible" />);
+    rendered.rerender(<Test mode="hidden" />);
+    rendered.rerender(<Test mode="visible" />);
+
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+
+    await waitFor(() =>
+      expect(
+        document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]')?.style.transform,
+      ).toBe('translate(280px, 200px)'),
+    );
   });
 });
 
@@ -741,5 +918,25 @@ describe('handlers with a narrower parameter type than the prop', () => {
     fireEvent.click(screen.getByText(TRIGGER_TEXT));
 
     expect(handleOpenChange).toHaveBeenCalledWith(true);
+  });
+});
+
+describe('focus guards', () => {
+  afterEach(cleanupModal);
+
+  it('does not mount focus guards when non-modal', () => {
+    render(<PopoverTest />);
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    expect(document.querySelectorAll('[data-radix-focus-guard]')).toHaveLength(0);
+  });
+
+  it('mounts focus guards when modal and removes them on close', () => {
+    render(<PopoverTest modal />);
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    fireEvent.click(trigger);
+    expect(document.querySelectorAll('[data-radix-focus-guard]')).toHaveLength(2);
+
+    fireEvent.click(trigger);
+    expect(document.querySelectorAll('[data-radix-focus-guard]')).toHaveLength(0);
   });
 });
