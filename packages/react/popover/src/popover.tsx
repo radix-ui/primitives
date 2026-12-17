@@ -15,7 +15,11 @@ import type { FocusScopeBranchRegistry } from '@radix-ui/react-focus-scope';
 import { useId } from '@radix-ui/react-id';
 import * as PopperPrimitive from '@radix-ui/react-popper';
 import { createPopperScope } from '@radix-ui/react-popper';
-import { Portal as PortalPrimitive } from '@radix-ui/react-portal';
+import {
+  Portal as PortalPrimitive,
+  unstable_PortalRegistryProvider as PortalRegistryProvider,
+  unstable_usePortalRegistry as usePortalRegistry,
+} from '@radix-ui/react-portal';
 import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 import { createSlot } from '@radix-ui/react-slot';
@@ -282,58 +286,65 @@ const PopoverContentModal = /* @__PURE__ */ React.forwardRef<
     // modal `Popover` so focus isn't reclaimed and scroll isn't locked for
     // them. See: https://github.com/radix-ui/primitives/issues/3423
     const { nodes: branchNodes, registry: branchRegistry } = useFocusScopeBranchRegistry();
+    const portalRegistry = usePortalRegistry();
 
-    // aria-hide everything except the content (better supported equivalent to setting aria-modal)
+    // aria-hide everything except the content and layers portalled from within
+    // it (better supported equivalent to setting aria-modal)
     React.useEffect(() => {
       const content = contentRef.current;
       if (content) {
         const ownerDocument = content.ownerDocument;
-        return hideOthers(new Set([content]), ownerDocument.body);
+        const portalledElements = [...portalRegistry.elements].filter(
+          (element) => element.ownerDocument === ownerDocument,
+        );
+        return hideOthers(new Set([content, ...portalledElements]), ownerDocument.body);
       }
-    }, []);
+    }, [portalRegistry]);
 
     return (
-      <RemoveScroll
-        as={Slot}
-        allowPinchZoom
-        shards={React.useMemo(
-          () => [contentRef, ...branchNodes.map((node) => ({ current: node }))],
-          [contentRef, branchNodes],
-        )}
-      >
-        <PopoverContentImpl
-          {...props}
-          ref={composedRefs}
-          branchNodes={branchNodes}
-          branchRegistry={branchRegistry}
-          // we make sure we're not trapping once it's been closed
-          // (closed !== unmounted when animating out)
-          trapFocus={context.open}
-          disableOutsidePointerEvents
-          onCloseAutoFocus={composeEventHandlers(props.onCloseAutoFocus, (event) => {
-            event.preventDefault();
-            if (!isRightClickOutsideRef.current) context.triggerRef.current?.focus();
-          })}
-          onPointerDownOutside={composeEventHandlers(
-            props.onPointerDownOutside,
-            (event) => {
-              const originalEvent = event.detail.originalEvent;
-              const ctrlLeftClick = originalEvent.button === 0 && originalEvent.ctrlKey === true;
-              const isRightClick = originalEvent.button === 2 || ctrlLeftClick;
+      <PortalRegistryProvider registry={portalRegistry}>
+        <RemoveScroll
+          as={Slot}
+          allowPinchZoom
+          shards={React.useMemo(
+            () => [contentRef, ...branchNodes.map((node) => ({ current: node }))],
+            [contentRef, branchNodes],
+          )}
+        >
+          <PopoverContentImpl
+            {...props}
+            ref={composedRefs}
+            branchNodes={branchNodes}
+            branchRegistry={branchRegistry}
+            // we make sure we're not trapping once it's been closed
+            // (closed !== unmounted when animating out)
+            trapFocus={context.open}
+            disableOutsidePointerEvents
+            onCloseAutoFocus={composeEventHandlers(props.onCloseAutoFocus, (event) => {
+              event.preventDefault();
+              if (!isRightClickOutsideRef.current) context.triggerRef.current?.focus();
+            })}
+            onPointerDownOutside={composeEventHandlers(
+              props.onPointerDownOutside,
+              (event) => {
+                const originalEvent = event.detail.originalEvent;
+                const ctrlLeftClick = originalEvent.button === 0 && originalEvent.ctrlKey === true;
+                const isRightClick = originalEvent.button === 2 || ctrlLeftClick;
 
-              isRightClickOutsideRef.current = isRightClick;
-            },
-            { checkForDefaultPrevented: false },
-          )}
-          // When focus is trapped, a `focusout` event may still happen.
-          // We make sure we don't trigger our `onDismiss` in such case.
-          onFocusOutside={composeEventHandlers(
-            props.onFocusOutside,
-            (event) => event.preventDefault(),
-            { checkForDefaultPrevented: false },
-          )}
-        />
-      </RemoveScroll>
+                isRightClickOutsideRef.current = isRightClick;
+              },
+              { checkForDefaultPrevented: false },
+            )}
+            // When focus is trapped, a `focusout` event may still happen.
+            // We make sure we don't trigger our `onDismiss` in such case.
+            onFocusOutside={composeEventHandlers(
+              props.onFocusOutside,
+              (event) => event.preventDefault(),
+              { checkForDefaultPrevented: false },
+            )}
+          />
+        </RemoveScroll>
+      </PortalRegistryProvider>
     );
   },
 );

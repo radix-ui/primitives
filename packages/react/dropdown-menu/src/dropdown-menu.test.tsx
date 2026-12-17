@@ -245,6 +245,50 @@ describe('given a closed DropdownMenu', () => {
   });
 });
 
+describe('given a DropdownMenu with a sub menu rendered into another document', () => {
+  afterEach(cleanupModal);
+
+  it('does not warn about the sub menu', async () => {
+    const consoleErrorMock = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+
+    const { unmount } = render(
+      <DropdownMenu.Root defaultOpen>
+        <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content>
+            <DropdownMenu.Sub open>
+              <DropdownMenu.SubTrigger>{SUB_TRIGGER_TEXT}</DropdownMenu.SubTrigger>
+              <DropdownMenu.Portal container={iframeBody}>
+                <DropdownMenu.SubContent data-testid="sub-content">
+                  <DropdownMenu.Item>{SUB_ITEM_TEXT}</DropdownMenu.Item>
+                </DropdownMenu.SubContent>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Sub>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>,
+    );
+    await act(async () => {});
+
+    expect(iframeBody.querySelector('[data-testid="sub-content"]')).not.toBeNull();
+    expect(consoleErrorMock).not.toHaveBeenCalledWith(
+      'aria-hidden',
+      expect.anything(),
+      'in not contained inside',
+      expect.anything(),
+      '. Doing nothing',
+    );
+
+    unmount();
+
+    consoleErrorMock.mockRestore();
+    iframe.remove();
+  });
+});
+
 describe('given a DropdownMenu with `asChild` on the Content', () => {
   afterEach(cleanupModal);
 

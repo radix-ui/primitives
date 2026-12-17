@@ -1652,6 +1652,9 @@ importers:
 
   packages/react/portal:
     dependencies:
+      '@radix-ui/react-compose-refs':
+        specifier: workspace:*
+        version: link:../compose-refs
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive

@@ -11,7 +11,11 @@ import { FocusScope } from '@radix-ui/react-focus-scope';
 import { useId } from '@radix-ui/react-id';
 import * as PopperPrimitive from '@radix-ui/react-popper';
 import { createPopperScope } from '@radix-ui/react-popper';
-import { Portal as PortalPrimitive } from '@radix-ui/react-portal';
+import {
+  Portal as PortalPrimitive,
+  unstable_PortalRegistryProvider as PortalRegistryProvider,
+  unstable_usePortalRegistry as usePortalRegistry,
+} from '@radix-ui/react-portal';
 import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 import { createSlot } from '@radix-ui/react-slot';
@@ -713,13 +717,19 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
     const firstItemFoundRef = React.useRef(false);
     const firstItemTextFoundRef = React.useRef(false);
 
-    // aria-hide everything except the content (better supported equivalent to setting aria-modal)
+    const portalRegistry = usePortalRegistry();
+
+    // aria-hide everything except the content and layers portalled from within
+    // it (better supported equivalent to setting aria-modal)
     React.useEffect(() => {
       if (content) {
         const ownerDocument = content.ownerDocument;
-        return hideOthers(new Set([content]), ownerDocument.body);
+        const portalledElements = [...portalRegistry.elements].filter(
+          (element) => element.ownerDocument === ownerDocument,
+        );
+        return hideOthers(new Set([content, ...portalledElements]), ownerDocument.body);
       }
-    }, [content]);
+    }, [content, portalRegistry]);
 
     // Make sure the whole tree has focus guards as our `Select` may be
     // the last element in the DOM (because of the `Portal`)
@@ -895,83 +905,85 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
         isPositioned={isPositioned}
         searchRef={searchRef}
       >
-        <RemoveScroll as={Slot} allowPinchZoom>
-          <FocusScope
-            asChild
-            // we make sure we're not trapping once it's been closed
-            // (closed !== unmounted when animating out)
-            trapped={context.open}
-            onMountAutoFocus={(event) => {
-              // we prevent open autofocus because we manually focus the selected item
-              event.preventDefault();
-            }}
-            onUnmountAutoFocus={composeEventHandlers(onCloseAutoFocus, (event) => {
-              context.trigger?.focus({ preventScroll: true });
-              event.preventDefault();
-            })}
-          >
-            <DismissableLayer
+        <PortalRegistryProvider registry={portalRegistry}>
+          <RemoveScroll as={Slot} allowPinchZoom>
+            <FocusScope
               asChild
-              disableOutsidePointerEvents
-              onEscapeKeyDown={onEscapeKeyDown}
-              onPointerDownOutside={onPointerDownOutside}
-              // When focus is trapped, a focusout event may still happen.
-              // We make sure we don't trigger our `onDismiss` in such case.
-              onFocusOutside={(event) => event.preventDefault()}
-              onDismiss={() => context.onOpenChange(false)}
+              // we make sure we're not trapping once it's been closed
+              // (closed !== unmounted when animating out)
+              trapped={context.open}
+              onMountAutoFocus={(event) => {
+                // we prevent open autofocus because we manually focus the selected item
+                event.preventDefault();
+              }}
+              onUnmountAutoFocus={composeEventHandlers(onCloseAutoFocus, (event) => {
+                context.trigger?.focus({ preventScroll: true });
+                event.preventDefault();
+              })}
             >
-              <SelectPosition
-                role="listbox"
-                id={context.contentId}
-                data-state={context.open ? 'open' : 'closed'}
-                dir={context.dir}
-                onContextMenu={(event) => event.preventDefault()}
-                {...contentProps}
-                {...popperContentProps}
-                onPlaced={() => setIsPositioned(true)}
-                ref={composedRefs}
-                style={{
-                  // flex layout so we can place the scroll buttons properly
-                  display: 'flex',
-                  flexDirection: 'column',
-                  // reset the outline by default as the content MAY get focused
-                  outline: 'none',
-                  ...contentProps.style,
-                }}
-                onKeyDown={composeEventHandlers(contentProps.onKeyDown, (event) => {
-                  const isModifierKey = event.ctrlKey || event.altKey || event.metaKey;
+              <DismissableLayer
+                asChild
+                disableOutsidePointerEvents
+                onEscapeKeyDown={onEscapeKeyDown}
+                onPointerDownOutside={onPointerDownOutside}
+                // When focus is trapped, a focusout event may still happen.
+                // We make sure we don't trigger our `onDismiss` in such case.
+                onFocusOutside={(event) => event.preventDefault()}
+                onDismiss={() => context.onOpenChange(false)}
+              >
+                <SelectPosition
+                  role="listbox"
+                  id={context.contentId}
+                  data-state={context.open ? 'open' : 'closed'}
+                  dir={context.dir}
+                  onContextMenu={(event) => event.preventDefault()}
+                  {...contentProps}
+                  {...popperContentProps}
+                  onPlaced={() => setIsPositioned(true)}
+                  ref={composedRefs}
+                  style={{
+                    // flex layout so we can place the scroll buttons properly
+                    display: 'flex',
+                    flexDirection: 'column',
+                    // reset the outline by default as the content MAY get focused
+                    outline: 'none',
+                    ...contentProps.style,
+                  }}
+                  onKeyDown={composeEventHandlers(contentProps.onKeyDown, (event) => {
+                    const isModifierKey = event.ctrlKey || event.altKey || event.metaKey;
 
-                  // select should not be navigated using tab key so we prevent it
-                  if (event.key === 'Tab') event.preventDefault();
+                    // select should not be navigated using tab key so we prevent it
+                    if (event.key === 'Tab') event.preventDefault();
 
-                  if (!isModifierKey && event.key.length === 1) handleTypeaheadSearch(event.key);
+                    if (!isModifierKey && event.key.length === 1) handleTypeaheadSearch(event.key);
 
-                  if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
-                    const items = getItems().filter((item) => !item.disabled);
-                    let candidateNodes = items.map((item) => item.ref.current!);
+                    if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+                      const items = getItems().filter((item) => !item.disabled);
+                      let candidateNodes = items.map((item) => item.ref.current!);
 
-                    if (['ArrowUp', 'End'].includes(event.key)) {
-                      candidateNodes = candidateNodes.slice().reverse();
+                      if (['ArrowUp', 'End'].includes(event.key)) {
+                        candidateNodes = candidateNodes.slice().reverse();
+                      }
+                      if (['ArrowUp', 'ArrowDown'].includes(event.key)) {
+                        const currentElement = event.target as SelectItemElement;
+                        const currentIndex = candidateNodes.indexOf(currentElement);
+                        candidateNodes = candidateNodes.slice(currentIndex + 1);
+                      }
+
+                      /**
+                       * Imperative focus during keydown is risky so we prevent React's batching updates
+                       * to avoid potential bugs. See: https://github.com/facebook/react/issues/20332
+                       */
+                      setTimeout(() => focusFirst(candidateNodes));
+
+                      event.preventDefault();
                     }
-                    if (['ArrowUp', 'ArrowDown'].includes(event.key)) {
-                      const currentElement = event.target as SelectItemElement;
-                      const currentIndex = candidateNodes.indexOf(currentElement);
-                      candidateNodes = candidateNodes.slice(currentIndex + 1);
-                    }
-
-                    /**
-                     * Imperative focus during keydown is risky so we prevent React's batching updates
-                     * to avoid potential bugs. See: https://github.com/facebook/react/issues/20332
-                     */
-                    setTimeout(() => focusFirst(candidateNodes));
-
-                    event.preventDefault();
-                  }
-                })}
-              />
-            </DismissableLayer>
-          </FocusScope>
-        </RemoveScroll>
+                  })}
+                />
+              </DismissableLayer>
+            </FocusScope>
+          </RemoveScroll>
+        </PortalRegistryProvider>
       </SelectContentProvider>
     );
   },

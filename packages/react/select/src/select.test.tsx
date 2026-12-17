@@ -716,6 +716,66 @@ describe('Select.Icon', () => {
   });
 });
 
+describe('given a Select containing a nested Select rendered into another document', () => {
+  afterEach(cleanupModal);
+
+  it('does not warn about the nested Select', async () => {
+    const consoleErrorMock = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+    // jsdom does not implement `scrollIntoView` on the iframe's window either
+    const iframeWindow = iframe.contentWindow as Window & typeof globalThis;
+    iframeWindow.Element.prototype.scrollIntoView = () => {};
+
+    const { unmount } = render(
+      <Select.Root defaultOpen defaultValue="apple">
+        <Select.Trigger aria-label="Choice">
+          <Select.Value />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content position="popper">
+            <Select.Viewport>
+              <Select.Item value="apple">
+                <Select.ItemText>Apple</Select.ItemText>
+              </Select.Item>
+            </Select.Viewport>
+            <Select.Root open defaultValue="banana">
+              <Select.Trigger aria-label="Nested choice">
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Portal container={iframeBody}>
+                <Select.Content position="popper" data-testid="nested-content">
+                  <Select.Viewport>
+                    <Select.Item value="banana">
+                      <Select.ItemText>Banana</Select.ItemText>
+                    </Select.Item>
+                  </Select.Viewport>
+                </Select.Content>
+              </Select.Portal>
+            </Select.Root>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+    await act(async () => {});
+
+    expect(iframeBody.querySelector('[data-testid="nested-content"]')).not.toBeNull();
+    expect(consoleErrorMock).not.toHaveBeenCalledWith(
+      'aria-hidden',
+      expect.anything(),
+      'in not contained inside',
+      expect.anything(),
+      '. Doing nothing',
+    );
+
+    unmount();
+
+    consoleErrorMock.mockRestore();
+    iframe.remove();
+  });
+});
+
 // `position="item-aligned"` and `position="popper"` render entirely different
 // internal trees so we need coverage for both.
 describe('Select.Content', () => {

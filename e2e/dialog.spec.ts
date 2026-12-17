@@ -319,3 +319,70 @@ test.describe('Dialog extension overlay interactions', () => {
     await expect(page.getByTestId('dialog-state')).toHaveText('closed');
   });
 });
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/4380,
+// https://github.com/radix-ui/primitives/issues/4382 and
+// https://github.com/radix-ui/primitives/issues/4383
+test.describe('given a modal dialog that opens along with a nested layer', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'dialog--nested-layer-opening-with-dialog');
+  });
+
+  async function isFocusInsideNestedContent(page: Page) {
+    return page
+      .getByTestId('nested-content')
+      .evaluate((content) => content.contains(content.ownerDocument.activeElement));
+  }
+
+  for (const layer of ['popover', 'modal popover', 'dropdown menu', 'select']) {
+    for (const fromEffect of [false, true]) {
+      const buttonName = `open dialog with ${layer}${fromEffect ? ' from effect' : ''}`;
+
+      test.describe(`when opening the ${layer}${fromEffect ? ' from an effect' : ' in the same update'}`, () => {
+        test.beforeEach(async ({ page }) => {
+          await page.getByRole('button', { name: buttonName, exact: true }).click();
+          await expect(page.getByTestId('dialog-content')).toBeVisible();
+        });
+
+        test('keeps the nested layer open and focused', async ({ page }) => {
+          // Let any outside focus or dismissal from opening settle
+          await page.waitForTimeout(150);
+
+          await expect(page.getByTestId('nested-content')).toBeVisible();
+          await expect.poll(() => isFocusInsideNestedContent(page)).toBe(true);
+        });
+
+        test('lets the nested layer receive pointer input', async ({ page }) => {
+          const content = page.getByTestId('nested-content');
+          await expect(content).toBeVisible();
+
+          await expect
+            .poll(() => content.evaluate((element) => getComputedStyle(element).pointerEvents))
+            .not.toBe('none');
+        });
+
+        test('exposes the nested layer to assistive technology', async ({ page }) => {
+          const content = page.getByTestId('nested-content');
+          await expect(content).toBeVisible();
+
+          await expect
+            .poll(() =>
+              content.evaluate((element) => element.closest('[aria-hidden="true"]') === null),
+            )
+            .toBe(true);
+        });
+
+        if (layer !== 'popover') {
+          test('keeps focus in the nested layer on Tab', async ({ page }) => {
+            await expect.poll(() => isFocusInsideNestedContent(page)).toBe(true);
+
+            await page.keyboard.press('Tab');
+            expect(await isFocusInsideNestedContent(page)).toBe(true);
+            await page.keyboard.press('Shift+Tab');
+            expect(await isFocusInsideNestedContent(page)).toBe(true);
+          });
+        }
+      });
+    }
+  }
+});

@@ -212,6 +212,182 @@ describe('given a closed Popover', () => {
   });
 });
 
+describe('given a modal Popover containing a nested Popover', () => {
+  afterEach(cleanupModal);
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4380
+  it('does not hide the nested Popover when both open in the same update', async () => {
+    render(
+      <Popover.Root defaultOpen modal>
+        <Popover.Trigger>outer trigger</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content data-testid="outer-content">
+            <Popover.Root open>
+              <Popover.Anchor>inner anchor</Popover.Anchor>
+              <Popover.Portal>
+                <Popover.Content data-testid="inner-content">inner</Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+
+    expect(screen.getByTestId('inner-content').closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.getByTestId('outer-content').closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.getByText('outer trigger').closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it('does not warn about a nested Popover rendered into another document', async () => {
+    const consoleErrorMock = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+
+    const { unmount } = render(
+      <Popover.Root defaultOpen modal>
+        <Popover.Trigger>outer trigger</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content>
+            <Popover.Root open>
+              <Popover.Anchor>inner anchor</Popover.Anchor>
+              <Popover.Portal container={iframeBody}>
+                <Popover.Content data-testid="inner-content">inner</Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+
+    expect(iframeBody.querySelector('[data-testid="inner-content"]')).not.toBeNull();
+    expect(consoleErrorMock).not.toHaveBeenCalledWith(
+      'aria-hidden',
+      expect.anything(),
+      'in not contained inside',
+      expect.anything(),
+      '. Doing nothing',
+    );
+
+    unmount();
+
+    consoleErrorMock.mockRestore();
+    iframe.remove();
+  });
+
+  // Regression tests for https://github.com/radix-ui/primitives/issues/4383
+  it('keeps the nested Popover open and focused when both open in the same update', async () => {
+    const onInnerOpenChange = vi.fn();
+
+    function App() {
+      const [open, setOpen] = React.useState(false);
+      const [innerOpen, setInnerOpen] = React.useState(false);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true);
+              setInnerOpen(true);
+            }}
+          >
+            open both
+          </button>
+          <Popover.Root open={open} onOpenChange={setOpen} modal>
+            <Popover.Anchor>outer anchor</Popover.Anchor>
+            <Popover.Portal>
+              <Popover.Content>
+                <button type="button">outer action</button>
+                <Popover.Root
+                  open={innerOpen}
+                  onOpenChange={(nextOpen) => {
+                    onInnerOpenChange(nextOpen);
+                    setInnerOpen(nextOpen);
+                  }}
+                >
+                  <Popover.Anchor>inner anchor</Popover.Anchor>
+                  <Popover.Portal>
+                    <Popover.Content>
+                      <button type="button">inner action</button>
+                    </Popover.Content>
+                  </Popover.Portal>
+                </Popover.Root>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+        </>
+      );
+    }
+
+    render(<App />);
+    fireEvent.click(screen.getByText('open both'));
+    await act(async () => {});
+
+    expect(onInnerOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByText('inner action')).toHaveFocus();
+  });
+
+  it('traps focus in a nested modal Popover when both open in the same update', async () => {
+    render(
+      <Popover.Root defaultOpen modal>
+        <Popover.Anchor>outer anchor</Popover.Anchor>
+        <Popover.Portal>
+          <Popover.Content>
+            <button type="button">outer action</button>
+            <Popover.Root open modal>
+              <Popover.Anchor>inner anchor</Popover.Anchor>
+              <Popover.Portal>
+                <Popover.Content>
+                  <button type="button">inner action</button>
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+
+    expect(screen.getByText('inner action')).toHaveFocus();
+    act(() => screen.getByText('outer action').focus());
+    expect(screen.getByText('inner action')).toHaveFocus();
+  });
+
+  it('keeps focus trapped in the modal Popover when a nested modal Popover opening with it prevents auto-focus', async () => {
+    render(
+      <>
+        <button type="button">outside</button>
+        <Popover.Root defaultOpen modal>
+          <Popover.Anchor>outer anchor</Popover.Anchor>
+          <Popover.Portal>
+            <Popover.Content>
+              <button type="button">outer first</button>
+              <button type="button">outer last</button>
+              <Popover.Root open modal>
+                <Popover.Anchor>inner anchor</Popover.Anchor>
+                <Popover.Portal>
+                  <Popover.Content onOpenAutoFocus={(event) => event.preventDefault()}>
+                    <button type="button">inner action</button>
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      </>,
+    );
+    await act(async () => {});
+    expect(screen.getByText('outer first')).toHaveFocus();
+
+    const outerFirst = screen.getByText('outer first');
+    fireEvent.keyDown(outerFirst, { key: 'Tab', shiftKey: true });
+
+    expect(screen.getByText('outer last')).toHaveFocus();
+  });
+});
+
 describe('given a Popover with a custom anchor', () => {
   afterEach(() => {
     cleanupModal();
