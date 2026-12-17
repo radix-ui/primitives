@@ -1078,6 +1078,7 @@ describe('forms with controls that shadow DOM properties', () => {
     'isConnected',
     'host',
     'querySelectorAll',
+    'getElementsByTagName',
     'addEventListener',
     'removeEventListener',
     'dispatchEvent',
@@ -1743,6 +1744,147 @@ describe('elements kept after others are hidden', () => {
 
     expect(host.getAttribute('aria-hidden')).toBe('true');
     expect(shadowRoot.querySelector('[aria-hidden]')).toBe(null);
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(shadowRoot.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('does not hide content inside the shadow root of a target when it renders a light DOM target through a slot', () => {
+    const host = document.createElement('div');
+    const outside = document.createElement('div');
+    const slottedTarget = document.createElement('div');
+    slottedTarget.slot = 'dialog';
+    host.append(slottedTarget);
+    document.body.append(host, outside);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    shadowRoot.innerHTML = `
+      <div id="slot-wrapper"><slot name="dialog"></slot></div>
+      <div id="portal-container"></div>
+    `;
+    const portal = document.createElement('div');
+    shadowRoot.getElementById('portal-container')!.append(portal);
+
+    const hidden = hideOthers(new Set([slottedTarget, portal]), document.body);
+
+    expect(outside.getAttribute('aria-hidden')).toBe('true');
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+    expect(shadowRoot.querySelector('[aria-hidden]')).toBe(null);
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('does not hide content inside a shadow root with slots that gets a kept element added later', async () => {
+    const host = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(host, modal);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    shadowRoot.innerHTML = `<div id="slot-wrapper"><slot></slot></div><div id="portal-container"></div>`;
+
+    const hidden = hideOthers(new Set([modal]), document.body);
+    const kept = document.createElement('div');
+    shadowRoot.getElementById('portal-container')!.append(kept);
+    const release = hidden.keep(kept);
+
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+    expect(shadowRoot.querySelector('[aria-hidden]')).toBe(null);
+
+    release();
+    kept.remove();
+    await Promise.resolve();
+
+    expect(host.getAttribute('aria-hidden')).toBe('true');
+    expect(shadowRoot.querySelector('[aria-hidden]')).toBe(null);
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('does not hide content inside the shadow root of a host contained by a target', async () => {
+    const dialog = document.createElement('div');
+    const host = document.createElement('div');
+    const outside = document.createElement('div');
+    dialog.append(host);
+    document.body.append(dialog, outside);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    const saveButton = document.createElement('button');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(saveButton, portalContainer);
+    const portal = document.createElement('div');
+    portalContainer.append(portal);
+
+    const hidden = hideOthers(new Set([dialog, portal]), document.body);
+
+    expect(outside.getAttribute('aria-hidden')).toBe('true');
+    expect(saveButton.hasAttribute('aria-hidden')).toBe(false);
+    expect(portalContainer.hasAttribute('aria-hidden')).toBe(false);
+
+    const release = hidden.keep(portal);
+    release();
+    portal.remove();
+    await Promise.resolve();
+
+    expect(saveButton.hasAttribute('aria-hidden')).toBe(false);
+    expect(portalContainer.hasAttribute('aria-hidden')).toBe(false);
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+
+    hidden();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+  });
+
+  it('does not hide content inside the shadow root of a host that is a target', () => {
+    const host = document.createElement('div');
+    const outside = document.createElement('div');
+    document.body.append(host, outside);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    const saveButton = document.createElement('button');
+    const portal = document.createElement('div');
+    shadowRoot.append(saveButton, portal);
+
+    const hidden = hideOthers(new Set([host, portal]), document.body);
+
+    expect(outside.getAttribute('aria-hidden')).toBe('true');
+    expect(saveButton.hasAttribute('aria-hidden')).toBe(false);
+
+    hidden();
+  });
+
+  it('stops hiding the ancestors inside a shadow root of an excluded element that mounts later', async () => {
+    const host = document.createElement('div');
+    const modal = document.createElement('div');
+    document.body.append(host, modal);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    const notificationContainer = document.createElement('div');
+    const notificationContainerContent = document.createElement('div');
+    notificationContainer.append(notificationContainerContent);
+    const portal = document.createElement('div');
+    shadowRoot.append(notificationContainer, portal);
+
+    const hidden = hideOthers(new Set([modal, portal]), document.body);
+    expect(notificationContainer.getAttribute('aria-hidden')).toBe('true');
+
+    const excluded = document.createElement('div');
+    excluded.setAttribute('data-radix-aria-hidden-exclude', '');
+    notificationContainer.append(excluded);
+    notifyExcludedElementMounted(excluded);
+    await Promise.resolve();
+
+    expect(notificationContainer.hasAttribute('aria-hidden')).toBe(false);
+    expect(excluded.hasAttribute('aria-hidden')).toBe(false);
+    expect(notificationContainerContent.getAttribute('aria-hidden')).toBe('true');
+
+    notifyExcludedElementUnmounting(excluded);
+    excluded.remove();
+    await Promise.resolve();
+
+    expect(notificationContainer.getAttribute('aria-hidden')).toBe('true');
+    expect(notificationContainerContent.hasAttribute('aria-hidden')).toBe(false);
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
 
     hidden();
 

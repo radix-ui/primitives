@@ -1144,6 +1144,59 @@ describe('given a modal Dialog containing a nested Portal into a shadow root con
   });
 });
 
+describe('given a modal Dialog containing a shadow host with a nested Portal inside its shadow root', () => {
+  let shadowHost: HTMLElement;
+  let saveButton: HTMLButtonElement;
+  let portalHost: HTMLElement;
+
+  beforeEach(() => {
+    shadowHost = document.createElement('div');
+    saveButton = document.createElement('button');
+    portalHost = document.createElement('div');
+    shadowHost.attachShadow({ mode: 'open' }).append(saveButton, portalHost);
+  });
+
+  afterEach(cleanupModal);
+
+  function DialogWithShadowHost() {
+    const [nestedOpen, setNestedOpen] = React.useState(true);
+    return (
+      <Dialog.Root defaultOpen>
+        <Dialog.Portal>
+          <Dialog.Content>
+            <Dialog.Title>{TITLE_TEXT}</Dialog.Title>
+            <button type="button" onClick={() => setNestedOpen((open) => !open)}>
+              toggle nested
+            </button>
+            <div ref={(node) => node?.append(shadowHost)} />
+            {nestedOpen ? <Portal.Root container={portalHost} data-testid="nested-portal" /> : null}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    );
+  }
+
+  // Regression tests for https://github.com/radix-ui/primitives/issues/4390
+  it('does not hide content inside the shadow root while the nested Portal is open', () => {
+    render(<DialogWithShadowHost />);
+
+    expect(portalHost.querySelector('[data-testid="nested-portal"]')).not.toBeNull();
+    expect(saveButton).not.toHaveAttribute('aria-hidden');
+    expect(portalHost).not.toHaveAttribute('aria-hidden');
+  });
+
+  it('does not hide content inside the shadow root once the nested Portal closes', async () => {
+    render(<DialogWithShadowHost />);
+
+    fireEvent.click(screen.getByText('toggle nested'));
+    await act(async () => {});
+
+    expect(saveButton).not.toHaveAttribute('aria-hidden');
+    expect(portalHost).not.toHaveAttribute('aria-hidden');
+    expect(shadowHost).not.toHaveAttribute('aria-hidden');
+  });
+});
+
 describe('Dialog.Trigger', () => {
   afterEach(cleanupModal);
 

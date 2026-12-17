@@ -112,6 +112,7 @@ function getNativeDomMembers() {
     setAttribute: Element.prototype.setAttribute,
     removeAttribute: Element.prototype.removeAttribute,
     querySelectorAll: Element.prototype.querySelectorAll,
+    getElementsByTagName: Element.prototype.getElementsByTagName,
     addEventListener: EventTarget.prototype.addEventListener,
     removeEventListener: EventTarget.prototype.removeEventListener,
     dispatchEvent: EventTarget.prototype.dispatchEvent,
@@ -177,6 +178,22 @@ function querySelectorAll(parent: DomParentNode, selectors: string): NodeListOf<
     : parent.querySelectorAll(selectors);
 }
 
+function containsSlot(shadowRoot: ShadowRoot): boolean {
+  for (
+    let child = getFirstElementChild(shadowRoot);
+    child !== null;
+    child = getNextElementSibling(child)
+  ) {
+    if (
+      getLocalName(child) === 'slot' ||
+      getNativeDom().getElementsByTagName.call(child, 'slot').length > 0
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function addEventListener(target: EventTarget, type: string, listener: EventListener): void {
   getNativeDom().addEventListener.call(target, type, listener);
 }
@@ -203,6 +220,13 @@ function getContainingShadowRoot(node: Node): ShadowRoot | null {
 
 function unwrapHost(node: Node): Element | null {
   return getContainingShadowRoot(node)?.host ?? null;
+}
+
+// The notifications are composed, so `event.target` is retargeted to the shadow
+// host of an element inside an open shadow root. Elements inside closed shadow
+// roots are left out of the composed path, so their shadow host is used.
+function getEventTarget(event: Event): Element {
+  return (event.composedPath()[0] ?? event.target) as Element;
 }
 
 function getComposedParentElement(node: Element): Element | null {
@@ -274,8 +298,13 @@ function applyAttributeToOthers(
   }
   const shadowRoots = new Set<ShadowRoot>();
   for (const [target, correctedTarget] of targets) {
-    const shadowRoot = correctedTarget === target ? null : getContainingShadowRoot(target);
-    if (shadowRoot) {
+    if (correctedTarget === target) {
+      continue;
+    }
+    visibleAncestors.add(correctedTarget);
+    // Everything inside a kept element stays exposed, including shadow roots
+    const shadowRoot = getContainingShadowRoot(target);
+    if (shadowRoot && !isInsideKeptElement(correctedTarget)) {
       shadowRoots.add(shadowRoot);
       keepExcludedElementsInShadowRoot(shadowRoot);
     }
@@ -350,6 +379,11 @@ function applyAttributeToOthers(
   }
 
   function hideInsideShadowRoot(shadowRoot: ShadowRoot) {
+    // Slots render the light DOM of the shadow host inside the shadow root,
+    // which could be hidden along with them, so the shadow root is left exposed
+    if (containsSlot(shadowRoot)) {
+      return;
+    }
     const targetsInShadowRoot: Element[] = [];
     for (const target of keptTargets.keys()) {
       if (contains(shadowRoot, target)) {
@@ -357,6 +391,15 @@ function applyAttributeToOthers(
       }
     }
     hideOutsideKeptTargets(shadowRoot, targetsInShadowRoot);
+  }
+
+  function isInsideKeptElement(node: Element) {
+    for (const target of keptTargets.keys()) {
+      if (contains(target, node)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   function hideNode(node: Element) {
@@ -440,11 +483,11 @@ function applyAttributeToOthers(
   // else was added after this call ran and is left alone.
   //
   function handleExcludedElementMount(event: Event) {
-    keepAddedElement(event.target as Element);
+    keepAddedElement(getEventTarget(event));
   }
 
   function handleExcludedElementUnmount(event: Event) {
-    releaseRemovedElement(event.target as Element);
+    releaseRemovedElement(getEventTarget(event));
   }
 
   function keepAddedElement(element: Element) {
