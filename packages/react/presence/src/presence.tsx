@@ -209,8 +209,10 @@ function setRef<T>(ref: PossibleRef<T>, value: T | null) {
  * cause React to re-run that update on every commit, resulting in a "Maximum
  * update depth exceeded" loop.
  *
- * The latest refs are always read at attach/detach time, so the most recent
- * consumer ref still receives the node when it mounts or unmounts.
+ * The latest refs are read when the node attaches, so the most recent consumer
+ * ref receives it. The node is detached from the refs that received it, since
+ * by then the child may have been replaced by one without them (eg. a closed
+ * `SelectContent`).
  *
  * @see https://github.com/radix-ui/primitives/issues/3664
  */
@@ -219,9 +221,20 @@ function useStableComposedRefs<T>(...refs: PossibleRef<T>[]): React.RefCallback<
   // safe here because we only ever read `.current` later (at commit time, in the ref callback).
   const refsRef = React.useRef(refs);
   refsRef.current = refs;
+  const attachedRefsRef = React.useRef<PossibleRef<T>[]>([]);
 
   return React.useCallback((node: T | null) => {
+    if (node === null) {
+      const attachedRefs = attachedRefsRef.current;
+      attachedRefsRef.current = [];
+      for (const ref of attachedRefs) {
+        setRef(ref, null);
+      }
+      return;
+    }
+
     const currentRefs = refsRef.current;
+    attachedRefsRef.current = currentRefs;
     let hasCleanup = false;
     const cleanups = currentRefs.map((ref) => {
       const cleanup = setRef(ref, node);
