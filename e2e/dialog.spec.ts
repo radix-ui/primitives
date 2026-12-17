@@ -320,6 +320,73 @@ test.describe('Dialog extension overlay interactions', () => {
   });
 });
 
+// Regression tests for https://github.com/radix-ui/primitives/issues/4385
+test.describe('given a modal dialog inside a form with controls that shadow DOM properties', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'dialog--inside-form-with-shadowing-controls');
+  });
+
+  function getHiddenElements(page: Page) {
+    return page.evaluate(() =>
+      Array.from(
+        document.querySelectorAll(
+          '#storybook-root[aria-hidden="true"], #storybook-root [aria-hidden="true"]',
+        ),
+        (element) =>
+          element.getAttribute('aria-label') ??
+          element.getAttribute('data-testid') ??
+          element.getAttribute('id') ??
+          element.localName,
+      ),
+    );
+  }
+
+  test('opens without errors', async ({ page }) => {
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByTestId('dialog-content')).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+
+  test('hides content outside the dialog from assistive technology', async ({ page }) => {
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByTestId('dialog-content')).toBeVisible();
+
+    await expect
+      .poll(() => getHiddenElements(page))
+      .toEqual([
+        'children',
+        'firstElementChild',
+        'nextElementSibling',
+        'localName',
+        // The trigger
+        'button',
+        'outside-content',
+        // The form with `setAttribute` and `removeAttribute` controls
+        'form',
+      ]);
+  });
+
+  test('restores content outside the dialog when closed', async ({ page }) => {
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByTestId('dialog-content')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('dialog-content')).toHaveCount(0);
+
+    await expect.poll(() => getHiddenElements(page)).toEqual([]);
+    expect(await page.evaluate(() => document.querySelectorAll('[data-aria-hidden]').length)).toBe(
+      0,
+    );
+    expect(errors).toEqual([]);
+  });
+});
+
 // Regression tests for https://github.com/radix-ui/primitives/issues/4380,
 // https://github.com/radix-ui/primitives/issues/4382 and
 // https://github.com/radix-ui/primitives/issues/4383
