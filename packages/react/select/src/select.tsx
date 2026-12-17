@@ -1036,6 +1036,10 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
       selectedItem &&
       selectedItemText
     ) {
+      // Client rects include CSS zoom, but offsets and styles on the fixed wrapper
+      // are in its local CSS pixels. The trigger may live outside the portal.
+      const zoom = getCSSZoom(contentWrapper);
+      const viewportWidth = window.innerWidth / zoom;
       const triggerRect = context.trigger.getBoundingClientRect();
 
       // -----------------------------------------------------------------------------------------
@@ -1047,11 +1051,11 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
 
       if (context.dir !== Direction.RTL) {
         const itemTextOffset = itemTextRect.left - contentRect.left;
-        const left = valueNodeRect.left - itemTextOffset;
-        const leftDelta = triggerRect.left - left;
-        const minContentWidth = triggerRect.width + leftDelta;
-        const contentWidth = Math.max(minContentWidth, contentRect.width);
-        const rightEdge = window.innerWidth - CONTENT_MARGIN;
+        const left = (valueNodeRect.left - itemTextOffset) / zoom;
+        const leftDelta = triggerRect.left / zoom - left;
+        const minContentWidth = triggerRect.width / zoom + leftDelta;
+        const contentWidth = Math.max(minContentWidth, contentRect.width / zoom);
+        const rightEdge = viewportWidth - CONTENT_MARGIN;
         const clampedLeft = clamp(left, [
           CONTENT_MARGIN,
           // Prevents the content from going off the starting edge of the
@@ -1066,11 +1070,11 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
         contentWrapper.style.left = clampedLeft + 'px';
       } else {
         const itemTextOffset = contentRect.right - itemTextRect.right;
-        const right = window.innerWidth - valueNodeRect.right - itemTextOffset;
-        const rightDelta = window.innerWidth - triggerRect.right - right;
-        const minContentWidth = triggerRect.width + rightDelta;
-        const contentWidth = Math.max(minContentWidth, contentRect.width);
-        const leftEdge = window.innerWidth - CONTENT_MARGIN;
+        const right = viewportWidth - (valueNodeRect.right + itemTextOffset) / zoom;
+        const rightDelta = viewportWidth - triggerRect.right / zoom - right;
+        const minContentWidth = triggerRect.width / zoom + rightDelta;
+        const contentWidth = Math.max(minContentWidth, contentRect.width / zoom);
+        const leftEdge = viewportWidth - CONTENT_MARGIN;
         const clampedRight = clamp(right, [
           CONTENT_MARGIN,
           Math.max(CONTENT_MARGIN, leftEdge - contentWidth),
@@ -1084,14 +1088,14 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
       // Vertical positioning
       // -----------------------------------------------------------------------------------------
       const items = getItems();
-      const availableHeight = window.innerHeight - CONTENT_MARGIN * 2;
+      const availableHeight = window.innerHeight / zoom - CONTENT_MARGIN * 2;
       const itemsHeight = viewport.scrollHeight;
 
       const contentStyles = window.getComputedStyle(content);
-      const contentBorderTopWidth = parseInt(contentStyles.borderTopWidth, 10);
-      const contentPaddingTop = parseInt(contentStyles.paddingTop, 10);
-      const contentBorderBottomWidth = parseInt(contentStyles.borderBottomWidth, 10);
-      const contentPaddingBottom = parseInt(contentStyles.paddingBottom, 10);
+      const contentBorderTopWidth = parseFloat(contentStyles.borderTopWidth) || 0;
+      const contentPaddingTop = parseFloat(contentStyles.paddingTop) || 0;
+      const contentBorderBottomWidth = parseFloat(contentStyles.borderBottomWidth) || 0;
+      const contentPaddingBottom = parseFloat(contentStyles.paddingBottom) || 0;
       const fullContentHeight =
         contentBorderTopWidth +
         contentPaddingTop +
@@ -1101,10 +1105,11 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
       const minContentHeight = Math.min(selectedItem.offsetHeight * 5, fullContentHeight);
 
       const viewportStyles = window.getComputedStyle(viewport);
-      const viewportPaddingTop = parseInt(viewportStyles.paddingTop, 10);
-      const viewportPaddingBottom = parseInt(viewportStyles.paddingBottom, 10);
+      const viewportPaddingTop = parseFloat(viewportStyles.paddingTop) || 0;
+      const viewportPaddingBottom = parseFloat(viewportStyles.paddingBottom) || 0;
 
-      const topEdgeToTriggerMiddle = triggerRect.top + triggerRect.height / 2 - CONTENT_MARGIN;
+      const topEdgeToTriggerMiddle =
+        (triggerRect.top + triggerRect.height / 2) / zoom - CONTENT_MARGIN;
       const triggerMiddleToBottomEdge = availableHeight - topEdgeToTriggerMiddle;
 
       const selectedItemHalfHeight = selectedItem.offsetHeight / 2;
@@ -1335,7 +1340,8 @@ const SelectViewport = /* @__PURE__ */ React.forwardRef<SelectViewportElement, S
               if (shouldExpandOnScrollRef?.current && contentWrapper) {
                 const scrolledBy = Math.abs(prevScrollTopRef.current - viewport.scrollTop);
                 if (scrolledBy > 0) {
-                  const availableHeight = window.innerHeight - CONTENT_MARGIN * 2;
+                  const zoom = getCSSZoom(contentWrapper);
+                  const availableHeight = window.innerHeight / zoom - CONTENT_MARGIN * 2;
                   const cssMinHeight = parseFloat(contentWrapper.style.minHeight);
                   const cssHeight = parseFloat(contentWrapper.style.height);
                   const prevHeight = Math.max(cssMinHeight, cssHeight);
@@ -2056,6 +2062,30 @@ function findNextItem<T extends { textValue: string }>(
  */
 function wrapArray<T>(array: T[], startIndex: number) {
   return array.map<T>((_, index) => array[(startIndex + index) % array.length]!);
+}
+
+function getCSSZoom(element: HTMLElement): number {
+  if (typeof element.currentCSSZoom === 'number' && element.currentCSSZoom > 0) {
+    return element.currentCSSZoom;
+  }
+  let zoom = 1;
+  let current: HTMLElement | null = element;
+  while (current) {
+    const rawZoom = window.getComputedStyle(current).zoom;
+    if (rawZoom && rawZoom !== 'normal') {
+      const parsed = parseFloat(rawZoom);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        zoom *= rawZoom.trim().endsWith('%') ? parsed / 100 : parsed;
+      }
+    }
+    if (current.parentElement) {
+      current = current.parentElement;
+    } else {
+      const root = current.getRootNode();
+      current = root instanceof ShadowRoot && root.host instanceof HTMLElement ? root.host : null;
+    }
+  }
+  return zoom;
 }
 
 export {
