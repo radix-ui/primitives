@@ -957,3 +957,34 @@ export const NestedLayerOpeningWithDialog = () => {
     </>
   );
 };
+
+// Fixture for regression test, see https://github.com/radix-ui/primitives/issues/4385
+export const InsideFormWithShadowingControls = () => (
+  <>
+    <form>
+      <input name="children" aria-label="children" />
+      <input name="firstElementChild" aria-label="firstElementChild" />
+      <input name="nextElementSibling" aria-label="nextElementSibling" />
+      <input name="localName" aria-label="localName" />
+      <div aria-live="polite" data-testid="live-region" />
+      <Dialog.Root>
+        <Dialog.Trigger>open</Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Overlay className={styles.overlay} />
+          <Dialog.Content className={styles.contentDefault} data-testid="dialog-content">
+            <Dialog.Title>Confirm</Dialog.Title>
+            <Dialog.Description>Content outside the dialog should be hidden.</Dialog.Description>
+            <Dialog.Close>close</Dialog.Close>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </form>
+    {/* `parentNode` and `getAttribute` are left out since Playwright relies on
+    them and breaks. They are covered by the unit tests instead. */}
+    <div data-testid="outside-content">outside content</div>
+    <form>
+      <input name="setAttribute" aria-label="setAttribute" />
+      <input name="removeAttribute" aria-label="removeAttribute" />
+    </form>
+  </>
+);
