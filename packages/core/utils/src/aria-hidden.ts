@@ -178,20 +178,30 @@ function querySelectorAll(parent: DomParentNode, selectors: string): NodeListOf<
     : parent.querySelectorAll(selectors);
 }
 
-function containsSlot(shadowRoot: ShadowRoot): boolean {
+/**
+ * Returns the slots inside `root` that render light DOM nodes of the shadow
+ * host.
+ */
+function getRenderingSlots(root: DomParentNode): Element[] {
+  const renderingSlots: Element[] = [];
+  const addIfRendering = (slot: Element) => {
+    if ((slot as HTMLSlotElement).assignedNodes().length > 0) {
+      renderingSlots.push(slot);
+    }
+  };
   for (
-    let child = getFirstElementChild(shadowRoot);
+    let child = getFirstElementChild(root);
     child !== null;
     child = getNextElementSibling(child)
   ) {
-    if (
-      getLocalName(child) === 'slot' ||
-      getNativeDom().getElementsByTagName.call(child, 'slot').length > 0
-    ) {
-      return true;
+    if (getLocalName(child) === 'slot') {
+      addIfRendering(child);
+    }
+    for (const slot of getNativeDom().getElementsByTagName.call(child, 'slot')) {
+      addIfRendering(slot);
     }
   }
-  return false;
+  return renderingSlots;
 }
 
 function addEventListener(target: EventTarget, type: string, listener: EventListener): void {
@@ -378,19 +388,20 @@ function applyAttributeToOthers(
     }
   }
 
+  // Slots that render light DOM nodes are kept along with the shadow host,
+  // which `deep` does not descend into, but do not keep it exposed themselves
   function hideInsideShadowRoot(shadowRoot: ShadowRoot) {
-    // Slots render the light DOM of the shadow host inside the shadow root,
-    // which could be hidden along with them, so the shadow root is left exposed
-    if (containsSlot(shadowRoot)) {
-      return;
-    }
-    const targetsInShadowRoot: Element[] = [];
+    const targetsInShadowRoot = getRenderingSlots(shadowRoot);
     for (const target of keptTargets.keys()) {
       if (contains(shadowRoot, target)) {
         targetsInShadowRoot.push(target);
       }
     }
     hideOutsideKeptTargets(shadowRoot, targetsInShadowRoot);
+  }
+
+  function containsRenderingSlot(shadowRoot: ShadowRoot | null, node: Element) {
+    return shadowRoot !== null && contains(shadowRoot, node) && getRenderingSlots(node).length > 0;
   }
 
   function isInsideKeptElement(node: Element) {
@@ -528,7 +539,11 @@ function applyAttributeToOthers(
 
     unhideNode(hiddenAncestor);
     if (contains(hiddenAncestor, element)) {
-      hideOutsideKeptTargets(hiddenAncestor, [element]);
+      const isInsideShadowRoot = getContainingShadowRoot(hiddenAncestor) !== null;
+      hideOutsideKeptTargets(hiddenAncestor, [
+        element,
+        ...(isInsideShadowRoot ? getRenderingSlots(hiddenAncestor) : []),
+      ]);
       return;
     }
 
@@ -567,6 +582,14 @@ function applyAttributeToOthers(
       }
 
       keptTargets.delete(element);
+      // Excluded elements inside a shadow root do not notify when they are
+      // removed (eg. along with the element), but keep their shadow host
+      // exposed
+      for (const [target, correctedTarget] of keptTargets) {
+        if (correctedTarget !== target && !isConnected(target)) {
+          keptTargets.delete(target);
+        }
+      }
 
       // The highest ancestor that no longer leads to a kept target is the node
       // `deep` would have hidden had the element never been there
@@ -579,7 +602,7 @@ function applyAttributeToOthers(
         if (containsKeptTarget(ancestor) || isInsideKeptTarget(ancestor)) {
           break;
         }
-        if (visibleAncestors.has(ancestor)) {
+        if (visibleAncestors.has(ancestor) && !containsRenderingSlot(shadowRoot, ancestor)) {
           nodeToHide = ancestor;
         }
       }
