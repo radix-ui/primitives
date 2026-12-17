@@ -246,6 +246,7 @@ function useStableComposedRefs<T>(...refs: PossibleRef<T>[]): React.RefCallback<
 
     if (hasCleanup) {
       return () => {
+        attachedRefsRef.current = [];
         for (let i = 0; i < cleanups.length; i++) {
           const cleanup = cleanups[i];
           if (typeof cleanup === 'function') {
