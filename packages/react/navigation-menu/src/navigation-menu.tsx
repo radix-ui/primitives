@@ -740,7 +740,11 @@ const NavigationMenuIndicator = /* @__PURE__ */ React.forwardRef<
   return context.indicatorTrack
     ? ReactDOM.createPortal(
         <Presence present={forceMount || isVisible}>
-          <NavigationMenuIndicatorImpl {...indicatorProps} ref={forwardedRef} />
+          <NavigationMenuIndicatorImpl
+            {...indicatorProps}
+            forceMount={forceMount}
+            ref={forwardedRef}
+          />
         </Presence>,
         context.indicatorTrack,
       )
@@ -748,7 +752,9 @@ const NavigationMenuIndicator = /* @__PURE__ */ React.forwardRef<
 });
 
 type NavigationMenuIndicatorImplElement = React.ComponentRef<typeof Primitive.div>;
-interface NavigationMenuIndicatorImplProps extends PrimitiveDivProps {}
+interface NavigationMenuIndicatorImplProps extends PrimitiveDivProps {
+  forceMount?: true | undefined;
+}
 
 const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   NavigationMenuIndicatorImplElement,
@@ -757,13 +763,17 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   props: ScopedProps<NavigationMenuIndicatorImplProps>,
   forwardedRef,
 ) {
-  const { __scopeNavigationMenu, ...indicatorProps } = props;
+  const { __scopeNavigationMenu, forceMount, ...indicatorProps } = props;
   const context = useNavigationMenuContext(INDICATOR_NAME, __scopeNavigationMenu);
   const getItems = useCollection(__scopeNavigationMenu);
   const [activeTrigger, setActiveTrigger] = React.useState<NavigationMenuTriggerElement | null>(
     null,
   );
-  const [position, setPosition] = React.useState<{ size: number; offset: number } | null>(null);
+  const [position, setPosition] = React.useState<{
+    size: number;
+    offset: number;
+    hidden: boolean;
+  } | null>(null);
   const isHorizontal = context.orientation === Orientation.Horizontal;
   const isVisible = Boolean(context.value);
 
@@ -774,22 +784,75 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   }, [getItems, context.value]);
 
   /**
-   * Update position when the indicator or parent track size changes
+   * Update position when the trigger, parent track, intermediate ancestor size, or scroll position changes
    */
-  const handlePositionChange = () => {
+  const handlePositionChange = useCallbackRef(() => {
     if (activeTrigger) {
-      setPosition({
-        size: isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight,
-        offset: isHorizontal ? activeTrigger.offsetLeft : activeTrigger.offsetTop,
+      const nextPosition = getIndicatorPosition(
+        activeTrigger,
+        context.indicatorTrack,
+        isHorizontal,
+      );
+      setPosition((prevPosition) => {
+        if (
+          prevPosition === nextPosition ||
+          (prevPosition &&
+            nextPosition &&
+            prevPosition.size === nextPosition.size &&
+            prevPosition.offset === nextPosition.offset &&
+            prevPosition.hidden === nextPosition.hidden)
+        ) {
+          return prevPosition;
+        }
+        return nextPosition;
       });
     }
-  };
-  useResizeObserver(activeTrigger, handlePositionChange);
-  useResizeObserver(context.indicatorTrack, handlePositionChange);
+  });
+
+  useLayoutEffect(() => {
+    const observedElements = getIndicatorResizeTargets(activeTrigger, context.indicatorTrack);
+    const cleanup = observeResize(observedElements, handlePositionChange);
+    if (!cleanup && activeTrigger) {
+      handlePositionChange();
+    }
+    return cleanup;
+  }, [activeTrigger, context.indicatorTrack, handlePositionChange]);
+
+  useLayoutEffect(() => {
+    handlePositionChange();
+  }, [isHorizontal, handlePositionChange]);
+
+  useLayoutEffect(() => {
+    const indicatorTrack = context.indicatorTrack;
+    if (!indicatorTrack || !activeTrigger) {
+      return;
+    }
+
+    const handleScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (
+        target &&
+        target !== indicatorTrack &&
+        target !== activeTrigger &&
+        target.contains(activeTrigger)
+      ) {
+        handlePositionChange();
+      }
+    };
+
+    indicatorTrack.addEventListener('scroll', handleScroll, { capture: true, passive: true });
+    return () => {
+      indicatorTrack.removeEventListener('scroll', handleScroll, { capture: true });
+    };
+  }, [context.indicatorTrack, activeTrigger, handlePositionChange]);
 
   // We need to wait for the indicator position to be available before rendering to
   // snap immediately into position rather than transitioning from initial
-  return position ? (
+  if (!position || (position.hidden && !forceMount)) {
+    return null;
+  }
+
+  return (
     <Primitive.div
       aria-hidden
       data-state={isVisible ? 'visible' : 'hidden'}
@@ -812,9 +875,10 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
               '--radix-navigation-menu-indicator-translate-y': `${position.offset}px`,
             }),
         ...indicatorProps.style,
+        ...(position.hidden ? { visibility: 'hidden', pointerEvents: 'none' } : undefined),
       }}
     />
-  ) : null;
+  );
 });
 
 /* -------------------------------------------------------------------------------------------------
@@ -1341,27 +1405,177 @@ function removeFromTabOrder(candidates: HTMLElement[]) {
   };
 }
 
+const CLIPPING_OVERFLOW_VALUES = new Set(['auto', 'scroll', 'hidden', 'clip', 'overlay']);
+
+function getOffsetRelativeToTrack(
+  element: HTMLElement,
+  indicatorTrack: HTMLElement,
+  isHorizontal: boolean,
+) {
+  let offset = isHorizontal ? element.offsetLeft : element.offsetTop;
+
+  // Accumulate layout offsets across any positioned ancestors between the
+  // element and the indicator track (for example a relatively positioned list or item).
+  let offsetParent = element.offsetParent;
+  while (offsetParent && offsetParent !== indicatorTrack && indicatorTrack.contains(offsetParent)) {
+    const parentElement = offsetParent as HTMLElement;
+    offset += isHorizontal
+      ? parentElement.offsetLeft + parentElement.clientLeft
+      : parentElement.offsetTop + parentElement.clientTop;
+    const nextOffsetParent = parentElement.offsetParent;
+    if (nextOffsetParent === offsetParent) {
+      break;
+    }
+    offsetParent = nextOffsetParent;
+  }
+
+  // Subtract scroll offsets of any scrollable containers between the element
+  // and the indicator track.
+  let parent = element.parentElement;
+  while (parent && parent !== indicatorTrack) {
+    offset -= isHorizontal ? parent.scrollLeft : parent.scrollTop;
+    parent = parent.parentElement;
+  }
+
+  return offset;
+}
+
+function getIndicatorPosition(
+  trigger: HTMLElement,
+  indicatorTrack: HTMLElement | null,
+  isHorizontal: boolean,
+): { size: number; offset: number; hidden: boolean } {
+  const triggerSize = isHorizontal ? trigger.offsetWidth : trigger.offsetHeight;
+
+  if (!indicatorTrack || !indicatorTrack.contains(trigger)) {
+    return {
+      size: triggerSize,
+      offset: isHorizontal ? trigger.offsetLeft : trigger.offsetTop,
+      hidden: false,
+    };
+  }
+
+  let start = getOffsetRelativeToTrack(trigger, indicatorTrack, isHorizontal);
+  let end = start + triggerSize;
+
+  // Intersect the trigger's span with each clipping/scrollable ancestor
+  // between the trigger and the indicator track. The indicator is portalled
+  // into the track, outside those ancestors' clips, so clamping/hiding
+  // prevents it from rendering outside the visible scrollport (for example
+  // under an inactive sibling next to a nested scroller).
+  const ownerWindow = trigger.ownerDocument.defaultView ?? window;
+  let parent = trigger.parentElement;
+  while (parent && parent !== indicatorTrack) {
+    const scrollOffset = isHorizontal ? parent.scrollLeft : parent.scrollTop;
+    const style = ownerWindow.getComputedStyle(parent);
+    const overflow = isHorizontal ? style.overflowX : style.overflowY;
+    const clipsAxis = CLIPPING_OVERFLOW_VALUES.has(overflow) || scrollOffset !== 0;
+
+    if (clipsAxis) {
+      const clientSize = isHorizontal ? parent.clientWidth : parent.clientHeight;
+      const scrollSize = isHorizontal ? parent.scrollWidth : parent.scrollHeight;
+
+      // Skip when layout dimensions are unavailable (e.g. non-layout environments like jsdom).
+      if (clientSize > 0 || scrollSize > 0) {
+        const clipStart =
+          getOffsetRelativeToTrack(parent, indicatorTrack, isHorizontal) +
+          (isHorizontal ? parent.clientLeft : parent.clientTop);
+        const clipEnd = clipStart + clientSize;
+        const clippedStart = Math.max(start, clipStart);
+        const clippedEnd = Math.min(end, clipEnd);
+
+        if (clippedEnd < clippedStart || (end > start && clippedEnd === clippedStart)) {
+          return {
+            size: 0,
+            offset: Math.min(Math.max(start, clipStart), clipEnd),
+            hidden: true,
+          };
+        }
+
+        start = clippedStart;
+        end = clippedEnd;
+      }
+    }
+
+    parent = parent.parentElement;
+  }
+
+  return {
+    size: end - start,
+    offset: start,
+    hidden: false,
+  };
+}
+
+function getIndicatorResizeTargets(
+  trigger: HTMLElement | null,
+  indicatorTrack: HTMLElement | null,
+): HTMLElement[] {
+  const targets: HTMLElement[] = [];
+
+  if (trigger) {
+    targets.push(trigger);
+    // Also observe every ancestor between the trigger and the indicator track
+    // (including nested clipping/scrollable containers) so resizing a scroller
+    // without scrolling immediately re-clamps or hides the indicator.
+    if (indicatorTrack && indicatorTrack !== trigger && indicatorTrack.contains(trigger)) {
+      let parent = trigger.parentElement;
+      while (parent && parent !== indicatorTrack) {
+        targets.push(parent);
+        parent = parent.parentElement;
+      }
+    }
+  }
+
+  if (indicatorTrack && indicatorTrack !== trigger) {
+    targets.push(indicatorTrack);
+  }
+
+  return targets;
+}
+
+function observeResize(elements: HTMLElement[], onResize: () => void) {
+  const firstElement = elements[0];
+  if (!firstElement) {
+    return;
+  }
+
+  const ownerWindow = firstElement.ownerDocument.defaultView ?? window;
+  const ResizeObserverConstructor =
+    ownerWindow.ResizeObserver ??
+    (typeof ResizeObserver !== 'undefined' ? ResizeObserver : undefined);
+  if (!ResizeObserverConstructor) {
+    return;
+  }
+
+  let rAF = 0;
+  /**
+   * Resize Observer will throw an often benign error that says `ResizeObserver loop
+   * completed with undelivered notifications`. This means that ResizeObserver was not
+   * able to deliver all observations within a single animation frame, so we use
+   * `requestAnimationFrame` to ensure we don't deliver unnecessary observations.
+   * Further reading: https://github.com/WICG/resize-observer/issues/38
+   */
+  const resizeObserver = new ResizeObserverConstructor(() => {
+    ownerWindow.cancelAnimationFrame(rAF);
+    rAF = ownerWindow.requestAnimationFrame(onResize);
+  });
+
+  for (const element of elements) {
+    resizeObserver.observe(element);
+  }
+
+  return () => {
+    ownerWindow.cancelAnimationFrame(rAF);
+    resizeObserver.disconnect();
+  };
+}
+
 function useResizeObserver(element: HTMLElement | null, onResize: () => void) {
   const handleResize = useCallbackRef(onResize);
   useLayoutEffect(() => {
-    let rAF = 0;
     if (element) {
-      /**
-       * Resize Observer will throw an often benign error that says `ResizeObserver loop
-       * completed with undelivered notifications`. This means that ResizeObserver was not
-       * able to deliver all observations within a single animation frame, so we use
-       * `requestAnimationFrame` to ensure we don't deliver unnecessary observations.
-       * Further reading: https://github.com/WICG/resize-observer/issues/38
-       */
-      const resizeObserver = new ResizeObserver(() => {
-        cancelAnimationFrame(rAF);
-        rAF = window.requestAnimationFrame(handleResize);
-      });
-      resizeObserver.observe(element);
-      return () => {
-        window.cancelAnimationFrame(rAF);
-        resizeObserver.unobserve(element);
-      };
+      return observeResize([element], handleResize);
     }
   }, [element, handleResize]);
 }
