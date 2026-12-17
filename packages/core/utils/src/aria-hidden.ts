@@ -185,7 +185,11 @@ function querySelectorAll(parent: DomParentNode, selectors: string): NodeListOf<
 function getRenderingSlots(root: DomParentNode): Element[] {
   const renderingSlots: Element[] = [];
   const addIfRendering = (slot: Element) => {
-    if ((slot as HTMLSlotElement).assignedNodes().length > 0) {
+    if (
+      'assignedNodes' in slot &&
+      typeof slot.assignedNodes === 'function' &&
+      (slot as HTMLSlotElement).assignedNodes().length > 0
+    ) {
       renderingSlots.push(slot);
     }
   };
