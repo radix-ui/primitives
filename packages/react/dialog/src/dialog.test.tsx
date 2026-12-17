@@ -1042,13 +1042,15 @@ describe('given a modal Dialog containing a nested Portal into an external conta
 
 describe('given a modal Dialog containing a nested Portal into a shadow root container', () => {
   let shadowHost: HTMLElement;
+  let shadowContent: HTMLElement;
   let portalHost: HTMLElement;
 
   beforeEach(() => {
     shadowHost = document.createElement('div');
     document.body.append(shadowHost);
+    shadowContent = document.createElement('div');
     portalHost = document.createElement('div');
-    shadowHost.attachShadow({ mode: 'open' }).append(portalHost);
+    shadowHost.attachShadow({ mode: 'open' }).append(shadowContent, portalHost);
   });
 
   afterEach(() => {
@@ -1082,6 +1084,15 @@ describe('given a modal Dialog containing a nested Portal into a shadow root con
 
     expect(portalHost.querySelector('[data-testid="nested-portal"]')).not.toBeNull();
     expect(shadowHost).not.toHaveAttribute('aria-hidden');
+    expect(portalHost).not.toHaveAttribute('aria-hidden');
+  });
+
+  it('keeps hiding other content inside the shadow root when the nested Portal opens', () => {
+    render(<DialogWithNestedPortal />);
+
+    fireEvent.click(screen.getByText('toggle nested'));
+
+    expect(shadowContent).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('hides the shadow host again once the nested Portal closes', async () => {
@@ -1091,6 +1102,7 @@ describe('given a modal Dialog containing a nested Portal into a shadow root con
     await act(async () => {});
 
     expect(shadowHost).toHaveAttribute('aria-hidden', 'true');
+    expect(shadowContent).not.toHaveAttribute('aria-hidden');
   });
 
   it('hides the shadow host once a nested Portal that opened with the Dialog closes', async () => {
@@ -1111,6 +1123,8 @@ describe('given a modal Dialog containing a nested Portal into a shadow root con
 
     expect(shadowHost).not.toHaveAttribute('aria-hidden');
     expect(shadowHost).not.toHaveAttribute('data-aria-hidden');
+    expect(shadowContent).not.toHaveAttribute('aria-hidden');
+    expect(shadowContent).not.toHaveAttribute('data-aria-hidden');
   });
 });
 

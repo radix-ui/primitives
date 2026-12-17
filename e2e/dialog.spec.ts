@@ -535,6 +535,15 @@ test.describe('given a modal dialog containing a popover that portals into a sha
     await expect.poll(() => isHidden(popoverContent)).toBe(false);
   });
 
+  test('keeps hiding other content inside the shadow root when the popover opens', async ({
+    page,
+  }) => {
+    await page.getByText('open popover', { exact: true }).click();
+    await expect(page.getByTestId('popover-content')).toBeVisible();
+
+    await expect.poll(() => isHidden(page.getByTestId('shadow-content'))).toBe(true);
+  });
+
   test('hides the shadow host again once the popover closes', async ({ page }) => {
     await page.getByText('open popover', { exact: true }).click();
     await expect(page.getByTestId('popover-content')).toBeVisible();
@@ -556,6 +565,7 @@ test.describe('given a modal dialog containing a popover that portals into a sha
     await expect(page.getByTestId('dialog-content')).toHaveCount(0);
 
     await expect.poll(() => isHidden(page.getByTestId('shadow-host'))).toBe(false);
+    await expect.poll(() => isHidden(page.getByTestId('shadow-content'))).toBe(false);
     expect(await page.evaluate(() => document.querySelectorAll('[data-aria-hidden]').length)).toBe(
       0,
     );

@@ -189,15 +189,28 @@ function dispatchEvent(target: EventTarget, event: Event): void {
   getNativeDom().dispatchEvent.call(target, event);
 }
 
-function unwrapHost(node: Node): Element | null {
+function getContainingShadowRoot(node: Node): ShadowRoot | null {
   const parent = getParentNode(node);
   if (!parent) {
     return null;
   }
   if (getNativeDom().nodeType.call(parent) === Node.DOCUMENT_FRAGMENT_NODE) {
+    // Detached document fragments have no host
+    return (parent as ShadowRoot).host ? (parent as ShadowRoot) : null;
+  }
+  return getContainingShadowRoot(parent);
+}
+
+function unwrapHost(node: Node): Element | null {
+  return getContainingShadowRoot(node)?.host ?? null;
+}
+
+function getComposedParentElement(node: Element): Element | null {
+  const parent = getParentNode(node);
+  if (parent && getNativeDom().nodeType.call(parent) === Node.DOCUMENT_FRAGMENT_NODE) {
     return (parent as ShadowRoot).host ?? null;
   }
-  return unwrapHost(parent);
+  return getParentElement(node);
 }
 
 /**
@@ -304,7 +317,11 @@ function applyAttributeToOthers(
 
   function hideOutsideKeptTargets(root: DomParentNode, targetsToKeep: Iterable<Element>) {
     elementsToKeep = new Set();
-    elementsToStop = new Set(keptTargets.values());
+    elementsToStop = new Set();
+    for (const [target, correctedTarget] of keptTargets) {
+      elementsToStop.add(target);
+      elementsToStop.add(correctedTarget);
+    }
     for (const target of targetsToKeep) {
       keep(target);
     }
@@ -360,8 +377,11 @@ function applyAttributeToOthers(
   }
 
   function containsKeptTarget(node: Element) {
-    for (const target of keptTargets.values()) {
-      if (contains(node, target)) {
+    for (const [target, correctedTarget] of keptTargets) {
+      if (
+        contains(node, target) ||
+        (correctedTarget !== target && contains(node, correctedTarget))
+      ) {
         return true;
       }
     }
@@ -369,8 +389,11 @@ function applyAttributeToOthers(
   }
 
   function isInsideKeptTarget(node: Element) {
-    for (const target of keptTargets.values()) {
-      if (contains(target, node)) {
+    for (const [target, correctedTarget] of keptTargets) {
+      if (
+        contains(target, node) ||
+        (correctedTarget !== target && contains(correctedTarget, node))
+      ) {
         return true;
       }
     }
@@ -387,8 +410,9 @@ function applyAttributeToOthers(
   // it leads to unmounts (eg. a viewport replaced by a remounted one). Anything
   // else was added after this call ran and is left alone.
   //
-  // `deep` does not descend into shadow roots, so an element inside one is
-  // walked from its shadow host, which stands in for it like initial targets.
+  // `deep` does not descend into shadow roots, so revealing the shadow host of
+  // an element inside one would expose the whole shadow root. The siblings
+  // along the path to the element inside its shadow root are hidden as well.
   function handleExcludedElementMount(event: Event) {
     keepAddedElement(event.target as Element);
   }
@@ -405,7 +429,7 @@ function applyAttributeToOthers(
 
     let hiddenAncestor: Element | null = null;
     let isInsideVisibleAncestor = false;
-    let node: Element | null = correctedTarget;
+    let node: Element | null = element;
     while (node && node !== parentNode) {
       if (hiddenNodes.has(node)) {
         hiddenAncestor = node;
@@ -414,7 +438,7 @@ function applyAttributeToOthers(
       if (visibleAncestors.has(node)) {
         isInsideVisibleAncestor = true;
       }
-      node = getParentElement(node);
+      node = getComposedParentElement(node);
     }
 
     if (!hiddenAncestor && !isInsideVisibleAncestor) {
@@ -425,9 +449,21 @@ function applyAttributeToOthers(
     if (correctedTarget !== element) {
       visibleAncestors.add(correctedTarget);
     }
-    if (hiddenAncestor) {
-      unhideNode(hiddenAncestor);
-      hideOutsideKeptTargets(hiddenAncestor, [correctedTarget]);
+    if (!hiddenAncestor) {
+      return;
+    }
+
+    unhideNode(hiddenAncestor);
+    if (contains(hiddenAncestor, element)) {
+      hideOutsideKeptTargets(hiddenAncestor, [element]);
+      return;
+    }
+
+    // The hidden ancestor is the shadow host or above it
+    hideOutsideKeptTargets(hiddenAncestor, [correctedTarget]);
+    const shadowRoot = getContainingShadowRoot(element);
+    if (shadowRoot) {
+      hideOutsideKeptTargets(shadowRoot, [element]);
     }
   }
 
@@ -441,12 +477,12 @@ function applyAttributeToOthers(
     // be collected now and acted on once it has been removed. They include its
     // shadow host, which stays connected and may need to be hidden again.
     const ancestors: Element[] = [];
-    let ancestor: Element | null =
-      correctedTarget === element ? getParentElement(element) : correctedTarget;
+    let ancestor = getComposedParentElement(element);
     while (ancestor && ancestor !== parentNode) {
       ancestors.push(ancestor);
-      ancestor = getParentElement(ancestor);
+      ancestor = getComposedParentElement(ancestor);
     }
+    const shadowRoot = correctedTarget === element ? null : getContainingShadowRoot(element);
 
     queueMicrotask(() => {
       // Still connected if it was remounted in place (eg. in StrictMode)
@@ -476,8 +512,10 @@ function applyAttributeToOthers(
         return;
       }
 
+      // Nodes hidden inside the shadow root are not found by `contains`
+      const isShadowRootHidden = shadowRoot !== null && contains(nodeToHide, correctedTarget);
       for (const node of hiddenNodes) {
-        if (contains(nodeToHide, node)) {
+        if (contains(nodeToHide, node) || (isShadowRootHidden && contains(shadowRoot, node))) {
           unhideNode(node);
         }
       }

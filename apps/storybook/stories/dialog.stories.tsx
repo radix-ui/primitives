@@ -1030,6 +1030,10 @@ export const NestedLayerInShadowRootContainer = () => {
     const shadowRoot = shadowHost.shadowRoot ?? shadowHost.attachShadow({ mode: 'open' });
     let container = shadowRoot.querySelector<HTMLElement>('[data-testid="shadow-portal-host"]');
     if (!container) {
+      const content = document.createElement('p');
+      content.setAttribute('data-testid', 'shadow-content');
+      content.textContent = 'Content inside the shadow root';
+      shadowRoot.append(content);
       container = document.createElement('div');
       container.setAttribute('data-testid', 'shadow-portal-host');
       shadowRoot.append(container);
