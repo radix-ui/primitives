@@ -179,8 +179,8 @@ function querySelectorAll(parent: DomParentNode, selectors: string): NodeListOf<
 }
 
 /**
- * Returns the slots inside `root` that render light DOM nodes of the shadow
- * host.
+ * Returns the slots that render light DOM nodes of the shadow host among
+ * `root` and the elements inside it.
  */
 function getRenderingSlots(root: DomParentNode): Element[] {
   const renderingSlots: Element[] = [];
@@ -193,6 +193,9 @@ function getRenderingSlots(root: DomParentNode): Element[] {
       renderingSlots.push(slot);
     }
   };
+  if (isElement(root) && getLocalName(root) === 'slot') {
+    addIfRendering(root);
+  }
   for (
     let child = getFirstElementChild(root);
     child !== null;
