@@ -562,6 +562,214 @@ describe('given a Select in a form that is reset', () => {
   });
 });
 
+describe('given an uncontrolled Select in a form with an action', () => {
+  afterEach(cleanup);
+
+  function ActionForm() {
+    const [saved, formAction] = React.useActionState(
+      (_previous: string, formData: FormData) => String(formData.get('fruit')),
+      'apple',
+    );
+    return (
+      <form action={formAction}>
+        {/* Keep the content open so the items (and their selection state) stay mounted. */}
+        <SelectTest name="fruit" defaultValue={saved} open onOpenChange={() => {}} />
+        <output data-testid="saved">{saved}</output>
+        <button type="submit">Save</button>
+      </form>
+    );
+  }
+
+  it('should keep the `defaultValue` saved by the action after the form resets', async () => {
+    const { container } = render(<ActionForm />);
+    const form = container.querySelector('form')!;
+
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+    await act(async () => fireEvent.click(banana));
+    await act(async () => fireEvent.click(screen.getByText('Save')));
+    await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('banana'));
+
+    expect(apple).toHaveAttribute('data-state', 'unchecked');
+    expect(banana).toHaveAttribute('data-state', 'checked');
+    expect(new FormData(form).get('fruit')).toBe('banana');
+  });
+
+  it('should keep the `defaultValue` saved by each action after the form resets', async () => {
+    const { container } = render(<ActionForm />);
+    const form = container.querySelector('form')!;
+
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+    await act(async () => fireEvent.click(banana));
+    await act(async () => fireEvent.click(screen.getByText('Save')));
+    await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('banana'));
+
+    await act(async () => fireEvent.click(apple));
+    await act(async () => fireEvent.click(screen.getByText('Save')));
+    await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('apple'));
+
+    expect(apple).toHaveAttribute('data-state', 'checked');
+    expect(banana).toHaveAttribute('data-state', 'unchecked');
+    expect(new FormData(form).get('fruit')).toBe('apple');
+  });
+});
+
+describe('given an uncontrolled Select whose `defaultValue` changes', () => {
+  afterEach(cleanup);
+
+  function FormWithDefault({ defaultValue }: { defaultValue?: string }) {
+    return (
+      <form>
+        {/* Keep the content open so the items (and their selection state) stay mounted. */}
+        <SelectTest name="fruit" defaultValue={defaultValue} open onOpenChange={() => {}} />
+      </form>
+    );
+  }
+
+  it('should reset to the current `defaultValue`', async () => {
+    const { rerender, container } = render(<FormWithDefault defaultValue="apple" />);
+    rerender(<FormWithDefault defaultValue="banana" />);
+    const form = container.querySelector('form')!;
+
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+    expect(apple).toHaveAttribute('data-state', 'checked');
+
+    await act(async () => form.reset());
+    expect(apple).toHaveAttribute('data-state', 'unchecked');
+    expect(banana).toHaveAttribute('data-state', 'checked');
+    expect(new FormData(form).get('fruit')).toBe('banana');
+  });
+
+  it('should reset to the placeholder when `defaultValue` is removed', async () => {
+    const { rerender, container } = render(<FormWithDefault defaultValue="apple" />);
+    rerender(<FormWithDefault />);
+    const form = container.querySelector('form')!;
+
+    const trigger = screen.getByRole('combobox', { name: 'Choice', hidden: true });
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    expect(apple).toHaveAttribute('data-state', 'checked');
+
+    await act(async () => form.reset());
+    expect(apple).toHaveAttribute('data-state', 'unchecked');
+    expect(trigger).toHaveTextContent(PLACEHOLDER_TEXT);
+    expect(new FormData(form).get('fruit')).toBe('');
+  });
+
+  it('should reset the form value to the current `defaultValue` after the user selects it', async () => {
+    const { rerender, container } = render(<FormWithDefault defaultValue="apple" />);
+    const form = container.querySelector('form')!;
+
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+    await act(async () => fireEvent.click(banana));
+    rerender(<FormWithDefault defaultValue="banana" />);
+    expect(banana).toHaveAttribute('data-state', 'checked');
+
+    await act(async () => form.reset());
+    expect(apple).toHaveAttribute('data-state', 'unchecked');
+    expect(banana).toHaveAttribute('data-state', 'checked');
+    expect(new FormData(form).get('fruit')).toBe('banana');
+  });
+});
+
+describe('given a controlled Select with a `defaultValue` in a form', () => {
+  afterEach(cleanup);
+
+  it('should reset the form value to the value it was rendered with first', async () => {
+    const { container } = render(
+      <form>
+        {/* Keep the content open so the items (and their selection state) stay mounted. */}
+        <SelectTest
+          name="fruit"
+          value="apple"
+          defaultValue="banana"
+          onValueChange={() => {}}
+          open
+          onOpenChange={() => {}}
+        />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+
+    await act(async () => form.reset());
+    expect(apple).toHaveAttribute('data-state', 'checked');
+    expect(banana).toHaveAttribute('data-state', 'unchecked');
+    expect(new FormData(form).get('fruit')).toBe('apple');
+  });
+});
+
+describe('given a controlled Select in a form whose parent ignores the reset', () => {
+  afterEach(cleanup);
+
+  it('should keep the form value matching the selection', async () => {
+    const { rerender, container } = render(
+      <form>
+        {/* Keep the content open so the items (and their selection state) stay mounted. */}
+        <SelectTest
+          name="fruit"
+          value="apple"
+          onValueChange={() => {}}
+          open
+          onOpenChange={() => {}}
+        />
+      </form>,
+    );
+    rerender(
+      <form>
+        <SelectTest
+          name="fruit"
+          value="banana"
+          onValueChange={() => {}}
+          open
+          onOpenChange={() => {}}
+        />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+
+    await act(async () => form.reset());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(apple).toHaveAttribute('data-state', 'unchecked');
+    expect(banana).toHaveAttribute('data-state', 'checked');
+    expect(new FormData(form).get('fruit')).toBe('banana');
+  });
+
+  it('should match the selection as soon as the code that resets the form finishes', async () => {
+    const { rerender, container } = render(
+      <form>
+        <SelectTest name="fruit" value="apple" onValueChange={() => {}} />
+      </form>,
+    );
+    rerender(
+      <form>
+        <SelectTest name="fruit" value="banana" onValueChange={() => {}} />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+
+    await act(async () => {
+      form.reset();
+      await Promise.resolve();
+      expect(new FormData(form).get('fruit')).toBe('banana');
+    });
+  });
+});
+
 /**
  * The scroll buttons mount off the viewport's scroll offsets, which jsdom
  * always reports as zero. We fake the metrics then re-notify the `scroll`

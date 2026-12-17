@@ -2,6 +2,7 @@ import * as React from 'react';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
+import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
 import { useSize } from '@radix-ui/react-use-size';
 import { Presence } from '@radix-ui/react-presence';
@@ -20,6 +21,7 @@ type RadioUserClick = {
 
 type RadioContextValue = {
   checked: boolean;
+  resetChecked: boolean;
   disabled: boolean | undefined;
   required: boolean | undefined;
   name: string | undefined;
@@ -43,6 +45,7 @@ const [RadioProviderImpl, useRadioContext] = createRadioContext<RadioContextValu
 
 interface RadioProviderProps {
   checked?: boolean | undefined;
+  resetChecked?: boolean | undefined;
   required?: boolean | undefined;
   disabled?: boolean | undefined;
   name?: string | undefined;
@@ -56,6 +59,7 @@ function RadioProvider(props: ScopedProps<RadioProviderProps>) {
   const {
     __scopeRadio,
     checked = false,
+    resetChecked: resetCheckedProp,
     children,
     disabled,
     form,
@@ -67,6 +71,7 @@ function RadioProvider(props: ScopedProps<RadioProviderProps>) {
     internal_do_not_use_render,
   } = props;
 
+  const [initialChecked] = React.useState(checked);
   const [control, setControl] = React.useState<HTMLButtonElement | null>(null);
   const [bubbleInput, setBubbleInput] = React.useState<HTMLInputElement | null>(null);
   // The latest user click on the trigger that checks the radio. The bubble
@@ -82,6 +87,7 @@ function RadioProvider(props: ScopedProps<RadioProviderProps>) {
 
   const context: RadioContextValue = {
     checked,
+    resetChecked: resetCheckedProp ?? initialChecked,
     disabled,
     required,
     name,
@@ -269,6 +275,7 @@ const RadioBubbleInput = /* @__PURE__ */ React.forwardRef<HTMLInputElement, Radi
     const {
       control,
       checked,
+      resetChecked,
       required,
       disabled,
       name,
@@ -342,12 +349,43 @@ const RadioBubbleInput = /* @__PURE__ */ React.forwardRef<HTMLInputElement, Radi
       }
     }, [bubbleInput, checked, userClick]);
 
-    const defaultCheckedRef = React.useRef(checked);
+    // The browser resets the input to `defaultChecked` after all `reset`
+    // listeners run, which can be after React renders the reset, or when a
+    // controlled parent ignores it. The input is re-synced once the reset is
+    // done, which also stops later `defaultChecked` changes from checking it.
+    const syncAfterReset = useCallbackRef(() => {
+      if (bubbleInput) {
+        bubbleInput.checked = checked;
+      }
+    });
+    React.useEffect(() => {
+      const associatedForm = bubbleInput?.form;
+      if (!associatedForm) {
+        return;
+      }
+      let timerId: number | undefined;
+      const handleReset = () => {
+        // A script's `form.reset()` is done by the next microtask, but a reset
+        // by the user is only done after each listener's microtasks run
+        queueMicrotask(syncAfterReset);
+        window.clearTimeout(timerId);
+        timerId = window.setTimeout(syncAfterReset);
+      };
+      associatedForm.addEventListener('reset', handleReset);
+      return () => {
+        associatedForm.removeEventListener('reset', handleReset);
+        window.clearTimeout(timerId);
+      };
+    }, [bubbleInput, form, syncAfterReset]);
+
     return (
       <Primitive.input
         type="radio"
         aria-hidden
-        defaultChecked={defaultCheckedRef.current}
+        // React checks the input from `defaultChecked` when it mounts, so it
+        // mounts with the current state (a checked radio would uncheck the
+        // others) and then switches to the state a reset restores
+        defaultChecked={bubbleInput ? resetChecked : checked}
         required={required}
         disabled={disabled}
         name={name}

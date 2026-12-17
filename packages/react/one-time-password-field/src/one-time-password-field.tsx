@@ -1,5 +1,6 @@
 import * as Primitive from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
+import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { unstable_createCollection as createCollection } from '@radix-ui/react-collection';
@@ -278,15 +279,20 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
       return valueProp != null ? sanitizeValue(valueProp) : undefined;
     }, [valueProp, sanitizeValue]);
 
+    const uncontrolledDefaultValue = defaultValue != null ? sanitizeValue(defaultValue) : [];
     const [value, setValue] = useControllableState({
       caller: 'OneTimePasswordField',
       prop: controlledValue,
-      defaultProp: defaultValue != null ? sanitizeValue(defaultValue) : [],
+      defaultProp: uncontrolledDefaultValue,
       onChange: React.useCallback(
         (value: string[]) => onValueChange?.(value.join('')),
         [onValueChange],
       ),
     });
+    // An uncontrolled field resets to its current `defaultValue`, like a native
+    // input.
+    const [initialValue] = React.useState(value);
+    const resetValue = controlledValue === undefined ? uncontrolledDefaultValue : initialValue;
 
     // Use a ref so dispatch always reads the latest value without needing
     // value in its dependency array (which would change its identity every
@@ -294,9 +300,13 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
     const latestValueRef = React.useRef(value);
     latestValueRef.current = value;
 
+    // The value a form reset restores
+    const resetValueToSkipRef = React.useRef<string | null>(null);
+
     // Update function *specifically* for event handlers.
     const dispatch = React.useCallback<Dispatcher>(
       (action) => {
+        resetValueToSkipRef.current = null;
         const value = latestValueRef.current;
         switch (action.type) {
           case 'SET_CHAR': {
@@ -439,14 +449,19 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
       formElement?.requestSubmit();
     }, [locateForm]);
 
+    const handleReset = useCallbackRef(() => {
+      resetValueToSkipRef.current = resetValue.join('');
+      setValue((prevValue) =>
+        prevValue.join('') === resetValue.join('') ? prevValue : resetValue,
+      );
+    });
     React.useEffect(() => {
       const form = locateForm();
       if (form) {
-        const reset = () => dispatch({ type: 'CLEAR', reason: 'Reset' });
-        form.addEventListener('reset', reset);
-        return () => form.removeEventListener('reset', reset);
+        form.addEventListener('reset', handleReset);
+        return () => form.removeEventListener('reset', handleReset);
       }
-    }, [dispatch, locateForm]);
+    }, [handleReset, locateForm]);
 
     const currentValue = value.join('');
     const valueRef = React.useRef(currentValue);
@@ -455,6 +470,12 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
       const previousValue = valueRef.current;
       valueRef.current = currentValue;
       if (previousValue === currentValue) {
+        return;
+      }
+
+      const isResetValue = resetValueToSkipRef.current === currentValue;
+      resetValueToSkipRef.current = null;
+      if (isResetValue) {
         return;
       }
 
@@ -981,7 +1002,7 @@ type UpdateAction =
       event: React.KeyboardEvent | React.ChangeEvent;
     }
   | { type: 'CLEAR_CHAR'; index: number; reason: 'Backspace' | 'Delete' | 'Cut' }
-  | { type: 'CLEAR'; reason: 'Reset' | 'Backspace' | 'Delete' | 'Clear' }
+  | { type: 'CLEAR'; reason: 'Backspace' | 'Delete' | 'Clear' }
   | { type: 'PASTE'; value: string };
 type Dispatcher = React.Dispatch<UpdateAction>;
 type InputValidation = Record<
