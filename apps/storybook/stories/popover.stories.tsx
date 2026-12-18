@@ -149,6 +149,53 @@ export const Modality = () => {
   );
 };
 
+export const NonModalTabOrder = () => {
+  const [preventInteractOutside, setPreventInteractOutside] = React.useState(false);
+  return (
+    <>
+      <label>
+        <input
+          type="checkbox"
+          checked={preventInteractOutside}
+          onChange={(event) => setPreventInteractOutside(event.currentTarget.checked)}
+        />{' '}
+        Prevent default <code>onInteractOutside</code>
+      </label>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 10,
+          height: '50vh',
+        }}
+      >
+        <button>before</button>
+        <Popover.Root>
+          <Popover.Trigger className={styles.trigger}>open</Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content
+              className={styles.content}
+              sideOffset={5}
+              loopFocus={false}
+              onInteractOutside={(event) => {
+                if (preventInteractOutside) {
+                  event.preventDefault();
+                }
+              }}
+            >
+              <button>first</button>
+              <Popover.Close className={styles.close}>close</Popover.Close>
+              <Popover.Arrow className={styles.arrow} width={20} height={10} />
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+        <button>after</button>
+      </div>
+    </>
+  );
+};
+
 export const Controlled = () => {
   const [open, setOpen] = React.useState(false);
   return (
