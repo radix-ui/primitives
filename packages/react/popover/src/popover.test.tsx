@@ -1153,6 +1153,158 @@ describe('Popover.Content', () => {
       expect(first).not.toHaveAttribute('tabindex');
       expect(last).toHaveAttribute('tabindex', '0');
     });
+
+    it('moves focus to the proxy after the trigger when tabbing out of a checked radio in a group at the end', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" defaultChecked /> medium
+                </label>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const medium = screen.getByRole('radio', { name: 'medium' });
+
+      medium.focus();
+      const isDefaultActionAllowed = fireEvent.keyDown(medium, { key: 'Tab' });
+
+      expect(isDefaultActionAllowed).toBe(true);
+      expect(trigger.nextElementSibling).toHaveFocus();
+
+      await userEvent.tab();
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+    });
+
+    it('moves focus to the proxy after the trigger when tabbing out of a radio group with nothing checked', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" /> medium
+                </label>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const small = screen.getByRole('radio', { name: 'small' });
+
+      small.focus();
+      const isDefaultActionAllowed = fireEvent.keyDown(small, { key: 'Tab' });
+
+      expect(isDefaultActionAllowed).toBe(true);
+      expect(trigger.nextElementSibling).toHaveFocus();
+    });
+
+    it('moves focus to the checked radio when the proxy is entered from after the trigger', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                loopFocus={false}
+                onInteractOutside={(event) => event.preventDefault()}
+              >
+                <button>First</button>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" defaultChecked /> medium
+                </label>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const after = screen.getByRole('button', { name: 'After' });
+      const medium = screen.getByRole('radio', { name: 'medium' });
+
+      medium.focus();
+      fireEvent.keyDown(medium, { key: 'Tab' });
+      await userEvent.tab();
+      await waitFor(() => expect(after).toHaveFocus());
+
+      fireEvent.focus(trigger.nextElementSibling!, { relatedTarget: after });
+
+      expect(medium).toHaveFocus();
+    });
+
+    it('moves focus to the proxy after the trigger when shift-tabbing out of a checked radio in a group at the start', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" defaultChecked /> medium
+                </label>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const medium = screen.getByRole('radio', { name: 'medium' });
+
+      medium.focus();
+      const isDefaultActionAllowed = fireEvent.keyDown(medium, { key: 'Tab', shiftKey: true });
+
+      expect(isDefaultActionAllowed).toBe(true);
+      expect(trigger.nextElementSibling).toHaveFocus();
+
+      await userEvent.tab({ shift: true });
+
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
   });
 
   it('spreads props it does not consume onto the element it renders', () => {
