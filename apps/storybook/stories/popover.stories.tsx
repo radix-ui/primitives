@@ -117,7 +117,7 @@ export const Modality = () => {
           <Popover.Root>
             <Popover.Trigger className={styles.trigger}>open</Popover.Trigger>
             <Popover.Portal>
-              <Popover.Content className={styles.content} sideOffset={5} loop={false}>
+              <Popover.Content className={styles.content} sideOffset={5} loopFocus={false}>
                 <Popover.Close className={styles.close}>close</Popover.Close>
                 <Popover.Arrow className={styles.arrow} width={20} height={10} offset={10} />
               </Popover.Content>

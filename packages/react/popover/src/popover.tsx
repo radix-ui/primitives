@@ -331,7 +331,7 @@ const PopoverContentModal = /* @__PURE__ */ React.forwardRef<
             // we make sure we're not trapping once it's been closed
             // (closed !== unmounted when animating out)
             trapFocus={context.open}
-            loop
+            loopFocus
             disableOutsidePointerEvents
             onCloseAutoFocus={composeEventHandlers(props.onCloseAutoFocus, (event) => {
               event.preventDefault();
@@ -452,7 +452,7 @@ interface PopoverContentImplProps
    * Only applies to non-modal popovers, modal popovers always loop focus.
    * @defaultValue true
    */
-  loop?: FocusScopeProps['loop'] | undefined;
+  loopFocus?: FocusScopeProps['loop'] | undefined;
 
   /**
    * Branch nodes registered by nested, portalled layers. Passed to the trapped
@@ -479,7 +479,7 @@ const PopoverContentImpl = /* @__PURE__ */ React.forwardRef<
     const {
       __scopePopover,
       trapFocus,
-      loop = true,
+      loopFocus = true,
       onOpenAutoFocus,
       onCloseAutoFocus,
       disableOutsidePointerEvents,
@@ -508,7 +508,7 @@ const PopoverContentImpl = /* @__PURE__ */ React.forwardRef<
       <FocusScopeBranchProvider registry={branchRegistry}>
         <FocusScope
           asChild
-          loop={loop}
+          loop={loopFocus}
           trapped={trapFocus}
           branches={branchNodes}
           onMountAutoFocus={onOpenAutoFocus}
