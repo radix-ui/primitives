@@ -398,10 +398,14 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
           } else {
             if (!event.shiftKey && focusedElement === last) {
               event.preventDefault();
-              if (loop) focus(first, { select: true });
+              if (loop) {
+                focus(first, { select: true, preventScroll: false });
+              }
             } else if (event.shiftKey && focusedElement === first) {
               event.preventDefault();
-              if (loop) focus(last, { select: true });
+              if (loop) {
+                focus(last, { select: true, preventScroll: false });
+              }
             }
           }
         }
@@ -589,15 +593,15 @@ function isSelectableInput(element: FocusableTarget): element is HTMLInputElemen
   );
 }
 
-function focus(element?: FocusableTarget | null, { select = false } = {}) {
+function focus(element?: FocusableTarget | null, { select = false, preventScroll = true } = {}) {
   // only focus if that element is focusable
   if (element && element.focus) {
     // Prefer the element's own document over the global one: they can differ for elements in
     // another realm, and the global may no longer exist when this runs from the unmount timer.
     const ownerDocument = (element as Partial<HTMLElement>).ownerDocument ?? document;
     const previouslyFocusedElement = ownerDocument.activeElement;
-    // NOTE: we prevent scrolling on focus, to minimize jarring transitions for users
-    element.focus({ preventScroll: true });
+    // Avoid scrolling during automatic focus changes, but let Tab reveal its target.
+    element.focus({ preventScroll });
     // only select if its not the same element, it supports selection and we need to select
     if (element !== previouslyFocusedElement && isSelectableInput(element) && select)
       element.select();
