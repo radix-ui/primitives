@@ -1,4 +1,5 @@
 import * as React from 'react';
+import userEvent from '@testing-library/user-event';
 import type { RenderResult } from '@testing-library/react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
@@ -685,6 +686,694 @@ describe('Popover.Trigger', () => {
 
 describe('Popover.Content', () => {
   afterEach(cleanupModal);
+
+  it('loops focus in a non-modal popover by default', async () => {
+    render(
+      <div>
+        <Popover.Root defaultOpen>
+          <Popover.Trigger>Open</Popover.Trigger>
+          <Popover.Content>
+            <button>First</button>
+            <button>Last</button>
+          </Popover.Content>
+        </Popover.Root>
+        <button>After</button>
+      </div>,
+    );
+
+    screen.getByRole('button', { name: 'Last' }).focus();
+    await userEvent.tab();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'First' })).toHaveFocus());
+  });
+
+  it('allows focus to leave a non-modal popover when `loopFocus` is false', async () => {
+    render(
+      <div>
+        <Popover.Root defaultOpen>
+          <Popover.Trigger>Open</Popover.Trigger>
+          <Popover.Content loopFocus={false}>
+            <button>First</button>
+            <button>Last</button>
+          </Popover.Content>
+        </Popover.Root>
+        <button>After</button>
+      </div>,
+    );
+
+    screen.getByRole('button', { name: 'Last' }).focus();
+    await userEvent.tab();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+  });
+
+  it('keeps looping focus in a modal popover when `loopFocus` is false', async () => {
+    render(
+      <div>
+        <Popover.Root defaultOpen modal>
+          <Popover.Trigger>Open</Popover.Trigger>
+          <Popover.Content loopFocus={false}>
+            <button>First</button>
+            <button>Last</button>
+          </Popover.Content>
+        </Popover.Root>
+        <button>After</button>
+      </div>,
+    );
+
+    screen.getByRole('button', { name: 'Last' }).focus();
+    await userEvent.tab();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'First' })).toHaveFocus());
+  });
+
+  it('does not add a focus proxy after the trigger when `loopFocus` is not false', () => {
+    render(
+      <div>
+        <Popover.Root defaultOpen>
+          <Popover.Trigger>Open</Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content>
+              <button>First</button>
+              <button>Last</button>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+        <button>After</button>
+      </div>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Open' }).nextElementSibling).toBe(
+      screen.getByRole('button', { name: 'After' }),
+    );
+  });
+
+  it('keeps treating focus on the trigger as an outside interaction when `loopFocus` is not false', async () => {
+    render(
+      <Popover.Root defaultOpen>
+        <Popover.Trigger>Open</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content>
+            <button>First</button>
+            <button>Last</button>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Open' });
+
+    act(() => trigger.focus());
+    act(() => screen.getByRole('button', { name: 'First' }).focus());
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(trigger).not.toHaveFocus();
+  });
+
+  describe('given a portalled non-modal popover with `loopFocus` set to false', () => {
+    // user-event resolves a Tab's destination from the keydown target, while
+    // browsers continue from whatever is focused once handlers have run.
+    // Tabbing out of the content is asserted in two steps: the content hands
+    // focus to the proxy, then a Tab from the proxy stands in for the browser's
+    // default action.
+
+    it('moves focus to the proxy after the trigger when tabbing out of the last item', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const last = screen.getByRole('button', { name: 'Last' });
+
+      last.focus();
+      const isDefaultActionAllowed = fireEvent.keyDown(last, { key: 'Tab' });
+
+      expect(isDefaultActionAllowed).toBe(true);
+      expect(trigger.nextElementSibling).toHaveFocus();
+
+      await userEvent.tab();
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('moves focus past the popover when tabbing out of the last item and nothing follows the trigger', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+        </div>,
+      );
+      const last = screen.getByRole('button', { name: 'Last' });
+
+      last.focus();
+      fireEvent.keyDown(last, { key: 'Tab' });
+      await userEvent.tab();
+
+      expect(document.body).toHaveFocus();
+    });
+
+    it('moves focus to the proxy after the trigger when shift-tabbing out of the first item', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const first = screen.getByRole('button', { name: 'First' });
+
+      first.focus();
+      const isDefaultActionAllowed = fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+
+      expect(isDefaultActionAllowed).toBe(true);
+      expect(trigger.nextElementSibling).toHaveFocus();
+
+      await userEvent.tab({ shift: true });
+
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('closes when the trigger is clicked', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'First' })).toHaveFocus());
+
+      await userEvent.click(trigger);
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('moves focus from the trigger into a popover that opened without focusing its content', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                loopFocus={false}
+                onOpenAutoFocus={(event) => event.preventDefault()}
+              >
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+
+      await userEvent.click(trigger);
+      expect(trigger).toHaveFocus();
+      await userEvent.tab();
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'First' })).toHaveFocus());
+    });
+
+    it('moves focus back into the popover when tabbing from the trigger after shift-tabbing out of the first item', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const first = screen.getByRole('button', { name: 'First' });
+
+      first.focus();
+      fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+      await userEvent.tab({ shift: true });
+      await waitFor(() => expect(trigger).toHaveFocus());
+
+      await userEvent.tab();
+
+      await waitFor(() => expect(first).toHaveFocus());
+    });
+
+    it('returns focus to the trigger on close after shift-tabbing to the trigger and tabbing back in', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const first = screen.getByRole('button', { name: 'First' });
+
+      first.focus();
+      fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+      await userEvent.tab({ shift: true });
+      await waitFor(() => expect(trigger).toHaveFocus());
+      await userEvent.tab();
+      await waitFor(() => expect(first).toHaveFocus());
+
+      await userEvent.keyboard('{Escape}');
+
+      await waitFor(() => expect(trigger).toHaveFocus());
+    });
+
+    it('skips the popover when tabbing on from the element after the trigger while it stays open', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                loopFocus={false}
+                onInteractOutside={(event) => event.preventDefault()}
+              >
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const last = screen.getByRole('button', { name: 'Last' });
+
+      last.focus();
+      fireEvent.keyDown(last, { key: 'Tab' });
+      await userEvent.tab();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+
+      await userEvent.tab();
+
+      expect(document.body).toHaveFocus();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('moves focus into the last item when shift-tabbing back from the element after the trigger', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                loopFocus={false}
+                onInteractOutside={(event) => event.preventDefault()}
+              >
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const last = screen.getByRole('button', { name: 'Last' });
+
+      last.focus();
+      fireEvent.keyDown(last, { key: 'Tab' });
+      await userEvent.tab();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+
+      await userEvent.tab({ shift: true });
+      await waitFor(() => expect(last).toHaveFocus());
+      await userEvent.tab({ shift: true });
+
+      expect(screen.getByRole('button', { name: 'First' })).toHaveFocus();
+    });
+
+    it('puts the popover back in the tab order when it is clicked into after tabbing out of it', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                loopFocus={false}
+                onInteractOutside={(event) => event.preventDefault()}
+              >
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const last = screen.getByRole('button', { name: 'Last' });
+
+      last.focus();
+      fireEvent.keyDown(last, { key: 'Tab' });
+      await userEvent.tab();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+
+      await userEvent.click(screen.getByRole('button', { name: 'First' }));
+      await userEvent.tab();
+
+      expect(last).toHaveFocus();
+    });
+
+    it('skips the popover when tabbing on from the element after the trigger after it opens without focusing its content', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                loopFocus={false}
+                onOpenAutoFocus={(event) => event.preventDefault()}
+                onInteractOutside={(event) => event.preventDefault()}
+              >
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+      await userEvent.click(screen.getByRole('button', { name: 'After' }));
+      await userEvent.tab();
+
+      expect(document.body).toHaveFocus();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('restores the tab order of content that stays mounted once closed', async () => {
+      render(
+        <div>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal forceMount>
+              <Popover.Content loopFocus={false} forceMount>
+                <button>First</button>
+                <button tabIndex={0}>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const first = screen.getByRole('button', { name: 'First' });
+      const last = screen.getByRole('button', { name: 'Last' });
+
+      last.focus();
+      fireEvent.keyDown(last, { key: 'Tab' });
+      await userEvent.tab();
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Open' })).toHaveAttribute(
+          'aria-expanded',
+          'false',
+        ),
+      );
+
+      expect(first).not.toHaveAttribute('tabindex');
+      expect(last).toHaveAttribute('tabindex', '0');
+    });
+
+    it('moves focus to the proxy after the trigger when tabbing out of a checked radio in a group at the end', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" defaultChecked /> medium
+                </label>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const medium = screen.getByRole('radio', { name: 'medium' });
+
+      medium.focus();
+      const isDefaultActionAllowed = fireEvent.keyDown(medium, { key: 'Tab' });
+
+      expect(isDefaultActionAllowed).toBe(true);
+      expect(trigger.nextElementSibling).toHaveFocus();
+
+      await userEvent.tab();
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+    });
+
+    it('moves focus to the proxy after the trigger when tabbing out of a radio group with nothing checked', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" /> medium
+                </label>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const small = screen.getByRole('radio', { name: 'small' });
+
+      small.focus();
+      const isDefaultActionAllowed = fireEvent.keyDown(small, { key: 'Tab' });
+
+      expect(isDefaultActionAllowed).toBe(true);
+      expect(trigger.nextElementSibling).toHaveFocus();
+    });
+
+    it('moves focus to the checked radio when the proxy is entered from after the trigger', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                loopFocus={false}
+                onInteractOutside={(event) => event.preventDefault()}
+              >
+                <button>First</button>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" defaultChecked /> medium
+                </label>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const after = screen.getByRole('button', { name: 'After' });
+      const medium = screen.getByRole('radio', { name: 'medium' });
+
+      medium.focus();
+      fireEvent.keyDown(medium, { key: 'Tab' });
+      await userEvent.tab();
+      await waitFor(() => expect(after).toHaveFocus());
+
+      fireEvent.focus(trigger.nextElementSibling!, { relatedTarget: after });
+
+      expect(medium).toHaveFocus();
+    });
+
+    it('moves focus to the proxy after the trigger when shift-tabbing out of a radio group at the start', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <div role="radiogroup" tabIndex={0} data-radix-roving-focus-group="">
+                  <button role="radio" aria-checked={false} tabIndex={-1}>
+                    small
+                  </button>
+                  <button role="radio" aria-checked tabIndex={0}>
+                    medium
+                  </button>
+                  <button role="radio" aria-checked={false} tabIndex={-1}>
+                    large
+                  </button>
+                </div>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const medium = screen.getByRole('radio', { name: 'medium' });
+
+      medium.focus();
+      const isDefaultActionAllowed = fireEvent.keyDown(medium, { key: 'Tab', shiftKey: true });
+
+      expect(isDefaultActionAllowed).toBe(true);
+      expect(trigger.nextElementSibling).toHaveFocus();
+
+      await userEvent.tab({ shift: true });
+
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('does not leave the popover when shift-tabbing from a button inside a tabbable wrapper', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <div tabIndex={0}>
+                  <button>Inner</button>
+                </div>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const inner = screen.getByRole('button', { name: 'Inner' });
+
+      inner.focus();
+      fireEvent.keyDown(inner, { key: 'Tab', shiftKey: true });
+
+      expect(screen.getByRole('button', { name: 'Open' }).nextElementSibling).not.toHaveFocus();
+      expect(inner).toHaveFocus();
+    });
+
+    it('moves focus to the proxy after the trigger when shift-tabbing out of a checked radio in a group at the start', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" defaultChecked /> medium
+                </label>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const medium = screen.getByRole('radio', { name: 'medium' });
+
+      medium.focus();
+      const isDefaultActionAllowed = fireEvent.keyDown(medium, { key: 'Tab', shiftKey: true });
+
+      expect(isDefaultActionAllowed).toBe(true);
+      expect(trigger.nextElementSibling).toHaveFocus();
+
+      await userEvent.tab({ shift: true });
+
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+  });
 
   it('spreads props it does not consume onto the element it renders', () => {
     const ref = React.createRef<HTMLDivElement>();
