@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Dialog, Popover, RadioGroup } from 'radix-ui';
 import { Popper } from 'radix-ui/internal';
 import styles from './popover.stories.module.css';
+import testAudio from './test.mp3';
 import { ExternalOverlayTrigger } from './external-overlay';
 
 const { SIDE_OPTIONS, ALIGN_OPTIONS } = Popper;
@@ -256,6 +257,32 @@ export const NonModalTabOrderRovingFocusGroup = () => {
               <RadioGroup.Item value="large">large</RadioGroup.Item>
             </RadioGroup.Root>
             <button>last</button>
+            <Popover.Arrow className={styles.arrow} width={20} height={10} />
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      <button>after</button>
+    </div>
+  );
+};
+
+export const NonModalTabOrderMedia = () => {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+        height: '50vh',
+      }}
+    >
+      <button>before</button>
+      <Popover.Root>
+        <Popover.Trigger className={styles.trigger}>open</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content className={styles.content} sideOffset={5} loopFocus={false}>
+            <audio controls aria-label="clip" src={testAudio} />
             <Popover.Arrow className={styles.arrow} width={20} height={10} />
           </Popover.Content>
         </Popover.Portal>

@@ -127,6 +127,58 @@ test.describe('given a non-modal popover that does not loop focus and starts wit
   });
 });
 
+test.describe('given a non-modal popover that does not loop focus and ends with media controls', () => {
+  test.beforeEach(async ({ page }) => {
+    // The story loads a real clip for manual testing. The tab order through the
+    // controls does not depend on that file, so the request is stubbed here.
+    await page.route('**/*.mp3', (route) => route.abort());
+    await visitStory(page, 'popover--non-modal-tab-order-media');
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByLabel('clip')).toBeFocused();
+  });
+
+  test('tabbing through the media controls focuses the element after the trigger', async ({
+    page,
+  }) => {
+    const audio = page.getByLabel('clip');
+
+    // Media controls can take more than one Tab, and the number of stops depends
+    // on which controls the browser shows.
+    for (let step = 0; step < 8; step++) {
+      await page.keyboard.press('Tab');
+      if ((await audio.count()) === 0) {
+        break;
+      }
+      if (!(await audio.evaluate((element) => element === document.activeElement))) {
+        break;
+      }
+    }
+
+    await expect(page.getByText('after', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('shift-tabbing through the media controls focuses the trigger', async ({ page }) => {
+    const audio = page.getByLabel('clip');
+
+    await page.keyboard.press('Tab');
+    await expect(audio).toBeFocused();
+
+    for (let step = 0; step < 8; step++) {
+      await page.keyboard.press('Shift+Tab');
+      if ((await audio.count()) === 0) {
+        break;
+      }
+      if (!(await audio.evaluate((element) => element === document.activeElement))) {
+        break;
+      }
+    }
+
+    await expect(page.getByText('open', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
+});
+
 // Regression test for https://github.com/radix-ui/primitives/issues/3659
 test.describe('given a custom anchor rendered before the trigger', () => {
   test.beforeEach(async ({ page }) => {

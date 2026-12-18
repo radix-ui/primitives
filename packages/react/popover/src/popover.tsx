@@ -428,6 +428,8 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
     const context = usePopoverContext(CONTENT_NAME, props.__scopePopover);
     const hasInteractedOutsideRef = React.useRef(false);
     const hasPointerDownOutsideRef = React.useRef(false);
+    const stopMediaTabRedirectRef = React.useRef(() => {});
+    const ignoreMediaFocusOutsideRef = React.useRef(false);
     const followsTriggerTabOrder = props.loopFocus === false;
     const {
       onFocusProxyAdd,
@@ -449,6 +451,42 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
         return () => onContentTabOrderRestore();
       }
     }, [followsTriggerTabOrder, context.open, onContentTabOrderRestore]);
+
+    React.useEffect(() => () => stopMediaTabRedirectRef.current(), []);
+
+    function deferMediaTabRedirect(
+      direction: 'forward' | 'backward',
+      content: HTMLElement,
+      focusProxy: HTMLElement,
+    ) {
+      const ownerDocument = content.ownerDocument;
+      function handleKeyUp(event: KeyboardEvent) {
+        if (event.key !== 'Tab') {
+          return;
+        }
+        stopMediaTabRedirectRef.current();
+        // The browser has finished moving focus. If it left the content, it
+        // followed the portalled DOM order, so continue from the trigger.
+        if (content.contains(ownerDocument.activeElement)) {
+          return;
+        }
+        if (direction === 'backward') {
+          context.triggerRef.current?.focus();
+        } else {
+          focusAfterElement(focusProxy, content);
+        }
+        ignoreMediaFocusOutsideRef.current = false;
+      }
+      // Shift+Tab can move focus outside before keyup. Ignore that focus so it
+      // doesn't dismiss the popover before focus is returned to the trigger.
+      ignoreMediaFocusOutsideRef.current = direction === 'backward';
+      stopMediaTabRedirectRef.current = () => {
+        ownerDocument.removeEventListener('keyup', handleKeyUp);
+        ignoreMediaFocusOutsideRef.current = false;
+        stopMediaTabRedirectRef.current = () => {};
+      };
+      ownerDocument.addEventListener('keyup', handleKeyUp);
+    }
 
     return (
       <PopoverContentImpl
@@ -482,6 +520,7 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
         })}
         onKeyDown={composeEventHandlers(props.onKeyDown, (event) => {
           const focusProxy = context.focusProxyRef.current;
+          stopMediaTabRedirectRef.current();
           if (!followsTriggerTabOrder || !focusProxy) {
             return;
           }
@@ -511,10 +550,20 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
               isRovingFocusGroupEdge(focusedElement, first) ||
               isContentFocused
             ) {
-              focusProxy.focus();
+              // Media controls can take more than one Shift+Tab while focus
+              // stays on the element, so wait to see whether focus leaves it
+              if (isMediaWithControls(focusedElement)) {
+                deferMediaTabRedirect('backward', content, focusProxy);
+              } else {
+                focusProxy.focus();
+              }
             }
           } else if (isTabStop(focusedElement, last) || (isContentFocused && !last)) {
-            focusProxy.focus();
+            if (isMediaWithControls(focusedElement)) {
+              deferMediaTabRedirect('forward', content, focusProxy);
+            } else {
+              focusProxy.focus();
+            }
           }
         })}
         onCloseAutoFocus={(event) => {
@@ -531,6 +580,10 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
         }}
         onInteractOutside={(event) => {
           props.onInteractOutside?.(event);
+
+          if (ignoreMediaFocusOutsideRef.current && event.detail.originalEvent.type === 'focusin') {
+            event.preventDefault();
+          }
 
           const target = event.target as HTMLElement;
           const targetIsTrigger = context.triggerRef.current?.contains(target);
@@ -938,6 +991,33 @@ function isRovingFocusGroupEdge(element: Element | null, edge: HTMLElement | und
     edge.hasAttribute('data-radix-roving-focus-group') &&
     edge.contains(element)
   );
+}
+
+function isMediaWithControls(element: Element | null): element is HTMLMediaElement {
+  return (
+    (element instanceof HTMLAudioElement || element instanceof HTMLVideoElement) && element.controls
+  );
+}
+
+/**
+ * Moves focus to the next tabbable element after `element`, skipping `content`.
+ * Used when the browser has already moved focus and the default Tab action can
+ * no longer continue from the trigger.
+ */
+function focusAfterElement(element: HTMLElement, content: HTMLElement) {
+  const candidates = getTabbableCandidates(element.ownerDocument.body);
+  const start = candidates.indexOf(element);
+  const next = candidates.slice(start + 1).find((candidate) => {
+    if (content.contains(candidate) || candidate === element) {
+      return false;
+    }
+    return candidate.checkVisibility?.({ checkVisibilityCSS: true }) ?? !isHidden(candidate, {});
+  });
+  if (next) {
+    next.focus();
+  } else {
+    (element.ownerDocument.activeElement as HTMLElement | null)?.blur();
+  }
 }
 
 /**
