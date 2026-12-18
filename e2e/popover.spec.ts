@@ -92,6 +92,26 @@ test.describe('given a non-modal popover that does not loop focus and stays open
   });
 });
 
+test.describe('given a non-modal popover that does not loop focus and ends with a radio group', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-radio-group');
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByText('first', { exact: true })).toBeFocused();
+  });
+
+  test('tabbing out of the checked radio focuses the element after the trigger', async ({
+    page,
+  }) => {
+    await page.keyboard.press('Tab');
+    await expect(page.getByLabel('medium')).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByText('after', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+});
+
 // Regression test for https://github.com/radix-ui/primitives/issues/3659
 test.describe('given a custom anchor rendered before the trigger', () => {
   test.beforeEach(async ({ page }) => {
