@@ -506,7 +506,11 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
           const [first, last] = getTabbableEdges(content);
 
           if (event.shiftKey) {
-            if (isTabStop(focusedElement, first) || isContentFocused) {
+            if (
+              isTabStop(focusedElement, first) ||
+              isRovingFocusGroupEdge(focusedElement, first) ||
+              isContentFocused
+            ) {
               focusProxy.focus();
             }
           } else if (isTabStop(focusedElement, last) || (isContentFocused && !last)) {
@@ -919,6 +923,20 @@ function isTabStop(element: Element | null, edge: HTMLElement | undefined) {
     isRadioInput(element) &&
     isRadioInput(edge) &&
     getRadioGroup(edge).includes(element)
+  );
+}
+
+/**
+ * A roving focus group is itself a tab stop, and moves focus on to its current
+ * item. Shift+Tab from that item leaves the group, so the item is the start
+ * edge when the group is the first tabbable element in the content.
+ */
+function isRovingFocusGroupEdge(element: Element | null, edge: HTMLElement | undefined) {
+  return (
+    !!edge &&
+    element instanceof HTMLElement &&
+    edge.hasAttribute('data-radix-roving-focus-group') &&
+    edge.contains(element)
   );
 }
 
