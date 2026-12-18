@@ -112,6 +112,21 @@ test.describe('given a non-modal popover that does not loop focus and ends with 
   });
 });
 
+test.describe('given a non-modal popover that does not loop focus and starts with a radio group', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-roving-focus-group');
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByRole('radio', { name: 'medium' })).toBeFocused();
+  });
+
+  test('shift-tabbing out of the checked radio focuses the trigger', async ({ page }) => {
+    await page.keyboard.press('Shift+Tab');
+
+    await expect(page.getByText('open', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
+});
+
 // Regression test for https://github.com/radix-ui/primitives/issues/3659
 test.describe('given a custom anchor rendered before the trigger', () => {
   test.beforeEach(async ({ page }) => {

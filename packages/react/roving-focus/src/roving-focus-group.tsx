@@ -199,6 +199,7 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
     >
       <Primitive.div
         tabIndex={isTabbingBackOut || focusableItemsCount === 0 ? -1 : 0}
+        data-radix-roving-focus-group=""
         data-orientation={orientation}
         {...groupProps}
         ref={composedRefs}

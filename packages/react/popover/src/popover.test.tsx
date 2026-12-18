@@ -1267,6 +1267,74 @@ describe('Popover.Content', () => {
       expect(medium).toHaveFocus();
     });
 
+    it('moves focus to the proxy after the trigger when shift-tabbing out of a radio group at the start', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <div role="radiogroup" tabIndex={0} data-radix-roving-focus-group="">
+                  <button role="radio" aria-checked={false} tabIndex={-1}>
+                    small
+                  </button>
+                  <button role="radio" aria-checked tabIndex={0}>
+                    medium
+                  </button>
+                  <button role="radio" aria-checked={false} tabIndex={-1}>
+                    large
+                  </button>
+                </div>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const medium = screen.getByRole('radio', { name: 'medium' });
+
+      medium.focus();
+      const isDefaultActionAllowed = fireEvent.keyDown(medium, { key: 'Tab', shiftKey: true });
+
+      expect(isDefaultActionAllowed).toBe(true);
+      expect(trigger.nextElementSibling).toHaveFocus();
+
+      await userEvent.tab({ shift: true });
+
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('does not leave the popover when shift-tabbing from a button inside a tabbable wrapper', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <div tabIndex={0}>
+                  <button>Inner</button>
+                </div>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const inner = screen.getByRole('button', { name: 'Inner' });
+
+      inner.focus();
+      fireEvent.keyDown(inner, { key: 'Tab', shiftKey: true });
+
+      expect(screen.getByRole('button', { name: 'Open' }).nextElementSibling).not.toHaveFocus();
+      expect(inner).toHaveFocus();
+    });
+
     it('moves focus to the proxy after the trigger when shift-tabbing out of a checked radio in a group at the start', async () => {
       render(
         <div>
