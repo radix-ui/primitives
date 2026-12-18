@@ -707,12 +707,12 @@ describe('Popover.Content', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'First' })).toHaveFocus());
   });
 
-  it('allows focus to leave a non-modal popover when `loop` is false', async () => {
+  it('allows focus to leave a non-modal popover when `loopFocus` is false', async () => {
     render(
       <div>
         <Popover.Root defaultOpen>
           <Popover.Trigger>Open</Popover.Trigger>
-          <Popover.Content loop={false}>
+          <Popover.Content loopFocus={false}>
             <button>First</button>
             <button>Last</button>
           </Popover.Content>
@@ -727,12 +727,12 @@ describe('Popover.Content', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
   });
 
-  it('keeps looping focus in a modal popover when `loop` is false', async () => {
+  it('keeps looping focus in a modal popover when `loopFocus` is false', async () => {
     render(
       <div>
         <Popover.Root defaultOpen modal>
           <Popover.Trigger>Open</Popover.Trigger>
-          <Popover.Content loop={false}>
+          <Popover.Content loopFocus={false}>
             <button>First</button>
             <button>Last</button>
           </Popover.Content>
