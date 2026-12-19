@@ -324,11 +324,15 @@ const MenuRootContentModal = /* @__PURE__ */ React.forwardRef<
           // this avoids blocking interactions while animating out
           disableOutsidePointerEvents={context.open}
           disableOutsideScroll
-          // When focus is trapped, a `focusout` event may still happen.
+          // When focus is trapped (while open), a `focusout` event may still happen.
           // We make sure we don't trigger our `onDismiss` in such case.
           onFocusOutside={composeEventHandlers(
             props.onFocusOutside,
-            (event) => event.preventDefault(),
+            (event) => {
+              if (context.open) {
+                event.preventDefault();
+              }
+            },
             { checkForDefaultPrevented: false },
           )}
           onDismiss={() => context.onOpenChange(false)}

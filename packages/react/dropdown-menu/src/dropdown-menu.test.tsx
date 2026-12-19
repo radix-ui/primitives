@@ -214,6 +214,113 @@ describe('pointer movement while closing', () => {
   });
 });
 
+describe('focus moved while animating out', () => {
+  afterEach(cleanupModal);
+
+  // `forceMount` keeps the content mounted after it closes, as an exit animation does, and
+  // `animationEnded` unmounts it.
+  const AnimatingMenu = ({ open, animationEnded }: { open: boolean; animationEnded: boolean }) => (
+    <>
+      <DropdownMenu.Root open={open}>
+        <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
+        {animationEnded ? null : (
+          <DropdownMenu.Portal forceMount>
+            <DropdownMenu.Content forceMount>
+              <DropdownMenu.Item>{ITEM_TEXT}</DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        )}
+      </DropdownMenu.Root>
+      <input data-testid="input" />
+    </>
+  );
+
+  async function renderOpen() {
+    const { rerender } = render(<AnimatingMenu open animationEnded={false} />);
+    const item = await waitFor(() => screen.getByText(ITEM_TEXT));
+    item.focus();
+    return { rerender, item };
+  }
+
+  async function endAnimation(rerender: (ui: React.ReactElement) => void) {
+    rerender(<AnimatingMenu open={false} animationEnded />);
+    // `FocusScope` moves focus on unmount in a `setTimeout`.
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+  }
+
+  it('keeps the focus moved outside the modal menu while it animated out', async () => {
+    const { rerender } = await renderOpen();
+    rerender(<AnimatingMenu open={false} animationEnded={false} />);
+    const input = screen.getByTestId('input');
+    input.focus();
+
+    await endAnimation(rerender);
+    expect(input).toHaveFocus();
+  });
+
+  it('focuses the trigger when focus stayed in the menu while it animated out', async () => {
+    const { rerender } = await renderOpen();
+    rerender(<AnimatingMenu open={false} animationEnded={false} />);
+
+    await endAnimation(rerender);
+    expect(screen.getByText(TRIGGER_TEXT)).toHaveFocus();
+  });
+
+  it('focuses the trigger when it was pressed while the menu animated out', async () => {
+    const { rerender } = await renderOpen();
+    rerender(<AnimatingMenu open={false} animationEnded={false} />);
+    // `DismissableLayer` registers its `pointerdown` listener in a `setTimeout`.
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+    fireEvent.pointerDown(screen.getByText(TRIGGER_TEXT), { button: 0, pointerType: 'mouse' });
+
+    await endAnimation(rerender);
+    expect(screen.getByText(TRIGGER_TEXT)).toHaveFocus();
+  });
+
+  it('focuses the trigger when the menu reopened after focus moved outside while it animated out', async () => {
+    const { rerender, item } = await renderOpen();
+    rerender(<AnimatingMenu open={false} animationEnded={false} />);
+    screen.getByTestId('input').focus();
+    rerender(<AnimatingMenu open animationEnded={false} />);
+    item.focus();
+    rerender(<AnimatingMenu open={false} animationEnded={false} />);
+
+    await endAnimation(rerender);
+    expect(screen.getByText(TRIGGER_TEXT)).toHaveFocus();
+  });
+
+  it('calls `onOpenChange` once when focus moves outside while the menu animates out', async () => {
+    const onOpenChange = vi.fn();
+    render(
+      <>
+        <DropdownMenu.Root defaultOpen onOpenChange={onOpenChange}>
+          <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
+          <DropdownMenu.Portal forceMount>
+            <DropdownMenu.Content forceMount>
+              <DropdownMenu.Item>{ITEM_TEXT}</DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+        <input data-testid="input" />
+      </>,
+    );
+    const item = await waitFor(() => screen.getByText(ITEM_TEXT));
+    item.focus();
+    fireEvent.keyDown(item, { key: 'Escape' });
+    await waitFor(() =>
+      expect(screen.getByText(TRIGGER_TEXT)).toHaveAttribute('data-state', 'closed'),
+    );
+    screen.getByTestId('input').focus();
+
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});
+
 describe('given a closed DropdownMenu', () => {
   afterEach(cleanupModal);
 

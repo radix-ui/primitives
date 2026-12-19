@@ -249,6 +249,14 @@ const ContextMenuContent = /* @__PURE__ */ React.forwardRef<
     const menuScope = useMenuScope(__scopeContextMenu);
     const hasInteractedOutsideRef = React.useRef(false);
 
+    // Reopening while animating out keeps this content mounted, so forget an outside
+    // interaction from the exit animation. Otherwise the next close does not restore focus.
+    React.useEffect(() => {
+      if (context.open) {
+        hasInteractedOutsideRef.current = false;
+      }
+    }, [context.open]);
+
     return (
       <MenuPrimitive.Content
         {...menuScope}
@@ -269,7 +277,12 @@ const ContextMenuContent = /* @__PURE__ */ React.forwardRef<
         onInteractOutside={(event) => {
           props.onInteractOutside?.(event);
 
-          if (!event.defaultPrevented && !context.modal) hasInteractedOutsideRef.current = true;
+          // A modal menu stops blocking the page once it closes, so an interaction while it
+          // animates out keeps the focus it moved, as in a non-modal menu.
+          const isAnimatingOut = !context.open;
+          if (!event.defaultPrevented && (!context.modal || isAnimatingOut)) {
+            hasInteractedOutsideRef.current = true;
+          }
         }}
         style={{
           ...props.style,

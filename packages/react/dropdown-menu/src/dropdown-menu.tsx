@@ -182,6 +182,14 @@ const DropdownMenuContent = /* @__PURE__ */ React.forwardRef<
     const menuScope = useMenuScope(__scopeDropdownMenu);
     const hasInteractedOutsideRef = React.useRef(false);
 
+    // Reopening while animating out keeps this content mounted, so forget an outside
+    // interaction from the exit animation. Otherwise the next close does not focus the trigger.
+    React.useEffect(() => {
+      if (context.open) {
+        hasInteractedOutsideRef.current = false;
+      }
+    }, [context.open]);
+
     return (
       <MenuPrimitive.Content
         id={context.contentId}
@@ -199,7 +207,15 @@ const DropdownMenuContent = /* @__PURE__ */ React.forwardRef<
           const originalEvent = event.detail.originalEvent as PointerEvent;
           const ctrlLeftClick = originalEvent.button === 0 && originalEvent.ctrlKey === true;
           const isRightClick = originalEvent.button === 2 || ctrlLeftClick;
-          if (!context.modal || isRightClick) hasInteractedOutsideRef.current = true;
+          // A modal menu stops blocking the page once it closes, so an interaction while it
+          // animates out keeps the focus it moved, as in a non-modal menu. A press on the
+          // trigger is not outside: it toggles the menu.
+          const target = event.target as HTMLElement;
+          const targetIsTrigger = context.triggerRef.current?.contains(target);
+          const isOutsideWhileAnimatingOut = !context.open && !targetIsTrigger;
+          if (!context.modal || isRightClick || isOutsideWhileAnimatingOut) {
+            hasInteractedOutsideRef.current = true;
+          }
         })}
         style={{
           ...props.style,
