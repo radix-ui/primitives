@@ -182,6 +182,16 @@ const DropdownMenuContent = /* @__PURE__ */ React.forwardRef<
     const menuScope = useMenuScope(__scopeDropdownMenu);
     const hasInteractedOutsideRef = React.useRef(false);
 
+    // Reopening while the content is still mounted (eg. during an exit
+    // animation) does not run `onCloseAutoFocus`, which is what resets
+    // this. Reset it on open so closing the reopened menu still returns
+    // focus to the trigger.
+    React.useEffect(() => {
+      if (context.open) {
+        hasInteractedOutsideRef.current = false;
+      }
+    }, [context.open]);
+
     return (
       <MenuPrimitive.Content
         id={context.contentId}
