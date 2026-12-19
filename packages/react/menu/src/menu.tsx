@@ -500,6 +500,43 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
       return () => window.clearTimeout(timerRef.current);
     }, []);
 
+    const handleOpenAutoFocus = useCallbackRef(
+      composeEventHandlers(onOpenAutoFocus, (event) => {
+        // when opening, explicitly focus the content area only and leave
+        // `onEntryFocus` in  control of focusing first item
+        event.preventDefault();
+        contentRef.current?.focus({ preventScroll: true });
+      }),
+    );
+
+    // Reopening while the content is still mounted (eg. during an exit
+    // animation, or with `forceMount`) does not remount it, so the mount
+    // autofocus above never runs again and the previous opening's state
+    // survives. Treat it as a fresh opening: reset that state and run the
+    // open autofocus again. See:
+    // https://github.com/radix-ui/primitives/issues/4371
+    const wasOpenRef = React.useRef(context.open);
+    React.useEffect(() => {
+      const wasOpen = wasOpenRef.current;
+      wasOpenRef.current = context.open;
+      if (!context.open || wasOpen) {
+        return;
+      }
+      setCurrentItemId(null);
+      window.clearTimeout(timerRef.current);
+      searchRef.current = '';
+      pointerGraceIntentRef.current = null;
+      // Wait a tick so the reset above has rendered before entry focus
+      // reads the current tab stop, otherwise it would focus the item
+      // highlighted by the previous opening.
+      const timeoutId = window.setTimeout(() => {
+        if (wasOpenRef.current) {
+          handleOpenAutoFocus(new CustomEvent('focusScope.autoFocusOnMount', { cancelable: true }));
+        }
+      }, 0);
+      return () => window.clearTimeout(timeoutId);
+    }, [context.open, handleOpenAutoFocus]);
+
     // Make sure the whole tree has focus guards as our `MenuContent` may be
     // the last element in the DOM (because of the `Portal`)
     useFocusGuards();
@@ -551,12 +588,7 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
               asChild
               trapped={trapFocus}
               branches={branchNodes}
-              onMountAutoFocus={composeEventHandlers(onOpenAutoFocus, (event) => {
-                // when opening, explicitly focus the content area only and leave
-                // `onEntryFocus` in  control of focusing first item
-                event.preventDefault();
-                contentRef.current?.focus({ preventScroll: true });
-              })}
+              onMountAutoFocus={handleOpenAutoFocus}
               onUnmountAutoFocus={onCloseAutoFocus}
             >
               <DismissableLayer
@@ -566,7 +598,15 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
                 onPointerDownOutside={onPointerDownOutside}
                 onFocusOutside={onFocusOutside}
                 onInteractOutside={onInteractOutside}
-                onDismiss={onDismiss}
+                onDismiss={() => {
+                  // The content stays mounted while animating out. A
+                  // pointerdown that reopens the menu in that window is
+                  // outside this layer, and dismissing for it would close
+                  // the menu that just reopened.
+                  if (context.open) {
+                    onDismiss?.();
+                  }
+                }}
               >
                 <RovingFocusGroup.Root
                   asChild
