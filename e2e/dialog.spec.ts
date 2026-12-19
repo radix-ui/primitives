@@ -670,3 +670,39 @@ test.describe('given a modal dialog that opens along with a nested layer', () =>
     }
   }
 });
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/3353
+test.describe('given a modal dialog inside a shadow root', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'dialog--in-shadow-root');
+    await page.getByText('open dialog', { exact: true }).click();
+    await expect(page.getByTestId('dialog-content')).toBeVisible();
+  });
+
+  test('focuses the first field when the dialog opens', async ({ page }) => {
+    await expect(page.getByLabel('Name')).toBeFocused();
+  });
+
+  test('wraps focus to the first field on tab from the last element', async ({ page }) => {
+    await page.getByText('close dialog', { exact: true }).focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByLabel('Name')).toBeFocused();
+  });
+
+  test('wraps focus to the last element on shift+tab from the first field', async ({ page }) => {
+    await expect(page.getByLabel('Name')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByText('close dialog', { exact: true })).toBeFocused();
+  });
+
+  test('moves focus back into the dialog when it moves to an outside element', async ({ page }) => {
+    await page.getByText('open dialog', { exact: true }).focus();
+    await expect(page.getByLabel('Name')).toBeFocused();
+  });
+
+  test('returns focus to the trigger when the dialog closes', async ({ page }) => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('dialog-content')).toHaveCount(0);
+    await expect(page.getByText('open dialog', { exact: true })).toBeFocused();
+  });
+});
