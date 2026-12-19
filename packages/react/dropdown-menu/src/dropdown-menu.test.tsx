@@ -1354,6 +1354,83 @@ describe('DropdownMenu.SubContent', () => {
   });
 });
 
+// Regression tests for https://github.com/radix-ui/primitives/issues/4371
+describe('reopening while content is still mounted', () => {
+  afterEach(cleanupModal);
+
+  // `forceMount` keeps the content mounted after it closes, as an exit animation does.
+  const ReopeningMenu = (props: { modal?: boolean }) => (
+    <DropdownMenu.Root modal={props.modal}>
+      <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
+      <DropdownMenu.Portal forceMount>
+        <DropdownMenu.Content forceMount>
+          <DropdownMenu.Item>First</DropdownMenu.Item>
+          <DropdownMenu.Item>Second</DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+
+  it('focuses the first item when reopened from the keyboard', async () => {
+    render(<ReopeningMenu />);
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    const first = await waitFor(() => screen.getByText('First'));
+    await waitFor(() => expect(first).toHaveFocus());
+
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    const second = screen.getByText('Second');
+    await waitFor(() => expect(second).toHaveFocus());
+
+    fireEvent.keyDown(second, { key: 'Escape' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
+
+    // Reopen before the content unmounts, as happens during an exit animation.
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'));
+    await waitFor(() => expect(first).toHaveFocus());
+  });
+
+  it('focuses the first item when a non-modal menu is reopened from the keyboard', async () => {
+    render(<ReopeningMenu modal={false} />);
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    const first = await waitFor(() => screen.getByText('First'));
+    await waitFor(() => expect(first).toHaveFocus());
+
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    const second = screen.getByText('Second');
+    await waitFor(() => expect(second).toHaveFocus());
+
+    fireEvent.keyDown(second, { key: 'Escape' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
+
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    await waitFor(() => expect(first).toHaveFocus());
+  });
+
+  it('focuses the content, not an item, when reopened with the pointer', async () => {
+    render(<ReopeningMenu />);
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    const first = await waitFor(() => screen.getByText('First'));
+    const content = screen.getByRole('menu');
+    await waitFor(() => expect(content).toHaveFocus());
+
+    fireEvent.keyDown(content, { key: 'Escape' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
+
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'));
+    await waitFor(() => expect(content).toHaveFocus());
+    expect(first).not.toHaveFocus();
+  });
+});
+
 function cleanupModal() {
   cleanup();
   // Modal menus set this on the `body` and only restore it on close.
