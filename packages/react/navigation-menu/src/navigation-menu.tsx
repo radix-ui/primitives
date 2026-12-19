@@ -773,19 +773,17 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
     if (triggerNode) setActiveTrigger(triggerNode);
   }, [getItems, context.value]);
 
-  /**
-   * Update position when the indicator or parent track size changes
-   */
   const handlePositionChange = () => {
     if (activeTrigger) {
-      setPosition({
-        size: isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight,
-        offset: isHorizontal ? activeTrigger.offsetLeft : activeTrigger.offsetTop,
-      });
+      const size = isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight;
+      const offset = isHorizontal ? activeTrigger.offsetLeft : activeTrigger.offsetTop;
+      setPosition((prev) =>
+        prev?.size === size && prev.offset === offset ? prev : { size, offset },
+      );
     }
   };
   useResizeObserver(activeTrigger, handlePositionChange);
-  useResizeObserver(context.indicatorTrack, handlePositionChange);
+  useResizeObserver(context.indicatorTrack, handlePositionChange, observeListItems);
 
   // We need to wait for the indicator position to be available before rendering to
   // snap immediately into position rather than transitioning from initial
@@ -1341,7 +1339,38 @@ function removeFromTabOrder(candidates: HTMLElement[]) {
   };
 }
 
-function useResizeObserver(element: HTMLElement | null, onResize: () => void) {
+// The list is the first child of the indicator track. Its items can move the
+// active trigger without resizing either the trigger or the track.
+function observeListItems(track: HTMLElement, observer: ResizeObserver) {
+  const list = track.firstElementChild;
+  if (!list) {
+    return;
+  }
+
+  const observeItems = () => {
+    for (const item of Array.from(list.children)) {
+      observer.observe(item, { box: 'border-box' });
+    }
+  };
+  observeItems();
+
+  const mutations = new MutationObserver(() => {
+    observer.disconnect();
+    observer.observe(track);
+    observeItems();
+  });
+  mutations.observe(list, { childList: true });
+  return () => mutations.disconnect();
+}
+
+function useResizeObserver(
+  element: HTMLElement | null,
+  onResize: () => void,
+  observeAdditionalElements?: (
+    element: HTMLElement,
+    observer: ResizeObserver,
+  ) => (() => void) | undefined,
+) {
   const handleResize = useCallbackRef(onResize);
   useLayoutEffect(() => {
     let rAF = 0;
@@ -1358,12 +1387,14 @@ function useResizeObserver(element: HTMLElement | null, onResize: () => void) {
         rAF = window.requestAnimationFrame(handleResize);
       });
       resizeObserver.observe(element);
+      const cleanup = observeAdditionalElements?.(element, resizeObserver);
       return () => {
         window.cancelAnimationFrame(rAF);
-        resizeObserver.unobserve(element);
+        cleanup?.();
+        resizeObserver.disconnect();
       };
     }
-  }, [element, handleResize]);
+  }, [element, handleResize, observeAdditionalElements]);
 }
 
 function getOpenState(open: boolean) {
