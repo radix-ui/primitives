@@ -606,6 +606,21 @@ describe('focus moved while animating out', () => {
     expect(focusedBeforeOpen).toHaveFocus();
   });
 
+  it('restores focus when nothing focusable was pressed while the menu animated out', async () => {
+    const { rerender, focusedBeforeOpen } = renderWithFocus();
+    await openAndClose();
+    // `DismissableLayer` registers its `pointerdown` listener in a `setTimeout`.
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+    fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' });
+    // A press on nothing focusable moves focus to the body.
+    screen.getByText(ITEM_TEXT).blur();
+
+    await endAnimation(rerender);
+    expect(focusedBeforeOpen).toHaveFocus();
+  });
+
   it('restores focus when the menu reopened after focus moved outside while it animated out', async () => {
     const { rerender, focusedBeforeOpen } = renderWithFocus();
     await openAndClose();

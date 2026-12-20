@@ -250,6 +250,13 @@ describe('focus moved while animating out', () => {
     });
   }
 
+  // `DismissableLayer` registers its `pointerdown` listener in a `setTimeout`.
+  async function waitForPointerDownListener() {
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+  }
+
   it('keeps the focus moved outside the modal menu while it animated out', async () => {
     const { rerender } = await renderOpen();
     rerender(<AnimatingMenu open={false} animationEnded={false} />);
@@ -271,11 +278,20 @@ describe('focus moved while animating out', () => {
   it('focuses the trigger when it was pressed while the menu animated out', async () => {
     const { rerender } = await renderOpen();
     rerender(<AnimatingMenu open={false} animationEnded={false} />);
-    // `DismissableLayer` registers its `pointerdown` listener in a `setTimeout`.
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 0));
-    });
+    await waitForPointerDownListener();
     fireEvent.pointerDown(screen.getByText(TRIGGER_TEXT), { button: 0, pointerType: 'mouse' });
+
+    await endAnimation(rerender);
+    expect(screen.getByText(TRIGGER_TEXT)).toHaveFocus();
+  });
+
+  it('focuses the trigger when nothing focusable was pressed while the menu animated out', async () => {
+    const { rerender, item } = await renderOpen();
+    rerender(<AnimatingMenu open={false} animationEnded={false} />);
+    await waitForPointerDownListener();
+    fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' });
+    // A press on nothing focusable moves focus to the body.
+    item.blur();
 
     await endAnimation(rerender);
     expect(screen.getByText(TRIGGER_TEXT)).toHaveFocus();
