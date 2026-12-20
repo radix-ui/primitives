@@ -1359,17 +1359,29 @@ describe('reopening while content is still mounted', () => {
   afterEach(cleanupModal);
 
   // `forceMount` keeps the content mounted after it closes, as an exit animation does.
-  const ReopeningMenu = (props: { modal?: boolean }) => (
+  // Unmounting it through `contentMounted` stands in for the animation ending.
+  const ReopeningMenu = (props: { modal?: boolean; contentMounted?: boolean }) => (
     <DropdownMenu.Root modal={props.modal}>
       <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
-      <DropdownMenu.Portal forceMount>
-        <DropdownMenu.Content forceMount>
-          <DropdownMenu.Item>First</DropdownMenu.Item>
-          <DropdownMenu.Item>Second</DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
+      {props.contentMounted === false ? null : (
+        <DropdownMenu.Portal forceMount>
+          <DropdownMenu.Content forceMount>
+            <DropdownMenu.Item>First</DropdownMenu.Item>
+            <DropdownMenu.Item>Second</DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      )}
     </DropdownMenu.Root>
   );
+
+  // `DismissableLayer` registers its document `pointerdown` listener in a
+  // `setTimeout`, and re-registers it when the menu closes. A real exit
+  // animation outlasts that tick, so wait for it before pressing again.
+  async function waitForPointerDownListener() {
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+  }
 
   it('focuses the first item when reopened from the keyboard', async () => {
     render(<ReopeningMenu />);
@@ -1423,11 +1435,55 @@ describe('reopening while content is still mounted', () => {
 
     fireEvent.keyDown(content, { key: 'Escape' });
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
+    await waitForPointerDownListener();
 
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'));
     await waitFor(() => expect(content).toHaveFocus());
     expect(first).not.toHaveFocus();
+  });
+
+  it('focuses the content when a non-modal menu is reopened with the pointer', async () => {
+    render(<ReopeningMenu modal={false} />);
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    const content = await waitFor(() => screen.getByRole('menu'));
+    await waitFor(() => expect(content).toHaveFocus());
+
+    fireEvent.keyDown(content, { key: 'Escape' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
+    await waitForPointerDownListener();
+
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'));
+    await waitFor(() => expect(content).toHaveFocus());
+  });
+
+  it('returns focus to the trigger when the reopened menu closes after an outside interaction during the exit', async () => {
+    const { rerender } = render(<ReopeningMenu modal={false} />);
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    const content = await waitFor(() => screen.getByRole('menu'));
+    await waitFor(() => expect(content).toHaveFocus());
+
+    fireEvent.keyDown(content, { key: 'Escape' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
+    await waitForPointerDownListener();
+
+    // Interacting outside while the content is still mounted counts as an
+    // outside interaction for the closing menu. Reopening has to clear
+    // that, or closing the reopened menu leaves focus where it was.
+    fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'));
+    await waitFor(() => expect(content).toHaveFocus());
+
+    fireEvent.keyDown(content, { key: 'Escape' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
+    rerender(<ReopeningMenu modal={false} contentMounted={false} />);
+    // `FocusScope` moves focus on unmount in a `setTimeout`.
+    await waitForPointerDownListener();
+    expect(trigger).toHaveFocus();
   });
 });
 
