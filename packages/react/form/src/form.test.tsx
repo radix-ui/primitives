@@ -433,6 +433,57 @@ describe('Form.Label', () => {
 describe('Form.Control', () => {
   afterEach(cleanup);
 
+  it('only validates a pending edit on blur', () => {
+    const match = vi.fn((value: string) => value === 'equal');
+    render(
+      <Form.Root>
+        <Form.Field name="word">
+          <Form.Control />
+          <Form.Message match={match}>Choose another word</Form.Message>
+        </Form.Field>
+      </Form.Root>,
+    );
+    const control = screen.getByRole('textbox');
+
+    fireEvent.focus(control);
+    fireEvent.blur(control);
+    expect(match).not.toHaveBeenCalled();
+
+    fireEvent.focus(control);
+    fireEvent.input(control, { target: { value: 'equal' } });
+    expect(match).not.toHaveBeenCalled();
+    fireEvent.change(control);
+    expect(match).toHaveBeenCalled();
+    match.mockClear();
+    fireEvent.blur(control);
+    expect(match).not.toHaveBeenCalled();
+
+    fireEvent.focus(control);
+    fireEvent.input(control, { target: { value: 'equa' } });
+    fireEvent.input(control, { target: { value: 'equal' } });
+    expect(match).not.toHaveBeenCalled();
+    fireEvent.blur(control);
+    expect(screen.getByText('Choose another word')).toBeVisible();
+  });
+
+  it('discards a pending edit on form reset', () => {
+    const match = vi.fn(() => false);
+    render(
+      <Form.Root data-testid="form">
+        <Form.Field name="word">
+          <Form.Control />
+          <Form.Message match={match} />
+        </Form.Field>
+      </Form.Root>,
+    );
+    const control = screen.getByRole('textbox');
+    fireEvent.focus(control);
+    fireEvent.input(control, { target: { value: 'a' } });
+    fireEvent.reset(screen.getByTestId('form'));
+    fireEvent.blur(control);
+    expect(match).not.toHaveBeenCalled();
+  });
+
   it('spreads props it does not consume onto the element it renders', () => {
     const ref = React.createRef<HTMLInputElement>();
     const onClick = vi.fn();
