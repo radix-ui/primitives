@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { axe } from 'vitest-axe';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as ContextMenu from './context-menu';
 import type { MockInstance } from 'vitest';
 import { afterEach, beforeEach, describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
@@ -629,6 +629,50 @@ describe('focus moved while animating out', () => {
 
     await endAnimation(rerender);
     expect(focusedBeforeOpen).toHaveFocus();
+  });
+});
+
+describe('given a ContextMenu with a sub menu rendered into another document', () => {
+  afterEach(cleanupModal);
+
+  it('restores focus when an item of the sub menu is selected', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+    render(
+      <>
+        <input data-testid="focused-before-open" />
+        <ContextMenu.Root>
+          <ContextMenu.Trigger>{TRIGGER_TEXT}</ContextMenu.Trigger>
+          <ContextMenu.Portal>
+            <ContextMenu.Content>
+              <ContextMenu.Sub open>
+                <ContextMenu.SubTrigger>Sub</ContextMenu.SubTrigger>
+                <ContextMenu.Portal container={iframeBody}>
+                  <ContextMenu.SubContent>
+                    <ContextMenu.Item>Sub Item</ContextMenu.Item>
+                  </ContextMenu.SubContent>
+                </ContextMenu.Portal>
+              </ContextMenu.Sub>
+            </ContextMenu.Content>
+          </ContextMenu.Portal>
+        </ContextMenu.Root>
+      </>,
+    );
+    const focusedBeforeOpen = screen.getByTestId('focused-before-open');
+    focusedBeforeOpen.focus();
+    fireEvent.contextMenu(screen.getByText(TRIGGER_TEXT));
+    const subItem = await waitFor(() => within(iframeBody).getByText('Sub Item'));
+    subItem.focus();
+
+    fireEvent.keyDown(subItem, { key: 'Enter' });
+    // `FocusScope` moves focus on unmount in a `setTimeout`.
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+    expect(focusedBeforeOpen).toHaveFocus();
+
+    iframe.remove();
   });
 });
 

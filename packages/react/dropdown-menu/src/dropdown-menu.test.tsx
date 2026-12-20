@@ -1,6 +1,6 @@
 import * as React from 'react';
 import ReactDOM from 'react-dom';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
 import * as DropdownMenu from './dropdown-menu';
@@ -297,6 +297,22 @@ describe('focus moved while animating out', () => {
     expect(screen.getByText(TRIGGER_TEXT)).toHaveFocus();
   });
 
+  it('keeps the focus moved to an input in another document while the menu animated out', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const frameInput = iframe.contentDocument!.createElement('input');
+    iframe.contentDocument!.body.append(frameInput);
+    const { rerender } = await renderOpen();
+    rerender(<AnimatingMenu open={false} animationEnded={false} />);
+    frameInput.focus();
+
+    await endAnimation(rerender);
+    expect(document.activeElement).toBe(iframe);
+    expect(frameInput).toHaveFocus();
+
+    iframe.remove();
+  });
+
   it('focuses the trigger when the menu reopened after focus moved outside while it animated out', async () => {
     const { rerender, item } = await renderOpen();
     rerender(<AnimatingMenu open={false} animationEnded={false} />);
@@ -371,29 +387,31 @@ describe('given a closed DropdownMenu', () => {
 describe('given a DropdownMenu with a sub menu rendered into another document', () => {
   afterEach(cleanupModal);
 
+  const MenuWithSubInFrame = ({ container }: { container: HTMLElement }) => (
+    <DropdownMenu.Root defaultOpen>
+      <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content>
+          <DropdownMenu.Sub open>
+            <DropdownMenu.SubTrigger>{SUB_TRIGGER_TEXT}</DropdownMenu.SubTrigger>
+            <DropdownMenu.Portal container={container}>
+              <DropdownMenu.SubContent data-testid="sub-content">
+                <DropdownMenu.Item>{SUB_ITEM_TEXT}</DropdownMenu.Item>
+              </DropdownMenu.SubContent>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Sub>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+
   it('does not warn about the sub menu', async () => {
     const consoleErrorMock = vi.spyOn(console, 'error').mockImplementation(() => {});
     const iframe = document.createElement('iframe');
     document.body.append(iframe);
     const iframeBody = iframe.contentDocument!.body;
 
-    const { unmount } = render(
-      <DropdownMenu.Root defaultOpen>
-        <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content>
-            <DropdownMenu.Sub open>
-              <DropdownMenu.SubTrigger>{SUB_TRIGGER_TEXT}</DropdownMenu.SubTrigger>
-              <DropdownMenu.Portal container={iframeBody}>
-                <DropdownMenu.SubContent data-testid="sub-content">
-                  <DropdownMenu.Item>{SUB_ITEM_TEXT}</DropdownMenu.Item>
-                </DropdownMenu.SubContent>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Sub>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>,
-    );
+    const { unmount } = render(<MenuWithSubInFrame container={iframeBody} />);
     await act(async () => {});
 
     expect(iframeBody.querySelector('[data-testid="sub-content"]')).not.toBeNull();
@@ -408,6 +426,24 @@ describe('given a DropdownMenu with a sub menu rendered into another document', 
     unmount();
 
     consoleErrorMock.mockRestore();
+    iframe.remove();
+  });
+
+  it('focuses the trigger when an item of the sub menu is selected', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+    render(<MenuWithSubInFrame container={iframeBody} />);
+    const subItem = await waitFor(() => within(iframeBody).getByText(SUB_ITEM_TEXT));
+    subItem.focus();
+
+    fireEvent.keyDown(subItem, { key: 'Enter' });
+    // `FocusScope` moves focus on unmount in a `setTimeout`.
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+    expect(screen.getByText(TRIGGER_TEXT)).toHaveFocus();
+
     iframe.remove();
   });
 });

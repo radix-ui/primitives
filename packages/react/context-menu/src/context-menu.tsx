@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { warning } from '@radix-ui/utils/warning';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getActiveElement } from '@radix-ui/utils/dom';
 import { createContextScope } from '@radix-ui/react-context';
 import { Primitive } from '@radix-ui/react-primitive';
 import * as MenuPrimitive from '@radix-ui/react-menu';
@@ -262,9 +262,10 @@ const ContextMenuContent = /* @__PURE__ */ React.forwardRef<
 
           // A modal menu stops blocking the page once it closes, so the user may move focus
           // elsewhere while it animates out. The content has unmounted by now: focus on
-          // anything but the body was moved outside, and stays there.
-          const activeElement = document.activeElement;
-          const hasFocusMovedOutside = activeElement !== null && activeElement !== document.body;
+          // anything but a body, also inside a same-origin frame, was moved outside and stays.
+          const activeElement = getActiveElement(event.target as Node | null);
+          const hasFocusMovedOutside =
+            activeElement !== null && activeElement !== activeElement.ownerDocument.body;
           if (
             !event.defaultPrevented &&
             (hasInteractedOutsideRef.current || hasFocusMovedOutside)
