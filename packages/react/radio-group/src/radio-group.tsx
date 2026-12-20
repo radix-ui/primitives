@@ -19,8 +19,6 @@ import {
 
 import type { Scope } from '@radix-ui/react-context';
 
-const ARROW_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-
 /* -------------------------------------------------------------------------------------------------
  * RadioGroup
  * -----------------------------------------------------------------------------------------------*/
@@ -195,22 +193,6 @@ const RadioGroupItemTrigger = /* @__PURE__ */ React.forwardRef<
   const { checked, disabled } = useRadioContext(ITEM_TRIGGER_NAME, radioScope.__scopeRadio);
   const ref = React.useRef<RadioGroupItemTriggerElement>(null);
   const composedRefs = useComposedRefs(forwardedRef, ref);
-  const isArrowKeyPressedRef = React.useRef(false);
-
-  React.useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (ARROW_KEYS.includes(event.key)) {
-        isArrowKeyPressedRef.current = true;
-      }
-    };
-    const handleKeyUp = () => (isArrowKeyPressedRef.current = false);
-    document.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('keyup', handleKeyUp);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.removeEventListener('keyup', handleKeyUp);
-    };
-  }, []);
 
   return (
     <RovingFocusGroup.Item
@@ -218,6 +200,27 @@ const RadioGroupItemTrigger = /* @__PURE__ */ React.forwardRef<
       {...rovingFocusGroupScope}
       focusable={!disabled}
       active={checked}
+      onRovingFocus={(intent) => {
+        switch (intent) {
+          case 'prev': {
+            ref.current?.click();
+            break;
+          }
+          case 'next': {
+            ref.current?.click();
+            break;
+          }
+          case 'first': {
+            break;
+          }
+          case 'last': {
+            break;
+          }
+          default: {
+            intent satisfies never;
+          }
+        }
+      }}
     >
       <RadioTrigger
         {...radioScope}
@@ -228,17 +231,6 @@ const RadioGroupItemTrigger = /* @__PURE__ */ React.forwardRef<
           // According to WAI ARIA, radio groups don't activate items on enter
           // keypress
           if (event.key === 'Enter') event.preventDefault();
-        })}
-        onFocus={composeEventHandlers(triggerProps.onFocus, () => {
-          /**
-           * Our `RovingFocusGroup` will focus the radio when navigating with
-           * arrow keys and we need to "check" it in that case. We click it to
-           * "check" it (instead of updating `context.value`) so that the radio
-           * change event fires.
-           */
-          if (isArrowKeyPressedRef.current) {
-            ref.current?.click();
-          }
         })}
       />
     </RovingFocusGroup.Item>
