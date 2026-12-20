@@ -530,8 +530,27 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
       // reads the current tab stop, otherwise it would focus the item
       // highlighted by the previous opening.
       const timeoutId = window.setTimeout(() => {
-        if (wasOpenRef.current) {
-          handleOpenAutoFocus(new CustomEvent('focusScope.autoFocusOnMount', { cancelable: true }));
+        if (!wasOpenRef.current) {
+          return;
+        }
+        // Dispatch on the content like `FocusScope` does on mount, so the
+        // event carries the content as its target. `FocusScope` only
+        // listens when it auto-focused on mount, so fall back to calling
+        // the handler directly when nothing handled the event.
+        const content = contentRef.current;
+        const event = new CustomEvent('focusScope.autoFocusOnMount', {
+          bubbles: false,
+          cancelable: true,
+        });
+        if (!content) {
+          handleOpenAutoFocus(event);
+          return;
+        }
+        content.dispatchEvent(event);
+        // The handler always prevents default, whether the consumer did or
+        // we did, so an unprevented event means nothing handled it.
+        if (!event.defaultPrevented) {
+          handleOpenAutoFocus(event);
         }
       }, 0);
       return () => window.clearTimeout(timeoutId);
