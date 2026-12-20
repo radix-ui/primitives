@@ -1399,6 +1399,67 @@ describe('DropdownMenu.SubTrigger', () => {
       expect(subTrigger2).toHaveAttribute('data-state', 'closed');
       expect(screen.queryByTestId('sub-content-2')).not.toBeInTheDocument();
     });
+
+    it('keeps a keyboard-opened submenu open on the first rightward pointer leave toward SubContent', () => {
+      render(
+        <DropdownMenu.Root defaultOpen>
+          <DropdownMenu.Trigger>Open</DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content>
+              <DropdownMenu.Sub>
+                <DropdownMenu.SubTrigger data-testid="sub-trigger-1">Sub 1</DropdownMenu.SubTrigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.SubContent data-testid="sub-content-1">
+                    <DropdownMenu.Item data-testid="sub-item-1">Sub item 1</DropdownMenu.Item>
+                  </DropdownMenu.SubContent>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Sub>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>,
+      );
+
+      const subTrigger1 = screen.getByTestId('sub-trigger-1');
+      act(() => {
+        subTrigger1.focus();
+      });
+      fireEvent.keyDown(subTrigger1, { key: 'ArrowRight' });
+
+      const subContent1 = screen.getByTestId('sub-content-1');
+      subContent1.dataset.side = 'right';
+      vi.spyOn(subTrigger1, 'getBoundingClientRect').mockReturnValue({
+        x: 0,
+        y: 10,
+        left: 0,
+        right: 190,
+        top: 10,
+        bottom: 42,
+        width: 190,
+        height: 32,
+        toJSON: () => ({}),
+      });
+      vi.spyOn(subContent1, 'getBoundingClientRect').mockReturnValue({
+        x: 200,
+        y: 10,
+        left: 200,
+        right: 350,
+        top: 10,
+        bottom: 200,
+        width: 150,
+        height: 190,
+        toJSON: () => ({}),
+      });
+
+      const subItem1 = screen.getByTestId('sub-item-1');
+      act(() => {
+        subItem1.focus();
+      });
+
+      // Exit off the trigger's right edge without any preceding pointermove event on the parent menu.
+      fireEvent.pointerLeave(subTrigger1, { pointerType: 'mouse', clientX: 195, clientY: 24 });
+      expect(subItem1).toHaveFocus();
+      expect(screen.getByTestId('sub-content-1')).toBeInTheDocument();
+    });
   });
 });
 

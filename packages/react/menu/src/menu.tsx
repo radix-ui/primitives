@@ -586,6 +586,9 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
             }
             window.clearTimeout(pointerGraceTimerRef.current);
             pointerGraceIntentRef.current = intent;
+            if (!lastPointerRef.current && intent.exitedTowardSubmenu) {
+              pointerDirRef.current = intent.side;
+            }
             pointerGraceTimerRef.current = window.setTimeout(() => {
               pointerGraceTimerRef.current = 0;
               pointerGraceIntentRef.current = null;
@@ -1262,6 +1265,14 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
                 const bleed = rightSide ? -5 : +5;
                 const contentNearEdge = contentRect[rightSide ? 'left' : 'right'];
                 const contentFarEdge = contentRect[rightSide ? 'right' : 'left'];
+                const triggerRect = event.currentTarget.getBoundingClientRect();
+                const hasTriggerBounds = triggerRect.width > 0 || triggerRect.height > 0;
+                const exitBoundary = hasTriggerBounds
+                  ? triggerRect[rightSide ? 'right' : 'left']
+                  : contentNearEdge;
+                const exitedTowardSubmenu = rightSide
+                  ? event.clientX >= exitBoundary
+                  : event.clientX <= exitBoundary;
 
                 contentContext.onPointerGraceIntentChange({
                   area: [
@@ -1274,6 +1285,7 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
                     { x: contentNearEdge, y: contentRect.bottom },
                   ],
                   side,
+                  exitedTowardSubmenu,
                 });
               } else {
                 contentContext.onTriggerLeave(event);
@@ -1467,7 +1479,11 @@ function getNextMatch(values: string[], search: string, currentMatch?: string) {
 type Point = { x: number; y: number };
 type Polygon = Point[];
 type Side = 'left' | 'right';
-type GraceIntent = { area: Polygon; side: Side };
+type GraceIntent = {
+  area: Polygon;
+  side: Side;
+  exitedTowardSubmenu?: boolean | undefined;
+};
 
 // Determine if a point is inside of a polygon.
 // Based on https://github.com/substack/point-in-polygon
