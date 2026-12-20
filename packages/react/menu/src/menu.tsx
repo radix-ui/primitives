@@ -504,15 +504,15 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
     useFocusGuards();
 
     const updatePointerTracking = React.useCallback((event: React.PointerEvent) => {
-      const prev = lastPointerRef.current;
-      if (prev) {
-        const dx = event.clientX - prev.x;
-        const dy = event.clientY - prev.y;
-        if (dx !== 0) {
-          pointerDirRef.current = dx > 0 ? 'right' : 'left';
+      const previousPointer = lastPointerRef.current;
+      if (previousPointer) {
+        const deltaX = event.clientX - previousPointer.x;
+        const deltaY = event.clientY - previousPointer.y;
+        if (deltaX !== 0) {
+          pointerDirRef.current = deltaX > 0 ? 'right' : 'left';
           verticalDeltaRef.current = 0;
-        } else if (dy !== 0) {
-          verticalDeltaRef.current += Math.abs(dy);
+        } else if (deltaY !== 0) {
+          verticalDeltaRef.current += Math.abs(deltaY);
           // Straight vertical movement along parent items is not moving toward a submenu.
           if (verticalDeltaRef.current >= 5) {
             pointerDirRef.current = null;
@@ -529,7 +529,9 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
           updatePointerTracking(event);
         }
         const intent = pointerGraceIntentRef.current;
-        if (!intent || pointerDirRef.current !== intent.side) return false;
+        if (!intent || pointerDirRef.current !== intent.side) {
+          return false;
+        }
         return isPointerInGraceArea(event, intent.area);
       },
       [updatePointerTracking],
@@ -558,7 +560,9 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
         onItemLeave={React.useCallback(
           (event) => {
             pendingGraceActionRef.current = null;
-            if (!context.open || isPointerMovingToSubmenu(event)) return;
+            if (!context.open || isPointerMovingToSubmenu(event)) {
+              return;
+            }
             clearPointerGrace();
             contentRef.current?.focus();
             setCurrentItemId(null);
@@ -568,7 +572,9 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
         onTriggerLeave={React.useCallback(
           (event) => {
             pendingGraceActionRef.current = null;
-            if (isPointerMovingToSubmenu(event)) event.preventDefault();
+            if (isPointerMovingToSubmenu(event)) {
+              event.preventDefault();
+            }
           },
           [isPointerMovingToSubmenu],
         )}
@@ -585,12 +591,12 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
               pointerGraceIntentRef.current = null;
               const pendingAction = pendingGraceActionRef.current;
               pendingGraceActionRef.current = null;
-              if (isOpenRef.current) {
+              if (isOpenRef.current && !rootContext.isUsingKeyboardRef.current) {
                 pendingAction?.();
               }
             }, 300);
           },
-          [clearPointerGrace],
+          [clearPointerGrace, rootContext.isUsingKeyboardRef],
         )}
       >
         <FocusScopeBranchProvider registry={isModal ? branchRegistry : null}>
@@ -640,6 +646,9 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
                     {...contentProps}
                     ref={composedRefs}
                     style={{ outline: 'none', ...contentProps.style }}
+                    onKeyDownCapture={composeEventHandlers(props.onKeyDownCapture, () => {
+                      clearPointerGrace();
+                    })}
                     onKeyDown={composeEventHandlers(contentProps.onKeyDown, (event) => {
                       // submenu key events bubble through portals. We only care
                       // about keys in this menu.
@@ -665,6 +674,15 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
                       focusFirst(candidateNodes);
                     })}
                     onBlur={composeEventHandlers(props.onBlur, (event) => {
+                      // Cancel deferred hover activation if focus moves outside this menu (e.g. into a submenu).
+                      if (
+                        !(
+                          event.relatedTarget instanceof Node &&
+                          event.currentTarget.contains(event.relatedTarget)
+                        )
+                      ) {
+                        clearPointerGrace();
+                      }
                       // clear search buffer when leaving the menu
                       if (!event.currentTarget.contains(event.target)) {
                         window.clearTimeout(timerRef.current);
@@ -1167,7 +1185,9 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
     onOpenChangeRef.current = context.onOpenChange;
 
     const clearOpenTimer = React.useCallback(() => {
-      if (openTimerRef.current) window.clearTimeout(openTimerRef.current);
+      if (openTimerRef.current) {
+        window.clearTimeout(openTimerRef.current);
+      }
       openTimerRef.current = null;
     }, []);
 
@@ -1216,12 +1236,16 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
           onPointerMove={composeEventHandlers(
             props.onPointerMove,
             whenMouse((event) => {
-              if (props.disabled) return;
+              if (props.disabled) {
+                return;
+              }
               contentContext.onItemEnter(event, () => {
                 triggerRef.current?.focus({ preventScroll: true });
                 scheduleOpen();
               });
-              if (event.defaultPrevented) return;
+              if (event.defaultPrevented) {
+                return;
+              }
               scheduleOpen();
             }),
           )}
@@ -1253,7 +1277,9 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
                 });
               } else {
                 contentContext.onTriggerLeave(event);
-                if (event.defaultPrevented) return;
+                if (event.defaultPrevented) {
+                  return;
+                }
 
                 // There's 100ms where the user may leave an item before the submenu was opened.
                 contentContext.onPointerGraceIntentChange(null);

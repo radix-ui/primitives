@@ -1372,6 +1372,33 @@ describe('DropdownMenu.SubTrigger', () => {
       expect(subTrigger2).not.toHaveFocus();
       expect(subTrigger2).toHaveAttribute('data-state', 'closed');
     });
+
+    it('cancels deferred hover activation when keyboard navigation enters the open submenu', () => {
+      const { subTrigger1, subTrigger2 } = renderSiblingSubmenus();
+
+      // Move diagonally down-right onto SubTrigger 2 inside the grace polygon while Sub 1 stays open.
+      fireEvent.pointerLeave(subTrigger1, { pointerType: 'mouse', clientX: 162, clientY: 42 });
+      fireEvent.pointerMove(subTrigger2, { pointerType: 'mouse', clientX: 162, clientY: 42 });
+      fireEvent.pointerMove(subTrigger2, { pointerType: 'mouse', clientX: 165, clientY: 50 });
+
+      // Press ArrowRight before grace expires to navigate into Sub 1's content via keyboard.
+      fireEvent.keyDown(subTrigger1, { key: 'ArrowRight' });
+      const subItem1 = screen.getByTestId('sub-item-1');
+      act(() => {
+        subItem1.focus();
+      });
+      expect(subItem1).toHaveFocus();
+
+      // Advancing past the 300ms grace window must not steal focus onto SubTrigger 2 or open Sub 2.
+      act(() => {
+        vi.advanceTimersByTime(450);
+      });
+      expect(subItem1).toHaveFocus();
+      expect(subTrigger1).toHaveAttribute('data-state', 'open');
+      expect(subTrigger2).not.toHaveFocus();
+      expect(subTrigger2).toHaveAttribute('data-state', 'closed');
+      expect(screen.queryByTestId('sub-content-2')).not.toBeInTheDocument();
+    });
   });
 });
 
