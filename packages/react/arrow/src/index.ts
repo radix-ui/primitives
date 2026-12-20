@@ -3,5 +3,5 @@ export {
   Arrow,
   //
   Root,
-} from './arrow';
-export type { ArrowProps } from './arrow';
+} from './arrow.js';
+export type { ArrowProps } from './arrow.js';

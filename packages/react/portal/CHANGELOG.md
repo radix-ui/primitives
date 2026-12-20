@@ -1,5 +1,30 @@
 # @radix-ui/react-portal
 
+## 1.3.1
+
+- Fixed portal regression with nested layers inside a modal element when both open in the same update.
+- Fixed nested modal layers that open later into an external container being hidden from the accessibility tree.
+- Updated dependencies: `@radix-ui/react-primitive@2.2.4`
+
+## 1.3.0
+
+- Added `Portal.Provider` to set a default portal container via context.
+- Fixed `Portal` re-rendering right after it mounts in React 18 and later, except during hydration.
+- Fixed a hydration error when a `Portal` is given a `container` that already exists while hydrating.
+
+## 1.2.3
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-use-layout-effect@1.1.6`
+
+## 1.2.2
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.2`
+
+## 1.2.1
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-layout-effect@1.1.5`
+
 ## 1.2.0
 
 - Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.

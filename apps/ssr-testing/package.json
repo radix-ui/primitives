@@ -3,11 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
     "start": "next start",
     "test:merge": "node --test ./scripts/assert-primitive-merge.mjs",
-    "test:merge:build": "next build && node --test ./scripts/assert-primitive-merge.mjs"
+    "test:merge:build": "next build --webpack && node --test ./scripts/assert-primitive-merge.mjs"
   },
   "dependencies": {
     "next": "^16.2.11",

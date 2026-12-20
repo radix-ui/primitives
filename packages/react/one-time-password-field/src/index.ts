@@ -4,7 +4,7 @@ export type {
   OneTimePasswordFieldInputProps,
   OneTimePasswordFieldHiddenInputProps,
   InputValidationType,
-} from './one-time-password-field';
+} from './one-time-password-field.js';
 export {
   OneTimePasswordField,
   OneTimePasswordFieldInput,
@@ -13,4 +13,4 @@ export {
   Root,
   Input,
   HiddenInput,
-} from './one-time-password-field';
+} from './one-time-password-field.js';

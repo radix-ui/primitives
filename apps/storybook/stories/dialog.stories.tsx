@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Dialog, DropdownMenu, HoverCard, Popover } from 'radix-ui';
+import { Dialog, DropdownMenu, HoverCard, Popover, Select } from 'radix-ui';
 import styles from './dialog.stories.module.css';
 import { ExternalOverlayTrigger } from './external-overlay';
 
@@ -517,6 +517,7 @@ export const Cypress = () => {
   const [animated, setAnimated] = React.useState(false);
   const [count, setCount] = React.useState(0);
   const [hasDestroyButton, setHasDestroyButton] = React.useState(true);
+  const [isHintVisible, setIsHintVisible] = React.useState(false);
 
   return (
     <>
@@ -542,6 +543,14 @@ export const Cypress = () => {
                 </button>
               </div>
             )}
+            <input
+              type="text"
+              aria-label="field with hint"
+              onFocus={() => setIsHintVisible(true)}
+              onBlur={() => setIsHintVisible(false)}
+            />
+            {isHintVisible && <p>hint</p>}
+            <input type="text" aria-label="next field" />
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
@@ -816,3 +825,306 @@ export const NestedLayersInModalDialog = () => {
     </Dialog.Root>
   );
 };
+
+const NESTED_LAYERS = ['popover', 'modal popover', 'dropdown menu', 'select'] as const;
+type NestedLayer = (typeof NESTED_LAYERS)[number];
+
+const nestedContentStyle: React.CSSProperties = {
+  background: 'white',
+  border: '1px solid #ccc',
+  borderRadius: 6,
+  boxShadow: '0 2px 10px rgb(0 0 0 / 0.12)',
+  padding: 8,
+};
+
+/**
+ * Verification for https://github.com/radix-ui/primitives/issues/4380,
+ * https://github.com/radix-ui/primitives/issues/4382 and
+ * https://github.com/radix-ui/primitives/issues/4383
+ *
+ * Opens a modal `Dialog` along with a nested layer, either in the same update or from an effect
+ * once the Dialog opens. The nested layer should stay open, receive focus and pointer input, and be
+ * exposed to assistive technology.
+ */
+export const NestedLayerOpeningWithDialog = () => {
+  const [dialogOpen, setDialogOpen] = React.useState(false);
+  const [nestedLayer, setNestedLayer] = React.useState<NestedLayer>('popover');
+  const [nestedOpen, setNestedOpen] = React.useState(false);
+  const [openNestedFromEffect, setOpenNestedFromEffect] = React.useState(false);
+
+  React.useEffect(() => {
+    if (dialogOpen && openNestedFromEffect) {
+      setNestedOpen(true);
+    }
+  }, [dialogOpen, openNestedFromEffect]);
+
+  function openWith(layer: NestedLayer, fromEffect: boolean) {
+    setNestedLayer(layer);
+    setOpenNestedFromEffect(fromEffect);
+    setDialogOpen(true);
+    if (!fromEffect) {
+      setNestedOpen(true);
+    }
+  }
+
+  return (
+    <>
+      {NESTED_LAYERS.map((layer) => (
+        <div key={layer} style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+          <button type="button" onClick={() => openWith(layer, false)}>
+            open dialog with {layer}
+          </button>
+          <button type="button" onClick={() => openWith(layer, true)}>
+            open dialog with {layer} from effect
+          </button>
+        </div>
+      ))}
+
+      <Dialog.Root
+        open={dialogOpen}
+        onOpenChange={(open) => {
+          setDialogOpen(open);
+          if (!open) {
+            setNestedOpen(false);
+          }
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className={styles.overlay} />
+          <Dialog.Content className={styles.contentDefault} data-testid="dialog-content">
+            <Dialog.Title>Settings</Dialog.Title>
+            <Dialog.Description>A dialog containing a {nestedLayer}.</Dialog.Description>
+            <Dialog.Close>close</Dialog.Close>
+
+            {nestedLayer === 'popover' || nestedLayer === 'modal popover' ? (
+              <Popover.Root
+                open={nestedOpen}
+                onOpenChange={setNestedOpen}
+                modal={nestedLayer === 'modal popover'}
+              >
+                <Popover.Trigger>more</Popover.Trigger>
+                <Popover.Portal>
+                  <Popover.Content
+                    data-testid="nested-content"
+                    sideOffset={5}
+                    style={nestedContentStyle}
+                  >
+                    <button type="button">first action</button>
+                    <button type="button">last action</button>
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+            ) : null}
+
+            {nestedLayer === 'dropdown menu' ? (
+              <DropdownMenu.Root open={nestedOpen} onOpenChange={setNestedOpen}>
+                <DropdownMenu.Trigger>more</DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content
+                    data-testid="nested-content"
+                    sideOffset={5}
+                    style={nestedContentStyle}
+                  >
+                    <DropdownMenu.Item>first item</DropdownMenu.Item>
+                    <DropdownMenu.Item>last item</DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            ) : null}
+
+            {nestedLayer === 'select' ? (
+              <Select.Root open={nestedOpen} onOpenChange={setNestedOpen} defaultValue="first">
+                <Select.Trigger aria-label="choose an option">
+                  <Select.Value />
+                </Select.Trigger>
+                <Select.Portal>
+                  <Select.Content data-testid="nested-content" style={nestedContentStyle}>
+                    <Select.Viewport>
+                      <Select.Item value="first">
+                        <Select.ItemText>first option</Select.ItemText>
+                      </Select.Item>
+                      <Select.Item value="last">
+                        <Select.ItemText>last option</Select.ItemText>
+                      </Select.Item>
+                    </Select.Viewport>
+                  </Select.Content>
+                </Select.Portal>
+              </Select.Root>
+            ) : null}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
+  );
+};
+
+// Verification for https://github.com/radix-ui/primitives/issues/4384
+export const NestedLayersInExternalContainer = () => {
+  const [portalHost, setPortalHost] = React.useState<HTMLElement | null>(null);
+
+  return (
+    <>
+      <Dialog.Root>
+        <Dialog.Trigger>open dialog</Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Overlay className={styles.overlay} />
+          <Dialog.Content className={styles.contentDefault} data-testid="dialog-content">
+            <Dialog.Title>Settings</Dialog.Title>
+            <Dialog.Description>A dialog containing a popover and a select.</Dialog.Description>
+            <Dialog.Close>close dialog</Dialog.Close>
+            <Popover.Root>
+              <Popover.Trigger>open popover</Popover.Trigger>
+              <Popover.Portal container={portalHost}>
+                <Popover.Content
+                  data-testid="popover-content"
+                  sideOffset={5}
+                  style={nestedContentStyle}
+                >
+                  More settings
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+            <Select.Root defaultValue="first">
+              <Select.Trigger aria-label="choose an option">
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Portal container={portalHost}>
+                <Select.Content
+                  data-testid="select-content"
+                  position="popper"
+                  style={nestedContentStyle}
+                >
+                  <Select.Viewport>
+                    <Select.Item value="first">
+                      <Select.ItemText>first option</Select.ItemText>
+                    </Select.Item>
+                    <Select.Item value="last">
+                      <Select.ItemText>last option</Select.ItemText>
+                    </Select.Item>
+                  </Select.Viewport>
+                </Select.Content>
+              </Select.Portal>
+            </Select.Root>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <div
+        ref={setPortalHost}
+        data-testid="portal-host"
+        style={{ position: 'relative', zIndex: 1 }}
+      >
+        <p data-testid="portal-host-content">other content in the portal host</p>
+      </div>
+    </>
+  );
+};
+
+// Verification for https://github.com/radix-ui/primitives/issues/4390
+export const NestedLayerInShadowRootContainer = () => {
+  const [portalHost, setPortalHost] = React.useState<HTMLElement | null>(null);
+  const [selectPortalHost, setSelectPortalHost] = React.useState<HTMLElement | null>(null);
+
+  const attachShadowRoot = React.useCallback((shadowHost: HTMLDivElement | null) => {
+    if (!shadowHost) {
+      return;
+    }
+    if (!shadowHost.shadowRoot) {
+      shadowHost.attachShadow({ mode: 'open' }).innerHTML = `
+        <p data-testid="shadow-content">Content inside the shadow root</p>
+        <div aria-live="polite" data-testid="shadow-live-region"></div>
+        <div data-testid="shadow-portal-host"></div>
+        <div data-testid="shadow-select-portal-host"></div>
+      `;
+    }
+    const shadowRoot = shadowHost.shadowRoot!;
+    setPortalHost(shadowRoot.querySelector<HTMLElement>('[data-testid="shadow-portal-host"]'));
+    setSelectPortalHost(
+      shadowRoot.querySelector<HTMLElement>('[data-testid="shadow-select-portal-host"]'),
+    );
+  }, []);
+
+  return (
+    <>
+      <Dialog.Root>
+        <Dialog.Trigger>open dialog</Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Overlay className={styles.overlay} />
+          <Dialog.Content className={styles.contentDefault} data-testid="dialog-content">
+            <Dialog.Title>Settings</Dialog.Title>
+            <Dialog.Description>A dialog containing a popover.</Dialog.Description>
+            <Dialog.Close>close dialog</Dialog.Close>
+            <Popover.Root>
+              <Popover.Trigger>open popover</Popover.Trigger>
+              <Popover.Portal container={portalHost}>
+                <Popover.Content
+                  data-testid="popover-content"
+                  sideOffset={5}
+                  style={nestedContentStyle}
+                >
+                  More settings
+                  <Select.Root defaultValue="first">
+                    <Select.Trigger aria-label="choose an option">
+                      <Select.Value />
+                    </Select.Trigger>
+                    <Select.Portal container={selectPortalHost}>
+                      <Select.Content
+                        data-testid="select-content"
+                        position="popper"
+                        style={nestedContentStyle}
+                      >
+                        <Select.Viewport>
+                          <Select.Item value="first">
+                            <Select.ItemText>first option</Select.ItemText>
+                          </Select.Item>
+                          <Select.Item value="last">
+                            <Select.ItemText>last option</Select.ItemText>
+                          </Select.Item>
+                        </Select.Viewport>
+                      </Select.Content>
+                    </Select.Portal>
+                  </Select.Root>
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <div
+        ref={attachShadowRoot}
+        data-testid="shadow-host"
+        style={{ position: 'relative', zIndex: 1 }}
+      />
+    </>
+  );
+};
+
+// Verification for https://github.com/radix-ui/primitives/issues/4385
+export const InsideFormWithShadowingControls = () => (
+  <>
+    <form>
+      <input name="children" aria-label="children" />
+      <input name="firstElementChild" aria-label="firstElementChild" />
+      <input name="nextElementSibling" aria-label="nextElementSibling" />
+      <input name="localName" aria-label="localName" />
+      <div aria-live="polite" data-testid="live-region" />
+      <Dialog.Root>
+        <Dialog.Trigger>open</Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Overlay className={styles.overlay} />
+          <Dialog.Content className={styles.contentDefault} data-testid="dialog-content">
+            <Dialog.Title>Confirm</Dialog.Title>
+            <Dialog.Description>Content outside the dialog should be hidden.</Dialog.Description>
+            <Dialog.Close>close</Dialog.Close>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </form>
+    {/* `parentNode` and `getAttribute` are left out since Playwright relies on
+    them and breaks. They are covered by the unit tests instead. */}
+    <div data-testid="outside-content">outside content</div>
+    <form>
+      <input name="setAttribute" aria-label="setAttribute" />
+      <input name="removeAttribute" aria-label="removeAttribute" />
+    </form>
+  </>
+);

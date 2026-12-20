@@ -21,7 +21,7 @@ export {
   Indicator,
   Content,
   Viewport,
-} from './navigation-menu';
+} from './navigation-menu.js';
 export type {
   NavigationMenuProps,
   NavigationMenuSubProps,
@@ -32,4 +32,4 @@ export type {
   NavigationMenuIndicatorProps,
   NavigationMenuContentProps,
   NavigationMenuViewportProps,
-} from './navigation-menu';
+} from './navigation-menu.js';

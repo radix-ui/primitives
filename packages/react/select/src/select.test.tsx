@@ -4,6 +4,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
+import {
+  unstable_PortalRegistryProvider as PortalRegistryProvider,
+  unstable_usePortalRegistry as usePortalRegistry,
+  type unstable_PortalRegistry as PortalRegistry,
+} from '@radix-ui/react-portal';
 import * as Select from './select';
 
 const PLACEHOLDER_TEXT = 'Pick one';
@@ -72,6 +77,25 @@ describe('aria-controls', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(trigger).toHaveAttribute('aria-controls', content.id);
     expect(document.getElementById(content.id)).toBe(content);
+  });
+});
+
+describe('given a closed Select with popper positioning', () => {
+  afterEach(cleanup);
+
+  it('positions the content against the trigger once it opens', async () => {
+    const { rerender } = render(<SelectTest open={false} />);
+    await act(async () => {});
+    const getBoundingClientRect = vi.spyOn(
+      screen.getByRole('combobox', { name: 'Choice' }),
+      'getBoundingClientRect',
+    );
+
+    rerender(<SelectTest open />);
+    await act(async () => {});
+
+    expect(screen.getByRole('listbox')).toBeVisible();
+    expect(getBoundingClientRect).toHaveBeenCalled();
   });
 });
 
@@ -233,6 +257,33 @@ describe('given all select items are disabled', () => {
     await waitFor(() => {
       expect(content.parentElement?.style.minWidth).not.toBe('');
     });
+  });
+});
+
+describe('given `collisionStrategy` with item-aligned positioning', () => {
+  afterEach(cleanup);
+
+  it('does not render the Popper-only prop onto the content element', async () => {
+    render(
+      <Select.Root defaultOpen>
+        <Select.Trigger aria-label="Choice">
+          <Select.Value placeholder="Pick one" />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content position="item-aligned" collisionStrategy="shift">
+            <Select.Viewport>
+              <Select.Item value="a">
+                <Select.ItemText>Option A</Select.ItemText>
+              </Select.Item>
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+
+    const content = await waitFor(() => screen.getByRole('listbox'));
+    expect(content).not.toHaveAttribute('collisionstrategy');
+    expect(content).not.toHaveAttribute('collisionStrategy');
   });
 });
 
@@ -668,6 +719,129 @@ describe('Select.Icon', () => {
 
     fireEvent.click(icon);
     expect(onClick).toHaveBeenCalled();
+  });
+});
+
+describe('given a Select containing a nested Select rendered into another document', () => {
+  afterEach(cleanupModal);
+
+  it('does not warn about the nested Select', async () => {
+    const consoleErrorMock = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+    // jsdom does not implement `scrollIntoView` on the iframe's window either
+    const iframeWindow = iframe.contentWindow as Window & typeof globalThis;
+    iframeWindow.Element.prototype.scrollIntoView = () => {};
+
+    const { unmount } = render(
+      <Select.Root defaultOpen defaultValue="apple">
+        <Select.Trigger aria-label="Choice">
+          <Select.Value />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content position="popper">
+            <Select.Viewport>
+              <Select.Item value="apple">
+                <Select.ItemText>Apple</Select.ItemText>
+              </Select.Item>
+            </Select.Viewport>
+            <Select.Root open defaultValue="banana">
+              <Select.Trigger aria-label="Nested choice">
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Portal container={iframeBody}>
+                <Select.Content position="popper" data-testid="nested-content">
+                  <Select.Viewport>
+                    <Select.Item value="banana">
+                      <Select.ItemText>Banana</Select.ItemText>
+                    </Select.Item>
+                  </Select.Viewport>
+                </Select.Content>
+              </Select.Portal>
+            </Select.Root>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+    await act(async () => {});
+
+    expect(iframeBody.querySelector('[data-testid="nested-content"]')).not.toBeNull();
+    expect(consoleErrorMock).not.toHaveBeenCalledWith(
+      'aria-hidden',
+      expect.anything(),
+      'in not contained inside',
+      expect.anything(),
+      '. Doing nothing',
+    );
+
+    unmount();
+
+    consoleErrorMock.mockRestore();
+    iframe.remove();
+  });
+});
+
+describe('given a Select with a ref on its content', () => {
+  afterEach(cleanupModal);
+
+  it('clears the ref once it closes', async () => {
+    const ref = React.createRef<HTMLDivElement>();
+
+    function Test({ open }: { open: boolean }) {
+      return (
+        <Select.Root open={open}>
+          <Select.Trigger aria-label="Choice">
+            <Select.Value placeholder={PLACEHOLDER_TEXT} />
+          </Select.Trigger>
+          <Select.Portal>
+            <Select.Content position="popper" ref={ref}>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>
+      );
+    }
+
+    const { rerender } = render(<Test open />);
+    await act(async () => {});
+    expect(ref.current).toBe(screen.getByRole('listbox'));
+
+    rerender(<Test open={false} />);
+    await act(async () => {});
+
+    expect(ref.current).toBeNull();
+  });
+});
+
+describe('given a Select inside a portal registry', () => {
+  afterEach(cleanupModal);
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4384
+  it('unregisters its content once it closes', async () => {
+    let registry: PortalRegistry | undefined;
+
+    function Layer({ open }: { open: boolean }) {
+      registry = usePortalRegistry();
+      return (
+        <PortalRegistryProvider registry={registry}>
+          <SelectTest open={open} />
+        </PortalRegistryProvider>
+      );
+    }
+
+    const { rerender } = render(<Layer open />);
+    await act(async () => {});
+    expect([...registry!.elements]).toEqual([screen.getByRole('listbox')]);
+
+    rerender(<Layer open={false} />);
+    await act(async () => {});
+
+    expect([...registry!.elements]).toEqual([]);
   });
 });
 
@@ -2094,3 +2268,35 @@ function cleanupModal() {
   // restores it on close.
   document.body.style.pointerEvents = '';
 }
+
+describe('disabling an open select', () => {
+  afterEach(cleanup);
+
+  it.each([false, true])('disables options with controlled open = %s', async (controlledOpen) => {
+    const onValueChange = vi.fn();
+    const openProps = controlledOpen ? { open: true } : { defaultOpen: true };
+    const { rerender } = render(
+      <SelectTest {...openProps} defaultValue="apple" onValueChange={onValueChange} />,
+    );
+    const banana = await waitFor(() =>
+      screen.getByRole('option', { name: 'Banana', hidden: true }),
+    );
+
+    rerender(
+      <SelectTest {...openProps} defaultValue="apple" disabled onValueChange={onValueChange} />,
+    );
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(banana).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(banana);
+    fireEvent.pointerDown(banana, { pointerType: 'mouse' });
+    fireEvent.pointerUp(banana, { pointerType: 'mouse' });
+    fireEvent.keyDown(banana, { key: 'Enter' });
+    expect(onValueChange).not.toHaveBeenCalled();
+
+    rerender(<SelectTest {...openProps} defaultValue="apple" onValueChange={onValueChange} />);
+    expect(banana).not.toHaveAttribute('aria-disabled');
+    fireEvent.pointerDown(banana, { pointerType: 'mouse' });
+    fireEvent.pointerUp(banana, { pointerType: 'mouse' });
+    expect(onValueChange).toHaveBeenCalledWith('banana');
+  });
+});

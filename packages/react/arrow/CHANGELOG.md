@@ -1,5 +1,22 @@
 # @radix-ui/react-arrow
 
+## 1.1.21
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.4`
+
+## 1.1.20
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-primitive@2.2.3`
+
+## 1.1.19
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.2`
+
+## 1.1.18
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.1`
+
 ## 1.1.17
 
 - Updated dependencies: `@radix-ui/react-primitive@2.2.0`

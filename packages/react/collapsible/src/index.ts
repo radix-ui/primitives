@@ -9,9 +9,9 @@ export {
   Root,
   Trigger,
   Content,
-} from './collapsible';
+} from './collapsible.js';
 export type {
   CollapsibleProps,
   CollapsibleTriggerProps,
   CollapsibleContentProps,
-} from './collapsible';
+} from './collapsible.js';

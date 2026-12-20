@@ -7,9 +7,9 @@ export {
   //
   Root,
   Item,
-} from './toggle-group';
+} from './toggle-group.js';
 export type {
   ToggleGroupSingleProps,
   ToggleGroupMultipleProps,
   ToggleGroupItemProps,
-} from './toggle-group';
+} from './toggle-group.js';
