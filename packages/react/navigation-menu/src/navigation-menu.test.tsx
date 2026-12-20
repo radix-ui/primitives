@@ -1277,6 +1277,7 @@ describe('NavigationMenu.Indicator', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('spreads props it does not consume onto the element it renders', async () => {
@@ -2234,6 +2235,418 @@ describe('NavigationMenu.Indicator', () => {
     expect(restoredIndicator.style.transform).toBe('translateX(120px)');
     expect(screen.getByTestId('stateful-marker')).toHaveTextContent('1');
     expect(childMountCount).toBe(1);
+  });
+
+  it('hides a forceMount asChild indicator even when the child sets inline visibility and minWidth, and restores styles when unclipped', async () => {
+    const indicatorRef = React.createRef<HTMLDivElement>();
+    const childRef = React.createRef<HTMLDivElement>();
+    let childMountCount = 0;
+
+    function StatefulMarker() {
+      const [count, setCount] = React.useState(0);
+      React.useEffect(() => {
+        childMountCount += 1;
+      }, []);
+      return (
+        <button type="button" data-testid="stateful-marker" onClick={() => setCount((c) => c + 1)}>
+          {count}
+        </button>
+      );
+    }
+
+    render(
+      <NavigationMenu.Root defaultValue="products" activationMode="manual">
+        <NavigationMenu.List data-testid="list">
+          <NavigationMenu.Item value="overview">
+            <NavigationMenu.Trigger>Overview</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <div data-testid="scroller" style={{ overflowX: 'auto' }}>
+            <NavigationMenu.Item value="products">
+              <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+            <NavigationMenu.Item value="company">
+              <NavigationMenu.Trigger>Company</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+          </div>
+          <NavigationMenu.Indicator forceMount asChild ref={indicatorRef} data-testid="indicator">
+            <div
+              ref={childRef}
+              style={{ visibility: 'visible', pointerEvents: 'auto', minWidth: 24 }}
+            >
+              <StatefulMarker />
+            </div>
+          </NavigationMenu.Indicator>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const scroller = screen.getByTestId('scroller');
+    const products = screen.getByText('Products');
+
+    Object.defineProperties(scroller, {
+      offsetLeft: { configurable: true, value: 120 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 260 },
+      scrollWidth: { configurable: true, value: 420 },
+      scrollLeft: { configurable: true, writable: true, value: 0 },
+    });
+    Object.defineProperties(products, {
+      offsetLeft: { configurable: true, value: 120 },
+      offsetWidth: { configurable: true, value: 132 },
+    });
+
+    const initialIndicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicatorRef.current).toBe(initialIndicator);
+    expect(childRef.current).toBe(initialIndicator);
+    expect(initialIndicator.style.visibility).toBe('visible');
+    expect(initialIndicator.style.pointerEvents).toBe('auto');
+    expect(initialIndicator.style.minWidth).toBe('24px');
+    expect(initialIndicator.style.width).toBe('132px');
+    expect(initialIndicator.style.transform).toBe('translateX(120px)');
+    expect(childMountCount).toBe(1);
+
+    fireEvent.click(screen.getByTestId('stateful-marker'));
+    expect(screen.getByTestId('stateful-marker')).toHaveTextContent('1');
+
+    // Fully clipped: child's inline visibility/pointerEvents must not override the hidden state.
+    scroller.scrollLeft = 143;
+    fireEvent.scroll(scroller);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('indicator').style.visibility).toBe('hidden');
+    });
+    const clippedIndicator = screen.getByTestId('indicator');
+    expect(clippedIndicator).toBe(initialIndicator);
+    expect(indicatorRef.current).toBe(initialIndicator);
+    expect(childRef.current).toBe(initialIndicator);
+    expect(clippedIndicator.style.pointerEvents).toBe('none');
+    expect(clippedIndicator.style.width).toBe('0px');
+    expect(clippedIndicator.style.minWidth).toBe('24px');
+    expect(screen.getByTestId('stateful-marker')).toHaveTextContent('1');
+    expect(childMountCount).toBe(1);
+
+    // Scrolled back into view: original child inline styles are restored.
+    scroller.scrollLeft = 0;
+    fireEvent.scroll(scroller);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('indicator').style.visibility).toBe('visible');
+    });
+    const restoredIndicator = screen.getByTestId('indicator');
+    expect(restoredIndicator).toBe(initialIndicator);
+    expect(indicatorRef.current).toBe(initialIndicator);
+    expect(childRef.current).toBe(initialIndicator);
+    expect(restoredIndicator.style.pointerEvents).toBe('auto');
+    expect(restoredIndicator.style.minWidth).toBe('24px');
+    expect(restoredIndicator.style.width).toBe('132px');
+    expect(restoredIndicator.style.transform).toBe('translateX(120px)');
+    expect(screen.getByTestId('stateful-marker')).toHaveTextContent('1');
+    expect(childMountCount).toBe(1);
+  });
+
+  it('tracks dynamic child inline style updates while a forceMount asChild indicator is clipped', async () => {
+    const CustomIndicator = React.forwardRef<
+      HTMLDivElement,
+      React.ComponentPropsWithoutRef<'div'> & {
+        childVisibility?: React.CSSProperties['visibility'];
+      }
+    >(({ childVisibility, style, ...props }, ref) => (
+      <div ref={ref} {...props} style={{ ...style, visibility: childVisibility, minWidth: 24 }} />
+    ));
+
+    function Harness({ childVisibility }: { childVisibility?: React.CSSProperties['visibility'] }) {
+      return (
+        <NavigationMenu.Root defaultValue="products" activationMode="manual">
+          <NavigationMenu.List data-testid="list">
+            <NavigationMenu.Item value="overview">
+              <NavigationMenu.Trigger>Overview</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+            <div data-testid="scroller" style={{ overflowX: 'auto' }}>
+              <NavigationMenu.Item value="products">
+                <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+              </NavigationMenu.Item>
+              <NavigationMenu.Item value="company">
+                <NavigationMenu.Trigger>Company</NavigationMenu.Trigger>
+              </NavigationMenu.Item>
+            </div>
+            <NavigationMenu.Indicator forceMount asChild data-testid="indicator">
+              <CustomIndicator childVisibility={childVisibility} />
+            </NavigationMenu.Indicator>
+          </NavigationMenu.List>
+        </NavigationMenu.Root>
+      );
+    }
+
+    const { rerender } = render(<Harness childVisibility="visible" />);
+
+    const scroller = screen.getByTestId('scroller');
+    const products = screen.getByText('Products');
+
+    Object.defineProperties(scroller, {
+      offsetLeft: { configurable: true, value: 120 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 260 },
+      scrollWidth: { configurable: true, value: 420 },
+      scrollLeft: { configurable: true, writable: true, value: 0 },
+    });
+    Object.defineProperties(products, {
+      offsetLeft: { configurable: true, value: 120 },
+      offsetWidth: { configurable: true, value: 132 },
+    });
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.visibility).toBe('visible');
+
+    // Clip fully.
+    scroller.scrollLeft = 143;
+    fireEvent.scroll(scroller);
+    await waitFor(() => {
+      expect(indicator.style.visibility).toBe('hidden');
+    });
+
+    // While clipped, remove child's inline visibility prop: must stay hidden now,
+    // and restore to '' (not stale 'visible') when scrolled back into view.
+    rerender(<Harness childVisibility={undefined} />);
+    expect(indicator.style.visibility).toBe('hidden');
+
+    scroller.scrollLeft = 0;
+    fireEvent.scroll(scroller);
+    await waitFor(() => {
+      expect(indicator.style.visibility).toBe('');
+    });
+
+    // Clip again while child has no inline visibility, then add visibility: 'visible' while clipped.
+    scroller.scrollLeft = 143;
+    fireEvent.scroll(scroller);
+    await waitFor(() => {
+      expect(indicator.style.visibility).toBe('hidden');
+    });
+
+    rerender(<Harness childVisibility="visible" />);
+    expect(indicator.style.visibility).toBe('hidden');
+
+    scroller.scrollLeft = 0;
+    fireEvent.scroll(scroller);
+    await waitFor(() => {
+      expect(indicator.style.visibility).toBe('visible');
+    });
+  });
+
+  it('hides a forceMount asChild indicator immediately when activated while already clipped', async () => {
+    render(
+      <NavigationMenu.Root activationMode="manual">
+        <NavigationMenu.List data-testid="list">
+          <div data-testid="scroller" style={{ overflowX: 'auto' }}>
+            <NavigationMenu.Item value="products">
+              <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+          </div>
+          <NavigationMenu.Indicator forceMount asChild data-testid="indicator">
+            <div style={{ visibility: 'visible', minWidth: 24 }} />
+          </NavigationMenu.Indicator>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const scroller = screen.getByTestId('scroller');
+    const products = screen.getByText('Products');
+
+    Object.defineProperties(scroller, {
+      offsetLeft: { configurable: true, value: 120 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 260 },
+      scrollWidth: { configurable: true, value: 420 },
+      scrollLeft: { configurable: true, writable: true, value: 143 },
+    });
+    Object.defineProperties(products, {
+      offsetLeft: { configurable: true, value: 120 },
+      offsetWidth: { configurable: true, value: 132 },
+    });
+
+    fireEvent.click(products);
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.visibility).toBe('hidden');
+    expect(indicator.style.pointerEvents).toBe('none');
+
+    scroller.scrollLeft = 0;
+    fireEvent.scroll(scroller);
+
+    await waitFor(() => {
+      expect(indicator.style.visibility).toBe('visible');
+    });
+    expect(indicator.style.pointerEvents).toBe('');
+  });
+
+  it('avoids calling getComputedStyle during simple horizontal scroll events', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="two">
+        <NavigationMenu.List data-testid="list" style={{ overflowX: 'auto' }}>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>Trigger One</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Item value="two" data-testid="item-two">
+            <NavigationMenu.Trigger>Trigger Two</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const list = screen.getByTestId('list');
+    const itemTwo = screen.getByTestId('item-two');
+    const triggerTwo = screen.getByText('Trigger Two');
+
+    // Provide realistic layout metrics on both the list and item so neither is
+    // skipped for having zero layout dimensions in jsdom.
+    Object.defineProperties(list, {
+      offsetLeft: { configurable: true, value: 0 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 300 },
+      scrollWidth: { configurable: true, value: 600 },
+      scrollLeft: { configurable: true, writable: true, value: 0 },
+    });
+    Object.defineProperties(itemTwo, {
+      offsetLeft: { configurable: true, value: 120 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 120 },
+      scrollWidth: { configurable: true, value: 120 },
+    });
+    Object.defineProperties(triggerTwo, {
+      offsetLeft: { configurable: true, value: 120 },
+      offsetWidth: { configurable: true, value: 120 },
+    });
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.width).toBe('120px');
+    expect(indicator.style.transform).toBe('translateX(120px)');
+
+    const getComputedStyleSpy = vi.spyOn(window, 'getComputedStyle');
+
+    // Unclipped scroll
+    list.scrollLeft = 40;
+    fireEvent.scroll(list);
+    expect(screen.getByTestId('indicator').style.width).toBe('120px');
+    expect(screen.getByTestId('indicator').style.transform).toBe('translateX(80px)');
+
+    // Partially clipped on the left edge
+    list.scrollLeft = 180;
+    fireEvent.scroll(list);
+    expect(screen.getByTestId('indicator').style.width).toBe('60px');
+    expect(screen.getByTestId('indicator').style.transform).toBe('translateX(0px)');
+
+    // Zero getComputedStyle calls across scroll events while mounted.
+    expect(getComputedStyleSpy).not.toHaveBeenCalled();
+
+    // Fully clipped
+    list.scrollLeft = 260;
+    fireEvent.scroll(list);
+    expect(screen.queryByTestId('indicator')).not.toBeInTheDocument();
+
+    // Scrolled back into view (including scrollLeft = 0)
+    list.scrollLeft = 0;
+    fireEvent.scroll(list);
+    expect(screen.getByTestId('indicator').style.width).toBe('120px');
+    expect(screen.getByTestId('indicator').style.transform).toBe('translateX(120px)');
+
+    // Only the remount after unhiding may call Presence's getComputedStyle(indicator),
+    // never getComputedStyle on scroll ancestors (list/item).
+    const ancestorStyleCalls = getComputedStyleSpy.mock.calls.filter(
+      ([element]) => element === list || element === itemTwo,
+    );
+    expect(ancestorStyleCalls).toHaveLength(0);
+  });
+
+  it('still clips overflow: hidden ancestors when scrollLeft is 0', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="two">
+        <NavigationMenu.List data-testid="list" style={{ overflowX: 'hidden' }}>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>Trigger One</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Item value="two" data-testid="item-two">
+            <NavigationMenu.Trigger>Trigger Two</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+          <NavigationMenu.Indicator data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const list = screen.getByTestId('list');
+    const itemTwo = screen.getByTestId('item-two');
+    const triggerTwo = screen.getByText('Trigger Two');
+
+    Object.defineProperties(list, {
+      offsetLeft: { configurable: true, value: 0 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 180 },
+      scrollWidth: { configurable: true, value: 300 },
+      scrollLeft: { configurable: true, writable: true, value: 0 },
+    });
+    Object.defineProperties(itemTwo, {
+      offsetLeft: { configurable: true, value: 120 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 120 },
+      scrollWidth: { configurable: true, value: 120 },
+    });
+    Object.defineProperties(triggerTwo, {
+      offsetLeft: { configurable: true, value: 120 },
+      offsetWidth: { configurable: true, value: 120 },
+    });
+
+    // Trigger Two occupies [120, 240] inside overflow: hidden [0, 180] => clamped to [120, 180] (60px).
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.width).toBe('60px');
+    expect(indicator.style.transform).toBe('translateX(120px)');
+  });
+
+  it('preserves and restores forceMount asChild inline styles cleanly under StrictMode', async () => {
+    render(
+      <React.StrictMode>
+        <NavigationMenu.Root activationMode="manual">
+          <NavigationMenu.List data-testid="list">
+            <div data-testid="scroller" style={{ overflowX: 'auto' }}>
+              <NavigationMenu.Item value="products">
+                <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+              </NavigationMenu.Item>
+            </div>
+            <NavigationMenu.Indicator forceMount asChild data-testid="indicator">
+              <div style={{ visibility: 'visible', pointerEvents: 'auto', minWidth: 24 }} />
+            </NavigationMenu.Indicator>
+          </NavigationMenu.List>
+        </NavigationMenu.Root>
+      </React.StrictMode>,
+    );
+
+    const scroller = screen.getByTestId('scroller');
+    const products = screen.getByText('Products');
+
+    Object.defineProperties(scroller, {
+      offsetLeft: { configurable: true, value: 120 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 260 },
+      scrollWidth: { configurable: true, value: 420 },
+      scrollLeft: { configurable: true, writable: true, value: 143 },
+    });
+    Object.defineProperties(products, {
+      offsetLeft: { configurable: true, value: 120 },
+      offsetWidth: { configurable: true, value: 132 },
+    });
+
+    fireEvent.click(products);
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.visibility).toBe('hidden');
+    expect(indicator.style.pointerEvents).toBe('none');
+
+    scroller.scrollLeft = 0;
+    fireEvent.scroll(scroller);
+
+    await waitFor(() => {
+      expect(indicator.style.visibility).toBe('visible');
+    });
+    expect(indicator.style.pointerEvents).toBe('auto');
+    expect(indicator.style.minWidth).toBe('24px');
   });
 });
 

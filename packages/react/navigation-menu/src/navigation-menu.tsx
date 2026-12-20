@@ -787,6 +787,17 @@ interface NavigationMenuIndicatorImplProps extends PrimitiveDivProps {
   forceMount?: true | undefined;
 }
 
+type IndicatorHiddenStyleProperty = {
+  value: string;
+  priority: string;
+};
+
+type IndicatorHiddenStyleBackup = {
+  node: NavigationMenuIndicatorImplElement;
+  visibility: IndicatorHiddenStyleProperty;
+  pointerEvents: IndicatorHiddenStyleProperty;
+};
+
 const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   NavigationMenuIndicatorImplElement,
   NavigationMenuIndicatorImplProps
@@ -797,6 +808,9 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   const { __scopeNavigationMenu, forceMount, ...indicatorProps } = props;
   const context = useNavigationMenuContext(INDICATOR_NAME, __scopeNavigationMenu);
   const getItems = useCollection(__scopeNavigationMenu);
+  const indicatorRef = React.useRef<NavigationMenuIndicatorImplElement>(null);
+  const composedRefs = useComposedRefs(forwardedRef, indicatorRef);
+  const hiddenStyleBackupRef = React.useRef<IndicatorHiddenStyleBackup | null>(null);
   const [activeTrigger, setActiveTrigger] = React.useState<NavigationMenuTriggerElement | null>(
     null,
   );
@@ -807,6 +821,7 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   } | null>(null);
   const isHorizontal = context.orientation === Orientation.Horizontal;
   const isVisible = Boolean(context.value);
+  const isHidden = Boolean(position?.hidden && forceMount);
 
   React.useEffect(() => {
     const items = getItems();
@@ -878,6 +893,57 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
     };
   }, [context.indicatorTrack, activeTrigger, handlePositionChange]);
 
+  // Apply and restore hidden inline styles on the committed DOM node so `asChild`
+  // children (whose inline `style` props `Slot` merges after the indicator's own
+  // styles) cannot override `visibility: hidden` or `pointer-events: none` while
+  // the indicator is fully clipped.
+  useLayoutEffect(() => {
+    const node = indicatorRef.current;
+    const backup = hiddenStyleBackupRef.current;
+
+    if (backup && (backup.node !== node || !isHidden)) {
+      restoreIndicatorHiddenStyle(backup);
+      hiddenStyleBackupRef.current = null;
+    }
+
+    if (isHidden && node) {
+      if (!hiddenStyleBackupRef.current) {
+        hiddenStyleBackupRef.current = {
+          node,
+          visibility: readInlineStyleProperty(node, 'visibility'),
+          pointerEvents: readInlineStyleProperty(node, 'pointer-events'),
+        };
+      } else {
+        if (node.style.getPropertyValue('visibility') !== 'hidden') {
+          hiddenStyleBackupRef.current.visibility = readInlineStyleProperty(node, 'visibility');
+        }
+        if (node.style.getPropertyValue('pointer-events') !== 'none') {
+          hiddenStyleBackupRef.current.pointerEvents = readInlineStyleProperty(
+            node,
+            'pointer-events',
+          );
+        }
+      }
+
+      if (node.style.getPropertyValue('visibility') !== 'hidden') {
+        node.style.setProperty('visibility', 'hidden');
+      }
+      if (node.style.getPropertyValue('pointer-events') !== 'none') {
+        node.style.setProperty('pointer-events', 'none');
+      }
+    }
+  });
+
+  useLayoutEffect(() => {
+    return () => {
+      const backup = hiddenStyleBackupRef.current;
+      if (backup) {
+        restoreIndicatorHiddenStyle(backup);
+        hiddenStyleBackupRef.current = null;
+      }
+    };
+  }, []);
+
   // We need to wait for the indicator position to be available before rendering to
   // snap immediately into position rather than transitioning from initial
   if (!position || (position.hidden && !forceMount)) {
@@ -890,7 +956,7 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
       data-state={isVisible ? 'visible' : 'hidden'}
       data-orientation={context.orientation}
       {...indicatorProps}
-      ref={forwardedRef}
+      ref={composedRefs}
       style={{
         position: 'absolute',
         ...(isHorizontal
@@ -907,7 +973,6 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
               '--radix-navigation-menu-indicator-translate-y': `${position.offset}px`,
             }),
         ...indicatorProps.style,
-        ...(position.hidden ? { visibility: 'hidden', pointerEvents: 'none' } : undefined),
       }}
     />
   );
@@ -1426,6 +1491,38 @@ function removeFromTabOrder(candidates: HTMLElement[]) {
   };
 }
 
+function readInlineStyleProperty(
+  node: HTMLElement,
+  property: string,
+): IndicatorHiddenStyleProperty {
+  return {
+    value: node.style.getPropertyValue(property),
+    priority: node.style.getPropertyPriority(property),
+  };
+}
+
+function restoreInlineStyleProperty(
+  node: HTMLElement,
+  property: string,
+  expectedHiddenValue: string,
+  backup: IndicatorHiddenStyleProperty,
+) {
+  if (node.style.getPropertyValue(property) !== expectedHiddenValue) {
+    return;
+  }
+
+  if (backup.value) {
+    node.style.setProperty(property, backup.value, backup.priority);
+  } else {
+    node.style.removeProperty(property);
+  }
+}
+
+function restoreIndicatorHiddenStyle(backup: IndicatorHiddenStyleBackup) {
+  restoreInlineStyleProperty(backup.node, 'visibility', 'hidden', backup.visibility);
+  restoreInlineStyleProperty(backup.node, 'pointer-events', 'none', backup.pointerEvents);
+}
+
 const CLIPPING_OVERFLOW_VALUES = new Set(['auto', 'scroll', 'hidden', 'clip', 'overlay']);
 
 function getOffsetRelativeToTrack(
@@ -1484,37 +1581,49 @@ function getIndicatorPosition(
   // into the track, outside those ancestors' clips, so clamping/hiding
   // prevents it from rendering outside the visible scrollport (for example
   // under an inactive sibling next to a nested scroller).
-  const ownerWindow = trigger.ownerDocument.defaultView ?? window;
+  let ownerWindow: Window | null = null;
   let parent = trigger.parentElement;
   while (parent && parent !== indicatorTrack) {
-    const scrollOffset = isHorizontal ? parent.scrollLeft : parent.scrollTop;
-    const style = ownerWindow.getComputedStyle(parent);
-    const overflow = isHorizontal ? style.overflowX : style.overflowY;
-    const clipsAxis = CLIPPING_OVERFLOW_VALUES.has(overflow) || scrollOffset !== 0;
+    const clientSize = isHorizontal ? parent.clientWidth : parent.clientHeight;
+    const scrollSize = isHorizontal ? parent.scrollWidth : parent.scrollHeight;
 
-    if (clipsAxis) {
-      const clientSize = isHorizontal ? parent.clientWidth : parent.clientHeight;
-      const scrollSize = isHorizontal ? parent.scrollWidth : parent.scrollHeight;
+    // Skip when layout dimensions are unavailable (e.g. non-layout environments like jsdom).
+    if (clientSize > 0 || scrollSize > 0) {
+      const clipStart =
+        getOffsetRelativeToTrack(parent, indicatorTrack, isHorizontal) +
+        (isHorizontal ? parent.clientLeft : parent.clientTop);
+      const clipEnd = clipStart + clientSize;
 
-      // Skip when layout dimensions are unavailable (e.g. non-layout environments like jsdom).
-      if (clientSize > 0 || scrollSize > 0) {
-        const clipStart =
-          getOffsetRelativeToTrack(parent, indicatorTrack, isHorizontal) +
-          (isHorizontal ? parent.clientLeft : parent.clientTop);
-        const clipEnd = clipStart + clientSize;
-        const clippedStart = Math.max(start, clipStart);
-        const clippedEnd = Math.min(end, clipEnd);
+      // Only check overflow style when the indicator span actually extends
+      // outside this ancestor's inner bounds and the ancestor is not already scrolled.
+      if (start < clipStart || end > clipEnd) {
+        const scrollOffset = isHorizontal ? parent.scrollLeft : parent.scrollTop;
+        let clipsAxis = scrollOffset !== 0;
 
-        if (clippedEnd < clippedStart || (end > start && clippedEnd === clippedStart)) {
-          return {
-            size: 0,
-            offset: Math.min(Math.max(start, clipStart), clipEnd),
-            hidden: true,
-          };
+        if (!clipsAxis) {
+          if (!ownerWindow) {
+            ownerWindow = trigger.ownerDocument.defaultView ?? window;
+          }
+          const style = ownerWindow.getComputedStyle(parent);
+          const overflow = isHorizontal ? style.overflowX : style.overflowY;
+          clipsAxis = CLIPPING_OVERFLOW_VALUES.has(overflow);
         }
 
-        start = clippedStart;
-        end = clippedEnd;
+        if (clipsAxis) {
+          const clippedStart = Math.max(start, clipStart);
+          const clippedEnd = Math.min(end, clipEnd);
+
+          if (clippedEnd < clippedStart || (end > start && clippedEnd === clippedStart)) {
+            return {
+              size: 0,
+              offset: Math.min(Math.max(start, clipStart), clipEnd),
+              hidden: true,
+            };
+          }
+
+          start = clippedStart;
+          end = clippedEnd;
+        }
       }
     }
 
