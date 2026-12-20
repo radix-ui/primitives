@@ -16,6 +16,50 @@ function getThumbValues() {
 describe('Slider', () => {
   afterEach(cleanup);
 
+  it('omits slider values from form data while disabled', () => {
+    const Example = ({ disabled = false }: { disabled?: boolean }) => (
+      <form data-testid="form">
+        <Slider.Root name="price" defaultValue={[20, 80]} disabled={disabled}>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>
+      </form>
+    );
+    const { rerender } = render(<Example />);
+    const form = screen.getByTestId('form') as HTMLFormElement;
+    const getPrices = () => new FormData(form).getAll('price[]');
+
+    expect(getPrices()).toEqual(['20', '80']);
+
+    rerender(<Example disabled />);
+    expect(getPrices()).toEqual([]);
+
+    rerender(<Example />);
+    expect(getPrices()).toEqual(['20', '80']);
+  });
+
+  it('omits custom thumb names from an externally associated form while disabled', () => {
+    const Example = ({ disabled = false }: { disabled?: boolean }) => (
+      <>
+        <form id="slider-form" data-testid="form" />
+        <Slider.Root form="slider-form" defaultValue={[20, 80]} disabled={disabled}>
+          <Slider.Thumb name="minPrice" />
+          <Slider.Thumb name="maxPrice" />
+        </Slider.Root>
+      </>
+    );
+    const { rerender } = render(<Example disabled />);
+    const form = screen.getByTestId('form') as HTMLFormElement;
+
+    expect(Array.from(new FormData(form))).toEqual([]);
+
+    rerender(<Example />);
+    expect(Array.from(new FormData(form))).toEqual([
+      ['minPrice', '20'],
+      ['maxPrice', '80'],
+    ]);
+  });
+
   it('steps by a normal step value on arrow key press', async () => {
     const user = userEvent.setup();
 
