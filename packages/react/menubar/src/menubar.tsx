@@ -311,6 +311,17 @@ const MenubarContent = /* @__PURE__ */ React.forwardRef<MenubarContentElement, M
     const menuContext = useMenubarMenuContext(CONTENT_NAME, __scopeMenubar);
     const getItems = useCollection(__scopeMenubar);
     const hasInteractedOutsideRef = React.useRef(false);
+    const open = context.value === menuContext.value;
+
+    // Reopening while the content is still mounted (eg. during an exit
+    // animation) does not run `onCloseAutoFocus`, which is what resets
+    // this. Reset it on open so closing the reopened menu still returns
+    // focus to the trigger.
+    React.useEffect(() => {
+      if (open) {
+        hasInteractedOutsideRef.current = false;
+      }
+    }, [open]);
 
     return (
       <MenuPrimitive.Content
