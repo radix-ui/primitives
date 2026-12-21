@@ -87,6 +87,47 @@ describe('closing on window blur', () => {
   });
 });
 
+// Regression test for https://github.com/radix-ui/primitives/issues/4411
+describe('pointer grace timer', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    cleanup();
+  });
+
+  it('should clear the pointer grace timer when the sub trigger unmounts', () => {
+    vi.useFakeTimers();
+    const { unmount } = render(
+      <DropdownMenu.Root defaultOpen>
+        <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content>
+            <DropdownMenu.Sub defaultOpen>
+              <DropdownMenu.SubTrigger>{SUB_TRIGGER_TEXT}</DropdownMenu.SubTrigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.SubContent>
+                  <DropdownMenu.Item>{SUB_ITEM_TEXT}</DropdownMenu.Item>
+                </DropdownMenu.SubContent>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Sub>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>,
+    );
+
+    const setTimeoutSpy = vi.spyOn(window, 'setTimeout');
+    const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout');
+
+    fireEvent.pointerLeave(screen.getByText(SUB_TRIGGER_TEXT), { pointerType: 'mouse' });
+    expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 300);
+    const pointerGraceTimer = setTimeoutSpy.mock.results.at(-1)?.value;
+
+    unmount();
+
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(pointerGraceTimer);
+  });
+});
+
 // Regression tests for https://github.com/radix-ui/primitives/issues/3232
 describe('keys from focusable descendants', () => {
   afterEach(cleanup);
