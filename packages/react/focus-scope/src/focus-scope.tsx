@@ -7,8 +7,6 @@ const AUTOFOCUS_ON_MOUNT = 'focusScope.autoFocusOnMount';
 const AUTOFOCUS_ON_UNMOUNT = 'focusScope.autoFocusOnUnmount';
 const EVENT_OPTIONS = { bubbles: false, cancelable: true };
 
-type FocusableTarget = HTMLElement | { focus(): void };
-
 /**
  * Lets a scope nested in another one's React tree wait for its parent to mount
  * before mounting itself. Effects run from the inside out, so when both mount
@@ -541,14 +539,11 @@ function focusFirst(candidates: HTMLElement[], { select = false } = {}) {
  * Returns the shadow root the node is rendered in, or its document otherwise.
  */
 function getRootNode(node: Node): Document | ShadowRoot {
-  const ownerDocument = node.ownerDocument ?? document;
-  // A form control named `getRootNode` shadows the method on its form, so we
-  // borrow it from the document, which also keeps it from the node's realm
-  const rootNode = ownerDocument.getRootNode.call(node);
+  const rootNode = node.getRootNode();
   if (rootNode.nodeType === rootNode.DOCUMENT_FRAGMENT_NODE && 'host' in rootNode) {
     return rootNode as ShadowRoot;
   }
-  return ownerDocument;
+  return node.ownerDocument ?? document;
 }
 
 /**
@@ -558,6 +553,8 @@ function getRootNode(node: Node): Document | ShadowRoot {
  * fall back to the document when focus is outside of that shadow root.
  */
 function getActiveElement(node: Node) {
+  // Prefer the node's own document over the global one: they can differ for nodes in
+  // another realm, and the global may no longer exist when this runs from the unmount timer.
   const ownerDocument = node.ownerDocument ?? document;
   const activeElement = getRootNode(node).activeElement ?? ownerDocument.activeElement;
   return activeElement as HTMLElement | null;
@@ -645,19 +642,13 @@ function isHidden(node: HTMLElement, { upTo }: { upTo?: HTMLElement | undefined 
   return false;
 }
 
-function isSelectableInput(element: FocusableTarget): element is HTMLInputElement {
-  return (
-    (element as HTMLElement).tagName === 'INPUT' &&
-    typeof (element as HTMLInputElement).select === 'function'
-  );
+function isSelectableInput(element: HTMLElement): element is HTMLInputElement {
+  return element.tagName === 'INPUT' && typeof (element as HTMLInputElement).select === 'function';
 }
 
-function focus(element?: FocusableTarget | null, { select = false, preventScroll = true } = {}) {
+function focus(element?: HTMLElement | null, { select = false, preventScroll = true } = {}) {
   // only focus if that element is focusable
   if (element && element.focus) {
-    // Prefer the element's own document over the global one: they can differ for elements in
-    // another realm, and the global may no longer exist when this runs from the unmount timer.
-    const ownerDocument = (element as Partial<HTMLElement>).ownerDocument ?? document;
     const previouslyFocusedElement = getActiveElement(element);
     // Avoid scrolling during automatic focus changes, but let Tab reveal its target.
     element.focus({ preventScroll });

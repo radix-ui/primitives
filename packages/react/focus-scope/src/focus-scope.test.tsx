@@ -813,44 +813,6 @@ describe('FocusScope', () => {
       await waitFor(() => expect(shadowRoot.activeElement).toBe(nameInput));
     });
   });
-
-  describe('given a trapped FocusScope on a form with a control that shadows `getRootNode`', () => {
-    // Browsers expose named form controls as properties of their form, but
-    // jsdom does not, so we shadow the method by hand
-    function shadowGetRootNode(form: HTMLFormElement | null) {
-      if (form) {
-        Object.defineProperty(form, 'getRootNode', {
-          configurable: true,
-          value: form.elements.namedItem('getRootNode'),
-        });
-      }
-    }
-
-    let rendered: RenderResult;
-
-    beforeEach(() => {
-      rendered = render(
-        <FocusScope.Root asChild loop trapped>
-          <form ref={shadowGetRootNode}>
-            <TestField label={INNER_NAME_INPUT_LABEL} name="getRootNode" />
-            <button>{INNER_SUBMIT_LABEL}</button>
-          </form>
-        </FocusScope.Root>,
-      );
-    });
-
-    it('focuses the first tabbable element when it mounts', () => {
-      expect(rendered.getByLabelText(INNER_NAME_INPUT_LABEL)).toHaveFocus();
-    });
-
-    it('focuses the first element in scope on tab from the last element in scope', () => {
-      const submitButton = rendered.getByText(INNER_SUBMIT_LABEL);
-      submitButton.focus();
-      const notCancelled = fireEvent.keyDown(submitButton, { key: 'Tab', keyCode: 9 });
-      expect(notCancelled).toBe(false);
-      expect(rendered.getByLabelText(INNER_NAME_INPUT_LABEL)).toHaveFocus();
-    });
-  });
 });
 
 function OpenableScopeHarness() {
