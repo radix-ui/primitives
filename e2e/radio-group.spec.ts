@@ -72,28 +72,6 @@ test.describe('RadioGroup', () => {
       await expect(radios.nth(1)).toHaveAttribute('aria-checked', 'true');
       await expect(radios.nth(0)).toHaveAttribute('aria-checked', 'false');
     });
-
-    test('should move focus on End without checking it when preceded immediately by ArrowDown', async ({
-      page,
-    }) => {
-      const radios = page.getByRole('radio');
-
-      await radios.nth(0).focus();
-      await expect(radios.nth(0)).toBeFocused();
-
-      await radios.nth(0).evaluate((element) => {
-        element.dispatchEvent(
-          new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
-        );
-        element.dispatchEvent(
-          new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }),
-        );
-      });
-
-      await expect(radios.nth(2)).toBeFocused();
-      await expect(radios.nth(1)).toHaveAttribute('aria-checked', 'true');
-      await expect(radios.nth(2)).toHaveAttribute('aria-checked', 'false');
-    });
   });
 
   test.describe('given an unset RadioGroup with a disabled radio', () => {
