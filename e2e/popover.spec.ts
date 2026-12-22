@@ -127,6 +127,21 @@ test.describe('given a non-modal popover with a button between radios in one gro
   });
 });
 
+test.describe('given a non-modal popover that starts with a checked radio group', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-radio-group-at-start');
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByLabel('small')).toBeFocused();
+  });
+
+  test('shift-tabbing from the autofocused radio focuses the trigger', async ({ page }) => {
+    await page.keyboard.press('Shift+Tab');
+
+    await expect(page.getByText('open', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
+});
+
 test.describe('given a non-modal popover that does not loop focus and starts with a radio group', () => {
   test.beforeEach(async ({ page }) => {
     await visitStory(page, 'popover--non-modal-tab-order-roving-focus-group');

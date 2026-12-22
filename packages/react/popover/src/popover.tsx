@@ -548,7 +548,7 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
 
           if (event.shiftKey) {
             if (
-              isTabStop(focusedElement, first, tabbables) ||
+              tabMovesOutside(focusedElement, tabbables, 'backward') ||
               isRovingFocusGroupEdge(focusedElement, first) ||
               isContentFocused
             ) {
@@ -560,7 +560,10 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
                 focusProxy.focus();
               }
             }
-          } else if (isTabStop(focusedElement, last, tabbables) || (isContentFocused && !last)) {
+          } else if (
+            tabMovesOutside(focusedElement, tabbables, 'forward') ||
+            (isContentFocused && !last)
+          ) {
             if (isMediaWithControls(focusedElement)) {
               deferMediaTabRedirect('forward', content, focusProxy);
             } else {
@@ -935,6 +938,10 @@ function getTabbableCandidates(container: HTMLElement) {
   return nodes;
 }
 
+function isHTMLElement(element: Element | null): element is HTMLElement {
+  return element?.nodeType === Node.ELEMENT_NODE;
+}
+
 function isRadioInput(node: Element): node is HTMLInputElement {
   return node.tagName === 'INPUT' && (node as HTMLInputElement).type === 'radio';
 }
@@ -962,39 +969,58 @@ function isRadioGroupTabStop(radio: HTMLInputElement) {
 }
 
 /**
- * Whether `element` is the tab stop `edge`. Tab leaves a native radio group
- * from any of its radios, so a focused radio counts as the edge when the edge
- * is a radio of the same group and no other tab stop sits between them.
+ * Whether Tab or Shift+Tab from `element` leaves the tabbable elements in
+ * `tabbables`. A focused radio can be missing from that list when another radio
+ * in its group is checked, because only the checked radio is a sequential tab
+ * stop. The browser still tabs from the focused radio:
+ * - toward the checked radio, Tab and Shift+Tab move to the next tab stop
+ * - otherwise they skip the other radios in the group
  */
-function isTabStop(
+function tabMovesOutside(
   element: Element | null,
-  edge: HTMLElement | undefined,
   tabbables: readonly HTMLElement[],
+  direction: 'forward' | 'backward',
 ) {
-  if (!edge) {
+  if (!isHTMLElement(element)) {
     return false;
   }
-  if (element === edge) {
-    return true;
+
+  if (isRadioInput(element)) {
+    const checkedRadio = getRadioGroup(element).find((radio) => radio.checked && !radio.disabled);
+    const movingTowardCheckedRadio =
+      !!checkedRadio &&
+      (direction === 'forward' ? isBefore(element, checkedRadio) : isBefore(checkedRadio, element));
+    if (movingTowardCheckedRadio) {
+      return !getTabbableInDirection(element, tabbables, direction);
+    }
+    return !getTabbableInDirection(
+      element,
+      tabbables,
+      direction,
+      (candidate) => isRadioInput(candidate) && getRadioGroup(element).includes(candidate),
+    );
   }
-  if (
-    !(element instanceof HTMLElement) ||
-    !isRadioInput(element) ||
-    !isRadioInput(edge) ||
-    !getRadioGroup(edge).includes(element)
-  ) {
-    return false;
-  }
-  const elementIndex = tabbables.indexOf(element);
-  const edgeIndex = tabbables.indexOf(edge);
-  if (elementIndex === -1 || edgeIndex === -1) {
-    return false;
-  }
-  const [start, end] =
-    elementIndex < edgeIndex ? [elementIndex, edgeIndex] : [edgeIndex, elementIndex];
-  return tabbables
-    .slice(start + 1, end)
-    .every((candidate) => isRadioInput(candidate) && getRadioGroup(edge).includes(candidate));
+
+  return tabbables.includes(element) && !getTabbableInDirection(element, tabbables, direction);
+}
+
+function getTabbableInDirection(
+  element: HTMLElement,
+  tabbables: readonly HTMLElement[],
+  direction: 'forward' | 'backward',
+  skip?: (candidate: HTMLElement) => boolean,
+) {
+  const ordered = direction === 'forward' ? tabbables : [...tabbables].reverse();
+  return ordered.find((candidate) => {
+    if (candidate === element || skip?.(candidate)) {
+      return false;
+    }
+    return direction === 'forward' ? isBefore(element, candidate) : isBefore(candidate, element);
+  });
+}
+
+function isBefore(node: Node, other: Node) {
+  return !!(node.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
 function getVisibleTabbables(container: HTMLElement) {
@@ -1018,7 +1044,7 @@ function isVisible(element: HTMLElement, container: HTMLElement) {
 function isRovingFocusGroupEdge(element: Element | null, edge: HTMLElement | undefined) {
   return (
     !!edge &&
-    element instanceof HTMLElement &&
+    isHTMLElement(element) &&
     edge.hasAttribute('data-radix-roving-focus-group') &&
     edge.contains(element)
   );

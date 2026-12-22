@@ -324,6 +324,38 @@ export const NonModalTabOrderMedia = () => {
   );
 };
 
+export const NonModalTabOrderRadioGroupAtStart = () => {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+        height: '50vh',
+      }}
+    >
+      <button>before</button>
+      <Popover.Root>
+        <Popover.Trigger className={styles.trigger}>open</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content className={styles.content} sideOffset={5} loopFocus={false}>
+            <label>
+              <input type="radio" name="size" value="small" /> small
+            </label>
+            <label>
+              <input type="radio" name="size" value="medium" defaultChecked /> medium
+            </label>
+            <button>last</button>
+            <Popover.Arrow className={styles.arrow} width={20} height={10} />
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      <button>after</button>
+    </div>
+  );
+};
+
 export const Controlled = () => {
   const [open, setOpen] = React.useState(false);
   return (

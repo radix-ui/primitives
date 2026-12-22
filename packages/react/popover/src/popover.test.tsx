@@ -1403,6 +1403,70 @@ describe('Popover.Content', () => {
       await waitFor(() => expect(trigger).toHaveFocus());
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
+
+    it('moves focus to the proxy when shift-tabbing from the unchecked radio focused on open', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" defaultChecked /> medium
+                </label>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const small = screen.getByRole('radio', { name: 'small' });
+
+      await waitFor(() => expect(small).toHaveFocus());
+      const isDefaultActionAllowed = fireEvent.keyDown(small, { key: 'Tab', shiftKey: true });
+
+      expect(isDefaultActionAllowed).toBe(true);
+      expect(trigger.nextElementSibling).toHaveFocus();
+    });
+
+    it('does not leave the popover when shift-tabbing from a radio after the checked radio', () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" defaultChecked /> medium
+                </label>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const large = screen.getByRole('radio', { name: 'large' });
+
+      large.focus();
+      fireEvent.keyDown(large, { key: 'Tab', shiftKey: true });
+
+      expect(screen.getByRole('button', { name: 'Open' }).nextElementSibling).not.toHaveFocus();
+      expect(large).toHaveFocus();
+    });
   });
 
   it('spreads props it does not consume onto the element it renders', () => {
