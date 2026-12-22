@@ -48,6 +48,7 @@ type CollectionDict<ItemElement extends HTMLElement, ItemData> = ReadOnlyOrdered
   ItemData extends {} = {},
 >(name: string) {
   type AllItemData = ItemData & BaseItemData;
+  type RegisteredItem = ItemDataWithElement<AllItemData, ItemElement>;
   /* -----------------------------------------------------------------------------------------------
    * CollectionProvider
    * ---------------------------------------------------------------------------------------------*/
@@ -62,7 +63,7 @@ type CollectionDict<ItemElement extends HTMLElement, ItemData> = ReadOnlyOrdered
       React.SetStateAction<BaseCollectionDict<ItemElement, AllItemData>>
     >;
     getCollection: () => CollectionDict<ItemElement, AllItemData>;
-    syncCollection: () => void;
+    updateItem: (element: ItemElement, item: RegisteredItem | null) => void;
     registryRef: React.RefObject<BaseCollectionDict<ItemElement, AllItemData>>;
   }
 
@@ -132,21 +133,41 @@ type CollectionDict<ItemElement extends HTMLElement, ItemData> = ReadOnlyOrdered
       return registry;
     }, []);
 
-    const isSyncScheduledRef = React.useRef(false);
-    const syncCollection = React.useCallback(() => {
-      if (isSyncScheduledRef.current) {
+    // Items update from their own effects. Their changes are queued and applied
+    // together, so that the collection is copied and sorted once per commit
+    // instead of once per item. `null` removes the item.
+    const pendingItemsRef = React.useRef(new Map<ItemElement, RegisteredItem | null>());
+    const [updateRequest, requestUpdate] = React.useState({});
+    const updateItem = React.useCallback((element: ItemElement, item: RegisteredItem | null) => {
+      if (pendingItemsRef.current.size === 0) {
+        requestUpdate({});
+      }
+      pendingItemsRef.current.set(element, item);
+    }, []);
+
+    useLayoutEffect(() => {
+      const pendingItems = pendingItemsRef.current;
+      if (pendingItems.size === 0) {
         return;
       }
-      isSyncScheduledRef.current = true;
+      pendingItemsRef.current = new Map();
       setCollection((map) => {
-        isSyncScheduledRef.current = false;
-        const next = new OrderedDict(registryRef.current);
-        if (!isInDocumentOrder(next)) {
-          next.sort(sortByDocumentPosition);
+        const next = new OrderedDict(map);
+        let hasChanged = false;
+        for (const [element, item] of pendingItems) {
+          if (item) {
+            next.set(element, item);
+            hasChanged = true;
+          } else if (next.delete(element)) {
+            hasChanged = true;
+          }
         }
-        return isSameCollection(map, next) ? map : next;
+        if (!hasChanged) {
+          return map;
+        }
+        return isInDocumentOrder(next) ? next : next.sort(sortByDocumentPosition);
       });
-    }, [setCollection]);
+    }, [updateRequest, setCollection]);
 
     React.useEffect(() => {
       if (!collectionElement) {
@@ -176,7 +197,7 @@ type CollectionDict<ItemElement extends HTMLElement, ItemData> = ReadOnlyOrdered
         collectionElementRef={composeRefs}
         collectionElementRefObject={ref}
         getCollection={getCollection}
-        syncCollection={syncCollection}
+        updateItem={updateItem}
         setCollection={setCollection}
         registryRef={registryRef}
       >
@@ -235,7 +256,7 @@ type CollectionDict<ItemElement extends HTMLElement, ItemData> = ReadOnlyOrdered
       const ref = React.useRef<ItemElement>(null);
       const context = useStableCollectionContext(ITEM_SLOT_NAME, scope);
 
-      const { syncCollection, registryRef } = context;
+      const { updateItem, registryRef } = context;
 
       const itemDataRef = React.useRef(itemData);
       if (!shallowEqual(itemDataRef.current, itemData)) {
@@ -286,19 +307,23 @@ type CollectionDict<ItemElement extends HTMLElement, ItemData> = ReadOnlyOrdered
         }
 
         registeredRef.current = element ? { element, itemData: memoizedItemData } : null;
-        syncCollection();
+        if (registered && registered.element !== element) {
+          updateItem(registered.element, null);
+        }
+        if (element) {
+          updateItem(element, { ...(memoizedItemData as unknown as AllItemData), element });
+        }
       });
 
       React.useEffect(() => {
         return () => {
           const registered = registeredRef.current;
           registeredRef.current = null;
-          if (!registered) {
-            return;
+          if (registered) {
+            updateItem(registered.element, null);
           }
-          syncCollection();
         };
-      }, [syncCollection]);
+      }, [updateItem]);
 
       return (
         <CollectionItemSlotImpl {...{ [ITEM_DATA_ATTR]: '' }} ref={composedRefs as any}>
@@ -358,23 +383,6 @@ function shallowEqual(a: any, b: any) {
   for (const key of keysA) {
     if (!Object.prototype.hasOwnProperty.call(b, key)) return false;
     if (a[key] !== b[key]) return false;
-  }
-  return true;
-}
-
-function isSameCollection<E extends HTMLElement, T extends BaseItemData>(
-  a: BaseCollectionDict<E, T>,
-  b: BaseCollectionDict<E, T>,
-) {
-  if (a.size !== b.size) {
-    return false;
-  }
-  let index = 0;
-  for (const [key, value] of a) {
-    if (b.keyAt(index) !== key || b.get(key) !== value) {
-      return false;
-    }
-    index++;
   }
   return true;
 }

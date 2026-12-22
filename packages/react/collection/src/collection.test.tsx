@@ -1055,6 +1055,49 @@ describe('createCollection', () => {
       expect(screen.getByTestId('a')).not.toBeVisible();
     });
 
+    it('keeps items of a suspended boundary when a sibling is added before it resolves', async () => {
+      let latestMap: TestCollectionDict | undefined;
+      let resolve!: () => void;
+      const promise = new Promise<void>((r) => (resolve = r));
+      let resolved = false;
+      function Suspender({ suspend }: { suspend: boolean }) {
+        if (suspend && !resolved) {
+          throw promise;
+        }
+        return null;
+      }
+      function Test({ suspend, labels }: { suspend: boolean; labels: string[] }) {
+        return (
+          <TestCollection.Provider scope={undefined}>
+            <React.Suspense fallback={null}>
+              <TestCollection.ItemSlot scope={undefined} label="a">
+                <div />
+              </TestCollection.ItemSlot>
+              <Suspender suspend={suspend} />
+            </React.Suspense>
+            {labels.map((label) => (
+              <TestCollection.ItemSlot key={label} scope={undefined} label={label}>
+                <div />
+              </TestCollection.ItemSlot>
+            ))}
+            <CollectionSpy onRender={(map) => (latestMap = map)} />
+          </TestCollection.Provider>
+        );
+      }
+
+      const { rerender } = render(<Test suspend={false} labels={['b']} />);
+      expect(labelsOf(latestMap)).toEqual(['a', 'b']);
+
+      rerender(<Test suspend labels={['b']} />);
+      rerender(<Test suspend labels={['b', 'c']} />);
+      await act(async () => {
+        resolved = true;
+        resolve();
+        await promise;
+      });
+      expect(labelsOf(latestMap)).toEqual(['a', 'b', 'c']);
+    });
+
     it('removes items while inside a hidden Activity and restores them when visible', () => {
       let latestMap: TestCollectionDict | undefined;
       function List({ mode }: { mode: 'visible' | 'hidden' }) {
