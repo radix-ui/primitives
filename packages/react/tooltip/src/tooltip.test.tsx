@@ -553,6 +553,40 @@ describe('Tooltip behavior', () => {
     }
   });
 
+  it('clears the active skip-delay timer when the provider unmounts', () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(
+        <Tooltip.Provider delayDuration={100} skipDelayDuration={300}>
+          <Tooltip.Root>
+            <Tooltip.Trigger>Trigger A</Tooltip.Trigger>
+          </Tooltip.Root>
+          <Tooltip.Root>
+            <Tooltip.Trigger>Trigger B</Tooltip.Trigger>
+          </Tooltip.Root>
+        </Tooltip.Provider>,
+      );
+      const triggerA = screen.getByText('Trigger A');
+      const triggerB = screen.getByText('Trigger B');
+
+      act(() => void fireEvent.pointerMove(triggerA));
+      act(() => void vi.advanceTimersByTime(100));
+      expect(triggerA).toHaveAttribute('data-state', 'delayed-open');
+      act(() => void fireEvent.click(triggerA));
+      expect(vi.getTimerCount()).toBe(1);
+
+      act(() => void fireEvent.pointerMove(triggerB));
+      expect(triggerB).toHaveAttribute('data-state', 'instant-open');
+      act(() => void fireEvent.click(triggerB));
+      expect(vi.getTimerCount()).toBe(1);
+
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // Regression test for https://github.com/radix-ui/primitives/issues/3873
   it('does not skip the delay when skipDelayDuration is 0', () => {
     vi.useFakeTimers();
