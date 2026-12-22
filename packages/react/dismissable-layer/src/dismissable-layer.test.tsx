@@ -673,7 +673,12 @@ describe('DismissableLayer', () => {
     render(<Test />);
 
     // Escape must arrive during registration, before the update re-renders the child.
-    const pressEscape = () => fireEvent.keyDown(document, { key: 'Escape' });
+    // Use a native event to avoid nesting act() inside the click.
+    const pressEscape = () => {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+    };
     document.addEventListener('dismissableLayer.update', pressEscape, { once: true });
     try {
       fireEvent.click(screen.getByText('open child'));
