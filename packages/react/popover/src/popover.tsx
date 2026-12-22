@@ -542,11 +542,13 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
           const content = event.currentTarget;
           const focusedElement = content.ownerDocument.activeElement;
           const isContentFocused = focusedElement === content;
-          const [first, last] = getTabbableEdges(content);
+          const tabbables = getVisibleTabbables(content);
+          const first = tabbables[0];
+          const last = tabbables[tabbables.length - 1];
 
           if (event.shiftKey) {
             if (
-              isTabStop(focusedElement, first) ||
+              isTabStop(focusedElement, first, tabbables) ||
               isRovingFocusGroupEdge(focusedElement, first) ||
               isContentFocused
             ) {
@@ -558,7 +560,7 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
                 focusProxy.focus();
               }
             }
-          } else if (isTabStop(focusedElement, last) || (isContentFocused && !last)) {
+          } else if (isTabStop(focusedElement, last, tabbables) || (isContentFocused && !last)) {
             if (isMediaWithControls(focusedElement)) {
               deferMediaTabRedirect('forward', content, focusProxy);
             } else {
@@ -962,21 +964,50 @@ function isRadioGroupTabStop(radio: HTMLInputElement) {
 /**
  * Whether `element` is the tab stop `edge`. Tab leaves a native radio group
  * from any of its radios, so a focused radio counts as the edge when the edge
- * is a radio of the same group.
+ * is a radio of the same group and no other tab stop sits between them.
  */
-function isTabStop(element: Element | null, edge: HTMLElement | undefined) {
+function isTabStop(
+  element: Element | null,
+  edge: HTMLElement | undefined,
+  tabbables: readonly HTMLElement[],
+) {
   if (!edge) {
     return false;
   }
   if (element === edge) {
     return true;
   }
-  return (
-    element instanceof HTMLElement &&
-    isRadioInput(element) &&
-    isRadioInput(edge) &&
-    getRadioGroup(edge).includes(element)
-  );
+  if (
+    !(element instanceof HTMLElement) ||
+    !isRadioInput(element) ||
+    !isRadioInput(edge) ||
+    !getRadioGroup(edge).includes(element)
+  ) {
+    return false;
+  }
+  const elementIndex = tabbables.indexOf(element);
+  const edgeIndex = tabbables.indexOf(edge);
+  if (elementIndex === -1 || edgeIndex === -1) {
+    return false;
+  }
+  const [start, end] =
+    elementIndex < edgeIndex ? [elementIndex, edgeIndex] : [edgeIndex, elementIndex];
+  return tabbables
+    .slice(start + 1, end)
+    .every((candidate) => isRadioInput(candidate) && getRadioGroup(edge).includes(candidate));
+}
+
+function getVisibleTabbables(container: HTMLElement) {
+  return getTabbableCandidates(container).filter((element) => isVisible(element, container));
+}
+
+function isVisible(element: HTMLElement, container: HTMLElement) {
+  const canUseCheckVisibility =
+    typeof container.checkVisibility === 'function' &&
+    container.checkVisibility({ checkVisibilityCSS: true });
+  return canUseCheckVisibility
+    ? element.checkVisibility({ checkVisibilityCSS: true })
+    : !isHidden(element, { upTo: container });
 }
 
 /**

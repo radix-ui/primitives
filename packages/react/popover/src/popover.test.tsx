@@ -1192,6 +1192,36 @@ describe('Popover.Content', () => {
       await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
     });
 
+    it('does not leave the popover when tabbing from an unchecked radio toward a button in the same group', () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <button>Middle</button>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const small = screen.getByRole('radio', { name: 'small' });
+
+      small.focus();
+      fireEvent.keyDown(small, { key: 'Tab' });
+
+      expect(screen.getByRole('button', { name: 'Open' }).nextElementSibling).not.toHaveFocus();
+      expect(small).toHaveFocus();
+    });
+
     it('moves focus to the proxy after the trigger when tabbing out of a radio group with nothing checked', async () => {
       render(
         <div>

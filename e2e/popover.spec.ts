@@ -112,6 +112,21 @@ test.describe('given a non-modal popover that does not loop focus and ends with 
   });
 });
 
+test.describe('given a non-modal popover with a button between radios in one group', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-split-radio-group');
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByLabel('small')).toBeFocused();
+  });
+
+  test('tabbing from the first radio focuses the button between the radios', async ({ page }) => {
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByText('middle', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
+});
+
 test.describe('given a non-modal popover that does not loop focus and starts with a radio group', () => {
   test.beforeEach(async ({ page }) => {
     await visitStory(page, 'popover--non-modal-tab-order-roving-focus-group');

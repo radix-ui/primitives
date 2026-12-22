@@ -235,6 +235,38 @@ export const NonModalTabOrderRadioGroup = () => {
   );
 };
 
+export const NonModalTabOrderSplitRadioGroup = () => {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+        height: '50vh',
+      }}
+    >
+      <button>before</button>
+      <Popover.Root>
+        <Popover.Trigger className={styles.trigger}>open</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content className={styles.content} sideOffset={5} loopFocus={false}>
+            <label>
+              <input type="radio" name="size" value="small" /> small
+            </label>
+            <button>middle</button>
+            <label>
+              <input type="radio" name="size" value="large" /> large
+            </label>
+            <Popover.Arrow className={styles.arrow} width={20} height={10} />
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      <button>after</button>
+    </div>
+  );
+};
+
 export const NonModalTabOrderRovingFocusGroup = () => {
   return (
     <div
