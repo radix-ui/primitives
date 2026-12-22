@@ -1,14 +1,32 @@
 import * as React from 'react';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 
-function useSize(element: HTMLElement | null) {
-  const [size, setSize] = React.useState<{ width: number; height: number } | undefined>(undefined);
+interface Size {
+  width: number;
+  height: number;
+}
+
+function useSize(element: HTMLElement | null): Size | undefined {
+  const [size, setSize] = React.useState<Size | undefined>(undefined);
 
   useLayoutEffect(() => {
     if (element) {
       // provide size as early as possible
-      setSize({ width: element.offsetWidth, height: element.offsetHeight });
+      const initialWidth = element.offsetWidth;
+      const initialHeight = element.offsetHeight;
+      setSize((previousSize) => {
+        if (
+          previousSize &&
+          previousSize.width === initialWidth &&
+          previousSize.height === initialHeight
+        ) {
+          return previousSize;
+        }
+        return { width: initialWidth, height: initialHeight };
+      });
 
+      let lastWidth = initialWidth;
+      let lastHeight = initialHeight;
       let rAF = 0;
 
       const resizeObserver = new ResizeObserver((entries) => {
@@ -54,6 +72,11 @@ function useSize(element: HTMLElement | null) {
             height = element.offsetHeight;
           }
 
+          if (width === lastWidth && height === lastHeight) {
+            return;
+          }
+          lastWidth = width;
+          lastHeight = height;
           setSize({ width, height });
         });
       });
@@ -75,3 +98,4 @@ function useSize(element: HTMLElement | null) {
 }
 
 export { useSize };
+export type { Size };

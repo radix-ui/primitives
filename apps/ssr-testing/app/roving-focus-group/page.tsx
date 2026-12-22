@@ -1,5 +1,10 @@
 import * as React from 'react';
-import { RovingFocusProvider, RovingFocusToggle, ButtonGroup, Button } from './roving-focus.client';
+import {
+  RovingFocusProvider,
+  RovingFocusToggle,
+  ButtonGroup,
+  Button,
+} from './roving-focus.client.js';
 
 export default function Page() {
   return (

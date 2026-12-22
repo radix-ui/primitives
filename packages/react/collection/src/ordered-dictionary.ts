@@ -1,7 +1,7 @@
 // Not a real member because it shouldn't be accessible, but the super class
-// calls `set` which needs to read the instanciation state, so it can't be a
+// calls `set` which needs to read the instantiation state, so it can't be a
 // private member.
-const __instanciated = new WeakMap<OrderedDict<any, any>, boolean>();
+const __instantiated = new WeakMap<OrderedDict<any, any>, boolean>();
 export class OrderedDict<K, V> extends Map<K, V> {
   #keys: K[];
 
@@ -9,11 +9,11 @@ export class OrderedDict<K, V> extends Map<K, V> {
   constructor(entries?: readonly (readonly [K, V])[] | null) {
     super(entries);
     this.#keys = [...super.keys()];
-    __instanciated.set(this, true);
+    __instantiated.set(this, true);
   }
 
   set(key: K, value: V) {
-    if (__instanciated.get(this) && !this.has(key)) {
+    if (__instantiated.get(this) && !this.has(key)) {
       this.#keys.push(key);
     }
     super.set(key, value);

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
 import * as NavigationMenu from './navigation-menu';
@@ -97,6 +97,156 @@ describe('NavigationMenu activationMode', () => {
       await waitFor(() => expect(screen.queryByText(CONTENT_TEXT)).not.toBeInTheDocument());
       expect(trigger).toHaveAttribute('aria-expanded', 'false');
     });
+  });
+});
+
+const NavigationMenuTwoItemsTest = (props: React.ComponentProps<typeof NavigationMenu.Root>) => (
+  <NavigationMenu.Root {...props}>
+    <NavigationMenu.List>
+      <NavigationMenu.Item value="one">
+        <NavigationMenu.Trigger>Trigger One</NavigationMenu.Trigger>
+        <NavigationMenu.Content>
+          <NavigationMenu.Link href="#">Content One</NavigationMenu.Link>
+        </NavigationMenu.Content>
+      </NavigationMenu.Item>
+      <NavigationMenu.Item value="two">
+        <NavigationMenu.Trigger>Trigger Two</NavigationMenu.Trigger>
+        <NavigationMenu.Content>
+          <NavigationMenu.Link href="#">Content Two</NavigationMenu.Link>
+        </NavigationMenu.Content>
+      </NavigationMenu.Item>
+    </NavigationMenu.List>
+    <NavigationMenu.Viewport />
+  </NavigationMenu.Root>
+);
+
+describe('NavigationMenu open delay', () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('opens the first hovered item only after delayDuration', () => {
+    vi.useFakeTimers();
+    render(<NavigationMenuTwoItemsTest delayDuration={200} skipDelayDuration={300} />);
+    const triggerOne = screen.getByText('Trigger One');
+
+    fireEvent.pointerEnter(triggerOne, { pointerType: 'mouse' });
+    fireEvent.pointerMove(triggerOne, { pointerType: 'mouse' });
+    act(() => void vi.advanceTimersByTime(199));
+    expect(triggerOne).toHaveAttribute('data-state', 'closed');
+
+    act(() => void vi.advanceTimersByTime(1));
+    expect(triggerOne).toHaveAttribute('data-state', 'open');
+  });
+
+  it('skips the delay when moving directly to another trigger', () => {
+    vi.useFakeTimers();
+    render(<NavigationMenuTwoItemsTest delayDuration={200} skipDelayDuration={300} />);
+    const triggerOne = screen.getByText('Trigger One');
+    const triggerTwo = screen.getByText('Trigger Two');
+
+    fireEvent.pointerEnter(triggerOne, { pointerType: 'mouse' });
+    fireEvent.pointerMove(triggerOne, { pointerType: 'mouse' });
+    act(() => void vi.advanceTimersByTime(200));
+    expect(triggerOne).toHaveAttribute('data-state', 'open');
+
+    fireEvent.pointerLeave(triggerOne, { pointerType: 'mouse' });
+    fireEvent.pointerEnter(triggerTwo, { pointerType: 'mouse' });
+    fireEvent.pointerMove(triggerTwo, { pointerType: 'mouse' });
+    expect(triggerOne).toHaveAttribute('data-state', 'closed');
+    expect(triggerTwo).toHaveAttribute('data-state', 'open');
+  });
+
+  it('skips the delay when hovering another trigger within skipDelayDuration of closing', () => {
+    vi.useFakeTimers();
+    render(<NavigationMenuTwoItemsTest delayDuration={200} skipDelayDuration={300} />);
+    const triggerOne = screen.getByText('Trigger One');
+    const triggerTwo = screen.getByText('Trigger Two');
+
+    fireEvent.pointerEnter(triggerOne, { pointerType: 'mouse' });
+    fireEvent.pointerMove(triggerOne, { pointerType: 'mouse' });
+    act(() => void vi.advanceTimersByTime(200));
+    fireEvent.pointerLeave(triggerOne, { pointerType: 'mouse' });
+
+    // Wait out the close delay so the menu is fully closed before hovering again.
+    act(() => void vi.advanceTimersByTime(150));
+    expect(triggerOne).toHaveAttribute('data-state', 'closed');
+
+    act(() => void vi.advanceTimersByTime(299));
+    fireEvent.pointerEnter(triggerTwo, { pointerType: 'mouse' });
+    fireEvent.pointerMove(triggerTwo, { pointerType: 'mouse' });
+    expect(triggerTwo).toHaveAttribute('data-state', 'open');
+  });
+
+  it('restores the delay once skipDelayDuration has elapsed after closing', () => {
+    vi.useFakeTimers();
+    render(<NavigationMenuTwoItemsTest delayDuration={200} skipDelayDuration={300} />);
+    const triggerOne = screen.getByText('Trigger One');
+    const triggerTwo = screen.getByText('Trigger Two');
+
+    fireEvent.pointerEnter(triggerOne, { pointerType: 'mouse' });
+    fireEvent.pointerMove(triggerOne, { pointerType: 'mouse' });
+    act(() => void vi.advanceTimersByTime(200));
+    fireEvent.pointerLeave(triggerOne, { pointerType: 'mouse' });
+    act(() => void vi.advanceTimersByTime(150));
+    expect(triggerOne).toHaveAttribute('data-state', 'closed');
+
+    act(() => void vi.advanceTimersByTime(300));
+    fireEvent.pointerEnter(triggerTwo, { pointerType: 'mouse' });
+    fireEvent.pointerMove(triggerTwo, { pointerType: 'mouse' });
+    expect(triggerTwo).toHaveAttribute('data-state', 'closed');
+
+    act(() => void vi.advanceTimersByTime(200));
+    expect(triggerTwo).toHaveAttribute('data-state', 'open');
+  });
+
+  it('does not skip the delay when skipDelayDuration is 0', () => {
+    vi.useFakeTimers();
+    render(<NavigationMenuTwoItemsTest delayDuration={200} skipDelayDuration={0} />);
+    const triggerOne = screen.getByText('Trigger One');
+    const triggerTwo = screen.getByText('Trigger Two');
+
+    fireEvent.pointerEnter(triggerOne, { pointerType: 'mouse' });
+    fireEvent.pointerMove(triggerOne, { pointerType: 'mouse' });
+    act(() => void vi.advanceTimersByTime(200));
+    expect(triggerOne).toHaveAttribute('data-state', 'open');
+
+    fireEvent.pointerLeave(triggerOne, { pointerType: 'mouse' });
+    fireEvent.pointerEnter(triggerTwo, { pointerType: 'mouse' });
+    fireEvent.pointerMove(triggerTwo, { pointerType: 'mouse' });
+    expect(triggerTwo).toHaveAttribute('data-state', 'closed');
+
+    act(() => void vi.advanceTimersByTime(200));
+    expect(triggerTwo).toHaveAttribute('data-state', 'open');
+  });
+
+  it('does not re-render when the skip delay window expires', () => {
+    vi.useFakeTimers();
+    let commitCount = 0;
+    render(
+      <React.Profiler id="navigation-menu" onRender={() => void commitCount++}>
+        <NavigationMenuTwoItemsTest delayDuration={200} skipDelayDuration={300} />
+      </React.Profiler>,
+    );
+    const triggerOne = screen.getByText('Trigger One');
+    const triggerTwo = screen.getByText('Trigger Two');
+
+    fireEvent.pointerEnter(triggerOne, { pointerType: 'mouse' });
+    fireEvent.pointerMove(triggerOne, { pointerType: 'mouse' });
+    act(() => void vi.advanceTimersByTime(200));
+    fireEvent.pointerLeave(triggerOne, { pointerType: 'mouse' });
+    act(() => void vi.advanceTimersByTime(150));
+    expect(triggerOne).toHaveAttribute('data-state', 'closed');
+
+    const commitCountAfterClose = commitCount;
+    act(() => void vi.advanceTimersByTime(300));
+    expect(commitCount).toBe(commitCountAfterClose);
+
+    // Sanity check: the window did expire, so the next hover is delayed again.
+    fireEvent.pointerEnter(triggerTwo, { pointerType: 'mouse' });
+    fireEvent.pointerMove(triggerTwo, { pointerType: 'mouse' });
+    expect(triggerTwo).toHaveAttribute('data-state', 'closed');
   });
 });
 

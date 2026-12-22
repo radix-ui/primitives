@@ -214,6 +214,81 @@ describe('pointer movement while closing', () => {
   });
 });
 
+describe('given a closed DropdownMenu', () => {
+  afterEach(cleanupModal);
+
+  it('positions the content against the trigger once it opens', async () => {
+    render(<DropdownMenuTest />);
+    await act(async () => {});
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    const getBoundingClientRect = vi.spyOn(trigger, 'getBoundingClientRect');
+
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    await act(async () => {});
+
+    expect(screen.getByRole('menu')).toBeVisible();
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
+
+  it('positions the sub content against the sub trigger once it opens', async () => {
+    render(<DropdownMenuWithSubTest />);
+    fireEvent.keyDown(screen.getByText(TRIGGER_TEXT), { key: 'Enter' });
+    const subTrigger = await waitFor(() => screen.getByText(SUB_TRIGGER_TEXT));
+    await act(async () => {});
+    const getBoundingClientRect = vi.spyOn(subTrigger, 'getBoundingClientRect');
+
+    fireEvent.keyDown(subTrigger, { key: 'ArrowRight' });
+    await act(async () => {});
+
+    expect(screen.getByText(SUB_ITEM_TEXT)).toBeVisible();
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
+});
+
+describe('given a DropdownMenu with a sub menu rendered into another document', () => {
+  afterEach(cleanupModal);
+
+  it('does not warn about the sub menu', async () => {
+    const consoleErrorMock = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+
+    const { unmount } = render(
+      <DropdownMenu.Root defaultOpen>
+        <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content>
+            <DropdownMenu.Sub open>
+              <DropdownMenu.SubTrigger>{SUB_TRIGGER_TEXT}</DropdownMenu.SubTrigger>
+              <DropdownMenu.Portal container={iframeBody}>
+                <DropdownMenu.SubContent data-testid="sub-content">
+                  <DropdownMenu.Item>{SUB_ITEM_TEXT}</DropdownMenu.Item>
+                </DropdownMenu.SubContent>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Sub>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>,
+    );
+    await act(async () => {});
+
+    expect(iframeBody.querySelector('[data-testid="sub-content"]')).not.toBeNull();
+    expect(consoleErrorMock).not.toHaveBeenCalledWith(
+      'aria-hidden',
+      expect.anything(),
+      'in not contained inside',
+      expect.anything(),
+      '. Doing nothing',
+    );
+
+    unmount();
+
+    consoleErrorMock.mockRestore();
+    iframe.remove();
+  });
+});
+
 describe('given a DropdownMenu with `asChild` on the Content', () => {
   afterEach(cleanupModal);
 

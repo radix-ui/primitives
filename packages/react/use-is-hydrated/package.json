@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/react-use-is-hydrated",
-  "version": "0.1.3",
+  "version": "0.1.5",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -24,6 +24,8 @@
   },
   "files": [
     "src",
+    "!src/**/*.test.*",
+    "!src/**/__snapshots__",
     "dist",
     "README.md"
   ],
@@ -32,7 +34,7 @@
     "lint": "oxlint --max-warnings 0 src",
     "clean": "rm -rf dist",
     "reset": "rm -rf dist node_modules",
-    "typecheck": "tsc --noEmit",
+    "types:check:pkg": "tsc --noEmit",
     "build": "radix-build"
   },
   "peerDependencies": {

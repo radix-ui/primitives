@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { IS_DEVELOPMENT } from '@radix-ui/env-check/is-development';
+import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
+import { warning } from '@radix-ui/utils/warning';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 
 // Prevent bundlers from trying to optimize the import
@@ -37,13 +38,12 @@ export function useControllableState<T>({
     const isControlledRef = React.useRef(prop !== undefined);
     React.useEffect(() => {
       const wasControlled = isControlledRef.current;
-      if (wasControlled !== isControlled) {
-        const from = wasControlled ? 'controlled' : 'uncontrolled';
-        const to = isControlled ? 'controlled' : 'uncontrolled';
-        console.warn(
-          `${caller} is changing from ${from} to ${to}. Components should not switch from controlled to uncontrolled (or vice versa). Decide between using a controlled or uncontrolled value for the lifetime of the component.`,
-        );
-      }
+      const from = wasControlled ? 'controlled' : 'uncontrolled';
+      const to = isControlled ? 'controlled' : 'uncontrolled';
+      warning(
+        wasControlled === isControlled,
+        `${caller} is changing from ${from} to ${to}. Components should not switch from controlled to uncontrolled (or vice versa). Decide between using a controlled or uncontrolled value for the lifetime of the component.`,
+      );
       isControlledRef.current = isControlled;
     }, [isControlled, caller]);
   }

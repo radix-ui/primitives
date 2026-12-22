@@ -1,1 +1,1 @@
-export { useLayoutEffect } from './use-layout-effect';
+export { useLayoutEffect } from './use-layout-effect.js';
