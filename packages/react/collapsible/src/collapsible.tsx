@@ -198,6 +198,10 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
         node.style.transitionDuration = originalStylesRef.current.transitionDuration!;
         node.style.animationName = originalStylesRef.current.animationName!;
       }
+    } else if (!isOpen) {
+      // closed content renders no children, so its size is known without forcing a layout
+      heightRef.current = 0;
+      widthRef.current = 0;
     }
 
     setIsPresent(present);

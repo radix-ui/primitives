@@ -148,6 +148,29 @@ describe('given an open controlled Collapsible', () => {
   });
 });
 
+describe('given a Collapsible mounted closed', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('should publish zero dimensions without measuring the content', () => {
+    const measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
+    const getCollapsible = () => (
+      <Collapsible.Root>
+        <Collapsible.Content data-testid="content">{CONTENT_TEXT}</Collapsible.Content>
+      </Collapsible.Root>
+    );
+    // the dimensions are stored in refs, so they show up on the next render
+    const { rerender } = render(getCollapsible());
+    rerender(getCollapsible());
+    const { style } = screen.getByTestId('content');
+    expect(style.getPropertyValue('--radix-collapsible-content-height')).toBe('0px');
+    expect(style.getPropertyValue('--radix-collapsible-content-width')).toBe('0px');
+    expect(measure).not.toHaveBeenCalled();
+  });
+});
+
 describe('Collapsible.Root', () => {
   afterEach(cleanup);
 
