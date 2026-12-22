@@ -166,6 +166,8 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
     const triggerId = makeTriggerId(context.baseId, value);
     const contentId = makeContentId(context.baseId, value);
     const isSelected = value === context.value;
+    const isFocusingOnMouseDownRef = React.useRef(false);
+    const didActivateOnMouseDownFocusRef = React.useRef(false);
     return (
       <RovingFocusGroup.Item
         asChild
@@ -194,8 +196,17 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
               // from the DOM before its blur event fires, and focus gets lost
               // to the document until click is completed.
               // See https://github.com/radix-ui/primitives/issues/3600
-              event.currentTarget.focus();
-              context.onValueChange(value);
+              isFocusingOnMouseDownRef.current = true;
+              didActivateOnMouseDownFocusRef.current = false;
+              try {
+                event.currentTarget.focus();
+              } finally {
+                isFocusingOnMouseDownRef.current = false;
+              }
+              if (!didActivateOnMouseDownFocusRef.current) {
+                context.onValueChange(value);
+              }
+              didActivateOnMouseDownFocusRef.current = false;
             } else {
               // prevent focus to avoid accidental activation
               event.preventDefault();
@@ -220,6 +231,9 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
             // ie. activate tab following focus
             const isAutomaticActivation = context.activationMode !== ActivationMode.Manual;
             if (!isSelected && !disabled && isAutomaticActivation) {
+              if (isFocusingOnMouseDownRef.current) {
+                didActivateOnMouseDownFocusRef.current = true;
+              }
               context.onValueChange(value);
             }
           })}

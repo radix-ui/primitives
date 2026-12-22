@@ -401,3 +401,68 @@ describe('handlers with a narrower parameter type than the prop', () => {
     expect(handleValueChange).toHaveBeenCalledWith('two');
   });
 });
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/4273
+describe('controlled tabs mouse activation', () => {
+  afterEach(cleanup);
+
+  it('calls onValueChange once when clicking an inactive trigger with automatic activation', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const onInputBlur = vi.fn();
+
+    function ControlledTabs() {
+      const [value, setValue] = React.useState('one');
+      return (
+        <Tabs.Root
+          value={value}
+          onValueChange={(nextValue) => {
+            onValueChange(nextValue);
+            setValue(nextValue);
+          }}
+        >
+          <Tabs.List>
+            <Tabs.Trigger value="one">One</Tabs.Trigger>
+            <Tabs.Trigger value="two">Two</Tabs.Trigger>
+          </Tabs.List>
+          <Tabs.Content value="one">
+            <input data-testid="tab-input" onBlur={onInputBlur} />
+          </Tabs.Content>
+          <Tabs.Content value="two">Two content</Tabs.Content>
+        </Tabs.Root>
+      );
+    }
+
+    render(<ControlledTabs />);
+
+    const input = screen.getByTestId('tab-input');
+    input.focus();
+    expect(input).toHaveFocus();
+
+    await user.click(screen.getByText('Two'));
+
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenCalledWith('two');
+    expect(onInputBlur).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Two')).toHaveFocus();
+    expect(screen.getByText('Two content')).toBeVisible();
+  });
+
+  it('calls onValueChange once when props.onFocus prevents default or trigger is already focused', () => {
+    const onValueChange = vi.fn();
+    render(
+      <Tabs.Root value="one" onValueChange={onValueChange}>
+        <Tabs.List>
+          <Tabs.Trigger value="one">One</Tabs.Trigger>
+          <Tabs.Trigger value="two" onFocus={(event) => event.preventDefault()}>
+            Two
+          </Tabs.Trigger>
+        </Tabs.List>
+      </Tabs.Root>,
+    );
+
+    fireEvent.mouseDown(screen.getByText('Two'), { button: 0 });
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenCalledWith('two');
+  });
+});
