@@ -1665,21 +1665,8 @@ const SelectScrollUpButton = /* @__PURE__ */ React.forwardRef<
 >(function SelectScrollUpButton(props: ScopedProps<SelectScrollUpButtonProps>, forwardedRef) {
   const contentContext = useSelectContentContext(SCROLL_UP_BUTTON_NAME, props.__scopeSelect);
   const viewportContext = useSelectViewportContext(SCROLL_UP_BUTTON_NAME, props.__scopeSelect);
-  const [canScrollUp, setCanScrollUp] = React.useState(false);
+  const canScrollUp = useScrollButton(contentContext, props.__scopeSelect, 'up');
   const composedRefs = useComposedRefs(forwardedRef, viewportContext.onScrollButtonChange);
-
-  useLayoutEffect(() => {
-    if (contentContext.viewport && contentContext.isPositioned) {
-      const viewport = contentContext.viewport;
-      function handleScroll() {
-        const canScrollUp = viewport.scrollTop > 0;
-        setCanScrollUp(canScrollUp);
-      }
-      handleScroll();
-      viewport.addEventListener('scroll', handleScroll);
-      return () => viewport.removeEventListener('scroll', handleScroll);
-    }
-  }, [contentContext.viewport, contentContext.isPositioned]);
 
   return canScrollUp ? (
     <SelectScrollButtonImpl
@@ -1710,24 +1697,8 @@ const SelectScrollDownButton = /* @__PURE__ */ React.forwardRef<
 >(function SelectScrollDownButton(props: ScopedProps<SelectScrollDownButtonProps>, forwardedRef) {
   const contentContext = useSelectContentContext(SCROLL_DOWN_BUTTON_NAME, props.__scopeSelect);
   const viewportContext = useSelectViewportContext(SCROLL_DOWN_BUTTON_NAME, props.__scopeSelect);
-  const [canScrollDown, setCanScrollDown] = React.useState(false);
+  const canScrollDown = useScrollButton(contentContext, props.__scopeSelect, 'down');
   const composedRefs = useComposedRefs(forwardedRef, viewportContext.onScrollButtonChange);
-
-  useLayoutEffect(() => {
-    if (contentContext.viewport && contentContext.isPositioned) {
-      const viewport = contentContext.viewport;
-      function handleScroll() {
-        const maxScroll = viewport.scrollHeight - viewport.clientHeight;
-        // we use Math.ceil here because if the UI is zoomed-in
-        // `scrollTop` is not always reported as an integer
-        const canScrollDown = Math.ceil(viewport.scrollTop) < maxScroll;
-        setCanScrollDown(canScrollDown);
-      }
-      handleScroll();
-      viewport.addEventListener('scroll', handleScroll);
-      return () => viewport.removeEventListener('scroll', handleScroll);
-    }
-  }, [contentContext.viewport, contentContext.isPositioned]);
 
   return canScrollDown ? (
     <SelectScrollButtonImpl
@@ -1743,6 +1714,57 @@ const SelectScrollDownButton = /* @__PURE__ */ React.forwardRef<
   ) : null;
 });
 
+function useScrollButton(
+  { viewport, isPositioned }: SelectContentContextValue,
+  scope: Scope | undefined,
+  direction: 'up' | 'down',
+) {
+  const [canScroll, setCanScroll] = React.useState(false);
+  const previousHeightRef = React.useRef(0);
+  const getItems = useCollection(scope);
+
+  useLayoutEffect(() => {
+    if (viewport && isPositioned) {
+      let wasScrollable = false;
+      const handleScroll = () => {
+        // When zoomed in, scrollTop can be fractional.
+        const scrollable =
+          direction === 'up'
+            ? viewport.scrollTop > 0
+            : Math.ceil(viewport.scrollTop) < viewport.scrollHeight - viewport.clientHeight;
+        if (scrollable && !wasScrollable) {
+          previousHeightRef.current = viewport.getBoundingClientRect().height;
+        }
+        wasScrollable = scrollable;
+        setCanScroll(scrollable);
+      };
+      handleScroll();
+      viewport.addEventListener('scroll', handleScroll);
+      return () => viewport.removeEventListener('scroll', handleScroll);
+    }
+  }, [viewport, isPositioned, direction]);
+
+  // Mounting a scroll button can shrink the viewport. Keep the focused item visible
+  // only if it was in view before the button appeared, so manual scrolling stays put.
+  useLayoutEffect(() => {
+    if (canScroll && viewport) {
+      const activeItem = getItems().find((item) => item.ref.current === document.activeElement);
+      const item = activeItem?.ref.current;
+      if (item) {
+        const itemBottom = item.getBoundingClientRect().bottom;
+        const viewportRect = viewport.getBoundingClientRect();
+        const previousBottom = viewportRect.top + previousHeightRef.current;
+        // Rounding scrollTop at fractional zoom can leave a row less than a pixel out of view.
+        if (itemBottom > viewportRect.bottom && itemBottom < previousBottom + 1) {
+          item.scrollIntoView({ block: 'nearest' });
+        }
+      }
+    }
+  }, [canScroll, viewport, getItems]);
+
+  return canScroll;
+}
+
 type SelectScrollButtonImplElement = React.ComponentRef<typeof Primitive.div>;
 interface SelectScrollButtonImplProps extends PrimitiveDivProps {
   onAutoScroll(): void;
@@ -1755,7 +1777,6 @@ const SelectScrollButtonImpl = /* @__PURE__ */ React.forwardRef<
   const { __scopeSelect, onAutoScroll, ...scrollIndicatorProps } = props;
   const contentContext = useSelectContentContext('SelectScrollButton', __scopeSelect);
   const autoScrollTimerRef = React.useRef<number | null>(null);
-  const getItems = useCollection(__scopeSelect);
 
   const clearAutoScrollTimer = React.useCallback(() => {
     if (autoScrollTimerRef.current !== null) {
@@ -1767,15 +1788,6 @@ const SelectScrollButtonImpl = /* @__PURE__ */ React.forwardRef<
   React.useEffect(() => {
     return () => clearAutoScrollTimer();
   }, [clearAutoScrollTimer]);
-
-  // When the viewport becomes scrollable on either side, the relevant scroll button will mount.
-  // Because it is part of the normal flow, it will push down (top button) or shrink (bottom button)
-  // the viewport, potentially causing the active item to now be partially out of view.
-  // We re-run the `scrollIntoView` logic to make sure it stays within the viewport.
-  useLayoutEffect(() => {
-    const activeItem = getItems().find((item) => item.ref.current === document.activeElement);
-    activeItem?.ref.current?.scrollIntoView({ block: 'nearest' });
-  }, [getItems]);
 
   return (
     <Primitive.div
