@@ -182,6 +182,16 @@ const DropdownMenuContent = /* @__PURE__ */ React.forwardRef<
     const menuScope = useMenuScope(__scopeDropdownMenu);
     const hasInteractedOutsideRef = React.useRef(false);
 
+    // Reopening while the content is still mounted (eg. during an exit
+    // animation) does not run `onCloseAutoFocus`, which is what resets
+    // this. Reset it on open so closing the reopened menu still returns
+    // focus to the trigger.
+    React.useEffect(() => {
+      if (context.open) {
+        hasInteractedOutsideRef.current = false;
+      }
+    }, [context.open]);
+
     return (
       <MenuPrimitive.Content
         id={context.contentId}
@@ -199,7 +209,26 @@ const DropdownMenuContent = /* @__PURE__ */ React.forwardRef<
           const originalEvent = event.detail.originalEvent as PointerEvent;
           const ctrlLeftClick = originalEvent.button === 0 && originalEvent.ctrlKey === true;
           const isRightClick = originalEvent.button === 2 || ctrlLeftClick;
-          if (!context.modal || isRightClick) hasInteractedOutsideRef.current = true;
+
+          // A press on the trigger toggles the menu in its own handler,
+          // which runs before this outside interaction is reported. When
+          // the content is still mounted during an exit animation, that
+          // press reopens the menu, and dismissing for it would close the
+          // menu that just reopened. The trigger already handled the
+          // press, so do not dismiss or count it as interacting outside.
+          const isTriggerPress =
+            originalEvent.type === 'pointerdown' &&
+            originalEvent.button === 0 &&
+            originalEvent.ctrlKey === false &&
+            context.triggerRef.current?.contains(event.target as Node);
+          if (isTriggerPress) {
+            event.preventDefault();
+            return;
+          }
+
+          if (!context.modal || isRightClick) {
+            hasInteractedOutsideRef.current = true;
+          }
         })}
         style={{
           ...props.style,

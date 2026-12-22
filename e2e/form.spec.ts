@@ -174,6 +174,28 @@ test.describe('Form', () => {
       await expect(page.getByText(/not valid/)).toHaveCount(0);
     });
 
+    test('restores a custom error when an edit ends at the original value', async ({ page }) => {
+      const control = page.getByLabel(/secret 1/i);
+      const message = page.getByText(/not valid/);
+      await page.getByLabel(/name/i).fill('Test');
+      await control.fill('equal');
+      await control.press('Tab');
+      await checkControlMessageAssociation(control, message);
+
+      await control.focus();
+      await control.press('End');
+      await control.press('Backspace');
+      await control.press('l');
+      await expect(message).toHaveCount(0);
+      await control.press('Tab');
+
+      await expect(control).toHaveAttribute('data-invalid', 'true');
+      await checkControlMessageAssociation(control, message);
+      await page.getByText('submit', { exact: true }).click();
+      await expect(control).toBeFocused();
+      await expect(page.getByText(/data/i)).toContainText('{}');
+    });
+
     test('should handle custom validity (async custom validator)', async ({ page }) => {
       const control = page.getByLabel(/secret 2/i);
       await control.focus();
