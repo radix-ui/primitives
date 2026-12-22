@@ -208,17 +208,12 @@ const RadioGroupItemTrigger = /* @__PURE__ */ React.forwardRef<
          * change event fires.
          */
         switch (intent) {
-          case 'prev': {
-            ref.current?.click();
-            break;
-          }
+          case 'prev':
           case 'next': {
             ref.current?.click();
             break;
           }
-          case 'first': {
-            break;
-          }
+          case 'first':
           case 'last': {
             break;
           }
