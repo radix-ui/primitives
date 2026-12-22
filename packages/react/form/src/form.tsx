@@ -313,11 +313,14 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
     }
 
     const customMatcherEntries = validationContext.getFieldCustomMatcherEntries(name);
+    const hasPendingInput = React.useRef(false);
 
     const { onFieldValidityChange, onFieldCustomErrorsChange, onFieldValiditionClear } =
       validationContext;
     const updateControlValidity = React.useCallback(
       async (control: FormControlElement) => {
+        hasPendingInput.current = false;
+
         //------------------------------------------------------------------------------------------
         // 1. first, if we have built-in errors we stop here
 
@@ -391,13 +394,17 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
       }
     }, [updateControlValidity]);
 
-    const resetControlValidity = React.useCallback(() => {
-      const control = ref.current;
-      if (control) {
-        control.setCustomValidity('');
-        onFieldValiditionClear(name);
-      }
-    }, [name, onFieldValiditionClear]);
+    const resetControlValidity = React.useCallback(
+      (event: Event) => {
+        hasPendingInput.current = event.type === 'input';
+        const control = ref.current;
+        if (control) {
+          control.setCustomValidity('');
+          onFieldValiditionClear(name);
+        }
+      },
+      [name, onFieldValiditionClear],
+    );
 
     // reset validity and errors when the form is reset
     React.useEffect(() => {
@@ -445,9 +452,14 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
           const control = event.currentTarget;
           updateControlValidity(control);
         })}
-        onChange={composeEventHandlers(props.onChange, (_event) => {
-          // reset validity when user changes value
-          resetControlValidity();
+        onChange={composeEventHandlers(props.onChange, (event) => {
+          resetControlValidity(event.nativeEvent);
+        })}
+        onBlur={composeEventHandlers(props.onBlur, (event) => {
+          // Editing back to the original value can skip native `change` after we cleared validity.
+          if (hasPendingInput.current) {
+            updateControlValidity(event.currentTarget);
+          }
         })}
       />
     );
