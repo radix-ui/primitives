@@ -386,7 +386,8 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
     React.useEffect(() => {
       const control = ref.current;
       if (control) {
-        // Validate on native `change` so we don't run matchers on every keystroke.
+        // We only want validate on change (native `change` event, not React's `onChange`). This is primarily
+        // a UX decision, we don't want to validate on every keystroke and React's `onChange` is the `input` event.
         const handleChange = () => updateControlValidity(control);
         control.addEventListener('change', handleChange);
         return () => control.removeEventListener('change', handleChange);
