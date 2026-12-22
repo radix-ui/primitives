@@ -616,20 +616,32 @@ export const ShadowDom = () => {
     if (!host) {
       return;
     }
-    let shadowRoot = host.shadowRoot;
-    if (!shadowRoot) {
-      shadowRoot = host.attachShadow({ mode: 'open' });
-      for (const node of document.head.querySelectorAll('style, link[rel="stylesheet"]')) {
-        shadowRoot.appendChild(node.cloneNode(true));
-      }
-    }
+    const shadowRoot = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
     let mount = shadowRoot.querySelector<HTMLDivElement>('[data-shadow-mount]');
     if (!mount) {
       mount = document.createElement('div');
       mount.setAttribute('data-shadow-mount', '');
       shadowRoot.appendChild(mount);
     }
+
+    const syncStyles = () => {
+      for (const node of shadowRoot.querySelectorAll('[data-shadow-style]')) {
+        node.remove();
+      }
+      for (const node of document.head.querySelectorAll('style, link[rel="stylesheet"]')) {
+        const clone = node.cloneNode(true) as Element;
+        clone.setAttribute('data-shadow-style', '');
+        shadowRoot.insertBefore(clone, mount);
+      }
+    };
+    syncStyles();
+    const observer = new MutationObserver(syncStyles);
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+
     setContainer(mount);
+    return () => {
+      observer.disconnect();
+    };
   }, []);
 
   let content: React.ReactPortal | null = null;
