@@ -672,12 +672,15 @@ describe('DismissableLayer', () => {
 
     render(<Test />);
 
-    // Open the child layer, then press Escape before anything re-renders
-    // the child layer again: the child registered after its last render,
-    // so only an event-time check can see that it is on top.
-    fireEvent.click(screen.getByText('open child'));
+    // Escape must arrive during registration, before the update re-renders the child.
+    const pressEscape = () => fireEvent.keyDown(document, { key: 'Escape' });
+    document.addEventListener('dismissableLayer.update', pressEscape, { once: true });
+    try {
+      fireEvent.click(screen.getByText('open child'));
+    } finally {
+      document.removeEventListener('dismissableLayer.update', pressEscape);
+    }
 
-    fireEvent.keyDown(document, { key: 'Escape' });
     expect(onChildDismiss).toHaveBeenCalledTimes(1);
     expect(onParentDismiss).not.toHaveBeenCalled();
 
