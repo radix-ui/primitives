@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { Dialog, DropdownMenu, HoverCard, Popover, Select } from 'radix-ui';
 import styles from './dialog.stories.module.css';
 import { ExternalOverlayTrigger } from './external-overlay';
@@ -1099,6 +1100,50 @@ export const NestedLayerInShadowRootContainer = () => {
 };
 
 // Verification for https://github.com/radix-ui/primitives/issues/4385
+// Verification for https://github.com/radix-ui/primitives/issues/3353
+export const InShadowRoot = () => {
+  const [shadowContainer, setShadowContainer] = React.useState<HTMLElement | null>(null);
+
+  const attachShadowRoot = React.useCallback((shadowHost: HTMLDivElement | null) => {
+    if (!shadowHost) {
+      return;
+    }
+    if (!shadowHost.shadowRoot) {
+      shadowHost.attachShadow({ mode: 'open' }).innerHTML =
+        '<div data-testid="shadow-container"></div>';
+    }
+    setShadowContainer(
+      shadowHost.shadowRoot!.querySelector<HTMLElement>('[data-testid="shadow-container"]'),
+    );
+  }, []);
+
+  return (
+    <div ref={attachShadowRoot} data-testid="shadow-host">
+      {shadowContainer
+        ? createPortal(
+            <Dialog.Root>
+              <Dialog.Trigger>open dialog</Dialog.Trigger>
+              <Dialog.Portal container={shadowContainer}>
+                <Dialog.Content data-testid="dialog-content" style={nestedContentStyle}>
+                  <Dialog.Title>Booking info</Dialog.Title>
+                  <Dialog.Description>A dialog rendered inside a shadow root.</Dialog.Description>
+                  <label>
+                    Name <input type="text" />
+                  </label>
+                  <label>
+                    Email <input type="email" />
+                  </label>
+                  <Dialog.Close>close dialog</Dialog.Close>
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>,
+            shadowContainer,
+          )
+        : null}
+    </div>
+  );
+};
+
 export const InsideFormWithShadowingControls = () => (
   <>
     <form>
