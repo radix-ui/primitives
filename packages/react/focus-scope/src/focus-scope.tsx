@@ -659,7 +659,7 @@ function focus(element?: FocusableTarget | null, { select = false, preventScroll
     // another realm, and the global may no longer exist when this runs from the unmount timer.
     const ownerDocument = (element as Partial<HTMLElement>).ownerDocument ?? document;
     const previouslyFocusedElement = getActiveElement(element);
-    // NOTE: we prevent scrolling on focus, to minimize jarring transitions for users
+    // Avoid scrolling during automatic focus changes, but let Tab reveal its target.
     element.focus({ preventScroll });
     // only select if its not the same element, it supports selection and we need to select
     if (element !== previouslyFocusedElement && isSelectableInput(element) && select)
