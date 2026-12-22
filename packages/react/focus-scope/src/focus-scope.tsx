@@ -164,7 +164,12 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
         }
       }
 
+      // Focus events from inside a shadow root also reach the document, where
+      // they are retargeted to the shadow host
+      const eventsHandledInRoot = new WeakSet<Event>();
+
       function handleFocusIn(event: Event) {
+        eventsHandledInRoot.add(event);
         if (focusScope.paused || !container) {
           return;
         }
@@ -240,17 +245,30 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
         }
       }
 
+      // Focus moving outside of a shadow root, for example from a branch in
+      // the document to another element in the document, never reaches it
+      function handleDocumentFocusIn(event: Event) {
+        if (!eventsHandledInRoot.has(event)) {
+          handleFocusIn(event);
+        }
+      }
+
       // Focus events that stay inside a shadow root don't reach the document,
       // so we listen on the root the container is rendered in
       const rootNode = getRootNode(container);
+      const ownerDocument = container.ownerDocument;
       rootNode.addEventListener('focusin', handleFocusIn);
       rootNode.addEventListener('focusout', handleFocusOut);
+      if (rootNode !== ownerDocument) {
+        ownerDocument.addEventListener('focusin', handleDocumentFocusIn);
+      }
       const mutationObserver = new MutationObserver(handleMutations);
       mutationObserver.observe(container, { childList: true, subtree: true });
 
       return () => {
         rootNode.removeEventListener('focusin', handleFocusIn);
         rootNode.removeEventListener('focusout', handleFocusOut);
+        ownerDocument.removeEventListener('focusin', handleDocumentFocusIn);
         mutationObserver.disconnect();
       };
     }, [trapped, container, focusScope.paused, isTargetInScope]);
@@ -519,11 +537,14 @@ function focusFirst(candidates: HTMLElement[], { select = false } = {}) {
  * Returns the shadow root the node is rendered in, or its document otherwise.
  */
 function getRootNode(node: Node): Document | ShadowRoot {
-  const rootNode = node.getRootNode();
+  const ownerDocument = node.ownerDocument ?? document;
+  // A form control named `getRootNode` shadows the method on its form, so we
+  // borrow it from the document, which also keeps it from the node's realm
+  const rootNode = ownerDocument.getRootNode.call(node);
   if (rootNode.nodeType === rootNode.DOCUMENT_FRAGMENT_NODE && 'host' in rootNode) {
     return rootNode as ShadowRoot;
   }
-  return node.ownerDocument ?? document;
+  return ownerDocument;
 }
 
 /**
