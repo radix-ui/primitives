@@ -318,6 +318,21 @@ export const WithMultipleRanges = () => {
   );
 };
 
+export const OffGridValue = () => {
+  const [value, setValue] = React.useState([32.2]);
+  return (
+    <>
+      <Slider.Root className={styles.root} value={value} onValueChange={setValue} step={1}>
+        <Slider.Track className={styles.track}>
+          <Slider.Range className={styles.range} />
+        </Slider.Track>
+        <Slider.Thumb className={styles.thumb} />
+      </Slider.Root>
+      <div>{value}</div>
+    </>
+  );
+};
+
 export const SmallSteps = () => {
   const [value, setValue] = React.useState([0.1005]);
   return (

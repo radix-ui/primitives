@@ -1368,8 +1368,14 @@ function getNextStepValue(
   const decimalCount = Math.max(getDecimalCount(min), getDecimalCount(step));
   const stepsFromMin = (value - min) / step;
   const nearestSteps = Math.round(stepsFromMin);
+  const nearestValue = roundValue(nearestSteps * step + min, decimalCount);
+  // Rounding the input to the step's precision can hide a real gap, e.g. 3.2 with step 1.
+  // Only ignore floating-point error around an aligned value.
+  const magnitude = Math.max(Math.abs(value), Math.abs(min), step);
+  const tolerance = magnitude * Number.EPSILON * 4;
   const isAligned =
-    roundValue(nearestSteps * step + min, decimalCount) === roundValue(value, decimalCount);
+    Math.abs(nearestValue - value) <= tolerance &&
+    roundToOperandPrecision(value, decimalCount, magnitude) === nearestValue;
 
   let nextSteps: number;
   if (isAligned) {
