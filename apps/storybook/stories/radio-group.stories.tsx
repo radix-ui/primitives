@@ -1,5 +1,6 @@
 /* eslint-disable react/jsx-pascal-case */
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { Direction, Label as LabelPrimitive, RadioGroup } from 'radix-ui';
 import styles from './radio-group.stories.module.css';
 
@@ -605,5 +606,55 @@ export const LegacyChromatic = () => {
   );
 };
 LegacyChromatic.parameters = { chromatic: { disable: false } };
+
+export const ShadowDom = () => {
+  const hostRef = React.useRef<HTMLDivElement>(null);
+  const [container, setContainer] = React.useState<HTMLDivElement | null>(null);
+
+  React.useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) {
+      return;
+    }
+    let shadowRoot = host.shadowRoot;
+    if (!shadowRoot) {
+      shadowRoot = host.attachShadow({ mode: 'open' });
+      for (const node of document.head.querySelectorAll('style, link[rel="stylesheet"]')) {
+        shadowRoot.appendChild(node.cloneNode(true));
+      }
+    }
+    let mount = shadowRoot.querySelector<HTMLDivElement>('[data-shadow-mount]');
+    if (!mount) {
+      mount = document.createElement('div');
+      mount.setAttribute('data-shadow-mount', '');
+      shadowRoot.appendChild(mount);
+    }
+    setContainer(mount);
+  }, []);
+
+  let content: React.ReactPortal | null = null;
+  if (container !== null) {
+    content = createPortal(
+      <RadioGroup.Root className={styles.root} defaultValue="1" aria-label="Favourite pet">
+        <RadioGroup.Item className={styles.item} value="1" aria-label="Cat">
+          <RadioGroup.Indicator className={styles.indicator} />
+        </RadioGroup.Item>
+        <RadioGroup.Item className={styles.item} value="2" aria-label="Dog">
+          <RadioGroup.Indicator className={styles.indicator} />
+        </RadioGroup.Item>
+        <RadioGroup.Item className={styles.item} value="3" aria-label="Rabbit">
+          <RadioGroup.Indicator className={styles.indicator} />
+        </RadioGroup.Item>
+      </RadioGroup.Root>,
+      container,
+    );
+  }
+
+  return (
+    <div ref={hostRef} data-testid="radio-group-shadow-host">
+      {content}
+    </div>
+  );
+};
 
 const Label = (props: any) => <LabelPrimitive.Root {...props} className={styles.label} />;

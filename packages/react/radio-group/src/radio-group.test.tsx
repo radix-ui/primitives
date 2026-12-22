@@ -259,20 +259,448 @@ describe('RadioGroup', () => {
   });
 
   describe('keyboard navigation', () => {
-    it('should check an item that receives focus while an arrow key is pressed', async () => {
-      render(<ClassicRadioGroup />);
-      const radios = screen.getAllByRole(RADIO_ROLE);
-
-      await act(async () => radios[0]!.focus());
-      // `RovingFocusGroup` moves focus to the next item on arrow keys; once an
-      // item is focused during arrow navigation it should also become checked.
-      await act(async () => {
-        fireEvent.keyDown(radios[0]!, { key: 'ArrowDown' });
-        radios[1]!.focus();
+    describe('deferred roving focus selection', () => {
+      beforeEach(() => {
+        vi.useFakeTimers();
       });
 
-      expect(radios[1]).toHaveAttribute('aria-checked', 'true');
-      expect(screen.queryByTestId(`${INDICATOR_TEST_ID}-2`)).toBeVisible();
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it('should check the next item when an arrow key is released before deferred focus runs', () => {
+        render(<ClassicRadioGroup />);
+        const radios = screen.getAllByRole(RADIO_ROLE);
+
+        act(() => {
+          radios[0]!.focus();
+        });
+        act(() => {
+          fireEvent.keyDown(radios[0]!, { key: 'ArrowDown' });
+          fireEvent.keyUp(radios[0]!, { key: 'ArrowDown' });
+        });
+        act(() => {
+          vi.runAllTimers();
+        });
+
+        expect(document.activeElement).toBe(radios[1]);
+        expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+        expect(screen.queryByTestId(`${INDICATOR_TEST_ID}-2`)).toBeVisible();
+      });
+
+      it('should check the next item while an arrow key stays held', () => {
+        render(<ClassicRadioGroup />);
+        const radios = screen.getAllByRole(RADIO_ROLE);
+
+        act(() => {
+          radios[0]!.focus();
+        });
+        act(() => {
+          fireEvent.keyDown(radios[0]!, { key: 'ArrowDown' });
+          vi.runAllTimers();
+        });
+
+        expect(document.activeElement).toBe(radios[1]);
+        expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+        expect(screen.queryByTestId(`${INDICATOR_TEST_ID}-2`)).toBeVisible();
+
+        act(() => {
+          fireEvent.keyUp(radios[1]!, { key: 'ArrowDown' });
+        });
+
+        expect(document.activeElement).toBe(radios[1]);
+        expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+      });
+
+      it('should wrap selection across repeated quick and held arrow presses', () => {
+        render(<ClassicRadioGroup />);
+        const radios = screen.getAllByRole(RADIO_ROLE);
+
+        act(() => {
+          radios[0]!.focus();
+        });
+
+        act(() => {
+          fireEvent.keyDown(radios[0]!, { key: 'ArrowDown' });
+          fireEvent.keyUp(radios[0]!, { key: 'ArrowDown' });
+          vi.runAllTimers();
+        });
+        expect(document.activeElement).toBe(radios[1]);
+        expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+
+        act(() => {
+          fireEvent.keyDown(radios[1]!, { key: 'ArrowDown' });
+          vi.runAllTimers();
+          fireEvent.keyUp(radios[2]!, { key: 'ArrowDown' });
+        });
+        expect(document.activeElement).toBe(radios[2]);
+        expect(radios[2]).toHaveAttribute('aria-checked', 'true');
+        expect(radios[1]).toHaveAttribute('aria-checked', 'false');
+
+        act(() => {
+          fireEvent.keyDown(radios[2]!, { key: 'ArrowDown' });
+          fireEvent.keyUp(radios[2]!, { key: 'ArrowDown' });
+          vi.runAllTimers();
+        });
+        expect(document.activeElement).toBe(radios[0]);
+        expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+        expect(radios[2]).toHaveAttribute('aria-checked', 'false');
+
+        act(() => {
+          fireEvent.keyDown(radios[0]!, { key: 'ArrowUp' });
+          fireEvent.keyUp(radios[0]!, { key: 'ArrowUp' });
+          vi.runAllTimers();
+        });
+        expect(document.activeElement).toBe(radios[2]);
+        expect(radios[2]).toHaveAttribute('aria-checked', 'true');
+        expect(radios[0]).toHaveAttribute('aria-checked', 'false');
+      });
+
+      it('should not check a radio in another group when a keyup handler focuses it after a held arrow press', () => {
+        const onGroupAChange = vi.fn();
+        const onGroupBChange = vi.fn();
+        const groupBSecondRef = React.createRef<HTMLButtonElement>();
+
+        render(
+          <div>
+            <RadioGroup.Root
+              aria-label="group a"
+              onValueChange={onGroupAChange}
+              onKeyUp={(event) => {
+                if (event.key === 'ArrowUp') {
+                  groupBSecondRef.current?.focus();
+                }
+              }}
+            >
+              <RadioGroup.Item value="a1" aria-label="a1">
+                <RadioGroup.Indicator />
+              </RadioGroup.Item>
+              <RadioGroup.Item value="a2" aria-label="a2">
+                <RadioGroup.Indicator />
+              </RadioGroup.Item>
+            </RadioGroup.Root>
+            <RadioGroup.Root aria-label="group b" onValueChange={onGroupBChange}>
+              <RadioGroup.Item value="b1" aria-label="b1">
+                <RadioGroup.Indicator />
+              </RadioGroup.Item>
+              <RadioGroup.Item ref={groupBSecondRef} value="b2" aria-label="b2">
+                <RadioGroup.Indicator />
+              </RadioGroup.Item>
+            </RadioGroup.Root>
+          </div>,
+        );
+
+        const groupARadio1 = screen.getByRole(RADIO_ROLE, { name: 'a1' });
+        const groupARadio2 = screen.getByRole(RADIO_ROLE, { name: 'a2' });
+        const groupBRadio2 = screen.getByRole(RADIO_ROLE, { name: 'b2' });
+
+        act(() => {
+          groupARadio2.focus();
+        });
+        act(() => {
+          fireEvent.keyDown(groupARadio2, { key: 'ArrowUp' });
+          vi.runAllTimers();
+        });
+
+        expect(document.activeElement).toBe(groupARadio1);
+        expect(groupARadio1).toHaveAttribute('aria-checked', 'true');
+        expect(onGroupAChange).toHaveBeenCalledWith('a1');
+
+        act(() => {
+          fireEvent.keyUp(groupARadio1, { key: 'ArrowUp' });
+        });
+
+        expect(document.activeElement).toBe(groupBRadio2);
+        expect(groupBRadio2).toHaveAttribute('aria-checked', 'false');
+        expect(onGroupBChange).not.toHaveBeenCalled();
+      });
+
+      it('should not check a radio in another group when a keyup handler focuses it before deferred focus runs', () => {
+        const onGroupAChange = vi.fn();
+        const onGroupBChange = vi.fn();
+        const groupBSecondRef = React.createRef<HTMLButtonElement>();
+
+        render(
+          <div>
+            <RadioGroup.Root
+              aria-label="group a"
+              onValueChange={onGroupAChange}
+              onKeyUp={(event) => {
+                if (event.key === 'ArrowUp') {
+                  groupBSecondRef.current?.focus();
+                }
+              }}
+            >
+              <RadioGroup.Item value="a1" aria-label="a1">
+                <RadioGroup.Indicator />
+              </RadioGroup.Item>
+              <RadioGroup.Item value="a2" aria-label="a2">
+                <RadioGroup.Indicator />
+              </RadioGroup.Item>
+            </RadioGroup.Root>
+            <RadioGroup.Root aria-label="group b" onValueChange={onGroupBChange}>
+              <RadioGroup.Item value="b1" aria-label="b1">
+                <RadioGroup.Indicator />
+              </RadioGroup.Item>
+              <RadioGroup.Item ref={groupBSecondRef} value="b2" aria-label="b2">
+                <RadioGroup.Indicator />
+              </RadioGroup.Item>
+            </RadioGroup.Root>
+          </div>,
+        );
+
+        const groupARadio1 = screen.getByRole(RADIO_ROLE, { name: 'a1' });
+        const groupARadio2 = screen.getByRole(RADIO_ROLE, { name: 'a2' });
+        const groupBRadio2 = screen.getByRole(RADIO_ROLE, { name: 'b2' });
+
+        act(() => {
+          groupARadio2.focus();
+        });
+        act(() => {
+          fireEvent.keyDown(groupARadio2, { key: 'ArrowUp' });
+          fireEvent.keyUp(groupARadio2, { key: 'ArrowUp' });
+        });
+
+        expect(document.activeElement).toBe(groupBRadio2);
+        expect(groupBRadio2).toHaveAttribute('aria-checked', 'false');
+        expect(onGroupAChange).not.toHaveBeenCalled();
+        expect(onGroupBChange).not.toHaveBeenCalled();
+
+        act(() => {
+          vi.runAllTimers();
+        });
+
+        expect(document.activeElement).toBe(groupARadio1);
+        expect(groupARadio1).toHaveAttribute('aria-checked', 'true');
+        expect(onGroupAChange).toHaveBeenCalledWith('a1');
+        expect(groupBRadio2).toHaveAttribute('aria-checked', 'false');
+        expect(onGroupBChange).not.toHaveBeenCalled();
+      });
+
+      it('should not check the End target when ArrowDown is followed immediately by End before timers drain', () => {
+        render(<ClassicRadioGroup />);
+        const radios = screen.getAllByRole(RADIO_ROLE);
+
+        act(() => {
+          radios[0]!.focus();
+        });
+        act(() => {
+          fireEvent.keyDown(radios[0]!, { key: 'ArrowDown' });
+          fireEvent.keyDown(radios[0]!, { key: 'End' });
+        });
+        act(() => {
+          vi.runAllTimers();
+        });
+
+        expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+        expect(document.activeElement).toBe(radios[2]);
+        expect(radios[2]).toHaveAttribute('aria-checked', 'false');
+      });
+
+      it('should move focus on End and Home without checking the focused item', () => {
+        render(<ClassicRadioGroup />);
+        const radios = screen.getAllByRole(RADIO_ROLE);
+
+        act(() => {
+          radios[0]!.focus();
+        });
+        act(() => {
+          fireEvent.keyDown(radios[0]!, { key: 'End' });
+          fireEvent.keyUp(radios[0]!, { key: 'End' });
+          vi.runAllTimers();
+        });
+
+        expect(document.activeElement).toBe(radios[2]);
+        expect(radios[0]).toHaveAttribute('aria-checked', 'false');
+        expect(radios[1]).toHaveAttribute('aria-checked', 'false');
+        expect(radios[2]).toHaveAttribute('aria-checked', 'false');
+
+        act(() => {
+          fireEvent.keyDown(radios[2]!, { key: 'Home' });
+          fireEvent.keyUp(radios[2]!, { key: 'Home' });
+          vi.runAllTimers();
+        });
+
+        expect(document.activeElement).toBe(radios[0]);
+        expect(radios[0]).toHaveAttribute('aria-checked', 'false');
+        expect(radios[1]).toHaveAttribute('aria-checked', 'false');
+        expect(radios[2]).toHaveAttribute('aria-checked', 'false');
+      });
+
+      it('should not check an item on arrow navigation when consumer `onFocus` prevents default', () => {
+        const onValueChange = vi.fn();
+        render(
+          <RadioGroup.Root aria-label="pets" onValueChange={onValueChange}>
+            <RadioGroup.Item value="1" aria-label="cat">
+              <RadioGroup.Indicator data-testid={`${INDICATOR_TEST_ID}-1`} />
+            </RadioGroup.Item>
+            <RadioGroup.Item value="2" aria-label="dog" onFocus={(event) => event.preventDefault()}>
+              <RadioGroup.Indicator data-testid={`${INDICATOR_TEST_ID}-2`} />
+            </RadioGroup.Item>
+            <RadioGroup.Item value="3" aria-label="rabbit">
+              <RadioGroup.Indicator data-testid={`${INDICATOR_TEST_ID}-3`} />
+            </RadioGroup.Item>
+          </RadioGroup.Root>,
+        );
+        const radios = screen.getAllByRole(RADIO_ROLE);
+
+        act(() => {
+          radios[0]!.focus();
+        });
+        act(() => {
+          fireEvent.keyDown(radios[0]!, { key: 'ArrowDown' });
+          fireEvent.keyUp(radios[0]!, { key: 'ArrowDown' });
+          vi.runAllTimers();
+        });
+
+        expect(document.activeElement).toBe(radios[1]);
+        expect(radios[1]).toHaveAttribute('aria-checked', 'false');
+        expect(onValueChange).not.toHaveBeenCalled();
+      });
+
+      it('should not check another item synchronously focused by a consumer `onFocus` handler', () => {
+        const onValueChange = vi.fn();
+        const onThirdRadioClick = vi.fn();
+        const thirdRadioRef = React.createRef<HTMLButtonElement>();
+        render(
+          <RadioGroup.Root aria-label="pets" onValueChange={onValueChange}>
+            <RadioGroup.Item value="1" aria-label="cat">
+              <RadioGroup.Indicator data-testid={`${INDICATOR_TEST_ID}-1`} />
+            </RadioGroup.Item>
+            <RadioGroup.Item
+              value="2"
+              aria-label="dog"
+              onFocus={() => {
+                thirdRadioRef.current?.focus();
+              }}
+            >
+              <RadioGroup.Indicator data-testid={`${INDICATOR_TEST_ID}-2`} />
+            </RadioGroup.Item>
+            <RadioGroup.Item
+              ref={thirdRadioRef}
+              value="3"
+              aria-label="rabbit"
+              onClick={onThirdRadioClick}
+            >
+              <RadioGroup.Indicator data-testid={`${INDICATOR_TEST_ID}-3`} />
+            </RadioGroup.Item>
+          </RadioGroup.Root>,
+        );
+        const radios = screen.getAllByRole(RADIO_ROLE);
+
+        act(() => {
+          radios[0]!.focus();
+        });
+        act(() => {
+          fireEvent.keyDown(radios[0]!, { key: 'ArrowDown' });
+          vi.runAllTimers();
+          fireEvent.keyUp(radios[2]!, { key: 'ArrowDown' });
+        });
+
+        expect(document.activeElement).toBe(radios[2]);
+        expect(radios[2]).toHaveAttribute('aria-checked', 'false');
+        expect(onThirdRadioClick).not.toHaveBeenCalled();
+        expect(onValueChange).not.toHaveBeenCalledWith('3');
+      });
+
+      it('should not move focus or check a subsequently focused item at a non-looping boundary', () => {
+        render(<ClassicRadioGroup loop={false} />);
+        const radios = screen.getAllByRole(RADIO_ROLE);
+
+        act(() => {
+          radios[2]!.focus();
+        });
+        act(() => {
+          fireEvent.keyDown(radios[2]!, { key: 'ArrowDown' });
+          vi.runAllTimers();
+          fireEvent.keyUp(radios[2]!, { key: 'ArrowDown' });
+        });
+
+        expect(document.activeElement).toBe(radios[2]);
+        expect(radios[2]).toHaveAttribute('aria-checked', 'false');
+
+        act(() => {
+          radios[0]!.focus();
+        });
+
+        expect(document.activeElement).toBe(radios[0]);
+        expect(radios[0]).toHaveAttribute('aria-checked', 'false');
+      });
+
+      it('should ignore arrow keys pressed with a modifier key', () => {
+        render(<ClassicRadioGroup />);
+        const radios = screen.getAllByRole(RADIO_ROLE);
+
+        act(() => {
+          radios[0]!.focus();
+        });
+        act(() => {
+          fireEvent.keyDown(radios[0]!, { key: 'ArrowDown', ctrlKey: true });
+          fireEvent.keyUp(radios[0]!, { key: 'ArrowDown', ctrlKey: true });
+          vi.runAllTimers();
+        });
+
+        expect(document.activeElement).toBe(radios[0]);
+        expect(radios[0]).toHaveAttribute('aria-checked', 'false');
+        expect(radios[1]).toHaveAttribute('aria-checked', 'false');
+        expect(radios[2]).toHaveAttribute('aria-checked', 'false');
+      });
+
+      it('should advance focus and selection one item at a time inside an open shadow root', () => {
+        const onValueChange = vi.fn();
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const shadowRoot = host.attachShadow({ mode: 'open' });
+        const container = document.createElement('div');
+        shadowRoot.appendChild(container);
+
+        try {
+          render(
+            <RadioGroup.Root aria-label="pets" defaultValue="1" onValueChange={onValueChange}>
+              {VALUES.map((value) => (
+                <RadioGroup.Item key={value} value={value} aria-label={LABELS[value]}>
+                  <RadioGroup.Indicator data-testid={`${INDICATOR_TEST_ID}-${value}`} />
+                </RadioGroup.Item>
+              ))}
+            </RadioGroup.Root>,
+            { container },
+          );
+
+          const radios = Array.from(
+            shadowRoot.querySelectorAll<HTMLButtonElement>('[role="radio"]'),
+          );
+          expect(radios).toHaveLength(3);
+
+          act(() => {
+            radios[0]!.focus();
+          });
+          act(() => {
+            fireEvent.keyDown(radios[0]!, { key: 'ArrowDown' });
+            fireEvent.keyUp(radios[0]!, { key: 'ArrowDown' });
+            vi.runAllTimers();
+          });
+
+          expect(shadowRoot.activeElement).toBe(radios[1]);
+          expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+          expect(radios[2]).toHaveAttribute('aria-checked', 'false');
+          expect(onValueChange).toHaveBeenCalledTimes(1);
+          expect(onValueChange).toHaveBeenCalledWith('2');
+
+          act(() => {
+            fireEvent.keyDown(radios[1]!, { key: 'ArrowDown' });
+            fireEvent.keyUp(radios[1]!, { key: 'ArrowDown' });
+            vi.runAllTimers();
+          });
+
+          expect(shadowRoot.activeElement).toBe(radios[2]);
+          expect(radios[2]).toHaveAttribute('aria-checked', 'true');
+          expect(onValueChange).toHaveBeenCalledTimes(2);
+          expect(onValueChange).toHaveBeenLastCalledWith('3');
+        } finally {
+          cleanup();
+          host.remove();
+        }
+      });
     });
 
     it('should move to the next and previous items with left and right arrows in a vertical group', async () => {
