@@ -20,6 +20,27 @@ test.describe('Popover', () => {
   });
 });
 
+// Regression test for https://github.com/radix-ui/primitives/issues/3659
+test.describe('given a custom anchor rendered before the trigger', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'popover--custom-anchor-sibling');
+  });
+
+  test('positions the content against the anchor rather than the trigger', async ({ page }) => {
+    await page.getByText('open', { exact: true }).click();
+    const content = page.getByRole('dialog');
+    await expect(content).toBeVisible();
+
+    // The content is placed on the right side of the anchor, aligned to its start
+    // with a 1px offset.
+    const anchorBox = await page.getByText('Item', { exact: true }).boundingBox();
+    await expect
+      .poll(async () => (await content.boundingBox())?.x)
+      .toBeCloseTo(anchorBox!.x + anchorBox!.width + 1, 0);
+    await expect.poll(async () => (await content.boundingBox())?.y).toBeCloseTo(anchorBox!.y, 0);
+  });
+});
+
 test.describe('non-modal popover nested in dialog', () => {
   test.beforeEach(async ({ page }) => {
     await visitStory(page, 'popover--dismisses-only-popover-inside-dialog');

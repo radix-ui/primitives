@@ -1,4 +1,4 @@
-export { createContext, createContextScope } from './create-context';
+export { createContext, createContextScope } from './create-context.js';
 export type {
   CreateScope,
   Scope,
@@ -6,4 +6,4 @@ export type {
   UseAssertedScopedContext,
   UseContext,
   UseScopedContext,
-} from './create-context';
+} from './create-context.js';

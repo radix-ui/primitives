@@ -84,6 +84,161 @@ describe('PopperAnchor virtualRef', () => {
 
     expect(anchor.getBoundingClientRect).toHaveBeenCalled();
   });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/3659
+  it('reclaims the anchor after another anchor that claimed it unmounts', async () => {
+    const virtualAnchor = {
+      getBoundingClientRect: () => DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 }),
+    };
+
+    function Test() {
+      const virtualRef = React.useRef(virtualAnchor);
+      const [hasDomAnchor, setHasDomAnchor] = React.useState(false);
+      return (
+        <Popper.Root>
+          <Popper.Anchor virtualRef={virtualRef} />
+          {hasDomAnchor ? <Popper.Anchor /> : null}
+          <Popper.Content avoidCollisions={false}>content</Popper.Content>
+          <button onClick={() => setHasDomAnchor((value) => !value)}>toggle</button>
+        </Popper.Root>
+      );
+    }
+
+    render(<Test />);
+    await act(async () => {});
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('toggle'));
+    });
+    await act(async () => {});
+    expect(wrapper?.style.transform).toBe('translate(0px, 0px)');
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('toggle'));
+    });
+    await act(async () => {});
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+  });
+});
+
+describe('PopperAnchor DOM node', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('positions the content when the content mounts after the anchor', async () => {
+    function Test() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <Popper.Root>
+          <Popper.Anchor data-testid="anchor" />
+          {open ? <Popper.Content avoidCollisions={false}>content</Popper.Content> : null}
+          <button onClick={() => setOpen(true)}>open</button>
+        </Popper.Root>
+      );
+    }
+
+    render(<Test />);
+    vi.spyOn(screen.getByTestId('anchor'), 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 }),
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByText('open'));
+    });
+    await act(async () => {});
+
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+  });
+
+  it('positions the content when both mount together', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        return this.dataset.testid === 'anchor'
+          ? DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 })
+          : DOMRect.fromRect();
+      },
+    );
+    render(
+      <Popper.Root>
+        <Popper.Anchor data-testid="anchor" />
+        <Popper.Content avoidCollisions={false}>content</Popper.Content>
+      </Popper.Root>,
+    );
+    await act(async () => {});
+
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+  });
+
+  it('moves the content when the anchor element changes', async () => {
+    function Test() {
+      const [anchor, setAnchor] = React.useState('first');
+      return (
+        <Popper.Root>
+          <Popper.Anchor key={anchor} data-testid={anchor} />
+          <Popper.Content avoidCollisions={false}>content</Popper.Content>
+          <button onClick={() => setAnchor('second')}>swap</button>
+        </Popper.Root>
+      );
+    }
+
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        return this.dataset.testid === 'second'
+          ? DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 })
+          : DOMRect.fromRect();
+      },
+    );
+    render(<Test />);
+    await act(async () => {});
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(0px, 0px)');
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('swap'));
+    });
+    await act(async () => {});
+
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/3659
+  it('moves the content to a remaining anchor when the current anchor unmounts', async () => {
+    function Test() {
+      const [hasSecondAnchor, setHasSecondAnchor] = React.useState(true);
+      return (
+        <Popper.Root>
+          <Popper.Anchor data-testid="first" />
+          {hasSecondAnchor ? <Popper.Anchor data-testid="second" /> : null}
+          <Popper.Content avoidCollisions={false}>content</Popper.Content>
+          <button onClick={() => setHasSecondAnchor(false)}>remove</button>
+        </Popper.Root>
+      );
+    }
+
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        return this.dataset.testid === 'first'
+          ? DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 })
+          : DOMRect.fromRect();
+      },
+    );
+    render(<Test />);
+    await act(async () => {});
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(0px, 0px)');
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('remove'));
+    });
+    await act(async () => {});
+
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+  });
 });
 
 // Regression test for https://github.com/radix-ui/primitives/issues/3963
@@ -97,6 +252,55 @@ describe('PopperContent ref stability', () => {
         <Popper.Content ref={ref}>content</Popper.Content>
       </Popper.Root>
     ));
+  });
+});
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/4339
+describe('Popper without content', () => {
+  afterEach(cleanup);
+
+  it('mounts in a single commit', () => {
+    let commitCount = 0;
+    render(
+      <React.Profiler
+        id="popper"
+        onRender={() => {
+          commitCount++;
+        }}
+      >
+        <Popper.Root>
+          <Popper.Anchor />
+        </Popper.Root>
+      </React.Profiler>,
+    );
+    expect(commitCount).toBe(1);
+  });
+
+  it('does not exceed the update depth limit in a list that grows from an effect', () => {
+    function Item() {
+      return (
+        <Popper.Root>
+          <Popper.Anchor role="listitem" />
+        </Popper.Root>
+      );
+    }
+    function List({ total }: { total: number }) {
+      const [count, setCount] = React.useState(1);
+      React.useEffect(() => {
+        if (count < total) {
+          setCount(count + 1);
+        }
+      }, [count, total]);
+      return (
+        <div role="list">
+          {Array.from({ length: count }, (_, index) => (
+            <Item key={index} />
+          ))}
+        </div>
+      );
+    }
+    render(<List total={100} />);
+    expect(screen.getAllByRole('listitem')).toHaveLength(100);
   });
 });
 

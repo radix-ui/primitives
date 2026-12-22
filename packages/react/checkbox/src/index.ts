@@ -13,7 +13,7 @@ export {
   Trigger as unstable_Trigger,
   Indicator,
   BubbleInput as unstable_BubbleInput,
-} from './checkbox';
+} from './checkbox.js';
 export type {
   CheckboxProps,
   CheckboxProviderProps as unstable_CheckboxProviderProps,
@@ -21,4 +21,4 @@ export type {
   CheckboxIndicatorProps,
   CheckboxBubbleInputProps as unstable_CheckboxBubbleInputProps,
   CheckedState,
-} from './checkbox';
+} from './checkbox.js';

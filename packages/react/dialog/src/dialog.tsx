@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useId } from '@radix-ui/react-id';
@@ -10,18 +10,23 @@ import {
   FocusScopeBranchProvider,
   useFocusScopeBranchRegistry,
 } from '@radix-ui/react-focus-scope';
-import { Portal as PortalPrimitive } from '@radix-ui/react-portal';
+import {
+  Portal as PortalPrimitive,
+  unstable_PortalRegistryProvider as PortalRegistryProvider,
+  unstable_usePortalRegistry as usePortalRegistry,
+} from '@radix-ui/react-portal';
 import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 import { useFocusGuards } from '@radix-ui/react-focus-guards';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import { RemoveScroll } from 'react-remove-scroll';
-import { hideOthers } from '@radix-ui/primitive';
+import { hideOthers } from '@radix-ui/utils/aria-hidden';
+import { warning } from '@radix-ui/utils/warning';
 import { createSlot } from '@radix-ui/react-slot';
 
 import type { Scope } from '@radix-ui/react-context';
 import type { FocusScopeBranchRegistry } from '@radix-ui/react-focus-scope';
-import { IS_DEVELOPMENT } from '@radix-ui/env-check/is-development';
+import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 
 /* -------------------------------------------------------------------------------------------------
  * Dialog
@@ -95,11 +100,10 @@ const Dialog: React.FC<DialogProps> = (props: ScopedProps<DialogProps>) => {
     const hasMultipleTitles = titleCount > 1;
     // oxlint-disable-next-line react-hooks/rules-of-hooks
     React.useEffect(() => {
-      if (hasMultipleTitles) {
-        console.warn(
-          'Dialog has multiple titles. This is not supported and will lead to accessibility issues.',
-        );
-      }
+      warning(
+        !hasMultipleTitles,
+        'Dialog has multiple titles. This is not supported and will lead to accessibility issues.',
+      );
     }, [hasMultipleTitles]);
   }
 
@@ -323,43 +327,62 @@ const DialogContentModal = /* @__PURE__ */ React.forwardRef<
     const context = useDialogContext(CONTENT_NAME, props.__scopeDialog);
     const contentRef = React.useRef<HTMLDivElement>(null);
     const composedRefs = useComposedRefs(forwardedRef, context.contentRef, contentRef);
+    const portalRegistry = usePortalRegistry();
 
-    // aria-hide everything except the content (better supported equivalent to setting aria-modal)
+    // aria-hide everything except the content and layers portalled from within
+    // it (better supported equivalent to setting aria-modal)
     React.useEffect(() => {
       const content = contentRef.current;
       if (content) {
         const ownerDocument = content.ownerDocument;
-        return hideOthers(new Set([content]), ownerDocument.body);
+        const portalledElements = [...portalRegistry.elements].filter(
+          (element) => element.ownerDocument === ownerDocument,
+        );
+        const hiddenOthers = hideOthers(
+          new Set([content, ...portalledElements]),
+          ownerDocument.body,
+        );
+        const unsubscribe = portalRegistry.subscribe((element) => {
+          if (element.ownerDocument === ownerDocument) {
+            return hiddenOthers.keep(element);
+          }
+        });
+        return () => {
+          unsubscribe();
+          hiddenOthers();
+        };
       }
-    }, []);
+    }, [portalRegistry]);
 
     return (
-      <DialogContentImpl
-        {...props}
-        ref={composedRefs}
-        // we make sure focus isn't trapped once `DialogContent` has been closed
-        // (closed !== unmounted when animating out)
-        trapFocus={context.open}
-        disableOutsidePointerEvents={context.open}
-        onCloseAutoFocus={composeEventHandlers(props.onCloseAutoFocus, (event) => {
-          event.preventDefault();
-          context.triggerRef.current?.focus();
-        })}
-        onPointerDownOutside={composeEventHandlers(props.onPointerDownOutside, (event) => {
-          const originalEvent = event.detail.originalEvent;
-          const ctrlLeftClick = originalEvent.button === 0 && originalEvent.ctrlKey === true;
-          const isRightClick = originalEvent.button === 2 || ctrlLeftClick;
+      <PortalRegistryProvider registry={portalRegistry}>
+        <DialogContentImpl
+          {...props}
+          ref={composedRefs}
+          // we make sure focus isn't trapped once `DialogContent` has been closed
+          // (closed !== unmounted when animating out)
+          trapFocus={context.open}
+          disableOutsidePointerEvents={context.open}
+          onCloseAutoFocus={composeEventHandlers(props.onCloseAutoFocus, (event) => {
+            event.preventDefault();
+            context.triggerRef.current?.focus();
+          })}
+          onPointerDownOutside={composeEventHandlers(props.onPointerDownOutside, (event) => {
+            const originalEvent = event.detail.originalEvent;
+            const ctrlLeftClick = originalEvent.button === 0 && originalEvent.ctrlKey === true;
+            const isRightClick = originalEvent.button === 2 || ctrlLeftClick;
 
-          // If the event is a right-click, we shouldn't close because
-          // it is effectively as if we right-clicked the `Overlay`.
-          if (isRightClick) event.preventDefault();
-        })}
-        // When focus is trapped, a `focusout` event may still happen.
-        // We make sure we don't trigger our `onDismiss` in such case.
-        onFocusOutside={composeEventHandlers(props.onFocusOutside, (event) =>
-          event.preventDefault(),
-        )}
-      />
+            // If the event is a right-click, we shouldn't close because
+            // it is effectively as if we right-clicked the `Overlay`.
+            if (isRightClick) event.preventDefault();
+          })}
+          // When focus is trapped, a `focusout` event may still happen.
+          // We make sure we don't trigger our `onDismiss` in such case.
+          onFocusOutside={composeEventHandlers(props.onFocusOutside, (event) =>
+            event.preventDefault(),
+          )}
+        />
+      </PortalRegistryProvider>
     );
   },
 );

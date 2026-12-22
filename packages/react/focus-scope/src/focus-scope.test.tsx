@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import userEvent from '@testing-library/user-event';
 import { cleanup, render, waitFor, fireEvent, screen } from '@testing-library/react';
 import * as FocusScope from './focus-scope';
@@ -36,6 +37,13 @@ describe('FocusScope', () => {
       tabbableFirst = rendered.getByLabelText(INNER_NAME_INPUT_LABEL) as HTMLInputElement;
       tabbableSecond = rendered.getByLabelText(INNER_EMAIL_INPUT_LABEL) as HTMLInputElement;
       tabbableLast = rendered.getByText(INNER_SUBMIT_LABEL) as HTMLButtonElement;
+    });
+
+    it('should move focus back into the scope when it moves to an outside element', async () => {
+      const outerInput = rendered.getByLabelText('other') as HTMLInputElement;
+      tabbableSecond.focus();
+      outerInput.focus();
+      await waitFor(() => expect(tabbableSecond).toHaveFocus());
     });
 
     it('should focus the next element in the scope on tab', async () => {
@@ -162,6 +170,72 @@ describe('FocusScope', () => {
       inner.focus();
       branchInput.focus();
       await waitFor(() => expect(branchInput).toHaveFocus());
+    });
+
+    it('does not recurse when an outside element refocuses itself on blur', async () => {
+      const rendered = render(
+        <div>
+          <FocusScope.Root asChild loop trapped>
+            <form>
+              <TestField label={INNER_NAME_INPUT_LABEL} />
+              <button>{INNER_SUBMIT_LABEL}</button>
+            </form>
+          </FocusScope.Root>
+          <input aria-label="outside-input" onBlur={(event) => event.currentTarget.focus()} />
+        </div>,
+      );
+      const inner = rendered.getByLabelText(INNER_NAME_INPUT_LABEL) as HTMLInputElement;
+      const outsideInput = rendered.getByLabelText('outside-input') as HTMLInputElement;
+      inner.focus();
+      outsideInput.focus();
+      await waitFor(() => expect(inner).toHaveFocus());
+      expect(outsideInput).not.toHaveFocus();
+    });
+  });
+
+  describe('given a trapped FocusScope whose content gets removed', () => {
+    function RemovableContentHarness() {
+      const [hasHint, setHasHint] = React.useState(true);
+      const [hasRemovableButton, setHasRemovableButton] = React.useState(true);
+      return (
+        <FocusScope.Root trapped data-testid="scope">
+          <TestField label={INNER_NAME_INPUT_LABEL} />
+          {hasHint && <p>hint</p>}
+          <button type="button" onClick={() => setHasHint(false)}>
+            remove hint
+          </button>
+          {hasRemovableButton && (
+            <button type="button" onClick={() => setHasRemovableButton(false)}>
+              remove me
+            </button>
+          )}
+        </FocusScope.Root>
+      );
+    }
+
+    it('moves focus to the container when the focused element is removed', async () => {
+      const rendered = render(<RemovableContentHarness />);
+      const scope = rendered.getByTestId('scope');
+      const removableButton = rendered.getByText('remove me');
+      removableButton.focus();
+      fireEvent.click(removableButton);
+      await waitFor(() => expect(scope).toHaveFocus());
+    });
+
+    // Regression test for https://github.com/radix-ui/primitives/issues/2436
+    it('does not move focus to the container when another element is removed while focus is on the body', async () => {
+      const rendered = render(<RemovableContentHarness />);
+      const scope = rendered.getByTestId('scope');
+      const input = rendered.getByLabelText(INNER_NAME_INPUT_LABEL) as HTMLInputElement;
+      input.focus();
+      // Browsers report the body as the active element while focus moves between two elements.
+      input.blur();
+      fireEvent.click(rendered.getByText('remove hint'));
+      await waitFor(() => expect(rendered.queryByText('hint')).not.toBeInTheDocument());
+      // Let the mutation observer callback run.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(scope).not.toHaveFocus();
+      expect(document.body).toHaveFocus();
     });
   });
 
@@ -300,6 +374,204 @@ describe('FocusScope', () => {
       visibleLast.focus();
       await userEvent.tab();
       await waitFor(() => expect(visibleFirst).toHaveFocus());
+    });
+  });
+
+  describe('given a portalled FocusScope nested in another that mount in the same update', () => {
+    // Regression tests for https://github.com/radix-ui/primitives/issues/4383
+    it('focuses the nested scope', () => {
+      render(
+        <FocusScope.Root>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(screen.getByText('child')).toHaveFocus();
+    });
+
+    it('auto-focuses the parent scope before the nested scope', () => {
+      const calls: string[] = [];
+
+      render(
+        <FocusScope.Root onMountAutoFocus={() => calls.push('parent')}>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root onMountAutoFocus={() => calls.push('child')}>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(calls).toEqual(['parent', 'child']);
+    });
+
+    it('keeps the focus of the parent scope when the nested scope prevents auto-focus', () => {
+      render(
+        <FocusScope.Root>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root onMountAutoFocus={(event) => event.preventDefault()}>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(screen.getByText('parent')).toHaveFocus();
+    });
+
+    it('traps focus in the nested scope rather than the parent scope', async () => {
+      render(
+        <FocusScope.Root trapped>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root trapped>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(screen.getByText('child')).toHaveFocus();
+      screen.getByText('parent').focus();
+      await waitFor(() => expect(screen.getByText('child')).toHaveFocus());
+    });
+
+    it('focuses the most deeply nested scope', () => {
+      render(
+        <FocusScope.Root>
+          <button type="button">grandparent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root>
+              <button type="button">parent</button>
+              {ReactDOM.createPortal(
+                <FocusScope.Root>
+                  <button type="button">child</button>
+                </FocusScope.Root>,
+                document.body,
+              )}
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(screen.getByText('child')).toHaveFocus();
+    });
+
+    it('lets an inline nested scope auto-focus when the parent focused into it', () => {
+      const onChildMountAutoFocus = vi.fn((event: Event) => {
+        event.preventDefault();
+        screen.getByLabelText('child field').focus();
+      });
+
+      function App() {
+        const [open, setOpen] = React.useState(false);
+        return (
+          <>
+            <button type="button" onClick={() => setOpen(true)}>
+              open
+            </button>
+            {open ? (
+              <FocusScope.Root>
+                <FocusScope.Root onMountAutoFocus={onChildMountAutoFocus}>
+                  <button type="button">cancel</button>
+                  <TestField label="child field" />
+                </FocusScope.Root>
+              </FocusScope.Root>
+            ) : null}
+          </>
+        );
+      }
+
+      render(<App />);
+      const openButton = screen.getByText('open');
+      openButton.focus();
+      fireEvent.click(openButton);
+
+      expect(onChildMountAutoFocus).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText('child field')).toHaveFocus();
+    });
+
+    it('keeps the parent trap when the nested scope prevents auto-focus', async () => {
+      render(
+        <>
+          <button type="button">outside</button>
+          <FocusScope.Root trapped loop>
+            <button type="button">parent first</button>
+            <button type="button">parent last</button>
+            {ReactDOM.createPortal(
+              <FocusScope.Root trapped loop onMountAutoFocus={(event) => event.preventDefault()}>
+                <button type="button">child</button>
+              </FocusScope.Root>,
+              document.body,
+            )}
+          </FocusScope.Root>
+        </>,
+      );
+
+      expect(screen.getByText('parent first')).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByText('parent last')).toHaveFocus();
+
+      screen.getByText('outside').focus();
+      await waitFor(() => expect(screen.getByText('parent last')).toHaveFocus());
+    });
+
+    it('moves the trap to the nested scope once focus moves into it', async () => {
+      render(
+        <FocusScope.Root trapped loop>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root trapped loop onMountAutoFocus={(event) => event.preventDefault()}>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(screen.getByText('parent')).toHaveFocus();
+      screen.getByText('child').focus();
+      expect(screen.getByText('child')).toHaveFocus();
+
+      screen.getByText('parent').focus();
+      await waitFor(() => expect(screen.getByText('child')).toHaveFocus());
+    });
+
+    // Like `Select`, which prevents auto-focus and focuses its selected item later
+    it('does not reclaim focus as it moves into a nested scope that prevented auto-focus', () => {
+      render(
+        <FocusScope.Root trapped loop>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root trapped loop onMountAutoFocus={(event) => event.preventDefault()}>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+      const parentButton = screen.getByText('parent');
+      const childButton = screen.getByText('child');
+      expect(parentButton).toHaveFocus();
+      const focusParentButton = vi.spyOn(parentButton, 'focus');
+
+      fireEvent.focusOut(parentButton, { relatedTarget: childButton });
+      childButton.focus();
+
+      expect(focusParentButton).not.toHaveBeenCalled();
+      expect(childButton).toHaveFocus();
     });
   });
 });

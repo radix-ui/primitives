@@ -7,5 +7,5 @@ export {
   Branch,
   /** @internal */
   useDismissableLayerSurface,
-} from './dismissable-layer';
-export type { DismissableLayerProps } from './dismissable-layer';
+} from './dismissable-layer.js';
+export type { DismissableLayerProps } from './dismissable-layer.js';

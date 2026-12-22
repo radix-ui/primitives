@@ -7,10 +7,11 @@ import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useDirection } from '@radix-ui/react-direction';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { clamp } from '@radix-ui/number';
-import { composeEventHandlers } from '@radix-ui/primitive';
-import { IS_DEVELOPMENT } from '@radix-ui/env-check/is-development';
-import { useStateMachine } from './use-state-machine';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
+import { clamp } from '@radix-ui/utils/math';
+import { warning } from '@radix-ui/utils/warning';
+import { useStateMachine } from './use-state-machine.js';
 
 import type { Scope } from '@radix-ui/react-context';
 
@@ -189,11 +190,12 @@ const ScrollAreaViewport = /* @__PURE__ */ React.forwardRef<
       const shouldWarn =
         props.asChild === true && !disableImplicitContentElement && !canSlotOntoChildren;
       React.useEffect(() => {
-        if (shouldWarn && !hasWarnedRef.current) {
+        warning(
+          !shouldWarn || hasWarnedRef.current,
+          `${VIEWPORT_NAME}: \`asChild\` expects a single React element child, so its props have been applied to the implicitly rendered content element instead. Wrap the children in a single element, or opt into \`disableImplicitContentElement\` and render a \`ScrollArea.Content\` inside the viewport.`,
+        );
+        if (shouldWarn) {
           hasWarnedRef.current = true;
-          console.warn(
-            `${VIEWPORT_NAME}: \`asChild\` expects a single React element child, so its props have been applied to the implicitly rendered content element instead. Wrap the children in a single element, or opt into \`disableImplicitContentElement\` and render a \`ScrollArea.Content\` inside the viewport.`,
-          );
         }
       }, [shouldWarn]);
     }

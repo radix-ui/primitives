@@ -35,7 +35,7 @@ export {
   Sub,
   SubTrigger,
   SubContent,
-} from './dropdown-menu';
+} from './dropdown-menu.js';
 export type {
   DropdownMenuProps,
   DropdownMenuTriggerProps,
@@ -53,4 +53,4 @@ export type {
   DropdownMenuSubProps,
   DropdownMenuSubTriggerProps,
   DropdownMenuSubContentProps,
-} from './dropdown-menu';
+} from './dropdown-menu.js';
