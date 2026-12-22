@@ -1065,17 +1065,22 @@ function isMediaWithControls(element: Element | null): element is HTMLMediaEleme
 function focusAfterElement(element: HTMLElement, content: HTMLElement) {
   const candidates = getTabbableCandidates(element.ownerDocument.body);
   const start = candidates.indexOf(element);
-  const next = candidates.slice(start + 1).find((candidate) => {
+  for (const candidate of candidates.slice(start + 1)) {
     if (content.contains(candidate) || candidate === element) {
-      return false;
+      continue;
     }
-    return candidate.checkVisibility?.({ checkVisibilityCSS: true }) ?? !isHidden(candidate, {});
-  });
-  if (next) {
-    next.focus();
-  } else {
-    (element.ownerDocument.activeElement as HTMLElement | null)?.blur();
+    const visible =
+      candidate.checkVisibility?.({ checkVisibilityCSS: true }) ?? !isHidden(candidate, {});
+    if (!visible) {
+      continue;
+    }
+    // Visible candidates can still refuse focus, for example when they are inert.
+    candidate.focus();
+    if (candidate.ownerDocument.activeElement === candidate) {
+      return;
+    }
   }
+  (element.ownerDocument.activeElement as HTMLElement | null)?.blur();
 }
 
 /**

@@ -320,6 +320,7 @@ export const NonModalTabOrderMedia = () => {
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+      <button inert>inert</button>
       <button>after</button>
       <div ref={setContainer} />
       <button>tail</button>

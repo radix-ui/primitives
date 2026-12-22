@@ -170,16 +170,17 @@ test.describe('given a non-modal popover that does not loop focus and ends with 
   test('tabbing through the media controls focuses the element after the trigger', async ({
     page,
   }) => {
-    const audio = page.getByLabel('clip');
-
     // Media controls can take more than one Tab, and the number of stops depends
     // on which controls the browser shows.
     for (let step = 0; step < 8; step++) {
       await page.keyboard.press('Tab');
-      if ((await audio.count()) === 0) {
-        break;
-      }
-      if (!(await audio.evaluate((element) => element === document.activeElement))) {
+      // The popover can unmount between a locator check and evaluate, so read
+      // the current document instead of waiting for the audio element.
+      const mediaFocused = await page.evaluate(() => {
+        const clip = document.querySelector('[aria-label="clip"]');
+        return clip === document.activeElement;
+      });
+      if (!mediaFocused) {
         break;
       }
     }
@@ -191,14 +192,13 @@ test.describe('given a non-modal popover that does not loop focus and ends with 
   test('holding Tab through the final media exit focuses the element after the trigger', async ({
     page,
   }) => {
-    const audio = page.getByLabel('clip');
-
     for (let step = 0; step < 8; step++) {
       await page.keyboard.down('Tab');
-      const leftMedia =
-        (await audio.count()) === 0 ||
-        !(await audio.evaluate((element) => element === document.activeElement));
-      if (leftMedia) {
+      const mediaFocused = await page.evaluate(() => {
+        const clip = document.querySelector('[aria-label="clip"]');
+        return clip === document.activeElement;
+      });
+      if (!mediaFocused) {
         // A quick keyup can redirect before dismissal unmounts the popover.
         // Hold Tab so a missing forward guard has time to close it.
         await page.waitForTimeout(100);
@@ -221,10 +221,11 @@ test.describe('given a non-modal popover that does not loop focus and ends with 
 
     for (let step = 0; step < 8; step++) {
       await page.keyboard.press('Shift+Tab');
-      if ((await audio.count()) === 0) {
-        break;
-      }
-      if (!(await audio.evaluate((element) => element === document.activeElement))) {
+      const mediaFocused = await page.evaluate(() => {
+        const clip = document.querySelector('[aria-label="clip"]');
+        return clip === document.activeElement;
+      });
+      if (!mediaFocused) {
         break;
       }
     }
