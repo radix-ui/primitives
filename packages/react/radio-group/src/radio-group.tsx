@@ -201,6 +201,12 @@ const RadioGroupItemTrigger = /* @__PURE__ */ React.forwardRef<
       focusable={!disabled}
       active={checked}
       onRovingFocus={(intent) => {
+        /**
+         * Our `RovingFocusGroup` will focus the radio when navigating with
+         * arrow keys and we need to "check" it in that case. We click it to
+         * "check" it (instead of updating `context.value`) so that the radio
+         * change event fires.
+         */
         switch (intent) {
           case 'prev': {
             ref.current?.click();
