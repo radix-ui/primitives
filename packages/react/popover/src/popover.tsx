@@ -477,9 +477,10 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
         }
         ignoreMediaFocusOutsideRef.current = false;
       }
-      // Shift+Tab can move focus outside before keyup. Ignore that focus so it
-      // doesn't dismiss the popover before focus is returned to the trigger.
-      ignoreMediaFocusOutsideRef.current = direction === 'backward';
+      // Tab can move focus outside before keyup. Ignore that focus so the
+      // popover stays mounted until the redirect places focus on the trigger or
+      // on the element after it.
+      ignoreMediaFocusOutsideRef.current = true;
       stopMediaTabRedirectRef.current = () => {
         ownerDocument.removeEventListener('keyup', handleKeyUp);
         ignoreMediaFocusOutsideRef.current = false;

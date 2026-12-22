@@ -299,6 +299,7 @@ export const NonModalTabOrderRovingFocusGroup = () => {
 };
 
 export const NonModalTabOrderMedia = () => {
+  const [container, setContainer] = React.useState<HTMLDivElement | null>(null);
   return (
     <div
       style={{
@@ -312,7 +313,7 @@ export const NonModalTabOrderMedia = () => {
       <button>before</button>
       <Popover.Root>
         <Popover.Trigger className={styles.trigger}>open</Popover.Trigger>
-        <Popover.Portal>
+        <Popover.Portal container={container}>
           <Popover.Content className={styles.content} sideOffset={5} loopFocus={false}>
             <audio controls aria-label="clip" src={testAudio} />
             <Popover.Arrow className={styles.arrow} width={20} height={10} />
@@ -320,6 +321,8 @@ export const NonModalTabOrderMedia = () => {
         </Popover.Portal>
       </Popover.Root>
       <button>after</button>
+      <div ref={setContainer} />
+      <button>tail</button>
     </div>
   );
 };

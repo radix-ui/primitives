@@ -188,6 +188,31 @@ test.describe('given a non-modal popover that does not loop focus and ends with 
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
+  test('holding Tab through the final media exit focuses the element after the trigger', async ({
+    page,
+  }) => {
+    const audio = page.getByLabel('clip');
+
+    for (let step = 0; step < 8; step++) {
+      await page.keyboard.down('Tab');
+      const leftMedia =
+        (await audio.count()) === 0 ||
+        !(await audio.evaluate((element) => element === document.activeElement));
+      if (leftMedia) {
+        // A quick keyup can redirect before dismissal unmounts the popover.
+        // Hold Tab so a missing forward guard has time to close it.
+        await page.waitForTimeout(100);
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await page.keyboard.up('Tab');
+        break;
+      }
+      await page.keyboard.up('Tab');
+    }
+
+    await expect(page.getByText('after', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
   test('shift-tabbing through the media controls focuses the trigger', async ({ page }) => {
     const audio = page.getByLabel('clip');
 
