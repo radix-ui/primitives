@@ -654,8 +654,7 @@ function focus(element?: FocusableTarget | null, { select = false } = {}) {
     // Prefer the element's own document over the global one: they can differ for elements in
     // another realm, and the global may no longer exist when this runs from the unmount timer.
     const ownerDocument = (element as Partial<HTMLElement>).ownerDocument ?? document;
-    const previouslyFocusedElement =
-      'getRootNode' in element ? getActiveElement(element) : ownerDocument.activeElement;
+    const previouslyFocusedElement = getActiveElement(element);
     // NOTE: we prevent scrolling on focus, to minimize jarring transitions for users
     element.focus({ preventScroll: true });
     // only select if its not the same element, it supports selection and we need to select
