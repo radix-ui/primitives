@@ -110,6 +110,33 @@ describe('HoverCard', () => {
   });
 });
 
+describe('given a closed HoverCard', () => {
+  afterEach(cleanup);
+
+  it('positions the content against the trigger once it opens', async () => {
+    function Test(props: { open: boolean }) {
+      return (
+        <HoverCard.Root open={props.open}>
+          <HoverCard.Trigger>Trigger</HoverCard.Trigger>
+          <HoverCard.Portal>
+            <HoverCard.Content>Content</HoverCard.Content>
+          </HoverCard.Portal>
+        </HoverCard.Root>
+      );
+    }
+
+    const { rerender } = render(<Test open={false} />);
+    await act(async () => {});
+    const getBoundingClientRect = vi.spyOn(screen.getByText('Trigger'), 'getBoundingClientRect');
+
+    rerender(<Test open />);
+    await act(async () => {});
+
+    expect(screen.getByText('Content')).toBeVisible();
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
+});
+
 describe('HoverCard.Trigger', () => {
   afterEach(cleanup);
 

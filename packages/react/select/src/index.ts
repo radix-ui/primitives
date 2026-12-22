@@ -39,7 +39,7 @@ export {
   Separator,
   Arrow,
   BubbleInput as unstable_BubbleInput,
-} from './select';
+} from './select.js';
 export type {
   SelectProps,
   SelectProviderProps as unstable_SelectProviderProps,
@@ -60,4 +60,4 @@ export type {
   SelectSeparatorProps,
   SelectArrowProps,
   SelectBubbleInputProps as unstable_SelectBubbleInputProps,
-} from './select';
+} from './select.js';

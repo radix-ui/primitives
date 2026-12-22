@@ -3,5 +3,5 @@ export {
   Separator,
   //
   Root,
-} from './separator';
-export type { SeparatorProps } from './separator';
+} from './separator.js';
+export type { SeparatorProps } from './separator.js';

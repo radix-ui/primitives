@@ -1,5 +1,26 @@
 # @radix-ui/react-focus-scope
 
+## 1.3.5
+
+- Fixed portal regression with nested layers inside a modal element when both open in the same update.
+- Fixed a trapped `FocusScope` recursing unboundedly when an element outside the scope refocuses itself on blur; focus restoration is now guarded against re-entrancy.
+- Updated dependencies: `@radix-ui/react-primitive@2.2.4`
+
+## 1.3.4
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-use-callback-ref@1.1.7`
+
+## 1.3.3
+
+- Fixed a trapped `FocusScope` moving focus to its container when an element inside it was removed while focus was moving between two elements.
+- Updated dependencies: `@radix-ui/react-primitive@2.2.2`
+
+## 1.3.2
+
+- Fixed `Escape` and `Tab` being handled while an [input method editor composition](https://developer.mozilla.org/en-US/docs/Glossary/Input_method_editor) is open.
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-callback-ref@1.1.6`
+
 ## 1.3.1
 
 - Fixed a type regression where callback props that were previously declared as methods rejected handlers whose parameter is narrower than the prop's.

@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { IS_DEVELOPMENT } from '@radix-ui/env-check/is-development';
+import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
+import { warning } from '@radix-ui/utils/warning';
 import { createContextScope } from '@radix-ui/react-context';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
@@ -210,11 +211,12 @@ function useImageCount() {
     const [imageCount] = state;
     const hasWarnedRef = React.useRef(false);
     React.useEffect(() => {
-      if (imageCount > 1 && !hasWarnedRef.current) {
+      warning(
+        imageCount <= 1 || hasWarnedRef.current,
+        'Avatar: Only one `Avatar.Image` component should be rendered per `Avatar.Root`, but multiple were detected. This will lead to unexpected behavior.',
+      );
+      if (imageCount > 1) {
         hasWarnedRef.current = true;
-        console.warn(
-          'Avatar: Only one `Avatar.Image` component should be rendered per `Avatar.Root`, but multiple were detected. This will lead to unexpected behavior.',
-        );
       }
     }, [imageCount]);
   }

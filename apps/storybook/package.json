@@ -8,7 +8,7 @@
     "dev": "storybook dev -p 6006",
     "build": "storybook build",
     "serve": "serve storybook-static -l 6006",
-    "typecheck": "tsc --noEmit"
+    "types:check:pkg": "tsc --noEmit"
   },
   "dependencies": {
     "@radix-ui/colors": "^3.0.0",

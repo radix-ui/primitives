@@ -275,6 +275,23 @@ describe('Collapsible.Trigger', () => {
 describe('Collapsible.Content', () => {
   afterEach(cleanup);
 
+  it('defines the size variables when the measured content size is zero', () => {
+    // An empty nested content measures 0x0 (as does everything in jsdom). The
+    // variables must still be set, otherwise CSS inherits an ancestor's value.
+    render(
+      <Collapsible.Root>
+        <Collapsible.Trigger>Trigger</Collapsible.Trigger>
+        <Collapsible.Content data-testid="content" />
+      </Collapsible.Root>,
+    );
+
+    fireEvent.click(screen.getByText('Trigger'));
+
+    const content = screen.getByTestId('content');
+    expect(content.style.getPropertyValue('--radix-collapsible-content-height')).toBe('0px');
+    expect(content.style.getPropertyValue('--radix-collapsible-content-width')).toBe('0px');
+  });
+
   it('spreads props it does not consume onto the element it renders', () => {
     const ref = React.createRef<HTMLDivElement>();
     const onClick = vi.fn();
@@ -331,5 +348,27 @@ describe('Collapsible.Content', () => {
 
     fireEvent.click(content);
     expect(onClick).toHaveBeenCalled();
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/3778
+  it('does not replay the open animation after an `<Activity>` hide and show', async () => {
+    function Test({ mode }: { mode: 'visible' | 'hidden' }) {
+      return (
+        <React.Activity mode={mode}>
+          <Collapsible.Root defaultOpen>
+            <Collapsible.Content>{CONTENT_TEXT}</Collapsible.Content>
+          </Collapsible.Root>
+        </React.Activity>
+      );
+    }
+
+    const rendered = render(<Test mode="visible" />);
+    // Animations are allowed again one frame after the mount.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    rendered.rerender(<Test mode="hidden" />);
+    rendered.rerender(<Test mode="visible" />);
+
+    expect(screen.getByText(CONTENT_TEXT).style.animationName).toBe('none');
   });
 });

@@ -6,6 +6,69 @@ test.describe('Select', () => {
     await visitStory(page, 'select--cypress');
   });
 
+  test('aligns the selected item with the trigger under CSS zoom', async ({ page }) => {
+    await page.addStyleTag({ content: 'body { zoom: 0.9; } #storybook-root { padding: 150px; }' });
+    const trigger = page.getByLabel(/choose a size/);
+    const value = await trigger.getByText('Medium').boundingBox();
+    await trigger.click();
+    const item = await page
+      .getByRole('option', { name: 'Medium' })
+      .getByText('Medium')
+      .boundingBox();
+
+    expect(Math.abs(item!.x - value!.x)).toBeLessThan(2);
+    expect(Math.abs(item!.y + item!.height / 2 - (value!.y + value!.height / 2))).toBeLessThan(2);
+  });
+
+  test('aligns the selected item under nested CSS zoom without currentCSSZoom', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(Element.prototype, 'currentCSSZoom', {
+        value: undefined,
+        configurable: true,
+      });
+    });
+    await visitStory(page, 'select--cypress');
+    await page.addStyleTag({
+      content: 'html { zoom: 1.2; } body { zoom: 1.25; } #storybook-root { padding: 150px; }',
+    });
+    const trigger = page.getByLabel(/choose a size/);
+    const value = await trigger.getByText('Medium').boundingBox();
+    await trigger.click();
+    const item = await page
+      .getByRole('option', { name: 'Medium' })
+      .getByText('Medium')
+      .boundingBox();
+
+    expect(Math.abs(item!.x - value!.x)).toBeLessThan(2);
+    expect(Math.abs(item!.y + item!.height / 2 - (value!.y + value!.height / 2))).toBeLessThan(2);
+  });
+
+  test('aligns the last item with scroll buttons under CSS zoom', async ({ page }) => {
+    await visitStory(page, 'select--position');
+    await page.addStyleTag({ content: 'body { zoom: 1.25; }' });
+    const trigger = page.getByLabel(/choose an item/i).first();
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await page.getByRole('option', { name: 'item 50' }).scrollIntoViewIfNeeded();
+    await page.getByRole('option', { name: 'item 50' }).click();
+    await expect(trigger).toContainText('item 50');
+
+    const value = await trigger.getByText('item 50').boundingBox();
+    await trigger.click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    const item = await page
+      .getByRole('option', { name: 'item 50' })
+      .getByText('item 50')
+      .boundingBox();
+
+    expect(Math.abs(item!.x - value!.x)).toBeLessThan(2);
+    expect(Math.abs(item!.y + item!.height / 2 - (value!.y + value!.height / 2))).toBeLessThan(2);
+    await expect(page.getByRole('listbox').getByText('▼')).toHaveCount(0);
+  });
+
   test.describe('given a select inside a form', () => {
     test('should submit and react to changes', async ({ page }) => {
       // submit without change

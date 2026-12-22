@@ -1,4 +1,4 @@
-export * from './primitive';
-export * from './can-use-dom';
-export * from './aria-hidden';
-export type * from './types';
+export * from './primitive.js';
+export * from './can-use-dom.js';
+export * from './aria-hidden.js';
+export type * from './types.js';
