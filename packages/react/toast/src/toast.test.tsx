@@ -113,6 +113,90 @@ describe('pause/resume with changing duration', () => {
   });
 });
 
+// Regression test for https://github.com/radix-ui/primitives/issues/3355
+describe('pause state when the last toast leaves', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  function ToastList() {
+    const [toastIds, setToastIds] = React.useState<number[]>([]);
+    const nextIdRef = React.useRef(1);
+    return (
+      <Toast.Provider duration={3000}>
+        <button
+          onClick={() => {
+            const id = nextIdRef.current++;
+            setToastIds((ids) => [...ids, id]);
+          }}
+        >
+          Raise toast
+        </button>
+        {toastIds.map((id) => (
+          <Toast.Root
+            key={id}
+            onOpenChange={(open) => {
+              if (!open) {
+                setToastIds((ids) => ids.filter((toastId) => toastId !== id));
+              }
+            }}
+          >
+            <Toast.Title>Toast {id}</Toast.Title>
+            <Toast.Close>Dismiss {id}</Toast.Close>
+          </Toast.Root>
+        ))}
+        <Toast.Viewport />
+      </Toast.Provider>
+    );
+  }
+
+  it('closes the next toast after the last toast was dismissed while the pointer was over it', () => {
+    render(<ToastList />);
+
+    fireEvent.click(screen.getByText('Raise toast'));
+    act(() => void vi.advanceTimersByTime(0));
+    expect(screen.getByText('Toast 1')).toBeInTheDocument();
+
+    // hovering the toast pauses it
+    fireEvent.pointerMove(screen.getByText('Toast 1'));
+    fireEvent.click(screen.getByText('Dismiss 1'));
+    act(() => void vi.advanceTimersByTime(0));
+    expect(screen.queryByText('Toast 1')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Raise toast'));
+    act(() => void vi.advanceTimersByTime(0));
+    expect(screen.getByText('Toast 2')).toBeInTheDocument();
+
+    act(() => void vi.advanceTimersByTime(3000));
+    expect(screen.queryByText('Toast 2')).not.toBeInTheDocument();
+  });
+
+  it('closes the next toast after the last toast was dismissed while focus was inside the viewport', () => {
+    render(<ToastList />);
+
+    fireEvent.click(screen.getByText('Raise toast'));
+    act(() => void vi.advanceTimersByTime(0));
+
+    // focusing a button in the toast pauses it
+    act(() => screen.getByText('Dismiss 1').focus());
+    fireEvent.click(screen.getByText('Dismiss 1'));
+    act(() => void vi.advanceTimersByTime(0));
+    expect(screen.queryByText('Toast 1')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Raise toast'));
+    act(() => void vi.advanceTimersByTime(0));
+    expect(screen.getByText('Toast 2')).toBeInTheDocument();
+
+    act(() => void vi.advanceTimersByTime(3000));
+    expect(screen.queryByText('Toast 2')).not.toBeInTheDocument();
+  });
+});
+
 // Regression test for https://github.com/radix-ui/primitives/pull/3703
 describe('timer cleanup', () => {
   let clearTimeoutSpy: Mock<(id: number | undefined) => void>;

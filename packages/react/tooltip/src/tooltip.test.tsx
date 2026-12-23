@@ -369,6 +369,76 @@ describe('given a closed Tooltip', () => {
 describe('Tooltip behavior', () => {
   afterEach(cleanup);
 
+  // Regression test for https://github.com/radix-ui/primitives/issues/3299
+  it('closes on window blur and allows hovering again without a pointerleave', async () => {
+    render(
+      <Tooltip.Provider>
+        <Tooltip.Root delayDuration={0}>
+          <Tooltip.Trigger>Trigger</Tooltip.Trigger>
+          <Tooltip.Content>Content</Tooltip.Content>
+        </Tooltip.Root>
+      </Tooltip.Provider>,
+    );
+
+    const trigger = screen.getByText('Trigger');
+    await userEvent.hover(trigger);
+    expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+    fireEvent.blur(window);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    fireEvent.focus(window);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    fireEvent.pointerMove(trigger);
+    expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+  });
+
+  it('cancels a pending hover when the window loses focus', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <Tooltip.Provider>
+          <Tooltip.Root delayDuration={100}>
+            <Tooltip.Trigger>Trigger</Tooltip.Trigger>
+            <Tooltip.Content>Content</Tooltip.Content>
+          </Tooltip.Root>
+        </Tooltip.Provider>,
+      );
+
+      const trigger = screen.getByText('Trigger');
+      fireEvent.pointerMove(trigger);
+      fireEvent.blur(window);
+      act(() => void vi.advanceTimersByTime(100));
+      expect(trigger).toHaveAttribute('data-state', 'closed');
+
+      fireEvent.focus(window);
+      fireEvent.pointerMove(trigger);
+      act(() => void vi.advanceTimersByTime(100));
+      expect(trigger).toHaveAttribute('data-state', 'delayed-open');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('requests closing only once when the trigger and window both blur', () => {
+    const onOpenChange = vi.fn();
+    render(
+      <Tooltip.Provider>
+        <Tooltip.Root open onOpenChange={onOpenChange}>
+          <Tooltip.Trigger>Trigger</Tooltip.Trigger>
+          <Tooltip.Content>Content</Tooltip.Content>
+        </Tooltip.Root>
+      </Tooltip.Provider>,
+    );
+
+    const trigger = screen.getByText('Trigger');
+    act(() => trigger.focus());
+    fireEvent.pointerMove(trigger);
+    fireEvent.blur(trigger);
+    fireEvent.blur(window);
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
   it('closes when the pointer leaves a trigger that was replaced while open', async () => {
     function Test(props: { triggerKey: string }) {
       return (
@@ -478,6 +548,40 @@ describe('Tooltip behavior', () => {
       // Moving to the second trigger within the skip window opens instantly
       act(() => void fireEvent.pointerMove(triggerB));
       expect(triggerB).toHaveAttribute('data-state', 'instant-open');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears the active skip-delay timer when the provider unmounts', () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(
+        <Tooltip.Provider delayDuration={100} skipDelayDuration={300}>
+          <Tooltip.Root>
+            <Tooltip.Trigger>Trigger A</Tooltip.Trigger>
+          </Tooltip.Root>
+          <Tooltip.Root>
+            <Tooltip.Trigger>Trigger B</Tooltip.Trigger>
+          </Tooltip.Root>
+        </Tooltip.Provider>,
+      );
+      const triggerA = screen.getByText('Trigger A');
+      const triggerB = screen.getByText('Trigger B');
+
+      act(() => void fireEvent.pointerMove(triggerA));
+      act(() => void vi.advanceTimersByTime(100));
+      expect(triggerA).toHaveAttribute('data-state', 'delayed-open');
+      act(() => void fireEvent.click(triggerA));
+      expect(vi.getTimerCount()).toBe(1);
+
+      act(() => void fireEvent.pointerMove(triggerB));
+      expect(triggerB).toHaveAttribute('data-state', 'instant-open');
+      act(() => void fireEvent.click(triggerB));
+      expect(vi.getTimerCount()).toBe(1);
+
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
     }

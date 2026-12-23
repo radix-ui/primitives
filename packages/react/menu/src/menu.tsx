@@ -15,7 +15,11 @@ import {
 import { useId } from '@radix-ui/react-id';
 import * as PopperPrimitive from '@radix-ui/react-popper';
 import { createPopperScope } from '@radix-ui/react-popper';
-import { Portal as PortalPrimitive } from '@radix-ui/react-portal';
+import {
+  Portal as PortalPrimitive,
+  unstable_PortalRegistryProvider as PortalRegistryProvider,
+  unstable_usePortalRegistry as usePortalRegistry,
+} from '@radix-ui/react-portal';
 import { Presence } from '@radix-ui/react-presence';
 import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitive';
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
@@ -281,36 +285,55 @@ const MenuRootContentModal = /* @__PURE__ */ React.forwardRef<
     const context = useMenuContext(CONTENT_NAME, props.__scopeMenu);
     const ref = React.useRef<MenuRootContentTypeElement>(null);
     const composedRefs = useComposedRefs(forwardedRef, ref);
+    const portalRegistry = usePortalRegistry();
 
-    // Hide everything from ARIA except the `MenuContent`
+    // Hide everything from ARIA except the `MenuContent` and layers portalled
+    // from within it
     React.useEffect(() => {
       const content = ref.current;
       if (content) {
         const ownerDocument = content.ownerDocument;
-        return hideOthers(new Set([content]), ownerDocument.body);
+        const portalledElements = [...portalRegistry.elements].filter(
+          (element) => element.ownerDocument === ownerDocument,
+        );
+        const hiddenOthers = hideOthers(
+          new Set([content, ...portalledElements]),
+          ownerDocument.body,
+        );
+        const unsubscribe = portalRegistry.subscribe((element) => {
+          if (element.ownerDocument === ownerDocument) {
+            return hiddenOthers.keep(element);
+          }
+        });
+        return () => {
+          unsubscribe();
+          hiddenOthers();
+        };
       }
-    }, []);
+    }, [portalRegistry]);
 
     return (
-      <MenuContentImpl
-        {...props}
-        ref={composedRefs}
-        // we make sure we're not trapping once it's been closed
-        // (closed !== unmounted when animating out)
-        trapFocus={context.open}
-        // make sure to only disable pointer events when open
-        // this avoids blocking interactions while animating out
-        disableOutsidePointerEvents={context.open}
-        disableOutsideScroll
-        // When focus is trapped, a `focusout` event may still happen.
-        // We make sure we don't trigger our `onDismiss` in such case.
-        onFocusOutside={composeEventHandlers(
-          props.onFocusOutside,
-          (event) => event.preventDefault(),
-          { checkForDefaultPrevented: false },
-        )}
-        onDismiss={() => context.onOpenChange(false)}
-      />
+      <PortalRegistryProvider registry={portalRegistry}>
+        <MenuContentImpl
+          {...props}
+          ref={composedRefs}
+          // we make sure we're not trapping once it's been closed
+          // (closed !== unmounted when animating out)
+          trapFocus={context.open}
+          // make sure to only disable pointer events when open
+          // this avoids blocking interactions while animating out
+          disableOutsidePointerEvents={context.open}
+          disableOutsideScroll
+          // When focus is trapped, a `focusout` event may still happen.
+          // We make sure we don't trigger our `onDismiss` in such case.
+          onFocusOutside={composeEventHandlers(
+            props.onFocusOutside,
+            (event) => event.preventDefault(),
+            { checkForDefaultPrevented: false },
+          )}
+          onDismiss={() => context.onOpenChange(false)}
+        />
+      </PortalRegistryProvider>
     );
   },
 );
@@ -477,6 +500,62 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
       return () => window.clearTimeout(timerRef.current);
     }, []);
 
+    const handleOpenAutoFocus = useCallbackRef(
+      composeEventHandlers(onOpenAutoFocus, (event) => {
+        // when opening, explicitly focus the content area only and leave
+        // `onEntryFocus` in  control of focusing first item
+        event.preventDefault();
+        contentRef.current?.focus({ preventScroll: true });
+      }),
+    );
+
+    // Reopening while the content is still mounted (eg. during an exit
+    // animation, or with `forceMount`) does not remount it, so the mount
+    // autofocus above never runs again and the previous opening's state
+    // survives. Treat it as a fresh opening: reset that state and run the
+    // open autofocus again. See:
+    // https://github.com/radix-ui/primitives/issues/4371
+    const wasOpenRef = React.useRef(context.open);
+    React.useEffect(() => {
+      const wasOpen = wasOpenRef.current;
+      wasOpenRef.current = context.open;
+      if (!context.open || wasOpen) {
+        return;
+      }
+      setCurrentItemId(null);
+      window.clearTimeout(timerRef.current);
+      searchRef.current = '';
+      pointerGraceIntentRef.current = null;
+      // Wait a tick so the reset above has rendered before entry focus
+      // reads the current tab stop, otherwise it would focus the item
+      // highlighted by the previous opening.
+      const timeoutId = window.setTimeout(() => {
+        if (!wasOpenRef.current) {
+          return;
+        }
+        // Dispatch on the content like `FocusScope` does on mount, so the
+        // event carries the content as its target. `FocusScope` only
+        // listens when it auto-focused on mount, so fall back to calling
+        // the handler directly when nothing handled the event.
+        const content = contentRef.current;
+        const event = new CustomEvent('focusScope.autoFocusOnMount', {
+          bubbles: false,
+          cancelable: true,
+        });
+        if (!content) {
+          handleOpenAutoFocus(event);
+          return;
+        }
+        content.dispatchEvent(event);
+        // The handler always prevents default, whether the consumer did or
+        // we did, so an unprevented event means nothing handled it.
+        if (!event.defaultPrevented) {
+          handleOpenAutoFocus(event);
+        }
+      }, 0);
+      return () => window.clearTimeout(timeoutId);
+    }, [context.open, handleOpenAutoFocus]);
+
     // Make sure the whole tree has focus guards as our `MenuContent` may be
     // the last element in the DOM (because of the `Portal`)
     useFocusGuards();
@@ -528,12 +607,7 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
               asChild
               trapped={trapFocus}
               branches={branchNodes}
-              onMountAutoFocus={composeEventHandlers(onOpenAutoFocus, (event) => {
-                // when opening, explicitly focus the content area only and leave
-                // `onEntryFocus` in  control of focusing first item
-                event.preventDefault();
-                contentRef.current?.focus({ preventScroll: true });
-              })}
+              onMountAutoFocus={handleOpenAutoFocus}
               onUnmountAutoFocus={onCloseAutoFocus}
             >
               <DismissableLayer
@@ -543,7 +617,15 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
                 onPointerDownOutside={onPointerDownOutside}
                 onFocusOutside={onFocusOutside}
                 onInteractOutside={onInteractOutside}
-                onDismiss={onDismiss}
+                onDismiss={() => {
+                  // The content stays mounted while animating out. A
+                  // pointerdown that reopens the menu in that window is
+                  // outside this layer, and dismissing for it would close
+                  // the menu that just reopened.
+                  if (context.open) {
+                    onDismiss?.();
+                  }
+                }}
               >
                 <RovingFocusGroup.Root
                   asChild
@@ -1101,9 +1183,8 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
     React.useEffect(() => clearOpenTimer, [clearOpenTimer]);
 
     React.useEffect(() => {
-      const pointerGraceTimer = pointerGraceTimerRef.current;
       return () => {
-        window.clearTimeout(pointerGraceTimer);
+        window.clearTimeout(pointerGraceTimerRef.current);
         onPointerGraceIntentChange(null);
       };
     }, [pointerGraceTimerRef, onPointerGraceIntentChange]);

@@ -154,6 +154,55 @@ describe('Slider', () => {
 
   // https://github.com/radix-ui/primitives/issues/3041
   describe('when the value is off the step grid', () => {
+    it('steps down to the previous whole number from a fractional value', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root defaultValue={[3.2]} step={1}>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{ArrowLeft}');
+      expect(getThumbValue()).toBe(3);
+      await user.keyboard('{ArrowLeft}');
+      expect(getThumbValue()).toBe(2);
+    });
+
+    it('steps up to the next tenth from a value given in hundredths', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root defaultValue={[0.28]} step={0.1}>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValue()).toBe(0.3);
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValue()).toBe(0.4);
+    });
+
+    it.each([
+      { value: 0.4 - 0.3, expected: 0 },
+      { value: 0.3 - 0.2 - 0.1, expected: -0.1 },
+    ])(
+      'ignores floating-point error in an aligned value of $value',
+      async ({ value, expected }) => {
+        const user = userEvent.setup();
+        render(
+          <Slider.Root defaultValue={[value]} min={-1} step={0.1}>
+            <Slider.Thumb />
+          </Slider.Root>,
+        );
+
+        await user.tab();
+        await user.keyboard('{ArrowLeft}');
+        expect(getThumbValue()).toBe(expected);
+      },
+    );
+
     it('snaps to the next aligned value on arrow up without skipping a step', async () => {
       const user = userEvent.setup();
       render(
@@ -406,6 +455,51 @@ describe('Slider', () => {
     });
   });
 
+  // Regression tests for https://github.com/radix-ui/primitives/issues/4288
+  describe('when a dragged thumb ties with another thumb', () => {
+    it('keeps moving the dragged thumb after a controlled parent separates the thumbs', () => {
+      function RangeSlider() {
+        const [value, setValue] = React.useState([100, 103]);
+        return (
+          <Slider.Root
+            data-testid="slider"
+            min={100}
+            max={110}
+            step={1}
+            value={value}
+            onValueChange={(nextValue) => {
+              // Both thumbs can't sit at the minimum, so the upper thumb is
+              // moved up a step instead.
+              const isTiedAtMinimum = nextValue.every((thumbValue) => thumbValue === 100);
+              setValue(isTiedAtMinimum ? [100, 101] : nextValue);
+            }}
+          >
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+            <Slider.Thumb />
+          </Slider.Root>
+        );
+      }
+      render(<RangeSlider />);
+
+      // With a width of 100 over the [100, 110] range, each unit of value
+      // equals 10px (e.g. 103 → 30px).
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      shimPointerCapture(slider);
+
+      // Grab the upper thumb and drag it onto the lower thumb at the minimum.
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 30 });
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 0 });
+      expect(getThumbValues()).toEqual([100, 101]);
+
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 50 });
+      expect(getThumbValues()).toEqual([100, 105]);
+    });
+  });
+
   describe('when a key press commits a value', () => {
     it('calls `onValueCommit` once per change in strict mode', async () => {
       const user = userEvent.setup();
@@ -453,6 +547,215 @@ describe('Slider', () => {
       expect(screen.getByRole('status')).toHaveTextContent('51');
       expect(consoleError).not.toHaveBeenCalled();
       consoleError.mockRestore();
+    });
+
+    it('calls `onValueCommit` with the new value for each arrow key press', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root defaultValue={[50]} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}{ArrowUp}{ArrowLeft}{ArrowDown}');
+
+      expect(handleValueCommit.mock.calls).toEqual([[[51]], [[52]], [[51]], [[50]]]);
+    });
+
+    it('calls `onValueCommit` with the new value for each larger step', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root defaultValue={[50]} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{PageUp}{PageDown}{Shift>}{ArrowUp}{ArrowDown}{/Shift}');
+
+      expect(handleValueCommit.mock.calls).toEqual([[[60]], [[50]], [[60]], [[50]]]);
+    });
+
+    it('calls `onValueCommit` with the new value when Home and End move the thumb', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root defaultValue={[50]} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{End}{Home}');
+
+      expect(handleValueCommit.mock.calls).toEqual([[[100]], [[0]]]);
+    });
+
+    it('calls `onValueCommit` with the new value for each key press in a controlled slider', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+
+      function ControlledSlider() {
+        const [value, setValue] = React.useState([50]);
+        return (
+          <Slider.Root value={value} onValueChange={setValue} onValueCommit={handleValueCommit}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+        );
+      }
+
+      render(<ControlledSlider />);
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}{ArrowRight}');
+
+      expect(handleValueCommit.mock.calls).toEqual([[[51]], [[52]]]);
+    });
+
+    it('does not call `onValueCommit` when a key press does not change the value', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root defaultValue={[100]} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}{PageUp}{End}');
+
+      expect(handleValueCommit).not.toHaveBeenCalled();
+    });
+
+    it('does not call `onValueCommit` when `minStepsBetweenThumbs` blocks a key press', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root
+          defaultValue={[50, 51]}
+          minStepsBetweenThumbs={1}
+          onValueCommit={handleValueCommit}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      const [firstThumb] = screen.getAllByRole('slider');
+      firstThumb!.focus();
+      await user.keyboard('{ArrowRight}');
+
+      expect(getThumbValues()).toEqual([50, 51]);
+      expect(handleValueCommit).not.toHaveBeenCalled();
+    });
+
+    it('does not call `onValueCommit` again when the thumb loses focus', async () => {
+      const user = userEvent.setup();
+      const handleValueCommit = vi.fn();
+      render(
+        <>
+          <Slider.Root defaultValue={[50]} onValueCommit={handleValueCommit}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+          <button type="button">Next</button>
+        </>,
+      );
+
+      await user.tab();
+      await user.keyboard('{ArrowRight}');
+      await user.tab();
+
+      expect(screen.getByRole('button')).toHaveFocus();
+      expect(handleValueCommit).toHaveBeenCalledExactlyOnceWith([51]);
+    });
+  });
+
+  describe('when a key press changes the value', () => {
+    it('calls `onValueCommit` after `onValueChange` in an uncontrolled slider', async () => {
+      const user = userEvent.setup();
+      const calls: { callback: string; value: number[] }[] = [];
+      render(
+        <Slider.Root
+          defaultValue={[50]}
+          onValueChange={(value) => calls.push({ callback: 'onValueChange', value })}
+          onValueCommit={(value) => calls.push({ callback: 'onValueCommit', value })}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}{End}');
+
+      expect(calls).toEqual([
+        { callback: 'onValueChange', value: [51] },
+        { callback: 'onValueCommit', value: [51] },
+        { callback: 'onValueChange', value: [100] },
+        { callback: 'onValueCommit', value: [100] },
+      ]);
+    });
+
+    it('calls `onValueCommit` after `onValueChange` in a controlled slider', async () => {
+      const user = userEvent.setup();
+      const calls: { callback: string; value: number[] }[] = [];
+
+      function ControlledSlider() {
+        const [value, setValue] = React.useState([50]);
+        return (
+          <Slider.Root
+            value={value}
+            onValueChange={(nextValue) => {
+              calls.push({ callback: 'onValueChange', value: nextValue });
+              setValue(nextValue);
+            }}
+            onValueCommit={(nextValue) =>
+              calls.push({ callback: 'onValueCommit', value: nextValue })
+            }
+          >
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+        );
+      }
+
+      render(<ControlledSlider />);
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}{End}');
+
+      expect(calls).toEqual([
+        { callback: 'onValueChange', value: [51] },
+        { callback: 'onValueCommit', value: [51] },
+        { callback: 'onValueChange', value: [100] },
+        { callback: 'onValueCommit', value: [100] },
+      ]);
     });
   });
 
@@ -1765,6 +2068,111 @@ describe('Slider', () => {
       await user.click(screen.getByText('Reset'));
       expect(getThumbValue()).toBe(20);
     });
+
+    it('should not move focus to the thumb when the form is reset (uncontrolled)', async () => {
+      const user = userEvent.setup();
+      renderSliderInForm({ name: 'volume', defaultValue: [20], min: 0, max: 100 });
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+
+      await user.click(screen.getByText('Reset'));
+      expect(screen.getByText('Reset')).toHaveFocus();
+    });
+
+    it('should not move focus to the thumb when the form is reset (controlled)', async () => {
+      function ControlledSlider() {
+        const [value, setValue] = React.useState([20]);
+        return (
+          <form>
+            <Slider.Root name="volume" value={value} onValueChange={setValue} min={0} max={100}>
+              <Slider.Track>
+                <Slider.Range />
+              </Slider.Track>
+              <Slider.Thumb />
+            </Slider.Root>
+            <button type="reset">Reset</button>
+          </form>
+        );
+      }
+
+      const user = userEvent.setup();
+      render(<ControlledSlider />);
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+
+      await user.click(screen.getByText('Reset'));
+      expect(screen.getByText('Reset')).toHaveFocus();
+    });
+
+    it('should still focus the thumb that moves when the track is pressed after a reset', async () => {
+      const user = userEvent.setup();
+      render(
+        <form>
+          <Slider.Root data-testid="slider" name="volume" defaultValue={[20]} min={0} max={100}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+          <button type="reset">Reset</button>
+        </form>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+      await user.click(screen.getByText('Reset'));
+      expect(screen.getByText('Reset')).toHaveFocus();
+
+      // With a width of 100 over the [0, 100] range, each pixel equals one unit
+      // of value.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      shimPointerCapture(slider);
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 50 });
+      fireEvent.pointerUp(slider, { pointerId: 1, clientX: 50 });
+
+      expect(getThumbValue()).toBe(50);
+      expect(screen.getByRole('slider')).toHaveFocus();
+    });
+
+    it('should still focus the thumb that moves when the form is reset during a drag', async () => {
+      const user = userEvent.setup();
+      render(
+        <form data-testid="form">
+          <Slider.Root data-testid="slider" name="range" defaultValue={[20, 60]} min={0} max={100}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+            <Slider.Thumb />
+          </Slider.Root>
+        </form>,
+      );
+
+      const [firstThumb, secondThumb] = screen.getAllByRole('slider');
+      firstThumb!.focus();
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValues()).toEqual([21, 60]);
+
+      // With a width of 100 over the [0, 100] range, each pixel equals one unit
+      // of value.
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      shimPointerCapture(firstThumb!);
+      fireEvent.pointerDown(firstThumb!, { pointerId: 1, clientX: 21 });
+
+      // The form is reset while the first thumb is still held.
+      act(() => (screen.getByTestId('form') as HTMLFormElement).reset());
+      expect(getThumbValues()).toEqual([20, 60]);
+      expect(firstThumb).toHaveFocus();
+
+      // The first thumb is dragged past the second, so they swap positions.
+      fireEvent.pointerMove(firstThumb!, { pointerId: 1, clientX: 86 });
+      expect(getThumbValues()).toEqual([60, 86]);
+      expect(secondThumb).toHaveFocus();
+    });
   });
 
   describe('with external form association', () => {
@@ -1790,6 +2198,29 @@ describe('Slider', () => {
 
       await user.click(screen.getByRole('button', { name: 'Reset' }));
       expect(getThumbValue()).toBe(20);
+    });
+
+    it('should not move focus to the thumb when reset from an external form', async () => {
+      const user = userEvent.setup();
+      render(
+        <>
+          <form id="slider-reset-form">
+            <button type="reset">Reset</button>
+          </form>
+          <Slider.Root name="volume" form="slider-reset-form" defaultValue={[20]} min={0} max={100}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+        </>,
+      );
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+
+      await user.click(screen.getByRole('button', { name: 'Reset' }));
+      expect(screen.getByRole('button', { name: 'Reset' })).toHaveFocus();
     });
 
     it('should restore its initial `value` when reset from an external form', async () => {
@@ -1892,6 +2323,46 @@ describe('Slider.Root', () => {
 
     fireEvent.click(root);
     expect(onClick).toHaveBeenCalled();
+  });
+
+  // Regression tests for https://github.com/radix-ui/primitives/issues/3010
+  it('sets `touch-action: none` by default', () => {
+    render(
+      <Slider.Root defaultValue={[50]} data-testid="root">
+        <Slider.Track>
+          <Slider.Range />
+        </Slider.Track>
+        <Slider.Thumb />
+      </Slider.Root>,
+    );
+
+    expect(screen.getByTestId('root').style.touchAction).toBe('none');
+  });
+
+  it('allows the `style` prop to override `touch-action`', () => {
+    render(
+      <Slider.Root defaultValue={[50]} data-testid="root" style={{ touchAction: 'pan-y' }}>
+        <Slider.Track>
+          <Slider.Range />
+        </Slider.Track>
+        <Slider.Thumb />
+      </Slider.Root>,
+    );
+
+    expect(screen.getByTestId('root').style.touchAction).toBe('pan-y');
+  });
+
+  it('does not set `touch-action` when disabled', () => {
+    render(
+      <Slider.Root defaultValue={[50]} data-testid="root" disabled>
+        <Slider.Track>
+          <Slider.Range />
+        </Slider.Track>
+        <Slider.Thumb />
+      </Slider.Root>,
+    );
+
+    expect(screen.getByTestId('root').style.touchAction).toBe('');
   });
 });
 

@@ -84,6 +84,43 @@ describe('PopperAnchor virtualRef', () => {
 
     expect(anchor.getBoundingClientRect).toHaveBeenCalled();
   });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/3659
+  it('reclaims the anchor after another anchor that claimed it unmounts', async () => {
+    const virtualAnchor = {
+      getBoundingClientRect: () => DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 }),
+    };
+
+    function Test() {
+      const virtualRef = React.useRef(virtualAnchor);
+      const [hasDomAnchor, setHasDomAnchor] = React.useState(false);
+      return (
+        <Popper.Root>
+          <Popper.Anchor virtualRef={virtualRef} />
+          {hasDomAnchor ? <Popper.Anchor /> : null}
+          <Popper.Content avoidCollisions={false}>content</Popper.Content>
+          <button onClick={() => setHasDomAnchor((value) => !value)}>toggle</button>
+        </Popper.Root>
+      );
+    }
+
+    render(<Test />);
+    await act(async () => {});
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('toggle'));
+    });
+    await act(async () => {});
+    expect(wrapper?.style.transform).toBe('translate(0px, 0px)');
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('toggle'));
+    });
+    await act(async () => {});
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+  });
 });
 
 describe('PopperAnchor DOM node', () => {
@@ -163,6 +200,40 @@ describe('PopperAnchor DOM node', () => {
 
     await act(async () => {
       fireEvent.click(screen.getByText('swap'));
+    });
+    await act(async () => {});
+
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/3659
+  it('moves the content to a remaining anchor when the current anchor unmounts', async () => {
+    function Test() {
+      const [hasSecondAnchor, setHasSecondAnchor] = React.useState(true);
+      return (
+        <Popper.Root>
+          <Popper.Anchor data-testid="first" />
+          {hasSecondAnchor ? <Popper.Anchor data-testid="second" /> : null}
+          <Popper.Content avoidCollisions={false}>content</Popper.Content>
+          <button onClick={() => setHasSecondAnchor(false)}>remove</button>
+        </Popper.Root>
+      );
+    }
+
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        return this.dataset.testid === 'first'
+          ? DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 })
+          : DOMRect.fromRect();
+      },
+    );
+    render(<Test />);
+    await act(async () => {});
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(0px, 0px)');
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('remove'));
     });
     await act(async () => {});
 

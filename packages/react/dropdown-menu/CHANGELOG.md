@@ -1,5 +1,14 @@
 # @radix-ui/react-dropdown-menu
 
+## 2.3.1
+
+- Updated dependencies: `@radix-ui/react-menu@2.3.1`, `@radix-ui/utils@0.0.6`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-primitive@2.2.4`
+
+## 2.3.0
+
+- Added a `collisionStrategy` prop to `DropdownMenu.Content` and `DropdownMenu.SubContent`. Set it to `"shift"` to keep the content on its preferred side and shift it into view on collision instead of flipping it to the opposite side (the default `"flip"` behavior).
+- Updated dependencies: `@radix-ui/react-menu@2.3.0`, `@radix-ui/react-id@1.1.7`
+
 ## 2.2.4
 
 - Added `src` directory to published files for sourcemap support.

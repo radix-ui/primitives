@@ -57,6 +57,44 @@ export const Basic = () => {
   );
 };
 
+export const ResizingItems = () => {
+  const [expanded, setExpanded] = React.useState(false);
+
+  return (
+    <>
+      <button onClick={() => setExpanded(!expanded)}>Toggle first item size</button>
+      {(['horizontal', 'vertical'] as const).map((orientation) => {
+        const horizontal = orientation === 'horizontal';
+        return (
+          <NavigationMenu.Root key={orientation} value="products" orientation={orientation}>
+            <NavigationMenu.List
+              className={styles.list}
+              style={{
+                flexDirection: horizontal ? 'row' : 'column',
+                height: horizontal ? 40 : 160,
+              }}
+            >
+              <NavigationMenu.Item style={{ flexBasis: expanded ? 100 : 40 }}>
+                <NavigationMenu.Link href="#help">Help</NavigationMenu.Link>
+              </NavigationMenu.Item>
+              <NavigationMenu.Item value="products">
+                <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+              </NavigationMenu.Item>
+              <NavigationMenu.Indicator
+                data-testid="indicator"
+                style={{
+                  background: 'tomato',
+                  ...(horizontal ? { bottom: 0, height: 3 } : { left: 0, width: 3 }),
+                }}
+              />
+            </NavigationMenu.List>
+          </NavigationMenu.Root>
+        );
+      })}
+    </>
+  );
+};
+
 export const CustomDurations = () => {
   return (
     <div

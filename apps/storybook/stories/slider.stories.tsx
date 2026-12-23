@@ -7,7 +7,7 @@ import styles from './slider.stories.module.css';
 export default { title: 'Components/Slider' };
 
 export const Styled = () => (
-  <Slider.Root className={styles.root}>
+  <Slider.Root className={styles.root} data-testid="slider">
     <Slider.Track className={styles.track}>
       <Slider.Range className={styles.range} />
     </Slider.Track>
@@ -314,6 +314,21 @@ export const WithMultipleRanges = () => {
         <Slider.Thumb className={styles.thumb} />
         <Slider.Thumb className={styles.thumb} />
       </Slider.Root>
+    </>
+  );
+};
+
+export const OffGridValue = () => {
+  const [value, setValue] = React.useState([32.2]);
+  return (
+    <>
+      <Slider.Root className={styles.root} value={value} onValueChange={setValue} step={1}>
+        <Slider.Track className={styles.track}>
+          <Slider.Range className={styles.range} />
+        </Slider.Track>
+        <Slider.Thumb className={styles.thumb} />
+      </Slider.Root>
+      <div>{value}</div>
     </>
   );
 };

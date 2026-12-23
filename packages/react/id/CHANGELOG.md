@@ -1,5 +1,9 @@
 # @radix-ui/react-id
 
+## 1.1.7
+
+- Fixed `useId` scheduling a redundant update after mount in React 18 and later.
+
 ## 1.1.6
 
 - Added `src` directory to published files for sourcemap support.
