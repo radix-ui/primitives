@@ -586,13 +586,14 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
             // The controls in a cross-origin frame can't be focused from here,
             // but the browser can tab to them. When one follows the trigger, let
             // it do so by moving focus next to the frame before it handles the key.
+            // The browser doesn't wrap, so this leaves out frames before the trigger.
             const last = getTabbableCandidates(content).reverse().find(isVisible);
             if (last !== event.target || isFrame(last)) {
               return;
             }
-            const next = getCandidatesAfter(focusProxy, content, tabBoundary).find(
-              (candidate) => isVisible(candidate) && !candidate.closest('[inert]'),
-            );
+            const next = getCandidatesAfter(focusProxy, content, tabBoundary, {
+              wrap: false,
+            }).find((candidate) => isVisible(candidate) && !candidate.closest('[inert]'));
             if (next && isFrame(next) && !next.contentDocument) {
               focusProxy.focus();
               onContentTabOrderRemove();
@@ -1093,12 +1094,14 @@ function focusCandidates(candidates: HTMLElement[], direction: 'forward' | 'back
 
 /**
  * Returns the tabbable candidates that follow `element`, leaving out `content`.
- * Wraps around inside of `tabBoundary` when `element` is in it.
+ * Stays inside of `tabBoundary` when `element` is in it, wrapping around unless
+ * `wrap` is `false`.
  */
 function getCandidatesAfter(
   element: HTMLElement,
   content: HTMLElement,
   tabBoundary: HTMLElement | null,
+  { wrap = true }: { wrap?: boolean } = {},
 ) {
   const candidatesAfter: HTMLElement[] = [];
   const skippedElements: Element[] = [content];
@@ -1110,7 +1113,9 @@ function getCandidatesAfter(
     const candidates = getTabbableCandidates(boundary ?? container, { position, skippedElements });
     candidatesAfter.push(...candidates.slice(candidates.indexOf(position as HTMLElement) + 1));
     if (boundary) {
-      candidatesAfter.push(...getTabbableCandidates(boundary, { skippedElements: [content] }));
+      if (wrap) {
+        candidatesAfter.push(...getTabbableCandidates(boundary, { skippedElements: [content] }));
+      }
       break;
     }
     if (!host) {

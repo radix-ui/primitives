@@ -334,6 +334,24 @@ test.describe('given a non-modal popover whose trigger is last in a modal dialog
     await expect(page.getByText('first', { exact: true })).toHaveCount(0);
   });
 
+  test('tabbing out of the last item wraps to a cross-origin frame at the start of the dialog', async ({
+    page,
+  }) => {
+    await page.getByText('close dialog', { exact: true }).evaluate((element) => {
+      const frame = document.createElement('iframe');
+      frame.title = 'frame';
+      frame.setAttribute('sandbox', '');
+      frame.srcdoc = '<button>inside frame</button>';
+      element.parentElement!.prepend(frame);
+    });
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('last', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.locator('iframe[title="frame"]')).toBeFocused();
+  });
+
   test('tabbing out of the last item stays in the dialog when an inert cross-origin frame follows', async ({
     page,
   }) => {
