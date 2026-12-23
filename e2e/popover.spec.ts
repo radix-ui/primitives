@@ -162,7 +162,7 @@ test.describe('given a non-modal popover that starts with a checked radio group'
   test.beforeEach(async ({ page }) => {
     await visitStory(page, 'popover--non-modal-tab-order-radio-group-at-start');
     await page.getByText('open', { exact: true }).click();
-    await expect(page.getByLabel('small')).toBeFocused();
+    await expect(page.getByLabel('medium')).toBeFocused();
   });
 
   test('shift-tabbing from the autofocused radio focuses the trigger', async ({ page }) => {

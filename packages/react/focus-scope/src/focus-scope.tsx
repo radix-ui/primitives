@@ -3,7 +3,15 @@ import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { Primitive } from '@radix-ui/react-primitive';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { arrayRemove } from '@radix-ui/utils/array';
-import { getRootActiveElement, getTabbableCandidates, getTabbableEdges } from '@radix-ui/utils/dom';
+import {
+  getNextTabbableCandidates,
+  getRootActiveElement,
+  getTabbableCandidates,
+  getTabbableEdges,
+  isInSameRadioGroup,
+  isRadioInputElement,
+  isVisible,
+} from '@radix-ui/utils/dom';
 
 const AUTOFOCUS_ON_MOUNT = 'focusScope.autoFocusOnMount';
 const AUTOFOCUS_ON_UNMOUNT = 'focusScope.autoFocusOnUnmount';
@@ -427,15 +435,38 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
           if (!hasTabbableElementsInside) {
             if (focusedElement === container) event.preventDefault();
           } else {
-            if (!event.shiftKey && focusedElement === last) {
-              event.preventDefault();
-              if (loop) {
-                focus(first, { select: true, preventScroll: false });
+            const edge = event.shiftKey ? first : last;
+            const oppositeEdge = event.shiftKey ? last : first;
+            let isAtEdge = focusedElement === edge;
+
+            if (
+              !isAtEdge &&
+              container.contains(focusedElement) &&
+              (isRadioInputElement(focusedElement) || isRadioInputElement(edge))
+            ) {
+              const candidates = getTabbableCandidates(container, { position: focusedElement });
+              const nextCandidates = getNextTabbableCandidates(
+                event.shiftKey ? candidates.reverse() : candidates,
+                focusedElement,
+              ).filter(isVisible);
+              const [nextCandidate] = nextCandidates;
+
+              if (!nextCandidate) {
+                // Tab leaves a native radio group from any of its radios, so the
+                // focused one can be the last stop without being the edge itself
+                isAtEdge = isRadioInputElement(focusedElement);
+              } else if (isRestOfRadioGroup(nextCandidates, candidates)) {
+                // Browsers may skip these radios as focus was in their group
+                // already, which would leave the scope
+                event.preventDefault();
+                focus(nextCandidate, { preventScroll: false });
               }
-            } else if (event.shiftKey && focusedElement === first) {
+            }
+
+            if (isAtEdge) {
               event.preventDefault();
               if (loop) {
-                focus(last, { select: true, preventScroll: false });
+                focus(oppositeEdge, { select: true, preventScroll: false });
               }
             }
           }
@@ -555,6 +586,24 @@ function focusFirst(candidates: HTMLElement[], { select = false } = {}) {
       return;
     }
   }
+}
+
+/**
+ * Whether `nextCandidates` are all radios in a native radio group that has more
+ * radios elsewhere in `candidates`. Once focus has been in a group, Safari skips
+ * its checked radio when tabbing from an unchecked one, and Chromium skips all
+ * but the last focused radio when none is checked.
+ */
+function isRestOfRadioGroup(nextCandidates: HTMLElement[], candidates: HTMLElement[]) {
+  const [nextCandidate] = nextCandidates;
+  if (!nextCandidate) {
+    return false;
+  }
+  const radioGroup = candidates.filter((candidate) => isInSameRadioGroup(candidate, nextCandidate));
+  return (
+    radioGroup.length > nextCandidates.length &&
+    nextCandidates.every((candidate) => radioGroup.includes(candidate))
+  );
 }
 
 /**

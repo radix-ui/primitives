@@ -1,7 +1,12 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { createContextScope } from '@radix-ui/react-context';
-import { composeEventHandlers, getTabbableCandidates } from '@radix-ui/utils/dom';
+import {
+  composeEventHandlers,
+  getNextTabbableCandidates,
+  getTabbableCandidates,
+  isTabbableCandidate,
+} from '@radix-ui/utils/dom';
 import { whenMouse } from '@radix-ui/utils/react';
 import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitive';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
@@ -527,7 +532,14 @@ const NavigationMenuItem = /* @__PURE__ */ React.forwardRef<
 
     const handleContentExit = React.useCallback(() => {
       if (contentRef.current) {
-        const candidates = getTabbableCandidates(contentRef.current);
+        const candidates = getTabbableCandidates(contentRef.current, {
+          acceptNode: (node) => {
+            // We accept any tabbable candidate, including unchecked radios in a
+            // group. The browser moves on to the unchecked radios in a group
+            // when the checked one is taken out of the tab order.
+            return isTabbableCandidate(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+          },
+        });
         if (candidates.length) restoreContentTabOrderRef.current = removeFromTabOrder(candidates);
       }
     }, []);
@@ -1051,13 +1063,15 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
           const isMetaKey = event.altKey || event.ctrlKey || event.metaKey;
           const isTabKey = event.key === 'Tab' && !isMetaKey;
           if (isTabKey) {
-            const candidates = getTabbableCandidates(event.currentTarget);
             const focusedElement = document.activeElement;
-            const index = candidates.findIndex((candidate) => candidate === focusedElement);
+            const candidates = getTabbableCandidates(event.currentTarget, {
+              position: focusedElement,
+            });
             const isMovingBackwards = event.shiftKey;
-            const nextCandidates = isMovingBackwards
-              ? candidates.slice(0, index).reverse()
-              : candidates.slice(index + 1, candidates.length);
+            const nextCandidates = getNextTabbableCandidates(
+              isMovingBackwards ? candidates.reverse() : candidates,
+              focusedElement,
+            );
 
             if (focusFirst(nextCandidates)) {
               // prevent browser tab keydown because we've handled focus

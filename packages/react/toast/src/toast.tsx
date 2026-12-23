@@ -1,6 +1,10 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
-import { composeEventHandlers, getTabbableCandidates } from '@radix-ui/utils/dom';
+import {
+  composeEventHandlers,
+  getNextTabbableCandidates,
+  getTabbableCandidates,
+} from '@radix-ui/utils/dom';
 import {
   notifyExcludedElementMounted,
   notifyExcludedElementUnmounting,
@@ -289,23 +293,6 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
       }
     }, [hasToasts, context.isClosePausedRef]);
 
-    const getSortedTabbableCandidates = React.useCallback(
-      ({ tabbingDirection }: { tabbingDirection: 'forwards' | 'backwards' }) => {
-        const toastItems = getItems();
-        const tabbableCandidates = toastItems.map((toastItem) => {
-          const toastNode = toastItem.ref.current!;
-          const toastTabbableCandidates = [toastNode, ...getTabbableCandidates(toastNode)];
-          return tabbingDirection === 'forwards'
-            ? toastTabbableCandidates
-            : toastTabbableCandidates.reverse();
-        });
-        return (
-          tabbingDirection === 'forwards' ? tabbableCandidates.reverse() : tabbableCandidates
-        ).flat();
-      },
-      [getItems],
-    );
-
     React.useEffect(() => {
       const viewport = ref.current;
       // We programmatically manage tabbing as we are unable to influence
@@ -329,9 +316,12 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
             }
 
             const tabbingDirection = isTabbingBackwards ? 'backwards' : 'forwards';
-            const sortedCandidates = getSortedTabbableCandidates({ tabbingDirection });
-            const index = sortedCandidates.findIndex((candidate) => candidate === focusedElement);
-            if (focusFirst(sortedCandidates.slice(index + 1))) {
+            const elements = getItems().map((item) => item.ref.current!);
+            const sortedCandidates = getSortedTabbableCandidates(elements, {
+              tabbingDirection,
+              position: focusedElement,
+            });
+            if (focusFirst(getNextTabbableCandidates(sortedCandidates, focusedElement))) {
               event.preventDefault();
             } else {
               // If we can't focus that means we're at the edges so we
@@ -348,7 +338,7 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
         viewport.addEventListener('keydown', handleKeyDown);
         return () => viewport.removeEventListener('keydown', handleKeyDown);
       }
-    }, [getItems, getSortedTabbableCandidates]);
+    }, [getItems]);
 
     return (
       <DismissableLayer.Branch
@@ -366,7 +356,8 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
           <FocusProxy
             ref={headFocusProxyRef}
             onFocusFromOutsideViewport={() => {
-              const tabbableCandidates = getSortedTabbableCandidates({
+              const elements = getItems().map((item) => item.ref.current!);
+              const tabbableCandidates = getSortedTabbableCandidates(elements, {
                 tabbingDirection: 'forwards',
               });
               focusFirst(tabbableCandidates);
@@ -384,7 +375,8 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
           <FocusProxy
             ref={tailFocusProxyRef}
             onFocusFromOutsideViewport={() => {
-              const tabbableCandidates = getSortedTabbableCandidates({
+              const elements = getItems().map((item) => item.ref.current!);
+              const tabbableCandidates = getSortedTabbableCandidates(elements, {
                 tabbingDirection: 'backwards',
               });
               focusFirst(tabbableCandidates);
@@ -1007,6 +999,27 @@ function focusFirst(candidates: HTMLElement[]) {
     candidate.focus();
     return document.activeElement !== previouslyFocusedElement;
   });
+}
+
+function getSortedTabbableCandidates(
+  elements: HTMLLIElement[],
+  {
+    tabbingDirection,
+    position,
+  }: {
+    tabbingDirection: 'forwards' | 'backwards';
+    position?: Element | null | undefined;
+  },
+) {
+  const tabbableCandidates = elements.map((toastNode) => {
+    const toastTabbableCandidates = [toastNode, ...getTabbableCandidates(toastNode, { position })];
+    return tabbingDirection === 'forwards'
+      ? toastTabbableCandidates
+      : toastTabbableCandidates.reverse();
+  });
+  return (
+    tabbingDirection === 'forwards' ? tabbableCandidates.reverse() : tabbableCandidates
+  ).flat();
 }
 
 export {

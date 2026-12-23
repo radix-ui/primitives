@@ -377,6 +377,279 @@ describe('FocusScope', () => {
     });
   });
 
+  describe('given a FocusScope with a native radio group', () => {
+    it('focuses the checked radio when it mounts', () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" defaultChecked />
+            <button type="button">last</button>
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+    });
+
+    it('wraps on tab from a checked radio at the end', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <button type="button">first</button>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" defaultChecked />
+            <input type="radio" name="size" aria-label="c" />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'b' }).focus();
+      await userEvent.tab();
+      expect(screen.getByText('first')).toHaveFocus();
+    });
+
+    it('wraps on shift+tab to an enabled radio when the checked one is in a disabled fieldset', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <button type="button">first</button>
+            <fieldset disabled>
+              <input type="radio" name="size" aria-label="a" defaultChecked />
+            </fieldset>
+            <input type="radio" name="size" aria-label="b" />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      expect(screen.getByText('first')).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+      await userEvent.tab();
+      expect(screen.getByText('first')).toHaveFocus();
+    });
+
+    it('wraps on tab from an unchecked radio after the checked one', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <button type="button">first</button>
+            <input type="radio" name="size" aria-label="a" defaultChecked />
+            <input type="radio" name="size" aria-label="b" />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'b' }).focus();
+      await userEvent.tab();
+      expect(screen.getByText('first')).toHaveFocus();
+    });
+
+    it('wraps on tab from the first radio of a group at the end with nothing checked', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <button type="button">first</button>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'a' }).focus();
+      await userEvent.tab();
+      expect(screen.getByText('first')).toHaveFocus();
+    });
+
+    it('wraps on shift+tab from a checked radio at the start', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" defaultChecked />
+            <button type="button">last</button>
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'b' }).focus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByText('last')).toHaveFocus();
+    });
+
+    it('wraps on shift+tab from the last radio of a group at the start with nothing checked', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" />
+            <button type="button">last</button>
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'b' }).focus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByText('last')).toHaveFocus();
+    });
+
+    it('wraps to the checked radio on tab', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" defaultChecked />
+            <button type="button">last</button>
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByText('last').focus();
+      await userEvent.tab();
+      expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+    });
+
+    it('wraps to the checked radio on shift+tab', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <button type="button">first</button>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" defaultChecked />
+            <input type="radio" name="size" aria-label="c" />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByText('first').focus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+    });
+
+    it('does not skip a button between the radios on tab', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <input type="radio" name="size" aria-label="a" />
+            <button type="button">middle</button>
+            <input type="radio" name="size" aria-label="b" />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'a' }).focus();
+      await userEvent.tab();
+      expect(screen.getByText('middle')).toHaveFocus();
+    });
+
+    it('does not skip a button between the radios on shift+tab', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <input type="radio" name="size" aria-label="a" />
+            <button type="button">middle</button>
+            <input type="radio" name="size" aria-label="b" />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'b' }).focus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByText('middle')).toHaveFocus();
+    });
+
+    // Chromium skips the last radio here if focus was on the first one before
+    it('moves to the rest of the group itself on tab from a button between the radios', () => {
+      render(
+        <FocusScope.Root loop trapped>
+          <input type="radio" name="size" aria-label="a" />
+          <button type="button">middle</button>
+          <input type="radio" name="size" aria-label="b" />
+          <input type="radio" name="size" aria-label="c" />
+        </FocusScope.Root>,
+      );
+      const middle = screen.getByText('middle');
+      middle.focus();
+      const notCancelled = fireEvent.keyDown(middle, { key: 'Tab', keyCode: 9 });
+      expect(notCancelled).toBe(false);
+      expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+    });
+
+    it('leaves tab to the browser when moving into a group that focus was not in', () => {
+      render(
+        <FocusScope.Root loop trapped>
+          <button type="button">first</button>
+          <input type="radio" name="size" aria-label="a" />
+          <input type="radio" name="size" aria-label="b" defaultChecked />
+        </FocusScope.Root>,
+      );
+      const first = screen.getByText('first');
+      first.focus();
+      const notCancelled = fireEvent.keyDown(first, { key: 'Tab', keyCode: 9 });
+      expect(notCancelled).toBe(true);
+      expect(first).toHaveFocus();
+    });
+
+    // `user-event` skips the checked radio here, like Safari does
+    it('does not leave the scope on tab from an unchecked radio before the checked one', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <button type="button">first</button>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" defaultChecked />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'a' }).focus();
+      await userEvent.tab();
+      expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+    });
+
+    it('does not leave the scope on shift+tab from an unchecked radio after the checked one', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <input type="radio" name="size" aria-label="a" defaultChecked />
+            <input type="radio" name="size" aria-label="b" />
+            <button type="button">last</button>
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'b' }).focus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByRole('radio', { name: 'a' })).toHaveFocus();
+    });
+  });
+
   describe('given a portalled FocusScope nested in another that mount in the same update', () => {
     // Regression tests for https://github.com/radix-ui/primitives/issues/4383
     it('focuses the nested scope', () => {

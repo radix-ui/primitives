@@ -3,11 +3,14 @@ import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import { concatAriaDescribedby } from '@radix-ui/utils/aria';
 import {
   composeEventHandlers,
+  createUntabbableRadioCheck,
   findVisible,
+  getNextTabbableCandidates,
   getRootActiveElement,
   isFrame,
-  isHidden,
+  isRadioInputElement,
   isTabbableCandidate,
+  isVisible,
 } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -588,8 +591,16 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
             // but the browser can tab to them. When one follows the trigger, let
             // it do so by moving focus next to the frame before it handles the key.
             // The browser doesn't wrap, so this leaves out frames before the trigger.
-            const last = getTabbableCandidates(content).reverse().find(isVisible);
-            if (last !== event.target || isFrame(last)) {
+            const target = event.target as HTMLElement;
+            let isLast = getTabbableCandidates(content).reverse().find(isVisible) === target;
+            // Tab leaves a native radio group from any of its radios
+            if (!isLast && isRadioInputElement(target)) {
+              const candidates = getTabbableCandidates(content, { position: target });
+              isLast =
+                candidates.includes(target) &&
+                !getNextTabbableCandidates(candidates, target).some(isVisible);
+            }
+            if (!isLast || isFrame(target)) {
               return;
             }
             const next = getCandidatesAfter(focusProxy, content, tabBoundary, {
@@ -954,9 +965,15 @@ function isInTabOrder(guard: HTMLElement) {
 }
 
 /**
- * Returns tabbable candidates in the order they are rendered, including those in
- * open shadow roots. `position` is included even if it isn't tabbable, and
+ * Returns tabbable candidates in the order they are rendered, including those
+ * in open shadow roots. `position` is included even if it isn't tabbable, and
  * everything inside of `skippedElements` is left out.
+ *
+ * This is separate from the shared `getTabbableCandidates` because a non-modal
+ * popover hands focus over to whatever follows its trigger in the page, which
+ * may be in a shadow root. The shared version uses a `TreeWalker`, which
+ * doesn't enter shadow roots or follow slots and can't include an element while
+ * leaving out what's inside of it.
  */
 function getTabbableCandidates(
   container: Element | ShadowRoot,
@@ -971,13 +988,11 @@ function getTabbableCandidates(
   } = {},
 ) {
   const candidates: HTMLElement[] = [];
+  const isUntabbableRadio = createUntabbableRadioCheck();
   function addCandidatesInside(parent: Element | ShadowRoot) {
     for (const element of getRenderedChildren(parent)) {
-      // A native radio group is a single tab stop: its checked radio, or any of
-      // them when none is checked. The others still report a `tabIndex` of 0.
       const isTabStop =
-        isTabbableCandidate(element) &&
-        (includeUncheckedRadios || !isRadioInput(element) || isRadioGroupTabStop(element));
+        isTabbableCandidate(element) && (includeUncheckedRadios || !isUntabbableRadio(element));
       if (isTabStop || element === position) {
         candidates.push(element as HTMLElement);
       }
@@ -1006,32 +1021,6 @@ function getRenderedChildren(parent: Element | ShadowRoot): Element[] {
   return Array.from((('shadowRoot' in parent && parent.shadowRoot) || parent).children);
 }
 
-function isRadioInput(node: Element): node is HTMLInputElement {
-  return node.tagName === 'INPUT' && (node as HTMLInputElement).type === 'radio';
-}
-
-/**
- * Returns the radios in the same group as `radio`: the same `name` and the same
- * form owner.
- */
-function getRadioGroup(radio: HTMLInputElement) {
-  if (!radio.name) {
-    return [radio];
-  }
-  const elements = radio.form
-    ? Array.from(radio.form.elements)
-    : Array.from((radio.getRootNode() as Document | ShadowRoot).querySelectorAll('input'));
-  return elements.filter(
-    (element): element is HTMLInputElement =>
-      isRadioInput(element) && element.name === radio.name && element.form === radio.form,
-  );
-}
-
-function isRadioGroupTabStop(radio: HTMLInputElement) {
-  const checkedRadio = getRadioGroup(radio).find((element) => element.checked && !element.disabled);
-  return !checkedRadio || checkedRadio === radio;
-}
-
 /**
  * Returns the host of the shadow root `node` is in, if any.
  */
@@ -1049,10 +1038,6 @@ function containsNode(parent: Element, node: Node) {
     current = getShadowHost(current);
   }
   return current !== null;
-}
-
-function isVisible(element: HTMLElement) {
-  return element.checkVisibility?.({ checkVisibilityCSS: true }) ?? !isHidden(element, {});
 }
 
 /**

@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
 import * as NavigationMenu from './navigation-menu';
@@ -521,6 +522,130 @@ describe('focus outside', () => {
     fireEvent.focusIn(outside, { relatedTarget: link });
 
     expect(onValueChange).toHaveBeenCalledWith('');
+  });
+});
+
+describe('native radio groups in the content', () => {
+  afterEach(cleanup);
+
+  it('should treat a group with a checked radio as one tab stop', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <NavigationMenu.Content>
+              <button type="button">First</button>
+              <input type="radio" name="size" aria-label="a" />
+              <input type="radio" name="size" aria-label="b" defaultChecked />
+              <input type="radio" name="size" aria-label="c" />
+              <button type="button">Last</button>
+            </NavigationMenu.Content>
+          </NavigationMenu.Item>
+          <NavigationMenu.Item value="two">
+            <NavigationMenu.Link href="#">Item Two</NavigationMenu.Link>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    screen.getByText('First').focus();
+    await userEvent.tab();
+    expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByText('Last')).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByText('First')).toHaveFocus();
+  });
+
+  it('should leave a group with nothing checked on tab', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <NavigationMenu.Content>
+              <button type="button">First</button>
+              <input type="radio" name="size" aria-label="a" />
+              <input type="radio" name="size" aria-label="b" />
+              <button type="button">Last</button>
+            </NavigationMenu.Content>
+          </NavigationMenu.Item>
+          <NavigationMenu.Item value="two">
+            <NavigationMenu.Link href="#">Item Two</NavigationMenu.Link>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    screen.getByText('First').focus();
+    await userEvent.tab();
+    expect(screen.getByRole('radio', { name: 'a' })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByText('Last')).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByText('First')).toHaveFocus();
+  });
+
+  it('should move on from a focused radio that is not the checked one', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <NavigationMenu.Content>
+              <button type="button">First</button>
+              <input type="radio" name="size" aria-label="a" defaultChecked />
+              <input type="radio" name="size" aria-label="b" />
+              <button type="button">Middle</button>
+              <button type="button">Last</button>
+            </NavigationMenu.Content>
+          </NavigationMenu.Item>
+          <NavigationMenu.Item value="two">
+            <NavigationMenu.Link href="#">Item Two</NavigationMenu.Link>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    screen.getByRole('radio', { name: 'b' }).focus();
+    await userEvent.tab();
+    expect(screen.getByText('Middle')).toHaveFocus();
+
+    screen.getByRole('radio', { name: 'b' }).focus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByRole('radio', { name: 'a' })).toHaveFocus();
+  });
+
+  it('should take unchecked radios out of the tab order once focus leaves the content', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <NavigationMenu.Content>
+              <input type="radio" name="size" aria-label="a" />
+              <input type="radio" name="size" aria-label="b" defaultChecked />
+              <button type="button">Last</button>
+            </NavigationMenu.Content>
+          </NavigationMenu.Item>
+          <NavigationMenu.Item value="two">
+            <NavigationMenu.Link href="#">Item Two</NavigationMenu.Link>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    screen.getByText('Last').focus();
+    await userEvent.tab();
+
+    expect(screen.getByText('Item Two')).toHaveFocus();
+    expect(screen.getByRole('radio', { name: 'a' })).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('radio', { name: 'b' })).toHaveAttribute('tabindex', '-1');
   });
 });
 
