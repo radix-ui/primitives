@@ -474,7 +474,7 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
     const context = usePopoverContext(CONTENT_NAME, props.__scopePopover);
     const hasInteractedOutsideRef = React.useRef(false);
     const hasPointerDownOutsideRef = React.useRef(false);
-    const followsTriggerTabOrder = props.loopFocus === false;
+    const followsTriggerTabOrder = props.loopFocus === false && context.open;
     const tabBoundary = useFocusScopeTabBoundary();
     const blurTimerRef = React.useRef(0);
     const {
