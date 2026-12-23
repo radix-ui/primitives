@@ -91,6 +91,60 @@ describe('given an Avatar with lazy auto-sized sources', () => {
     fireEvent.error(img);
 
     expect(screen.queryByRole('img')).toBeNull();
+    expect(img).not.toBeInTheDocument();
+    expect(ref.current).toBeNull();
+    expect(screen.getByText(FALLBACK_TEXT)).toBeInTheDocument();
+    expect(onLoadingStatusChange).toHaveBeenCalledWith('error');
+  });
+
+  it('removes a failed slotted image even when its child overrides hiding props', () => {
+    const rendered = render(
+      <Avatar.Root>
+        <Avatar.Fallback>{FALLBACK_TEXT}</Avatar.Fallback>
+        <Avatar.Image asChild loading="lazy" sizes="auto" srcSet="/broken.png 256w">
+          <img alt={IMAGE_ALT_TEXT} style={{ visibility: 'visible' }} aria-hidden={false} />
+        </Avatar.Image>
+      </Avatar.Root>,
+    );
+    const img = rendered.container.querySelector('img');
+    if (!img) throw new Error('Expected mounted image');
+    fireEvent.error(img);
+    expect(img).not.toBeInTheDocument();
+    expect(screen.getByText(FALLBACK_TEXT)).toBeInTheDocument();
+  });
+
+  it('tries a new source after failure, including returning to a previous source', () => {
+    const ref = React.createRef<HTMLImageElement>();
+    const ui = (srcSet: string) => (
+      <Avatar.Root>
+        <Avatar.Fallback>{FALLBACK_TEXT}</Avatar.Fallback>
+        <Avatar.Image ref={ref} alt={IMAGE_ALT_TEXT} loading="lazy" sizes="auto" srcSet={srcSet} />
+      </Avatar.Root>
+    );
+    const rendered = render(ui('/broken.png 256w'));
+    const failed = ref.current;
+    if (!failed) throw new Error('Expected mounted image');
+    fireEvent.error(failed);
+    expect(ref.current).toBeNull();
+
+    rendered.rerender(ui('/good.png 256w'));
+    let image = ref.current;
+    if (!image) throw new Error('Expected new image');
+    fireEvent.load(image);
+    expect(screen.getByRole('img')).toBe(image);
+    expect(screen.queryByText(FALLBACK_TEXT)).toBeNull();
+
+    rendered.rerender(ui('/broken.png 256w'));
+    image = ref.current;
+    if (!image) throw new Error('Expected retried image');
+    fireEvent.error(image);
+    expect(image).not.toBeInTheDocument();
+    expect(screen.getByText(FALLBACK_TEXT)).toBeInTheDocument();
+  });
+
+  it('reports an empty lazy srcSet as an error rather than remaining in loading', () => {
+    const { ref, onLoadingStatusChange } = renderAvatar(' , , ');
+    expect(ref.current).toBeNull();
     expect(screen.getByText(FALLBACK_TEXT)).toBeInTheDocument();
     expect(onLoadingStatusChange).toHaveBeenCalledWith('error');
   });

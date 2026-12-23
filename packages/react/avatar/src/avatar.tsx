@@ -95,8 +95,14 @@ const AvatarImage = /* @__PURE__ */ React.forwardRef<AvatarImageElement, AvatarI
     );
     const nativeImageRef = React.useRef<AvatarImageElement>(null);
     const composedRefs = useComposedRefs(forwardedRef, nativeImageRef);
+    const nativeSourceKey = useNativeSizing
+      ? JSON.stringify([src, srcSet, sizes, crossOrigin, referrerPolicy])
+      : undefined;
+    const [failedNativeSource, setFailedNativeSource] = React.useState<string | undefined>();
     const imageLoadingStatus = useImageLoadingStatus(src, {
       nativeImageRef: useNativeSizing ? nativeImageRef : undefined,
+      nativeSourceKey,
+      setFailedNativeSource,
       srcSet,
       sizes,
       referrerPolicy,
@@ -120,10 +126,16 @@ const AvatarImage = /* @__PURE__ */ React.forwardRef<AvatarImageElement, AvatarI
     }, [imageLoadingStatus, handleLoadingStatusChange]);
 
     if (useNativeSizing) {
+      // Once selection fails, remove the image so it cannot occupy the fallback's
+      // layout or be exposed by visibility overrides on a slotted child.
+      // A changed source key still mounts a new image and retries.
+      if (failedNativeSource !== undefined && failedNativeSource === nativeSourceKey) {
+        return null;
+      }
       const loaded = imageLoadingStatus === ImageLoadingStatus.Loaded;
       return (
         <Primitive.img
-          key={JSON.stringify([src, srcSet, sizes, crossOrigin, referrerPolicy])}
+          key={nativeSourceKey}
           {...imageProps}
           ref={composedRefs}
           src={src}
@@ -174,6 +186,8 @@ function useImageLoadingStatus(
   src: string | undefined,
   {
     nativeImageRef,
+    nativeSourceKey,
+    setFailedNativeSource,
     srcSet,
     sizes,
     loadingStatus,
@@ -182,6 +196,8 @@ function useImageLoadingStatus(
     crossOrigin,
   }: {
     nativeImageRef: React.RefObject<AvatarImageElement | null> | undefined;
+    nativeSourceKey: string | undefined;
+    setFailedNativeSource: React.Dispatch<React.SetStateAction<string | undefined>>;
     srcSet: string | undefined;
     sizes: string | undefined;
     referrerPolicy: React.HTMLAttributeReferrerPolicy | undefined;
@@ -191,8 +207,10 @@ function useImageLoadingStatus(
   },
 ) {
   useLayoutEffect(() => {
-    if (!src && !srcSet) {
+    setFailedNativeSource(undefined);
+    if (!src && (!srcSet || /^[,\s]*$/.test(srcSet))) {
       setLoadingStatus(ImageLoadingStatus.Error);
+      setFailedNativeSource(nativeSourceKey);
       return;
     }
 
@@ -205,7 +223,10 @@ function useImageLoadingStatus(
       // already confirms the browser decoded the selected resource.
       setLoadingStatus(nativeImageRef ? ImageLoadingStatus.Loaded : getImageLoadingStatus(image));
     };
-    const handleError = () => setLoadingStatus(ImageLoadingStatus.Error);
+    const handleError = () => {
+      setLoadingStatus(ImageLoadingStatus.Error);
+      setFailedNativeSource(nativeSourceKey);
+    };
     image.addEventListener('load', handleLoad);
     image.addEventListener('error', handleError);
     if (!nativeImageRef) {
@@ -226,17 +247,31 @@ function useImageLoadingStatus(
     }
 
     const initialStatus = getImageLoadingStatus(image);
-    setLoadingStatus(
-      nativeImageRef && !image.currentSrc && initialStatus === ImageLoadingStatus.Error
-        ? ImageLoadingStatus.Loading
-        : initialStatus,
-    );
+    if (nativeImageRef && initialStatus === ImageLoadingStatus.Error) {
+      if (image.currentSrc) {
+        handleError();
+      } else {
+        setLoadingStatus(ImageLoadingStatus.Loading);
+      }
+    } else {
+      setLoadingStatus(initialStatus);
+    }
     return () => {
       image.removeEventListener('load', handleLoad);
       image.removeEventListener('error', handleError);
       setLoadingStatus(ImageLoadingStatus.Idle);
     };
-  }, [src, srcSet, sizes, crossOrigin, referrerPolicy, setLoadingStatus, nativeImageRef]);
+  }, [
+    src,
+    srcSet,
+    sizes,
+    crossOrigin,
+    referrerPolicy,
+    setLoadingStatus,
+    nativeImageRef,
+    nativeSourceKey,
+    setFailedNativeSource,
+  ]);
 
   return loadingStatus;
 }
