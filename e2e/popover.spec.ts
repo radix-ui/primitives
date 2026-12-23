@@ -355,6 +355,25 @@ test.describe('given a non-modal popover inside a shadow root', () => {
   });
 });
 
+test.describe('given a non-modal popover whose trigger is last in a shadow root', () => {
+  test('tabbing out of the last item focuses the element after the shadow root', async ({
+    page,
+  }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-in-shadow-root');
+    await page
+      .getByText('after', { exact: true })
+      .evaluate((element: HTMLButtonElement) => (element.disabled = true));
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByText('first', { exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('last', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByText('light after', { exact: true })).toBeFocused();
+  });
+});
+
 test.describe('given a non-modal popover with controls at its edges that refuse focus', () => {
   test.beforeEach(async ({ page }) => {
     await visitStory(page, 'popover--non-modal-tab-order-unfocusable-edges');
@@ -423,6 +442,81 @@ test.describe('given a non-modal popover followed by a composite widget or frame
     await expect(
       page.frameLocator('iframe[title="frame"]').getByText('inside frame'),
     ).toBeFocused();
+  });
+
+  test('tabbing out of the last item focuses the first control in a cross-origin frame', async ({
+    page,
+  }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-before-cross-origin-iframe');
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByText('first', { exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('last', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
+    await expect(
+      page.frameLocator('iframe[title="frame"]').getByText('inside frame'),
+    ).toBeFocused();
+  });
+
+  test('tabbing out of the last item focuses the controls of a web component in order', async ({
+    page,
+  }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-before-web-component');
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByText('first', { exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('last', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('shadow first', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('slotted', { exact: true })).toBeFocused();
+  });
+});
+
+test.describe('given a non-modal popover that contains a frame', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-with-iframe');
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByText('first', { exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(
+      page.frameLocator('iframe[title="frame"]').getByText('inside frame'),
+    ).toBeFocused();
+  });
+
+  test('tabbing out of the frame focuses the item after it', async ({ page }) => {
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('last', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByText('after', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('tabbing out of the frame focuses the element after the trigger when it is last', async ({
+    page,
+  }) => {
+    await page
+      .getByText('last', { exact: true })
+      .evaluate((element: HTMLButtonElement) => (element.disabled = true));
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByText('after', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('shift-tabbing out of the frame focuses the item before it', async ({ page }) => {
+    await page.keyboard.press('Shift+Tab');
+
+    await expect(page.getByText('first', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toBeVisible();
   });
 });
 

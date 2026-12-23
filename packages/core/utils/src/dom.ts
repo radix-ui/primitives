@@ -76,23 +76,12 @@ export function isFrame(element: Element): element is HTMLIFrameElement {
  * See: https://developer.mozilla.org/en-US/docs/Web/API/TreeWalker
  * Credit: https://github.com/discord/focus-layers/blob/master/src/util/wrapFocus.tsx#L1
  */
-export function getTabbableCandidates(container: HTMLElement | ShadowRoot) {
+export function getTabbableCandidates(container: HTMLElement) {
   const nodes: HTMLElement[] = [];
   const document = container.ownerDocument;
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
-    acceptNode: (node: Element) => {
-      const isHiddenInput =
-        node.tagName === 'INPUT' && (node as HTMLInputElement).type === 'hidden';
-      if ((node as HTMLInputElement).disabled || (node as HTMLElement).hidden || isHiddenInput) {
-        return NodeFilter.FILTER_SKIP;
-      }
-      // `.tabIndex` is not the same as the `tabindex` attribute. It works on the
-      // runtime's understanding of tabbability, so this automatically accounts
-      // for any kind of element that could be tabbed to.
-      return (node as HTMLElement).tabIndex >= 0
-        ? NodeFilter.FILTER_ACCEPT
-        : NodeFilter.FILTER_SKIP;
-    },
+    acceptNode: (node: Element) =>
+      isTabbableCandidate(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
   });
   while (walker.nextNode()) {
     nodes.push(walker.currentNode as HTMLElement);
@@ -100,6 +89,22 @@ export function getTabbableCandidates(container: HTMLElement | ShadowRoot) {
   // we do not take into account the order of nodes with positive `tabIndex` as it
   // hinders accessibility to have tab order different from visual order.
   return nodes;
+}
+
+/**
+ * Returns whether an element is a potential tabbable candidate. The same
+ * caveats as for `getTabbableCandidates` apply.
+ */
+export function isTabbableCandidate(element: Element): element is HTMLElement {
+  const isHiddenInput =
+    element.tagName === 'INPUT' && (element as HTMLInputElement).type === 'hidden';
+  if ((element as HTMLInputElement).disabled || (element as HTMLElement).hidden || isHiddenInput) {
+    return false;
+  }
+  // `.tabIndex` is not the same as the `tabindex` attribute. It works on the
+  // runtime's understanding of tabbability, so this automatically accounts for
+  // any kind of element that could be tabbed to.
+  return (element as HTMLElement).tabIndex >= 0;
 }
 
 /**

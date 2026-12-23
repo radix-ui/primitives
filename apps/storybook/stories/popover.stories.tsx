@@ -579,6 +579,72 @@ export const NonModalTabOrderBeforeIframe = () => {
   );
 };
 
+// A sandboxed frame has an opaque origin, so it behaves like a cross-origin one
+export const NonModalTabOrderBeforeCrossOriginIframe = () => {
+  return (
+    <div style={{ display: 'flex', gap: 10, padding: 40 }}>
+      <button>before</button>
+      <Popover.Root>
+        <Popover.Trigger className={styles.trigger}>open</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content className={styles.content} sideOffset={5} loopFocus={false}>
+            <button>first</button>
+            <button>last</button>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      <iframe title="frame" sandbox="" srcDoc="<button>inside frame</button>" />
+      <button>after</button>
+    </div>
+  );
+};
+
+export const NonModalTabOrderWithIframe = () => {
+  return (
+    <div style={{ display: 'flex', gap: 10, padding: 40 }}>
+      <button>before</button>
+      <Popover.Root>
+        <Popover.Trigger className={styles.trigger}>open</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content className={styles.content} sideOffset={5} loopFocus={false}>
+            <button>first</button>
+            <iframe title="frame" sandbox="" srcDoc="<button>inside frame</button>" />
+            <button>last</button>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      <button>after</button>
+    </div>
+  );
+};
+
+export const NonModalTabOrderBeforeWebComponent = () => {
+  const attachShadowRoot = React.useCallback((host: HTMLDivElement | null) => {
+    if (host && !host.shadowRoot) {
+      host.attachShadow({ mode: 'open' }).innerHTML =
+        '<button>shadow first</button><slot></slot><button>shadow last</button>';
+    }
+  }, []);
+  return (
+    <div style={{ display: 'flex', gap: 10, padding: 40 }}>
+      <button>before</button>
+      <Popover.Root>
+        <Popover.Trigger className={styles.trigger}>open</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content className={styles.content} sideOffset={5} loopFocus={false}>
+            <button>first</button>
+            <button>last</button>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      <div ref={attachShadowRoot}>
+        <button>slotted</button>
+      </div>
+      <button>after</button>
+    </div>
+  );
+};
+
 export const Controlled = () => {
   const [open, setOpen] = React.useState(false);
   return (

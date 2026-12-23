@@ -4,9 +4,9 @@ import { concatAriaDescribedby } from '@radix-ui/utils/aria';
 import {
   composeEventHandlers,
   findVisible,
-  getTabbableCandidates as getDOMTabbableCandidates,
   isFrame,
   isHidden,
+  isTabbableCandidate,
 } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -474,9 +474,7 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
     const hasPointerDownOutsideRef = React.useRef(false);
     const followsTriggerTabOrder = props.loopFocus === false;
     const tabBoundary = useFocusScopeTabBoundary();
-    // Whether focus is in the content or a layer nested in it, including ones
-    // portalled out of it
-    const isFocusWithinRef = React.useRef(false);
+    const blurTimerRef = React.useRef(0);
     const {
       onFocusProxyAdd,
       onFocusProxyRemove,
@@ -494,7 +492,10 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
     // Content that stays mounted once closed goes back into the tab order
     React.useEffect(() => {
       if (followsTriggerTabOrder && context.open) {
-        return () => onContentTabOrderRestore();
+        return () => {
+          window.clearTimeout(blurTimerRef.current);
+          onContentTabOrderRestore();
+        };
       }
     }, [followsTriggerTabOrder, context.open, onContentTabOrderRestore]);
 
@@ -516,10 +517,9 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
               tabIndex={0}
               data-radix-popover-focus-sentinel="before"
               ref={context.beforeGuardRef}
-              onFocus={() => {
-                if (isFocusWithinRef.current) {
+              onFocus={(event) => {
+                if (isInTabOrder(event.currentTarget)) {
                   context.triggerRef.current?.focus();
-                  isFocusWithinRef.current = false;
                   onContentTabOrderRemove();
                 }
               }}
@@ -550,13 +550,47 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
             // triggers are in the content, so it has to stay in the tab order
             // for focus to move on from them.
             if (followsTriggerTabOrder) {
-              isFocusWithinRef.current = true;
+              window.clearTimeout(blurTimerRef.current);
               onContentTabOrderRestore();
             }
           })}
           onBlurCapture={composeEventHandlers(props.onBlurCapture, (event) => {
-            if (followsTriggerTabOrder && !isTabOrderNode(event.relatedTarget)) {
-              isFocusWithinRef.current = false;
+            if (!followsTriggerTabOrder || isTabOrderNode(event.relatedTarget)) {
+              return;
+            }
+            if (event.relatedTarget) {
+              onContentTabOrderRemove();
+              return;
+            }
+            // There's no related target when focus moves into a frame, which may
+            // be in the content. The frame only becomes the active element after
+            // this event, so wait for that to find out.
+            const content = event.currentTarget;
+            window.clearTimeout(blurTimerRef.current);
+            blurTimerRef.current = window.setTimeout(() => {
+              if (!content.contains(getActiveElementInRoot(content))) {
+                onContentTabOrderRemove();
+              }
+            }, 0);
+          })}
+          onKeyDown={composeEventHandlers(props.onKeyDown, (event) => {
+            const content = context.contentRef.current;
+            const focusProxy = context.focusProxyRef.current;
+            const isTab =
+              event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.metaKey;
+            if (!isTab || !followsTriggerTabOrder || !content || !focusProxy) {
+              return;
+            }
+            // The controls in a cross-origin frame can't be focused from here,
+            // but the browser can tab to them. When one follows the trigger, let
+            // it do so by moving focus next to the frame before it handles the key.
+            const last = getTabbableCandidates(content).reverse().find(isVisible);
+            if (last !== event.target || isFrame(last)) {
+              return;
+            }
+            const next = getCandidatesAfter(focusProxy, content, tabBoundary).find(isVisible);
+            if (next && isFrame(next) && !next.contentDocument) {
+              focusProxy.focus();
               onContentTabOrderRemove();
             }
           })}
@@ -593,6 +627,11 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
               }
             }
 
+            // Focus leaving a frame in the content doesn't blur the content
+            if (followsTriggerTabOrder && event.detail.originalEvent.type === 'focusin') {
+              onContentTabOrderRemove();
+            }
+
             // Prevent dismissing when clicking the trigger.
             // As the trigger is already setup to close, without doing so would
             // cause it to close and immediately open.
@@ -620,13 +659,13 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
               onFocus={(event) => {
                 const content = context.contentRef.current;
                 const element = context.focusProxyRef.current ?? context.triggerRef.current;
-                if (!content || !element || !isFocusWithinRef.current) {
+                if (!content || !element || !isInTabOrder(event.currentTarget)) {
                   return;
                 }
-                if (!focusAfterElement(element, content, tabBoundary)) {
+                const candidates = getCandidatesAfter(element, content, tabBoundary);
+                if (!focusCandidates(candidates, 'forward')) {
                   event.currentTarget.blur();
                 }
-                isFocusWithinRef.current = false;
                 onContentTabOrderRemove();
               }}
             />
@@ -901,14 +940,55 @@ function removeFromTabOrder(elements: HTMLElement[]) {
 }
 
 /**
- * Returns tabbable candidates, treating a native radio group as a single tab
- * stop: its checked radio, or any of them when none is checked. The other
- * radios still report a `tabIndex` of 0, so they are skipped here.
+ * Whether a guard is in the tab order. It's taken out of it along with the
+ * content while focus is elsewhere.
  */
-function getTabbableCandidates(container: HTMLElement | ShadowRoot) {
-  return getDOMTabbableCandidates(container).filter((candidate) => {
-    return !isRadioInput(candidate) || isRadioGroupTabStop(candidate);
-  });
+function isInTabOrder(guard: HTMLElement) {
+  return guard.tabIndex >= 0;
+}
+
+/**
+ * Returns tabbable candidates in the order they are rendered, including those in
+ * open shadow roots. `position` is included even if it isn't tabbable, and
+ * everything inside of `skippedElements` is left out.
+ */
+function getTabbableCandidates(
+  container: Element | ShadowRoot,
+  { position, skippedElements = [] }: { position?: Element; skippedElements?: Element[] } = {},
+) {
+  const candidates: HTMLElement[] = [];
+  function addCandidatesInside(parent: Element | ShadowRoot) {
+    for (const element of getRenderedChildren(parent)) {
+      // A native radio group is a single tab stop: its checked radio, or any of
+      // them when none is checked. The others still report a `tabIndex` of 0.
+      const isTabStop =
+        isTabbableCandidate(element) && (!isRadioInput(element) || isRadioGroupTabStop(element));
+      if (isTabStop || element === position) {
+        candidates.push(element as HTMLElement);
+      }
+      // A negative `tabindex` on a shadow host applies to everything inside of it
+      const isTabbableHost = !element.shadowRoot || Number(element.getAttribute('tabindex')) >= 0;
+      if (isTabbableHost && !skippedElements.includes(element)) {
+        addCandidatesInside(element);
+      }
+    }
+  }
+  addCandidatesInside(container);
+  return candidates;
+}
+
+/**
+ * Returns the children rendered inside of a node, which come from its shadow
+ * root for a shadow host, and from the host for a slot.
+ */
+function getRenderedChildren(parent: Element | ShadowRoot): Element[] {
+  if ('assignedElements' in parent) {
+    const assignedElements = (parent as HTMLSlotElement).assignedElements();
+    if (assignedElements.length > 0) {
+      return assignedElements;
+    }
+  }
+  return Array.from((('shadowRoot' in parent && parent.shadowRoot) || parent).children);
 }
 
 function isRadioInput(node: Element): node is HTMLInputElement {
@@ -944,8 +1024,27 @@ function getActiveElementInRoot(node: Node) {
   return (node.getRootNode() as Document | ShadowRoot).activeElement;
 }
 
-function isShadowRoot(node: Node): node is ShadowRoot {
-  return node.nodeType === Node.DOCUMENT_FRAGMENT_NODE && 'host' in node;
+/**
+ * Returns the host of the shadow root `node` is in, if any.
+ */
+function getShadowHost(node: Node): Element | null {
+  const rootNode = node.getRootNode();
+  return 'host' in rootNode ? (rootNode as ShadowRoot).host : null;
+}
+
+/**
+ * Like `parent.contains(node)`, but also finds nodes in shadow roots.
+ */
+function containsNode(parent: Element, node: Node) {
+  let current: Node | null = node;
+  while (current && !parent.contains(current)) {
+    current = getShadowHost(current);
+  }
+  return current !== null;
+}
+
+function isVisible(element: HTMLElement) {
+  return element.checkVisibility?.({ checkVisibilityCSS: true }) ?? !isHidden(element, {});
 }
 
 /**
@@ -955,9 +1054,7 @@ function isShadowRoot(node: Node): node is ShadowRoot {
 function focusCandidates(candidates: HTMLElement[], direction: 'forward' | 'backward'): boolean {
   const orderedCandidates = direction === 'forward' ? candidates : [...candidates].reverse();
   return orderedCandidates.some((candidate) => {
-    const isVisible =
-      candidate.checkVisibility?.({ checkVisibilityCSS: true }) ?? !isHidden(candidate, {});
-    if (!isVisible) {
+    if (!isVisible(candidate)) {
       return false;
     }
 
@@ -978,46 +1075,45 @@ function focusCandidates(candidates: HTMLElement[], direction: 'forward' | 'back
 }
 
 /**
- * Moves focus to the next tabbable element after `element`, skipping `content`.
- * Wraps around inside of `tabBoundary` when `element` is in it. Returns whether
- * focus moved.
+ * Returns the tabbable candidates that follow `element`, leaving out `content`.
+ * Wraps around inside of `tabBoundary` when `element` is in it.
  */
-function focusAfterElement(
+function getCandidatesAfter(
   element: HTMLElement,
   content: HTMLElement,
   tabBoundary: HTMLElement | null,
 ) {
-  let current: Element | null = element;
-  while (current) {
-    const position: Element = current;
-    const rootNode = position.getRootNode();
-    const shadowRoot = isShadowRoot(rootNode) ? rootNode : null;
+  const candidatesAfter: HTMLElement[] = [];
+  const skippedElements: Element[] = [content];
+  let position: Element = element;
+  while (true) {
+    const host = getShadowHost(position);
     const boundary = tabBoundary?.contains(position) ? tabBoundary : null;
-    const candidates = getTabbableCandidates(
-      boundary ?? shadowRoot ?? element.ownerDocument.body,
-    ).filter((candidate) => {
-      const sentinel = candidate.getAttribute('data-radix-popover-focus-sentinel');
-      if (sentinel !== null) {
-        // The end of a popover that `element` is nested in. Focusing it moves
-        // on from that popover's own trigger.
-        return sentinel === 'after' && !!candidate.previousElementSibling?.contains(position);
-      }
-      return !content.contains(candidate);
-    });
-    const followingCandidates = candidates.filter(
-      (candidate) => position.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-
-    if (focusCandidates(followingCandidates, 'forward')) {
-      return true;
-    }
+    const container = host ? (position.getRootNode() as ShadowRoot) : element.ownerDocument.body;
+    const candidates = getTabbableCandidates(boundary ?? container, { position, skippedElements });
+    candidatesAfter.push(...candidates.slice(candidates.indexOf(position as HTMLElement) + 1));
     if (boundary) {
-      return focusCandidates(candidates, 'forward');
+      candidatesAfter.push(...getTabbableCandidates(boundary, { skippedElements: [content] }));
+      break;
+    }
+    if (!host) {
+      break;
     }
     // Continue after the shadow root in the tree its host is in
-    current = shadowRoot?.host ?? null;
+    position = host;
+    skippedElements.push(host);
   }
-  return false;
+
+  return candidatesAfter.filter((candidate) => {
+    const sentinel = candidate.getAttribute('data-radix-popover-focus-sentinel');
+    if (sentinel === null) {
+      return candidate !== content;
+    }
+    // The end of a popover that `element` is nested in. Focusing it moves on from
+    // that popover's own trigger. Other sentinels aren't tab stops of their own.
+    const guardedElement = candidate.previousElementSibling;
+    return sentinel === 'after' && !!guardedElement && containsNode(guardedElement, element);
+  });
 }
 
 export {
