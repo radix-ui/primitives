@@ -327,6 +327,67 @@ describe('DismissableLayer', () => {
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
+  // Regression test for https://github.com/radix-ui/primitives/pull/4126#issuecomment-7982636012
+  it('dismisses on focus outside after a deferred outside touch is canceled', async () => {
+    const onPointerDownOutside = vi.fn();
+    const onFocusOutside = vi.fn();
+    const onInteractOutside = vi.fn();
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer({
+      deferPointerDownOutside: true,
+      onPointerDownOutside,
+      onFocusOutside,
+      onInteractOutside,
+      onDismiss,
+    });
+    await waitForDocumentPointerDownListener();
+
+    const outside = screen.getByText('outside');
+    fireEvent.pointerDown(outside, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerCancel(outside, { pointerId: 1, pointerType: 'touch' });
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    fireEvent.focusIn(outside);
+
+    expect(onPointerDownOutside).not.toHaveBeenCalled();
+    expect(onFocusOutside).toHaveBeenCalledTimes(1);
+    expect(onInteractOutside).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not dismiss on a click that follows a canceled deferred outside touch', async () => {
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer({ deferPointerDownOutside: true, onDismiss });
+    await waitForDocumentPointerDownListener();
+
+    const outside = screen.getByText('outside');
+    fireEvent.pointerDown(outside, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerCancel(outside, { pointerId: 1, pointerType: 'touch' });
+    await act(async () => {
+      outside.click();
+    });
+
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it('keeps a deferred outside touch pending when a different pointer is canceled', async () => {
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer({ deferPointerDownOutside: true, onDismiss });
+    await waitForDocumentPointerDownListener();
+
+    const outside = screen.getByText('outside');
+    fireEvent.pointerDown(outside, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerCancel(screen.getByText('inside'), { pointerId: 2, pointerType: 'touch' });
+    await act(async () => {
+      fireEvent.click(outside);
+    });
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
   it('treats a shadow tree inside the layer as inside', async () => {
     const onDismiss = vi.fn();
 

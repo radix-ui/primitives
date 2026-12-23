@@ -465,8 +465,10 @@ function usePointerDownOutside(
 
   React.useEffect(() => {
     let isListening = true;
+    let outsidePointerId: number | null = null;
     const timers = new Set<number>();
     function resetOutsideInteraction() {
+      outsidePointerId = null;
       isPointerDownOutsideRef.current = false;
       isDeferredPointerDownOutsideRef.current = false;
       interceptedOutsideInteractionEventsRef.current.clear();
@@ -517,6 +519,7 @@ function usePointerDownOutside(
         }
 
         const eventDetail = { originalEvent: event };
+        outsidePointerId = event.pointerId;
         isPointerDownOutsideRef.current = true;
         isDeferredPointerDownOutsideRef.current = deferPointerDownOutside && event.button === 0;
         interceptedOutsideInteractionEventsRef.current.clear();
@@ -592,6 +595,22 @@ function usePointerDownOutside(
       isPointerInsideReactTreeRef.current = false;
     };
 
+    // A canceled pointer never raises a `click`, so stop waiting for one.
+    // Otherwise the interaction would stay pending and focus moving outside
+    // would be ignored.
+    const handlePointerCancel = (event: PointerEvent) => {
+      if (!isPointerDownOutsideRef.current || event.pointerId !== outsidePointerId) {
+        return;
+      }
+
+      ownerDocument.removeEventListener('click', handleClickRef.current);
+      resetOutsideInteraction();
+    };
+
+    // Listen during capture so that the pending state is cleared even if the
+    // event's propagation is stopped
+    ownerDocument.addEventListener('pointercancel', handlePointerCancel, true);
+
     const outsideInteractionEvents = [
       'pointerup',
       'mousedown',
@@ -631,6 +650,7 @@ function usePointerDownOutside(
         window.clearTimeout(timerId);
       }
       ownerDocument.removeEventListener('pointerdown', handlePointerDown);
+      ownerDocument.removeEventListener('pointercancel', handlePointerCancel, true);
       ownerDocument.removeEventListener('click', handleClickRef.current);
       for (const eventName of outsideInteractionEvents) {
         ownerDocument.removeEventListener(eventName, handleInteractionCapture, true);
