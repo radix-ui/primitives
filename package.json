@@ -65,5 +65,5 @@
     "vitest": "^4.1.7",
     "vitest-axe": "^1.0.0-pre.5"
   },
-  "packageManager": "pnpm@11.5.0"
+  "packageManager": "pnpm@11.29.1"
 }
