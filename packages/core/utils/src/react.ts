@@ -21,6 +21,10 @@ export function isLazyComponent(element: React.ReactNode): element is LazyReactE
   );
 }
 
+export function whenMouse<E>(handler: React.PointerEventHandler<E>): React.PointerEventHandler<E> {
+  return (event) => (event.pointerType === 'mouse' ? handler(event) : undefined);
+}
+
 /**
  * Unwraps React lazy references until a real element is reached. A reference
  * can resolve to another reference (eg. a Flight chunk whose resolved element

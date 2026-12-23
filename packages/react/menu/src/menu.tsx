@@ -1,5 +1,7 @@
 import * as React from 'react';
+import { wrapArray } from '@radix-ui/utils/array';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { whenMouse } from '@radix-ui/utils/react';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -1401,14 +1403,6 @@ function focusFirst(candidates: HTMLElement[]) {
 }
 
 /**
- * Wraps an array around itself at a given start index
- * Example: `wrapArray(['a', 'b', 'c', 'd'], 2) === ['c', 'd', 'a', 'b']`
- */
-function wrapArray<T>(array: T[], startIndex: number) {
-  return array.map<T>((_, index) => array[(startIndex + index) % array.length]!);
-}
-
-/**
  * This is the "meat" of the typeahead matching logic. It takes in all the values,
  * the search and the current match, and returns the next match (or `undefined`).
  *
@@ -1468,10 +1462,6 @@ function isPointerInGraceArea(event: React.PointerEvent, area?: Polygon) {
   if (!area) return false;
   const cursorPos = { x: event.clientX, y: event.clientY };
   return isPointInPolygon(cursorPos, area);
-}
-
-function whenMouse<E>(handler: React.PointerEventHandler<E>): React.PointerEventHandler<E> {
-  return (event) => (event.pointerType === 'mouse' ? handler(event) : undefined);
 }
 
 export {

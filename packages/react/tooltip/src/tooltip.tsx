@@ -13,6 +13,7 @@ import { createSlottable } from '@radix-ui/react-slot';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import * as VisuallyHiddenPrimitive from '@radix-ui/react-visually-hidden';
+import { concatAriaDescribedby } from '@radix-ui/utils/aria';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
 import type { Scope } from '@radix-ui/react-context';
 
@@ -828,19 +829,6 @@ function getHullPresorted<P extends Point>(points: Readonly<Array<P>>): Array<P>
   } else {
     return upperHull.concat(lowerHull);
   }
-}
-
-// TODO: Move to primitive once that package exposed individual sub-modules
-function concatAriaDescribedby(...values: unknown[]): string | undefined {
-  const ids = new Set<string>();
-  for (const value of values) {
-    if (typeof value !== 'string') continue;
-    for (const id of String(value).trim().split(/\s+/)) {
-      if (id) ids.add(id);
-    }
-  }
-
-  return ids.size > 0 ? Array.from(ids).join(' ') : undefined;
 }
 
 export {

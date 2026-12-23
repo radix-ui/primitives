@@ -1,6 +1,12 @@
 import * as React from 'react';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { concatAriaDescribedby } from '@radix-ui/utils/aria';
+import {
+  composeEventHandlers,
+  findVisible,
+  getTabbableCandidates as getDOMTabbableCandidates,
+  isHidden,
+} from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { DismissableLayer, DismissableLayerBranch } from '@radix-ui/react-dismissable-layer';
@@ -872,48 +878,14 @@ function removeFromTabOrder(elements: HTMLElement[]) {
 }
 
 /**
- * Returns a list of potential tabbable candidates.
- *
- * NOTE: This is only a close approximation. For example it doesn't take into
- * account cases like when elements are not visible. This cannot be worked out
- * easily by just reading a property, but rather necessitate runtime knowledge
- * (computed styles, etc). We deal with these cases separately.
- *
- * See: https://developer.mozilla.org/en-US/docs/Web/API/TreeWalker Credit:
- * https://github.com/discord/focus-layers/blob/master/src/util/wrapFocus.tsx#L1
+ * Returns tabbable candidates, treating a native radio group as a single tab
+ * stop: its checked radio, or any of them when none is checked. The other
+ * radios still report a `tabIndex` of 0, so they are skipped here.
  */
 function getTabbableCandidates(container: HTMLElement) {
-  const nodes: HTMLElement[] = [];
-  const document = container.ownerDocument;
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
-    acceptNode: (node: Element) => {
-      const isHiddenInput =
-        node.tagName === 'INPUT' && (node as HTMLInputElement).type === 'hidden';
-      if ((node as HTMLInputElement).disabled || (node as HTMLElement).hidden || isHiddenInput) {
-        return NodeFilter.FILTER_SKIP;
-      }
-
-      // A native radio group is a single tab stop: its checked radio, or any of
-      // them when none is checked. The other radios still report a `tabIndex`
-      // of 0, so they are skipped here.
-      if (isRadioInput(node) && !isRadioGroupTabStop(node)) {
-        return NodeFilter.FILTER_SKIP;
-      }
-
-      // `.tabIndex` is not the same as the `tabindex` attribute. It works on
-      // the runtime's understanding of tabbability, so this automatically
-      // accounts for any kind of element that could be tabbed to.
-      return (node as HTMLElement).tabIndex >= 0
-        ? NodeFilter.FILTER_ACCEPT
-        : NodeFilter.FILTER_SKIP;
-    },
+  return getDOMTabbableCandidates(container).filter((candidate) => {
+    return !isRadioInput(candidate) || isRadioGroupTabStop(candidate);
   });
-  while (walker.nextNode()) {
-    nodes.push(walker.currentNode as HTMLElement);
-  }
-  // we do not take into account the order of nodes with positive `tabIndex` as
-  // it hinders accessibility to have tab order different from visual order.
-  return nodes;
 }
 
 function isRadioInput(node: Element): node is HTMLInputElement {
@@ -969,55 +941,6 @@ function focusAfterElement(element: HTMLElement, content: HTMLElement) {
     }
   }
   (element.ownerDocument.activeElement as HTMLElement | null)?.blur();
-}
-
-/**
- * Returns the first visible element in a list. NOTE: Only checks visibility up
- * to the `container`.
- */
-function findVisible(elements: HTMLElement[], container: HTMLElement) {
-  const canUseCheckVisibility =
-    typeof container.checkVisibility === 'function' &&
-    container.checkVisibility({ checkVisibilityCSS: true });
-
-  for (const element of elements) {
-    const hidden = canUseCheckVisibility
-      ? !element.checkVisibility({ checkVisibilityCSS: true })
-      : isHidden(element, { upTo: container });
-    if (!hidden) {
-      return element;
-    }
-  }
-}
-
-function isHidden(node: HTMLElement, { upTo }: { upTo?: HTMLElement | undefined }) {
-  if (getComputedStyle(node).visibility === 'hidden') {
-    return true;
-  }
-  while (node) {
-    // we stop at `upTo` (excluding it)
-    if (upTo !== undefined && node === upTo) {
-      return false;
-    }
-    if (getComputedStyle(node).display === 'none') {
-      return true;
-    }
-    node = node.parentElement as HTMLElement;
-  }
-  return false;
-}
-
-// TODO: Move to primitive once that package exposed individual sub-modules
-function concatAriaDescribedby(...values: unknown[]): string | undefined {
-  const ids = new Set<string>();
-  for (const value of values) {
-    if (typeof value !== 'string') continue;
-    for (const id of String(value).trim().split(/\s+/)) {
-      if (id) ids.add(id);
-    }
-  }
-
-  return ids.size > 0 ? Array.from(ids).join(' ') : undefined;
 }
 
 export {

@@ -65,3 +65,91 @@ export function getActiveElement(
 export function isFrame(element: Element): element is HTMLIFrameElement {
   return element.tagName === 'IFRAME';
 }
+
+/**
+ * Returns a list of potential tabbable candidates.
+ *
+ * NOTE: This is only a close approximation. For example it doesn't take into account cases like when
+ * elements are not visible. This cannot be worked out easily by just reading a property, but rather
+ * necessitate runtime knowledge (computed styles, etc). We deal with these cases separately.
+ *
+ * See: https://developer.mozilla.org/en-US/docs/Web/API/TreeWalker
+ * Credit: https://github.com/discord/focus-layers/blob/master/src/util/wrapFocus.tsx#L1
+ */
+export function getTabbableCandidates(container: HTMLElement) {
+  const nodes: HTMLElement[] = [];
+  const document = container.ownerDocument;
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
+    acceptNode: (node: Element) => {
+      const isHiddenInput =
+        node.tagName === 'INPUT' && (node as HTMLInputElement).type === 'hidden';
+      if ((node as HTMLInputElement).disabled || (node as HTMLElement).hidden || isHiddenInput) {
+        return NodeFilter.FILTER_SKIP;
+      }
+      // `.tabIndex` is not the same as the `tabindex` attribute. It works on the
+      // runtime's understanding of tabbability, so this automatically accounts
+      // for any kind of element that could be tabbed to.
+      return (node as HTMLElement).tabIndex >= 0
+        ? NodeFilter.FILTER_ACCEPT
+        : NodeFilter.FILTER_SKIP;
+    },
+  });
+  while (walker.nextNode()) {
+    nodes.push(walker.currentNode as HTMLElement);
+  }
+  // we do not take into account the order of nodes with positive `tabIndex` as it
+  // hinders accessibility to have tab order different from visual order.
+  return nodes;
+}
+
+/**
+ * Returns the first and last tabbable elements inside a container.
+ */
+export function getTabbableEdges(container: HTMLElement) {
+  const candidates = getTabbableCandidates(container);
+  const first = findVisible(candidates, container);
+  const last = findVisible(candidates.reverse(), container);
+  return [first, last] as const;
+}
+
+/**
+ * Returns the first visible element in a list.
+ * NOTE: Only checks visibility up to the `container`.
+ */
+export function findVisible(elements: HTMLElement[], container: HTMLElement) {
+  // `checkVisibility` performs a single native check for `visibility: hidden`
+  // and `display: none` across the ancestor chain. This avoids the repeated
+  // `getComputedStyle` calls per ancestor that the fallback path requires,
+  // which reduces the cost of style resolution triggered by earlier DOM writes
+  // (e.g. react-remove-scroll, DismissableLayer setting body styles).
+  const canUseCheckVisibility =
+    typeof container.checkVisibility === 'function' &&
+    container.checkVisibility({ checkVisibilityCSS: true });
+
+  for (const element of elements) {
+    const hidden = canUseCheckVisibility
+      ? !element.checkVisibility({ checkVisibilityCSS: true })
+      : isHidden(element, { upTo: container });
+    // we stop checking if it's hidden at the `container` level (excluding)
+    if (!hidden) {
+      return element;
+    }
+  }
+}
+
+export function isHidden(node: HTMLElement, { upTo }: { upTo?: HTMLElement | undefined }) {
+  if (getComputedStyle(node).visibility === 'hidden') {
+    return true;
+  }
+  while (node) {
+    // we stop at `upTo` (excluding it)
+    if (upTo !== undefined && node === upTo) {
+      return false;
+    }
+    if (getComputedStyle(node).display === 'none') {
+      return true;
+    }
+    node = node.parentElement as HTMLElement;
+  }
+  return false;
+}
