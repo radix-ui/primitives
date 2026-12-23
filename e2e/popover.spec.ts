@@ -152,6 +152,20 @@ test.describe('given a non-modal popover that starts with a checked radio group'
     await expect(page.getByText('open', { exact: true })).toBeFocused();
     await expect(page.getByRole('dialog')).toBeVisible();
   });
+
+  // Not covered by the unit tests, since `user-event` leaves the radio group here
+  test('shift-tabbing from a radio after the checked radio focuses the checked radio', async ({
+    page,
+  }) => {
+    await page.getByLabel('small').check();
+    await page.getByLabel('medium').evaluate((element: HTMLInputElement) => element.focus());
+    await expect(page.getByLabel('medium')).toBeFocused();
+
+    await page.keyboard.press('Shift+Tab');
+
+    await expect(page.getByLabel('small')).toBeFocused();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
 });
 
 test.describe('given a non-modal popover that does not loop focus and starts with a radio group', () => {
@@ -243,6 +257,172 @@ test.describe('given a non-modal popover that does not loop focus and ends with 
 
     await expect(page.getByText('open', { exact: true })).toBeFocused();
     await expect(page.getByRole('dialog')).toBeVisible();
+  });
+});
+
+test.describe('given nested non-modal popovers that do not loop focus', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-nested');
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByText('outer first', { exact: true })).toBeFocused();
+    await page.getByText('open nested', { exact: true }).click();
+    await expect(page.getByText('inner first', { exact: true })).toBeFocused();
+  });
+
+  test('tabbing out of the nested popover focuses the element after its trigger', async ({
+    page,
+  }) => {
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('inner last', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByText('outer last', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByText('after', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('shift-tabbing out of the nested popover focuses its trigger', async ({ page }) => {
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByText('open nested', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(2);
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByText('inner first', { exact: true })).toBeFocused();
+  });
+});
+
+test.describe('given a non-modal popover whose trigger is last in a modal dialog', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-in-dialog');
+    await page.getByText('open dialog', { exact: true }).click();
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByText('first', { exact: true })).toBeFocused();
+  });
+
+  test('tabbing out of the last item wraps to the start of the dialog', async ({ page }) => {
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('last', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByText('close dialog', { exact: true })).toBeFocused();
+    await expect(page.getByText('first', { exact: true })).toHaveCount(0);
+  });
+
+  test('shift-tabbing past the trigger stays in the dialog when it is the first control', async ({
+    page,
+  }) => {
+    // Leaves the trigger as the only control in the dialog
+    await page
+      .getByText('close dialog', { exact: true })
+      .evaluate((element: HTMLButtonElement) => (element.disabled = true));
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByText('open', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Shift+Tab');
+
+    await expect(page.getByText('open', { exact: true })).toBeFocused();
+  });
+});
+
+test.describe('given a non-modal popover inside a shadow root', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-in-shadow-root');
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByText('first', { exact: true })).toBeFocused();
+  });
+
+  test('shift-tabbing out of the first item focuses the trigger', async ({ page }) => {
+    await page.keyboard.press('Shift+Tab');
+
+    await expect(page.getByText('open', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
+
+  test('tabbing out of the last item focuses the element after the trigger', async ({ page }) => {
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('last', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByText('after', { exact: true })).toBeFocused();
+  });
+});
+
+test.describe('given a non-modal popover with controls at its edges that refuse focus', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-unfocusable-edges');
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByText('first', { exact: true })).toBeFocused();
+  });
+
+  test('tabbing from the trigger focuses the first usable control', async ({ page }) => {
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByText('open', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByText('first', { exact: true })).toBeFocused();
+  });
+
+  test('shift-tabbing from the element after the trigger focuses the last usable control', async ({
+    page,
+  }) => {
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('last', { exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('after', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Shift+Tab');
+
+    await expect(page.getByText('last', { exact: true })).toBeFocused();
+  });
+});
+
+test.describe('given closed force-mounted content that is hidden', () => {
+  test('tabbing from the trigger focuses the element after it', async ({ page }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-force-mount');
+    await page.getByText('open', { exact: true }).focus();
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByText('after', { exact: true })).toBeFocused();
+  });
+});
+
+test.describe('given a non-modal popover followed by a composite widget or frame', () => {
+  test('tabbing out of the last item focuses the checked item of a radio group', async ({
+    page,
+  }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-before-radio-group');
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByText('first', { exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('last', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByRole('radio', { name: 'medium' })).toBeFocused();
+  });
+
+  test('tabbing out of the last item focuses the first control in a frame', async ({ page }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-before-iframe');
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByText('first', { exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('last', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
+    await expect(
+      page.frameLocator('iframe[title="frame"]').getByText('inside frame'),
+    ).toBeFocused();
   });
 });
 

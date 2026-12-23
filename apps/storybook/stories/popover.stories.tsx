@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { Dialog, Popover, RadioGroup } from 'radix-ui';
 import { Popper } from 'radix-ui/internal';
 import styles from './popover.stories.module.css';
@@ -355,6 +356,224 @@ export const NonModalTabOrderRadioGroupAtStart = () => {
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+      <button>after</button>
+    </div>
+  );
+};
+
+export const NonModalTabOrderNested = () => {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+        height: '50vh',
+      }}
+    >
+      <button>before</button>
+      <Popover.Root>
+        <Popover.Trigger className={styles.trigger}>open</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content className={styles.content} sideOffset={5} loopFocus={false}>
+            <button>outer first</button>
+            <Popover.Root>
+              <Popover.Trigger className={styles.trigger}>open nested</Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Content
+                  className={styles.content}
+                  side="top"
+                  sideOffset={5}
+                  loopFocus={false}
+                >
+                  <button>inner first</button>
+                  <button>inner last</button>
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+            <button>outer last</button>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      <button>after</button>
+    </div>
+  );
+};
+
+export const NonModalTabOrderInDialog = () => {
+  const [container, setContainer] = React.useState<HTMLDivElement | null>(null);
+  return (
+    <div style={{ padding: 40 }}>
+      <Dialog.Root>
+        <Dialog.Trigger>open dialog</Dialog.Trigger>
+        <Dialog.Portal container={container}>
+          <Dialog.Content
+            style={{ position: 'fixed', top: 100, left: 100, padding: 20, border: '1px solid' }}
+          >
+            <Dialog.Title>Dialog</Dialog.Title>
+            <Dialog.Description>The popover trigger is the last control.</Dialog.Description>
+            <Dialog.Close>close dialog</Dialog.Close>
+            <Popover.Root>
+              <Popover.Trigger className={styles.trigger}>open</Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Content className={styles.content} sideOffset={5} loopFocus={false}>
+                  <button>first</button>
+                  <button>last</button>
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <div ref={setContainer} />
+      <button>page button</button>
+    </div>
+  );
+};
+
+export const NonModalTabOrderInShadowRoot = () => {
+  const [container, setContainer] = React.useState<HTMLElement | null>(null);
+  const attachShadowRoot = React.useCallback((host: HTMLDivElement | null) => {
+    if (!host) {
+      return;
+    }
+    const shadowRoot = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
+    let mount = shadowRoot.querySelector<HTMLElement>('[data-shadow-mount]');
+    if (!mount) {
+      mount = document.createElement('div');
+      mount.setAttribute('data-shadow-mount', '');
+      shadowRoot.append(mount);
+    }
+    setContainer(mount);
+  }, []);
+
+  return (
+    <div style={{ padding: 40 }}>
+      <button>light before</button>
+      <div ref={attachShadowRoot}>
+        {container &&
+          createPortal(
+            <>
+              <button>before</button>
+              <Popover.Root>
+                <Popover.Trigger>open</Popover.Trigger>
+                <Popover.Portal container={container}>
+                  <Popover.Content sideOffset={5} loopFocus={false}>
+                    <button>first</button>
+                    <button>last</button>
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+              <button>after</button>
+            </>,
+            container,
+          )}
+      </div>
+      <button>light after</button>
+    </div>
+  );
+};
+
+export const NonModalTabOrderUnfocusableEdges = () => {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+        height: '50vh',
+      }}
+    >
+      <button>before</button>
+      <Popover.Root>
+        <Popover.Trigger className={styles.trigger}>open</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content
+            className={styles.content}
+            sideOffset={5}
+            loopFocus={false}
+            onInteractOutside={(event) => event.preventDefault()}
+          >
+            <button inert>inert first</button>
+            <fieldset disabled>
+              <button>disabled first</button>
+            </fieldset>
+            <button>first</button>
+            <button>last</button>
+            <fieldset disabled>
+              <button>disabled last</button>
+            </fieldset>
+            <button inert>inert last</button>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      <button>after</button>
+    </div>
+  );
+};
+
+export const NonModalTabOrderForceMount = () => {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <div style={{ display: 'flex', gap: 10, padding: 40 }}>
+      <button>before</button>
+      <Popover.Root open={open} onOpenChange={setOpen}>
+        <Popover.Trigger className={styles.trigger}>open</Popover.Trigger>
+        <Popover.Content
+          forceMount
+          className={styles.content}
+          sideOffset={5}
+          loopFocus={false}
+          style={{ display: open ? undefined : 'none' }}
+        >
+          <button>first</button>
+          <button>last</button>
+        </Popover.Content>
+      </Popover.Root>
+      <button>after</button>
+    </div>
+  );
+};
+
+export const NonModalTabOrderBeforeRadioGroup = () => {
+  return (
+    <div style={{ display: 'flex', gap: 10, padding: 40 }}>
+      <button>before</button>
+      <Popover.Root>
+        <Popover.Trigger className={styles.trigger}>open</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content className={styles.content} sideOffset={5} loopFocus={false}>
+            <button>first</button>
+            <button>last</button>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      <RadioGroup.Root defaultValue="medium" aria-label="size">
+        <RadioGroup.Item value="small">small</RadioGroup.Item>
+        <RadioGroup.Item value="medium">medium</RadioGroup.Item>
+        <RadioGroup.Item value="large">large</RadioGroup.Item>
+      </RadioGroup.Root>
+      <button>after</button>
+    </div>
+  );
+};
+
+export const NonModalTabOrderBeforeIframe = () => {
+  return (
+    <div style={{ display: 'flex', gap: 10, padding: 40 }}>
+      <button>before</button>
+      <Popover.Root>
+        <Popover.Trigger className={styles.trigger}>open</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content className={styles.content} sideOffset={5} loopFocus={false}>
+            <button>first</button>
+            <button>last</button>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      <iframe title="frame" srcDoc="<button>inside frame</button>" />
       <button>after</button>
     </div>
   );

@@ -33,6 +33,9 @@ interface ParentMount {
 const ParentFocusScopeContext = React.createContext<FocusScopeMountState | null>(null);
 ParentFocusScopeContext.displayName = 'ParentFocusScopeContext';
 
+const TabBoundaryContext = React.createContext<HTMLElement | null>(null);
+TabBoundaryContext.displayName = 'FocusScopeTabBoundaryContext';
+
 /* -------------------------------------------------------------------------------------------------
  * FocusScope
  * -----------------------------------------------------------------------------------------------*/
@@ -133,6 +136,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
       },
     }).current;
 
+    const parentTabBoundary = React.useContext(TabBoundaryContext);
     const parentMountState = React.useContext(ParentFocusScopeContext);
     const mountState = React.useRef<FocusScopeMountState>({
       isMounted: false,
@@ -442,11 +446,27 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
 
     return (
       <ParentFocusScopeContext.Provider value={mountState}>
-        <Primitive.div tabIndex={-1} {...scopeProps} ref={composedRefs} onKeyDown={handleKeyDown} />
+        <TabBoundaryContext.Provider value={loop || trapped ? container : parentTabBoundary}>
+          <Primitive.div
+            tabIndex={-1}
+            {...scopeProps}
+            ref={composedRefs}
+            onKeyDown={handleKeyDown}
+          />
+        </TabBoundaryContext.Provider>
       </ParentFocusScopeContext.Provider>
     );
   },
 );
+
+/**
+ * Returns the container of the nearest ancestor scope that loops or traps
+ * focus. That scope is paused while a nested one is active, so a nested layer
+ * that moves focus itself needs to keep it inside this container.
+ */
+function useFocusScopeTabBoundary() {
+  return React.useContext(TabBoundaryContext);
+}
 
 /* -------------------------------------------------------------------------------------------------
  * FocusScope branch registry
@@ -617,6 +637,7 @@ export {
   FocusScopeBranchProvider,
   useFocusScopeBranchRegistry,
   useFocusScopeBranch,
+  useFocusScopeTabBoundary,
   //
   FocusScope as Root,
 };

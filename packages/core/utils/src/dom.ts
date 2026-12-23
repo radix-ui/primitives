@@ -76,7 +76,7 @@ export function isFrame(element: Element): element is HTMLIFrameElement {
  * See: https://developer.mozilla.org/en-US/docs/Web/API/TreeWalker
  * Credit: https://github.com/discord/focus-layers/blob/master/src/util/wrapFocus.tsx#L1
  */
-export function getTabbableCandidates(container: HTMLElement) {
+export function getTabbableCandidates(container: HTMLElement | ShadowRoot) {
   const nodes: HTMLElement[] = [];
   const document = container.ownerDocument;
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
