@@ -9,7 +9,7 @@ import {
   getTabbableCandidates,
   getTabbableEdges,
   isInSameRadioGroup,
-  isRadioInput,
+  isRadioInputElement,
   isVisible,
 } from '@radix-ui/utils/dom';
 
@@ -442,7 +442,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
             if (
               !isAtEdge &&
               container.contains(focusedElement) &&
-              (isRadioInput(focusedElement) || isRadioInput(edge))
+              (isRadioInputElement(focusedElement) || isRadioInputElement(edge))
             ) {
               const candidates = getTabbableCandidates(container, { position: focusedElement });
               const nextCandidates = getNextTabbableCandidates(
@@ -454,7 +454,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
               if (!nextCandidate) {
                 // Tab leaves a native radio group from any of its radios, so the
                 // focused one can be the last stop without being the edge itself
-                isAtEdge = isRadioInput(focusedElement);
+                isAtEdge = isRadioInputElement(focusedElement);
               } else if (isRestOfRadioGroup(nextCandidates, candidates)) {
                 // Browsers may skip these radios as focus was in their group
                 // already, which would leave the scope

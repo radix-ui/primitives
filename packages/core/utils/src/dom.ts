@@ -153,14 +153,16 @@ export function getNextTabbableCandidates(candidates: HTMLElement[], element: El
   const nextCandidates = candidates.slice(
     candidates.findIndex((candidate) => candidate === element) + 1,
   );
-  if (!element || !isRadioInput(element)) {
+  if (!element || !isRadioInputElement(element)) {
     return nextCandidates;
   }
   // Every radio is a candidate in a group with nothing checked, but Tab leaves
   // the group rather than moving from one to the next
   return nextCandidates.filter(
     (candidate) =>
-      !isRadioInput(candidate) || candidate.checked || !isInSameRadioGroup(candidate, element),
+      !isRadioInputElement(candidate) ||
+      candidate.checked ||
+      !isInSameRadioGroup(candidate, element),
   );
 }
 
@@ -174,11 +176,15 @@ export function createUntabbableRadioCheck() {
   const skippedRadios = new Set<Element>();
   const visitedRadios = new Set<Element>();
   return function isUntabbableRadio(element: Element) {
-    if (isRadioInput(element) && !visitedRadios.has(element)) {
+    if (isRadioInputElement(element) && !visitedRadios.has(element)) {
       const radioGroup = getRadioGroup(element);
       const checkedRadio = radioGroup.find(
         // Browsers ignore a checked radio that can't be focused
-        (radio) => radio.checked && isTabbableCandidate(radio) && isVisible(radio),
+        (radio) =>
+          radio.checked &&
+          isTabbableCandidate(radio) &&
+          isVisible(radio) &&
+          !radio.closest('[inert]'),
       );
 
       for (const radio of radioGroup) {
@@ -192,12 +198,8 @@ export function createUntabbableRadioCheck() {
   };
 }
 
-export function isRadioInput(element: Element): element is HTMLInputElement {
-  return element.tagName === 'INPUT' && (element as HTMLInputElement).type === 'radio';
-}
-
 export function isInSameRadioGroup(element: Element, otherElement: Element) {
-  if (!isRadioInput(element) || !isRadioInput(otherElement)) {
+  if (!isRadioInputElement(element) || !isRadioInputElement(otherElement)) {
     return false;
   }
   if (element === otherElement) {
@@ -221,19 +223,44 @@ function getRadioGroup(radio: HTMLInputElement): HTMLInputElement[] {
   );
 }
 
+export function isDOMElement(node: Node): node is Element {
+  return node.nodeType === Node.ELEMENT_NODE;
+}
+
+export function isHTMLElement(element: Element): element is HTMLElement {
+  return 'offsetParent' in element;
+}
+
+export function isSVGElement(element: Element): element is SVGElement {
+  return 'ownerSVGElement' in element;
+}
+
+export function isHTMLOrSVGElement(element: Element): element is HTMLElement | SVGElement {
+  return 'offsetParent' in element || 'ownerSVGElement' in element;
+}
+
+export function isInputElement(element: Element): element is HTMLInputElement {
+  return element.tagName === 'INPUT';
+}
+
+export function isRadioInputElement(
+  element: Element,
+): element is HTMLInputElement & { type: 'radio' } {
+  return element.tagName === 'INPUT' && (element as HTMLInputElement).type === 'radio';
+}
+
 /**
  * Returns whether an element is a potential tabbable candidate. The same
  * caveats as for `getTabbableCandidates` apply.
  */
-export function isTabbableCandidate(element: Node): element is HTMLElement {
-  if (element.nodeType !== Node.ELEMENT_NODE) {
+export function isTabbableCandidate(element: Element): element is HTMLElement {
+  const isHiddenInput = isInputElement(element) && element.type === 'hidden';
+  // The `disabled` property is `false` for controls in a disabled `fieldset`
+  const isDisabled = (element as HTMLInputElement).disabled || element.matches(':disabled');
+  if (isDisabled || (element as HTMLElement).hidden || isHiddenInput) {
     return false;
   }
-  const isHiddenInput =
-    (element as Element).tagName === 'INPUT' && (element as HTMLInputElement).type === 'hidden';
-  if ((element as HTMLInputElement).disabled || (element as HTMLElement).hidden || isHiddenInput) {
-    return false;
-  }
+
   // `.tabIndex` is not the same as the `tabindex` attribute. It works on the
   // runtime's understanding of tabbability, so this automatically accounts for
   // any kind of element that could be tabbed to.

@@ -413,6 +413,28 @@ describe('FocusScope', () => {
       expect(screen.getByText('first')).toHaveFocus();
     });
 
+    it('wraps on shift+tab to an enabled radio when the checked one is in a disabled fieldset', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <button type="button">first</button>
+            <fieldset disabled>
+              <input type="radio" name="size" aria-label="a" defaultChecked />
+            </fieldset>
+            <input type="radio" name="size" aria-label="b" />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      expect(screen.getByText('first')).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+      await userEvent.tab();
+      expect(screen.getByText('first')).toHaveFocus();
+    });
+
     it('wraps on tab from an unchecked radio after the checked one', async () => {
       render(
         <div>

@@ -149,6 +149,50 @@ describe('getTabbableCandidates', () => {
     },
   );
 
+  it('skips elements in a disabled fieldset, except in its first legend', () => {
+    document.body.innerHTML = `
+      <div id="container">
+        <fieldset disabled>
+          <legend><button id="in-legend">In legend</button></legend>
+          <button id="in-fieldset">In fieldset</button>
+        </fieldset>
+        <button id="last">Last</button>
+      </div>
+    `;
+    const container = document.getElementById('container')!;
+
+    expect(getTabbableCandidates(container).map((node) => node.id)).toEqual(['in-legend', 'last']);
+  });
+
+  it('includes the unchecked radios when the checked one is in a disabled fieldset', () => {
+    document.body.innerHTML = `
+      <div id="container">
+        <button id="first">First</button>
+        <fieldset disabled>
+          <input id="a" type="radio" name="size" checked />
+        </fieldset>
+        <input id="b" type="radio" name="size" />
+      </div>
+    `;
+    const container = document.getElementById('container')!;
+
+    expect(getTabbableCandidates(container).map((node) => node.id)).toEqual(['first', 'b']);
+  });
+
+  it('includes the unchecked radios when the checked one is inert', () => {
+    document.body.innerHTML = `
+      <div id="container">
+        <div inert>
+          <input id="a" type="radio" name="size" checked />
+        </div>
+        <input id="b" type="radio" name="size" />
+      </div>
+    `;
+    const container = document.getElementById('container')!;
+
+    expect(getTabbableCandidates(container).map((node) => node.id)).toContain('b');
+  });
+
   it('includes `position` even if it is not a tab stop', () => {
     document.body.innerHTML = `
       <div id="container">

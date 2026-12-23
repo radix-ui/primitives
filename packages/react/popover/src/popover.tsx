@@ -8,7 +8,7 @@ import {
   getNextTabbableCandidates,
   getRootActiveElement,
   isFrame,
-  isRadioInput,
+  isRadioInputElement,
   isTabbableCandidate,
   isVisible,
 } from '@radix-ui/utils/dom';
@@ -594,7 +594,7 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
             const target = event.target as HTMLElement;
             let isLast = getTabbableCandidates(content).reverse().find(isVisible) === target;
             // Tab leaves a native radio group from any of its radios
-            if (!isLast && isRadioInput(target)) {
+            if (!isLast && isRadioInputElement(target)) {
               const candidates = getTabbableCandidates(content, { position: target });
               isLast =
                 candidates.includes(target) &&
