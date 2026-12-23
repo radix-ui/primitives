@@ -1398,7 +1398,7 @@ describe('Popover.Content', () => {
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 
-    it('moves focus to the trigger when shift-tabbing from the unchecked radio focused on open', async () => {
+    it('moves focus to the trigger when shift-tabbing from the checked radio focused on open', async () => {
       render(
         <div>
           <button>Before</button>
@@ -1420,9 +1420,9 @@ describe('Popover.Content', () => {
         </div>,
       );
       const trigger = screen.getByRole('button', { name: 'Open' });
-      const small = screen.getByRole('radio', { name: 'small' });
+      const medium = screen.getByRole('radio', { name: 'medium' });
 
-      await waitFor(() => expect(small).toHaveFocus());
+      await waitFor(() => expect(medium).toHaveFocus());
       await userEvent.tab({ shift: true });
 
       await waitFor(() => expect(trigger).toHaveFocus());

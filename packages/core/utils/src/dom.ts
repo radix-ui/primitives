@@ -98,13 +98,44 @@ export function isFrame(element: Element): element is HTMLIFrameElement {
  * See: https://developer.mozilla.org/en-US/docs/Web/API/TreeWalker
  * Credit: https://github.com/discord/focus-layers/blob/master/src/util/wrapFocus.tsx#L1
  */
-export function getTabbableCandidates(container: HTMLElement) {
+export function getTabbableCandidates(
+  container: HTMLElement,
+  {
+    acceptNode,
+    position,
+  }: {
+    /**
+     * An element to include even if it isn't tabbable, to find its place among
+     * the candidates.
+     */
+    position?: Element | null | undefined;
+    /**
+     * Replaces the default check for which elements are candidates. It isn't
+     * called for `position`.
+     * @returns `NodeFilter.FILTER_ACCEPT` to include the element, `FILTER_SKIP`
+     * to leave it out, or `FILTER_REJECT` to also leave out everything inside
+     * it.
+     */
+    acceptNode?(node: Element): number;
+  } = {},
+) {
   const nodes: HTMLElement[] = [];
   const document = container.ownerDocument;
+  const isUntabbableRadio = createUntabbableRadioCheck();
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
-    acceptNode: (node: Element) =>
-      isTabbableCandidate(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+    acceptNode: (node: Element) => {
+      if (node === position) {
+        return NodeFilter.FILTER_ACCEPT;
+      }
+
+      return acceptNode
+        ? acceptNode(node)
+        : isTabbableCandidate(node) && !isUntabbableRadio(node)
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_SKIP;
+    },
   });
+
   while (walker.nextNode()) {
     nodes.push(walker.currentNode as HTMLElement);
   }
@@ -114,12 +145,92 @@ export function getTabbableCandidates(container: HTMLElement) {
 }
 
 /**
+ * Returns the candidates that Tab can move to from `element`, nearest first.
+ * `candidates` should be in the direction focus is moving in. All of them are
+ * returned when `element` isn't one of them.
+ */
+export function getNextTabbableCandidates(candidates: HTMLElement[], element: Element | null) {
+  const nextCandidates = candidates.slice(
+    candidates.findIndex((candidate) => candidate === element) + 1,
+  );
+  if (!element || !isRadioInput(element)) {
+    return nextCandidates;
+  }
+  // Every radio is a candidate in a group with nothing checked, but Tab leaves
+  // the group rather than moving from one to the next
+  return nextCandidates.filter(
+    (candidate) =>
+      !isRadioInput(candidate) || candidate.checked || !isInSameRadioGroup(candidate, element),
+  );
+}
+
+/**
+ * Returns a function that checks whether an element is a radio that tab skips. A
+ * native radio group is a single tab stop, but the others still report a
+ * `tabIndex` of 0. Each group is only looked up once, so create a new check
+ * whenever the checked radio may have changed.
+ */
+export function createUntabbableRadioCheck() {
+  const skippedRadios = new Set<Element>();
+  const visitedRadios = new Set<Element>();
+  return function isUntabbableRadio(element: Element) {
+    if (isRadioInput(element) && !visitedRadios.has(element)) {
+      const radioGroup = getRadioGroup(element);
+      const checkedRadio = radioGroup.find(
+        // Browsers ignore a checked radio that can't be focused
+        (radio) => radio.checked && isTabbableCandidate(radio) && isVisible(radio),
+      );
+
+      for (const radio of radioGroup) {
+        visitedRadios.add(radio);
+        if (checkedRadio && radio !== checkedRadio) {
+          skippedRadios.add(radio);
+        }
+      }
+    }
+    return skippedRadios.has(element);
+  };
+}
+
+export function isRadioInput(element: Element): element is HTMLInputElement {
+  return element.tagName === 'INPUT' && (element as HTMLInputElement).type === 'radio';
+}
+
+export function isInSameRadioGroup(element: Element, otherElement: Element) {
+  if (!isRadioInput(element) || !isRadioInput(otherElement)) {
+    return false;
+  }
+  if (element === otherElement) {
+    return true;
+  }
+  return (
+    element.name !== '' &&
+    element.name === otherElement.name &&
+    element.form === otherElement.form &&
+    element.getRootNode() === otherElement.getRootNode()
+  );
+}
+
+function getRadioGroup(radio: HTMLInputElement): HTMLInputElement[] {
+  if (!radio.name) {
+    return [radio];
+  }
+  const rootNode = radio.getRootNode() as Document | ShadowRoot | Element;
+  return Array.from(rootNode.querySelectorAll<HTMLInputElement>('input[type="radio"]')).filter(
+    (otherRadio) => isInSameRadioGroup(otherRadio, radio),
+  );
+}
+
+/**
  * Returns whether an element is a potential tabbable candidate. The same
  * caveats as for `getTabbableCandidates` apply.
  */
-export function isTabbableCandidate(element: Element): element is HTMLElement {
+export function isTabbableCandidate(element: Node): element is HTMLElement {
+  if (element.nodeType !== Node.ELEMENT_NODE) {
+    return false;
+  }
   const isHiddenInput =
-    element.tagName === 'INPUT' && (element as HTMLInputElement).type === 'hidden';
+    (element as Element).tagName === 'INPUT' && (element as HTMLInputElement).type === 'hidden';
   if ((element as HTMLInputElement).disabled || (element as HTMLElement).hidden || isHiddenInput) {
     return false;
   }
@@ -162,6 +273,10 @@ export function findVisible(elements: HTMLElement[], container: HTMLElement) {
       return element;
     }
   }
+}
+
+export function isVisible(element: HTMLElement) {
+  return element.checkVisibility?.({ checkVisibilityCSS: true }) ?? !isHidden(element, {});
 }
 
 export function isHidden(node: HTMLElement, { upTo }: { upTo?: HTMLElement | undefined }) {
