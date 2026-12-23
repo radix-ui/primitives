@@ -329,6 +329,24 @@ test.describe('given a non-modal popover whose trigger is last in a modal dialog
 
     await expect(page.getByText('open', { exact: true })).toBeFocused();
   });
+
+  test('shift-tabbing past the trigger focuses a control in a shadow root before it', async ({
+    page,
+  }) => {
+    // Leaves the control in the shadow root as the only one before the trigger
+    await page.getByText('close dialog', { exact: true }).evaluate((element: HTMLButtonElement) => {
+      element.disabled = true;
+      const host = document.createElement('div');
+      host.attachShadow({ mode: 'open' }).innerHTML = '<button>shadow control</button>';
+      element.after(host);
+    });
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByText('open', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Shift+Tab');
+
+    await expect(page.getByText('shadow control', { exact: true })).toBeFocused();
+  });
 });
 
 test.describe('given a non-modal popover inside a shadow root', () => {
