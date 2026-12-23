@@ -69,6 +69,33 @@ test.describe('Select', () => {
     await expect(page.getByRole('listbox').getByText('▼')).toHaveCount(0);
   });
 
+  test('keeps the scroll position when a scroll button reappears', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 400 });
+    await visitStory(page, 'select--position');
+    await page.addStyleTag({ content: '[role="listbox"] { row-gap: 4px; }' });
+    const trigger = page.getByLabel(/choose an item/i).first();
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.press('Enter');
+    const listbox = page.getByRole('listbox');
+    const viewport = listbox.locator('[data-radix-select-viewport]');
+    await expect(listbox.getByRole('option', { name: 'item 25' })).toBeFocused();
+
+    await viewport.evaluate((el) => el.scrollTo(0, 0));
+    await expect(listbox.getByText('▲')).toHaveCount(0);
+    await viewport.evaluate((el) => el.scrollBy(0, 10));
+    await expect(listbox.getByText('▲')).toBeVisible();
+    await expect(viewport).toHaveJSProperty('scrollTop', 10);
+
+    // Moving focus with the keyboard should still reveal the entire next item.
+    await viewport.evaluate((el) => el.scrollTo(0, 0));
+    await expect(listbox.getByText('▲')).toHaveCount(0);
+    await page.keyboard.press('ArrowDown');
+    await expect(listbox.getByText('▲')).toBeVisible();
+    const nextItem = listbox.getByRole('option', { name: 'item 26' });
+    await expect(nextItem).toBeFocused();
+    await expect(nextItem).toBeInViewport({ ratio: 1 });
+  });
+
   test.describe('given a select inside a form', () => {
     test('should submit and react to changes', async ({ page }) => {
       // submit without change

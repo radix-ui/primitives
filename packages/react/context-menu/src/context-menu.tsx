@@ -249,6 +249,16 @@ const ContextMenuContent = /* @__PURE__ */ React.forwardRef<
     const menuScope = useMenuScope(__scopeContextMenu);
     const hasInteractedOutsideRef = React.useRef(false);
 
+    // Reopening while the content is still mounted (eg. during an exit
+    // animation) does not run `onCloseAutoFocus`, which is what resets
+    // this. Reset it on open so closing the reopened menu still restores
+    // focus instead of leaving it on the body.
+    React.useEffect(() => {
+      if (context.open) {
+        hasInteractedOutsideRef.current = false;
+      }
+    }, [context.open]);
+
     return (
       <MenuPrimitive.Content
         {...menuScope}

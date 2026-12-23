@@ -154,6 +154,55 @@ describe('Slider', () => {
 
   // https://github.com/radix-ui/primitives/issues/3041
   describe('when the value is off the step grid', () => {
+    it('steps down to the previous whole number from a fractional value', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root defaultValue={[3.2]} step={1}>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{ArrowLeft}');
+      expect(getThumbValue()).toBe(3);
+      await user.keyboard('{ArrowLeft}');
+      expect(getThumbValue()).toBe(2);
+    });
+
+    it('steps up to the next tenth from a value given in hundredths', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root defaultValue={[0.28]} step={0.1}>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValue()).toBe(0.3);
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValue()).toBe(0.4);
+    });
+
+    it.each([
+      { value: 0.4 - 0.3, expected: 0 },
+      { value: 0.3 - 0.2 - 0.1, expected: -0.1 },
+    ])(
+      'ignores floating-point error in an aligned value of $value',
+      async ({ value, expected }) => {
+        const user = userEvent.setup();
+        render(
+          <Slider.Root defaultValue={[value]} min={-1} step={0.1}>
+            <Slider.Thumb />
+          </Slider.Root>,
+        );
+
+        await user.tab();
+        await user.keyboard('{ArrowLeft}');
+        expect(getThumbValue()).toBe(expected);
+      },
+    );
+
     it('snaps to the next aligned value on arrow up without skipping a step', async () => {
       const user = userEvent.setup();
       render(

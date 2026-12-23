@@ -144,7 +144,9 @@ export const Cypress = () => {
         <Form.Field name="secret">
           <Form.Label>Secret 1</Form.Label>
           <Form.Control type="text" />
-          <Form.Message match={(value) => value !== 'shush'} />
+          <Form.Message match={(value) => value !== 'shush'}>
+            This value is not valid. Try “shush”.
+          </Form.Message>
         </Form.Field>
 
         <Form.Field name="asyncSecret">

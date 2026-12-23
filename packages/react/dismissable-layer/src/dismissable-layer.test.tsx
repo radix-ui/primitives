@@ -696,6 +696,59 @@ describe('DismissableLayer', () => {
     expect(onEscapeKeyDown).toHaveBeenCalledTimes(1);
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4253
+  it('dismisses the top layer on Escape even when it has not re-rendered since registering', () => {
+    const onParentDismiss = vi.fn();
+    const onChildDismiss = vi.fn();
+
+    function Test() {
+      const [childOpen, setChildOpen] = React.useState(false);
+      return (
+        <>
+          <DismissableLayer.Root onDismiss={onParentDismiss}>
+            <button type="button">parent</button>
+          </DismissableLayer.Root>
+          {childOpen && (
+            <DismissableLayer.Root
+              onDismiss={() => {
+                onChildDismiss();
+                setChildOpen(false);
+              }}
+            >
+              <button type="button">child</button>
+            </DismissableLayer.Root>
+          )}
+          <button type="button" onClick={() => setChildOpen(true)}>
+            open child
+          </button>
+        </>
+      );
+    }
+
+    render(<Test />);
+
+    // Escape must arrive during registration, before the update re-renders the child.
+    // Use a native event to avoid nesting act() inside the click.
+    const pressEscape = () => {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+    };
+    document.addEventListener('dismissableLayer.update', pressEscape, { once: true });
+    try {
+      fireEvent.click(screen.getByText('open child'));
+    } finally {
+      document.removeEventListener('dismissableLayer.update', pressEscape);
+    }
+
+    expect(onChildDismiss).toHaveBeenCalledTimes(1);
+    expect(onParentDismiss).not.toHaveBeenCalled();
+
+    // With the child gone, the next Escape dismisses the parent.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onParentDismiss).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('given a layer nested in a layer that disables outside pointer events', () => {

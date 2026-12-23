@@ -235,6 +235,15 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
     React.useEffect(() => {
       const wrapper = wrapperRef.current;
       const viewport = ref.current;
+
+      // The resume listeners below are only bound while there are toasts. If the last
+      // toast leaves while paused (e.g. it was dismissed while hovered or focused),
+      // nothing is left to resume, so the flag would stay set and stop the timer of
+      // every toast that comes after it.
+      if (!hasToasts) {
+        context.isClosePausedRef.current = false;
+      }
+
       if (hasToasts && wrapper && viewport) {
         const handlePause = () => {
           if (!context.isClosePausedRef.current) {

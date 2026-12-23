@@ -773,19 +773,17 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
     if (triggerNode) setActiveTrigger(triggerNode);
   }, [getItems, context.value]);
 
-  /**
-   * Update position when the indicator or parent track size changes
-   */
   const handlePositionChange = () => {
     if (activeTrigger) {
-      setPosition({
-        size: isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight,
-        offset: isHorizontal ? activeTrigger.offsetLeft : activeTrigger.offsetTop,
-      });
+      const size = isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight;
+      const offset = isHorizontal ? activeTrigger.offsetLeft : activeTrigger.offsetTop;
+      setPosition((prev) =>
+        prev?.size === size && prev.offset === offset ? prev : { size, offset },
+      );
     }
   };
   useResizeObserver(activeTrigger, handlePositionChange);
-  useResizeObserver(context.indicatorTrack, handlePositionChange);
+  useResizeObserver(context.indicatorTrack, handlePositionChange, { observeItems: true });
 
   // We need to wait for the indicator position to be available before rendering to
   // snap immediately into position rather than transitioning from initial
@@ -1341,7 +1339,11 @@ function removeFromTabOrder(candidates: HTMLElement[]) {
   };
 }
 
-function useResizeObserver(element: HTMLElement | null, onResize: () => void) {
+function useResizeObserver(
+  element: HTMLElement | null,
+  onResize: () => void,
+  { observeItems = false } = {},
+) {
   const handleResize = useCallbackRef(onResize);
   useLayoutEffect(() => {
     let rAF = 0;
@@ -1357,13 +1359,32 @@ function useResizeObserver(element: HTMLElement | null, onResize: () => void) {
         cancelAnimationFrame(rAF);
         rAF = window.requestAnimationFrame(handleResize);
       });
-      resizeObserver.observe(element);
+      // The track wraps the list. A sibling can move the trigger without resizing either.
+      const list = observeItems ? element.firstElementChild : null;
+      const observe = () => {
+        resizeObserver.observe(element);
+        for (const item of list?.children ?? []) {
+          resizeObserver.observe(item, { box: 'border-box' });
+        }
+      };
+      observe();
+
+      let mutations: MutationObserver | undefined;
+      if (list) {
+        mutations = new MutationObserver(() => {
+          resizeObserver.disconnect();
+          observe();
+        });
+        mutations.observe(list, { childList: true });
+      }
+
       return () => {
         window.cancelAnimationFrame(rAF);
-        resizeObserver.unobserve(element);
+        mutations?.disconnect();
+        resizeObserver.disconnect();
       };
     }
-  }, [element, handleResize]);
+  }, [element, handleResize, observeItems]);
 }
 
 function getOpenState(open: boolean) {
