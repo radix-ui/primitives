@@ -301,8 +301,10 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
     const providerContext = useTooltipProviderContext(TRIGGER_NAME, __scopeTooltip);
     const popperScope = usePopperScope(__scopeTooltip);
     const onTriggerChange = context.onTriggerChange;
+    const triggerElementRef = React.useRef<TooltipTriggerElement>(null);
     const triggerRef = React.useCallback(
       (node: TooltipTriggerElement | null) => {
+        triggerElementRef.current = node;
         // A replaced trigger calls this with null before the next node.
         // Publishing only the next node keeps the previous trigger until then.
         if (node) {
@@ -339,13 +341,38 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
       return () => window.removeEventListener('blur', handleBlur);
     }, [open, handleBlur]);
 
-    // When the window/tab loses focus, the browser refocuses the previously active
-    // element once focus returns, firing a `focus` event that would otherwise reopen
-    // the tooltip. Track the blur so we can ignore that synthetic refocus. See #1800.
+    // Ignore browser refocus on the trigger that held focus when the window blurred. See #1800.
     React.useEffect(() => {
-      const handleWindowBlur = () => (isWindowBlurredRef.current = true);
-      window.addEventListener('blur', handleWindowBlur);
-      return () => window.removeEventListener('blur', handleWindowBlur);
+      const ownerWindow = triggerElementRef.current?.ownerDocument.defaultView ?? window;
+      let resetFrame: number | undefined;
+      const cancelReset = () => {
+        if (resetFrame !== undefined) {
+          ownerWindow.cancelAnimationFrame(resetFrame);
+          resetFrame = undefined;
+        }
+      };
+      const handleWindowBlur = () => {
+        cancelReset();
+        const trigger = triggerElementRef.current;
+        isWindowBlurredRef.current =
+          trigger !== null && trigger.ownerDocument.activeElement === trigger;
+      };
+      const handleWindowFocus = () => {
+        cancelReset();
+        if (isWindowBlurredRef.current) {
+          resetFrame = ownerWindow.requestAnimationFrame(() => {
+            isWindowBlurredRef.current = false;
+            resetFrame = undefined;
+          });
+        }
+      };
+      ownerWindow.addEventListener('blur', handleWindowBlur);
+      ownerWindow.addEventListener('focus', handleWindowFocus);
+      return () => {
+        ownerWindow.removeEventListener('blur', handleWindowBlur);
+        ownerWindow.removeEventListener('focus', handleWindowFocus);
+        cancelReset();
+      };
     }, []);
 
     return (

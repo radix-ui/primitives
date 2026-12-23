@@ -618,13 +618,20 @@ describe('Tooltip behavior', () => {
             <Tooltip.Content>Tooltip Content</Tooltip.Content>
           </Tooltip.Portal>
         </Tooltip.Root>
+        <Tooltip.Root delayDuration={0}>
+          <Tooltip.Trigger>Another Trigger</Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content>Another Content</Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
       </Tooltip.Provider>,
     );
 
     const trigger = screen.getByText('Tooltip Trigger');
+    const anotherTrigger = screen.getByText('Another Trigger');
 
     // A genuine focus opens the tooltip.
-    act(() => void fireEvent.focus(trigger));
+    act(() => trigger.focus());
     expect(trigger).toHaveAttribute('data-state', 'instant-open');
     act(() => void fireEvent.blur(trigger));
     expect(trigger).toHaveAttribute('data-state', 'closed');
@@ -632,12 +639,43 @@ describe('Tooltip behavior', () => {
     // Simulate the window losing focus, then the tab regaining focus and refocusing
     // the trigger. The synthetic refocus must NOT reopen the tooltip.
     act(() => void window.dispatchEvent(new FocusEvent('blur')));
+    act(() => void window.dispatchEvent(new FocusEvent('focus')));
     act(() => void fireEvent.focus(trigger));
     expect(trigger).toHaveAttribute('data-state', 'closed');
     expect(screen.queryByText('Tooltip Content')).not.toBeInTheDocument();
 
+    act(() => anotherTrigger.focus());
+    expect(anotherTrigger).toHaveAttribute('data-state', 'instant-open');
+
     // A subsequent genuine focus still opens it (the guard is consumed once).
-    act(() => void fireEvent.focus(trigger));
+    act(() => trigger.focus());
+    expect(trigger).toHaveAttribute('data-state', 'instant-open');
+  });
+
+  it('opens on later focus if the window regains focus without refocusing the trigger', async () => {
+    render(
+      <Tooltip.Provider>
+        <Tooltip.Root delayDuration={0}>
+          <Tooltip.Trigger>Tooltip Trigger</Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content>Tooltip Content</Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
+        <button>Outside</button>
+      </Tooltip.Provider>,
+    );
+
+    const trigger = screen.getByText('Tooltip Trigger');
+    act(() => trigger.focus());
+    fireEvent.blur(window);
+    await act(async () => {
+      fireEvent.focus(window);
+      screen.getByText('Outside').focus();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    expect(trigger).toHaveAttribute('data-state', 'closed');
+
+    act(() => trigger.focus());
     expect(trigger).toHaveAttribute('data-state', 'instant-open');
   });
 
