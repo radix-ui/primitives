@@ -503,6 +503,78 @@ describe('Tooltip behavior', () => {
     }
   });
 
+  // Regression test for https://github.com/radix-ui/primitives/issues/1944
+  it('does not close a force-mounted tooltip when re-focusing a trigger scrolled out of view', async () => {
+    const observers: Array<{
+      callback: IntersectionObserverCallback;
+      target: Element | null;
+    }> = [];
+    const OriginalIntersectionObserver = global.IntersectionObserver;
+
+    global.IntersectionObserver = class IntersectionObserver {
+      callback: IntersectionObserverCallback;
+      target: Element | null = null;
+      root = null;
+      rootMargin = '0px';
+      thresholds = [0];
+      constructor(callback: IntersectionObserverCallback) {
+        this.callback = callback;
+        observers.push(this);
+      }
+      observe(target: Element) {
+        this.target = target;
+      }
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    } as unknown as typeof IntersectionObserver;
+
+    try {
+      render(
+        <div data-testid="scroll-container">
+          <Tooltip.Provider>
+            <Tooltip.Root delayDuration={0}>
+              <Tooltip.Trigger>Trigger</Tooltip.Trigger>
+              <Tooltip.Content forceMount>Content</Tooltip.Content>
+            </Tooltip.Root>
+          </Tooltip.Provider>
+        </div>,
+      );
+
+      const trigger = screen.getByText('Trigger');
+      const scrollContainer = screen.getByTestId('scroll-container');
+
+      act(() => trigger.focus());
+      expect(trigger).toHaveAttribute('data-state', 'instant-open');
+
+      fireEvent.scroll(scrollContainer);
+      expect(trigger).toHaveAttribute('data-state', 'instant-open');
+
+      const firstObserver = observers.at(-1);
+      expect(firstObserver?.target).toBe(trigger);
+      act(() => {
+        firstObserver?.callback(
+          [{ isIntersecting: true, target: trigger } as unknown as IntersectionObserverEntry],
+          firstObserver as unknown as IntersectionObserver,
+        );
+      });
+
+      fireEvent.scroll(scrollContainer);
+      expect(trigger).toHaveAttribute('data-state', 'closed');
+
+      act(() => trigger.blur());
+      act(() => trigger.focus());
+      expect(trigger).toHaveAttribute('data-state', 'instant-open');
+
+      fireEvent.scroll(scrollContainer);
+      expect(trigger).toHaveAttribute('data-state', 'instant-open');
+    } finally {
+      global.IntersectionObserver = OriginalIntersectionObserver;
+    }
+  });
+
   it('closes when the pointer leaves a trigger that was replaced while open', async () => {
     function Test(props: { triggerKey: string }) {
       return (
