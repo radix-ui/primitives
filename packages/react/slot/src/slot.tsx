@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
+import { concatAriaDescribedby } from '@radix-ui/utils/aria';
 import { isLazyComponent, useUnwrappedLazy } from '@radix-ui/utils/react';
 
 const use: typeof React.use | undefined = (React as any)[' use '.trim().toString()];
@@ -215,19 +216,6 @@ function isSlottable(
     '__radixId' in child.type &&
     child.type.__radixId === SLOTTABLE_IDENTIFIER
   );
-}
-
-// TODO: Move to primitive once that package exposed individual sub-modules
-function concatAriaDescribedby(...values: unknown[]): string | undefined {
-  const ids = new Set<string>();
-  for (const value of values) {
-    if (typeof value !== 'string') continue;
-    for (const id of String(value).trim().split(/\s+/)) {
-      if (id) ids.add(id);
-    }
-  }
-
-  return ids.size > 0 ? Array.from(ids).join(' ') : undefined;
 }
 
 const createSlotError = (ownerName: string) => {

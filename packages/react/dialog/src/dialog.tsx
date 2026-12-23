@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { concatAriaDescribedby } from '@radix-ui/utils/aria';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -642,23 +643,6 @@ export const WarningProvider: React.FC<
 };
 
 /* -----------------------------------------------------------------------------------------------*/
-
-// TODO: Move to primitive once that package exposed individual sub-modules
-function concatAriaDescribedby(...values: (string | null | undefined)[]): string | undefined {
-  const ids = new Set<string>();
-  for (const value of values) {
-    if (typeof value !== 'string') {
-      continue;
-    }
-    for (const id of value.trim().split(/\s+/)) {
-      if (id) {
-        ids.add(id);
-      }
-    }
-  }
-
-  return ids.size > 0 ? Array.from(ids).join(' ') : undefined;
-}
 
 function getState(open: boolean) {
   return open ? 'open' : 'closed';

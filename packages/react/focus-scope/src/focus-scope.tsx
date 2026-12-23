@@ -2,6 +2,8 @@ import * as React from 'react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { Primitive } from '@radix-ui/react-primitive';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
+import { arrayRemove } from '@radix-ui/utils/array';
+import { getTabbableCandidates, getTabbableEdges } from '@radix-ui/utils/dom';
 
 const AUTOFOCUS_ON_MOUNT = 'focusScope.autoFocusOnMount';
 const AUTOFOCUS_ON_UNMOUNT = 'focusScope.autoFocusOnUnmount';
@@ -30,6 +32,9 @@ interface ParentMount {
 
 const ParentFocusScopeContext = React.createContext<FocusScopeMountState | null>(null);
 ParentFocusScopeContext.displayName = 'ParentFocusScopeContext';
+
+const TabBoundaryContext = React.createContext<HTMLElement | null>(null);
+TabBoundaryContext.displayName = 'FocusScopeTabBoundaryContext';
 
 /* -------------------------------------------------------------------------------------------------
  * FocusScope
@@ -131,6 +136,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
       },
     }).current;
 
+    const parentTabBoundary = React.useContext(TabBoundaryContext);
     const parentMountState = React.useContext(ParentFocusScopeContext);
     const mountState = React.useRef<FocusScopeMountState>({
       isMounted: false,
@@ -440,11 +446,27 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
 
     return (
       <ParentFocusScopeContext.Provider value={mountState}>
-        <Primitive.div tabIndex={-1} {...scopeProps} ref={composedRefs} onKeyDown={handleKeyDown} />
+        <TabBoundaryContext.Provider value={loop || trapped ? container : parentTabBoundary}>
+          <Primitive.div
+            tabIndex={-1}
+            {...scopeProps}
+            ref={composedRefs}
+            onKeyDown={handleKeyDown}
+          />
+        </TabBoundaryContext.Provider>
       </ParentFocusScopeContext.Provider>
     );
   },
 );
+
+/**
+ * Returns the container of the nearest ancestor scope that loops or traps
+ * focus. That scope is paused while a nested one is active, so a nested layer
+ * that moves focus itself needs to keep it inside this container.
+ */
+function useFocusScopeTabBoundary() {
+  return React.useContext(TabBoundaryContext);
+}
 
 /* -------------------------------------------------------------------------------------------------
  * FocusScope branch registry
@@ -560,88 +582,6 @@ function getActiveElement(node: Node) {
   return activeElement as HTMLElement | null;
 }
 
-/**
- * Returns the first and last tabbable elements inside a container.
- */
-function getTabbableEdges(container: HTMLElement) {
-  const candidates = getTabbableCandidates(container);
-  const first = findVisible(candidates, container);
-  const last = findVisible(candidates.reverse(), container);
-  return [first, last] as const;
-}
-
-/**
- * Returns a list of potential tabbable candidates.
- *
- * NOTE: This is only a close approximation. For example it doesn't take into account cases like when
- * elements are not visible. This cannot be worked out easily by just reading a property, but rather
- * necessitate runtime knowledge (computed styles, etc). We deal with these cases separately.
- *
- * See: https://developer.mozilla.org/en-US/docs/Web/API/TreeWalker
- * Credit: https://github.com/discord/focus-layers/blob/master/src/util/wrapFocus.tsx#L1
- */
-function getTabbableCandidates(container: HTMLElement) {
-  const nodes: HTMLElement[] = [];
-  const document = container.ownerDocument;
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
-    acceptNode: (node: Element) => {
-      const isHiddenInput =
-        node.tagName === 'INPUT' && (node as HTMLInputElement).type === 'hidden';
-      if ((node as HTMLInputElement).disabled || (node as HTMLElement).hidden || isHiddenInput) {
-        return NodeFilter.FILTER_SKIP;
-      }
-      // `.tabIndex` is not the same as the `tabindex` attribute. It works on the
-      // runtime's understanding of tabbability, so this automatically accounts
-      // for any kind of element that could be tabbed to.
-      return (node as HTMLElement).tabIndex >= 0
-        ? NodeFilter.FILTER_ACCEPT
-        : NodeFilter.FILTER_SKIP;
-    },
-  });
-  while (walker.nextNode()) {
-    nodes.push(walker.currentNode as HTMLElement);
-  }
-  // we do not take into account the order of nodes with positive `tabIndex` as it
-  // hinders accessibility to have tab order different from visual order.
-  return nodes;
-}
-
-/**
- * Returns the first visible element in a list.
- * NOTE: Only checks visibility up to the `container`.
- */
-function findVisible(elements: HTMLElement[], container: HTMLElement) {
-  // `checkVisibility` performs a single native check for `visibility: hidden`
-  // and `display: none` across the ancestor chain. This avoids the repeated
-  // `getComputedStyle` calls per ancestor that the fallback path requires,
-  // which reduces the cost of style resolution triggered by earlier DOM writes
-  // (e.g. react-remove-scroll, DismissableLayer setting body styles).
-  const canUseCheckVisibility =
-    typeof container.checkVisibility === 'function' &&
-    container.checkVisibility({ checkVisibilityCSS: true });
-
-  for (const element of elements) {
-    const hidden = canUseCheckVisibility
-      ? !element.checkVisibility({ checkVisibilityCSS: true })
-      : isHidden(element, { upTo: container });
-    // we stop checking if it's hidden at the `container` level (excluding)
-    if (!hidden) {
-      return element;
-    }
-  }
-}
-
-function isHidden(node: HTMLElement, { upTo }: { upTo?: HTMLElement | undefined }) {
-  if (getComputedStyle(node).visibility === 'hidden') return true;
-  while (node) {
-    // we stop at `upTo` (excluding it)
-    if (upTo !== undefined && node === upTo) return false;
-    if (getComputedStyle(node).display === 'none') return true;
-    node = node.parentElement as HTMLElement;
-  }
-  return false;
-}
-
 function isSelectableInput(element: HTMLElement): element is HTMLInputElement {
   return element.tagName === 'INPUT' && typeof (element as HTMLInputElement).select === 'function';
 }
@@ -688,15 +628,6 @@ function createFocusScopesStack() {
   };
 }
 
-function arrayRemove<T>(array: T[], item: T) {
-  const updatedArray = [...array];
-  const index = updatedArray.indexOf(item);
-  if (index !== -1) {
-    updatedArray.splice(index, 1);
-  }
-  return updatedArray;
-}
-
 function removeLinks(items: HTMLElement[]) {
   return items.filter((item) => item.tagName !== 'A');
 }
@@ -706,6 +637,7 @@ export {
   FocusScopeBranchProvider,
   useFocusScopeBranchRegistry,
   useFocusScopeBranch,
+  useFocusScopeTabBoundary,
   //
   FocusScope as Root,
 };

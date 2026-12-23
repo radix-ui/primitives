@@ -4,6 +4,7 @@ export {
   FocusScopeBranchProvider,
   useFocusScopeBranchRegistry,
   useFocusScopeBranch,
+  useFocusScopeTabBoundary,
   //
   Root,
 } from './focus-scope.js';
