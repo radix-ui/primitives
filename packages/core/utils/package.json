@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/utils",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./is-development": "./src/conditional/is-development.true.ts",
     "./conditional/*": null,
+    "./react/*": null,
     "./*": "./src/*.ts"
   },
   "publishConfig": {
@@ -59,6 +60,7 @@
         }
       },
       "./conditional/*": null,
+      "./react/*": null,
       "./*": {
         "import": {
           "types": "./dist/*.d.mts",

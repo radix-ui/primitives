@@ -1,5 +1,17 @@
 # @radix-ui/react-portal
 
+## 1.3.1
+
+- Fixed portal regression with nested layers inside a modal element when both open in the same update.
+- Fixed nested modal layers that open later into an external container being hidden from the accessibility tree.
+- Updated dependencies: `@radix-ui/react-primitive@2.2.4`
+
+## 1.3.0
+
+- Added `Portal.Provider` to set a default portal container via context.
+- Fixed `Portal` re-rendering right after it mounts in React 18 and later, except during hydration.
+- Fixed a hydration error when a `Portal` is given a `container` that already exists while hydrating.
+
 ## 1.2.3
 
 - Added `src` directory to published files for sourcemap support.

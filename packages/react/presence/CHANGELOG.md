@@ -1,5 +1,13 @@
 # @radix-ui/react-presence
 
+## 1.1.15
+
+- Fixed refs not being cleared when a `Presence` child is replaced by one without them.
+
+## 1.1.14
+
+- Fixed `Presence` re-rendering right after it mounts while not present.
+
 ## 1.1.13
 
 - Added `src` directory to published files for sourcemap support.

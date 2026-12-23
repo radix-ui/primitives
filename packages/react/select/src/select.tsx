@@ -1,6 +1,8 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
+import { wrapArray } from '@radix-ui/utils/array';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -11,7 +13,11 @@ import { FocusScope } from '@radix-ui/react-focus-scope';
 import { useId } from '@radix-ui/react-id';
 import * as PopperPrimitive from '@radix-ui/react-popper';
 import { createPopperScope } from '@radix-ui/react-popper';
-import { Portal as PortalPrimitive } from '@radix-ui/react-portal';
+import {
+  Portal as PortalPrimitive,
+  unstable_PortalRegistryProvider as PortalRegistryProvider,
+  unstable_usePortalRegistry as usePortalRegistry,
+} from '@radix-ui/react-portal';
 import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 import { createSlot } from '@radix-ui/react-slot';
@@ -178,7 +184,7 @@ function SelectProvider(props: ScopedProps<SelectProviderProps>) {
     dir,
     name,
     autoComplete,
-    disabled,
+    disabled: disabledProp,
     required,
     form,
     // @ts-expect-error internal render prop used by `Select` to compose its default parts
@@ -186,6 +192,8 @@ function SelectProvider(props: ScopedProps<SelectProviderProps>) {
   } = props;
   const popperScope = usePopperScope(__scopeSelect);
   const [trigger, setTrigger] = React.useState<SelectTriggerElement | null>(null);
+  const isFieldsetDisabled = useFieldsetDisabled(trigger);
+  const disabled = disabledProp || isFieldsetDisabled;
   const [valueNode, setValueNode] = React.useState<SelectValueElement | null>(null);
   const [valueNodeHasChildren, setValueNodeHasChildren] = React.useState(false);
   const direction = useDirection(dir);
@@ -713,13 +721,31 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
     const firstItemFoundRef = React.useRef(false);
     const firstItemTextFoundRef = React.useRef(false);
 
-    // aria-hide everything except the content (better supported equivalent to setting aria-modal)
+    const portalRegistry = usePortalRegistry();
+
+    // aria-hide everything except the content and layers portalled from within
+    // it (better supported equivalent to setting aria-modal)
     React.useEffect(() => {
       if (content) {
         const ownerDocument = content.ownerDocument;
-        return hideOthers(new Set([content]), ownerDocument.body);
+        const portalledElements = [...portalRegistry.elements].filter(
+          (element) => element.ownerDocument === ownerDocument,
+        );
+        const hiddenOthers = hideOthers(
+          new Set([content, ...portalledElements]),
+          ownerDocument.body,
+        );
+        const unsubscribe = portalRegistry.subscribe((element) => {
+          if (element.ownerDocument === ownerDocument) {
+            return hiddenOthers.keep(element);
+          }
+        });
+        return () => {
+          unsubscribe();
+          hiddenOthers();
+        };
       }
-    }, [content]);
+    }, [content, portalRegistry]);
 
     // Make sure the whole tree has focus guards as our `Select` may be
     // the last element in the DOM (because of the `Portal`)
@@ -895,83 +921,85 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
         isPositioned={isPositioned}
         searchRef={searchRef}
       >
-        <RemoveScroll as={Slot} allowPinchZoom>
-          <FocusScope
-            asChild
-            // we make sure we're not trapping once it's been closed
-            // (closed !== unmounted when animating out)
-            trapped={context.open}
-            onMountAutoFocus={(event) => {
-              // we prevent open autofocus because we manually focus the selected item
-              event.preventDefault();
-            }}
-            onUnmountAutoFocus={composeEventHandlers(onCloseAutoFocus, (event) => {
-              context.trigger?.focus({ preventScroll: true });
-              event.preventDefault();
-            })}
-          >
-            <DismissableLayer
+        <PortalRegistryProvider registry={portalRegistry}>
+          <RemoveScroll as={Slot} allowPinchZoom>
+            <FocusScope
               asChild
-              disableOutsidePointerEvents
-              onEscapeKeyDown={onEscapeKeyDown}
-              onPointerDownOutside={onPointerDownOutside}
-              // When focus is trapped, a focusout event may still happen.
-              // We make sure we don't trigger our `onDismiss` in such case.
-              onFocusOutside={(event) => event.preventDefault()}
-              onDismiss={() => context.onOpenChange(false)}
+              // we make sure we're not trapping once it's been closed
+              // (closed !== unmounted when animating out)
+              trapped={context.open}
+              onMountAutoFocus={(event) => {
+                // we prevent open autofocus because we manually focus the selected item
+                event.preventDefault();
+              }}
+              onUnmountAutoFocus={composeEventHandlers(onCloseAutoFocus, (event) => {
+                context.trigger?.focus({ preventScroll: true });
+                event.preventDefault();
+              })}
             >
-              <SelectPosition
-                role="listbox"
-                id={context.contentId}
-                data-state={context.open ? 'open' : 'closed'}
-                dir={context.dir}
-                onContextMenu={(event) => event.preventDefault()}
-                {...contentProps}
-                {...popperContentProps}
-                onPlaced={() => setIsPositioned(true)}
-                ref={composedRefs}
-                style={{
-                  // flex layout so we can place the scroll buttons properly
-                  display: 'flex',
-                  flexDirection: 'column',
-                  // reset the outline by default as the content MAY get focused
-                  outline: 'none',
-                  ...contentProps.style,
-                }}
-                onKeyDown={composeEventHandlers(contentProps.onKeyDown, (event) => {
-                  const isModifierKey = event.ctrlKey || event.altKey || event.metaKey;
+              <DismissableLayer
+                asChild
+                disableOutsidePointerEvents
+                onEscapeKeyDown={onEscapeKeyDown}
+                onPointerDownOutside={onPointerDownOutside}
+                // When focus is trapped, a focusout event may still happen.
+                // We make sure we don't trigger our `onDismiss` in such case.
+                onFocusOutside={(event) => event.preventDefault()}
+                onDismiss={() => context.onOpenChange(false)}
+              >
+                <SelectPosition
+                  role="listbox"
+                  id={context.contentId}
+                  data-state={context.open ? 'open' : 'closed'}
+                  dir={context.dir}
+                  onContextMenu={(event) => event.preventDefault()}
+                  {...contentProps}
+                  {...popperContentProps}
+                  onPlaced={() => setIsPositioned(true)}
+                  ref={composedRefs}
+                  style={{
+                    // flex layout so we can place the scroll buttons properly
+                    display: 'flex',
+                    flexDirection: 'column',
+                    // reset the outline by default as the content MAY get focused
+                    outline: 'none',
+                    ...contentProps.style,
+                  }}
+                  onKeyDown={composeEventHandlers(contentProps.onKeyDown, (event) => {
+                    const isModifierKey = event.ctrlKey || event.altKey || event.metaKey;
 
-                  // select should not be navigated using tab key so we prevent it
-                  if (event.key === 'Tab') event.preventDefault();
+                    // select should not be navigated using tab key so we prevent it
+                    if (event.key === 'Tab') event.preventDefault();
 
-                  if (!isModifierKey && event.key.length === 1) handleTypeaheadSearch(event.key);
+                    if (!isModifierKey && event.key.length === 1) handleTypeaheadSearch(event.key);
 
-                  if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
-                    const items = getItems().filter((item) => !item.disabled);
-                    let candidateNodes = items.map((item) => item.ref.current!);
+                    if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+                      const items = getItems().filter((item) => !item.disabled);
+                      let candidateNodes = items.map((item) => item.ref.current!);
 
-                    if (['ArrowUp', 'End'].includes(event.key)) {
-                      candidateNodes = candidateNodes.slice().reverse();
+                      if (['ArrowUp', 'End'].includes(event.key)) {
+                        candidateNodes = candidateNodes.slice().reverse();
+                      }
+                      if (['ArrowUp', 'ArrowDown'].includes(event.key)) {
+                        const currentElement = event.target as SelectItemElement;
+                        const currentIndex = candidateNodes.indexOf(currentElement);
+                        candidateNodes = candidateNodes.slice(currentIndex + 1);
+                      }
+
+                      /**
+                       * Imperative focus during keydown is risky so we prevent React's batching updates
+                       * to avoid potential bugs. See: https://github.com/facebook/react/issues/20332
+                       */
+                      setTimeout(() => focusFirst(candidateNodes));
+
+                      event.preventDefault();
                     }
-                    if (['ArrowUp', 'ArrowDown'].includes(event.key)) {
-                      const currentElement = event.target as SelectItemElement;
-                      const currentIndex = candidateNodes.indexOf(currentElement);
-                      candidateNodes = candidateNodes.slice(currentIndex + 1);
-                    }
-
-                    /**
-                     * Imperative focus during keydown is risky so we prevent React's batching updates
-                     * to avoid potential bugs. See: https://github.com/facebook/react/issues/20332
-                     */
-                    setTimeout(() => focusFirst(candidateNodes));
-
-                    event.preventDefault();
-                  }
-                })}
-              />
-            </DismissableLayer>
-          </FocusScope>
-        </RemoveScroll>
+                  })}
+                />
+              </DismissableLayer>
+            </FocusScope>
+          </RemoveScroll>
+        </PortalRegistryProvider>
       </SelectContentProvider>
     );
   },
@@ -1012,6 +1040,10 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
       selectedItem &&
       selectedItemText
     ) {
+      // Client rects include CSS zoom, but offsets and styles on the fixed wrapper
+      // are in its local CSS pixels. The trigger may live outside the portal.
+      const zoom = getCSSZoom(contentWrapper);
+      const viewportWidth = window.innerWidth / zoom;
       const triggerRect = context.trigger.getBoundingClientRect();
 
       // -----------------------------------------------------------------------------------------
@@ -1023,11 +1055,11 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
 
       if (context.dir !== Direction.RTL) {
         const itemTextOffset = itemTextRect.left - contentRect.left;
-        const left = valueNodeRect.left - itemTextOffset;
-        const leftDelta = triggerRect.left - left;
-        const minContentWidth = triggerRect.width + leftDelta;
-        const contentWidth = Math.max(minContentWidth, contentRect.width);
-        const rightEdge = window.innerWidth - CONTENT_MARGIN;
+        const left = (valueNodeRect.left - itemTextOffset) / zoom;
+        const leftDelta = triggerRect.left / zoom - left;
+        const minContentWidth = triggerRect.width / zoom + leftDelta;
+        const contentWidth = Math.max(minContentWidth, contentRect.width / zoom);
+        const rightEdge = viewportWidth - CONTENT_MARGIN;
         const clampedLeft = clamp(left, [
           CONTENT_MARGIN,
           // Prevents the content from going off the starting edge of the
@@ -1042,11 +1074,11 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
         contentWrapper.style.left = clampedLeft + 'px';
       } else {
         const itemTextOffset = contentRect.right - itemTextRect.right;
-        const right = window.innerWidth - valueNodeRect.right - itemTextOffset;
-        const rightDelta = window.innerWidth - triggerRect.right - right;
-        const minContentWidth = triggerRect.width + rightDelta;
-        const contentWidth = Math.max(minContentWidth, contentRect.width);
-        const leftEdge = window.innerWidth - CONTENT_MARGIN;
+        const right = viewportWidth - (valueNodeRect.right + itemTextOffset) / zoom;
+        const rightDelta = viewportWidth - triggerRect.right / zoom - right;
+        const minContentWidth = triggerRect.width / zoom + rightDelta;
+        const contentWidth = Math.max(minContentWidth, contentRect.width / zoom);
+        const leftEdge = viewportWidth - CONTENT_MARGIN;
         const clampedRight = clamp(right, [
           CONTENT_MARGIN,
           Math.max(CONTENT_MARGIN, leftEdge - contentWidth),
@@ -1060,14 +1092,14 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
       // Vertical positioning
       // -----------------------------------------------------------------------------------------
       const items = getItems();
-      const availableHeight = window.innerHeight - CONTENT_MARGIN * 2;
+      const availableHeight = window.innerHeight / zoom - CONTENT_MARGIN * 2;
       const itemsHeight = viewport.scrollHeight;
 
       const contentStyles = window.getComputedStyle(content);
-      const contentBorderTopWidth = parseInt(contentStyles.borderTopWidth, 10);
-      const contentPaddingTop = parseInt(contentStyles.paddingTop, 10);
-      const contentBorderBottomWidth = parseInt(contentStyles.borderBottomWidth, 10);
-      const contentPaddingBottom = parseInt(contentStyles.paddingBottom, 10);
+      const contentBorderTopWidth = parseFloat(contentStyles.borderTopWidth) || 0;
+      const contentPaddingTop = parseFloat(contentStyles.paddingTop) || 0;
+      const contentBorderBottomWidth = parseFloat(contentStyles.borderBottomWidth) || 0;
+      const contentPaddingBottom = parseFloat(contentStyles.paddingBottom) || 0;
       const fullContentHeight =
         contentBorderTopWidth +
         contentPaddingTop +
@@ -1077,10 +1109,11 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
       const minContentHeight = Math.min(selectedItem.offsetHeight * 5, fullContentHeight);
 
       const viewportStyles = window.getComputedStyle(viewport);
-      const viewportPaddingTop = parseInt(viewportStyles.paddingTop, 10);
-      const viewportPaddingBottom = parseInt(viewportStyles.paddingBottom, 10);
+      const viewportPaddingTop = parseFloat(viewportStyles.paddingTop) || 0;
+      const viewportPaddingBottom = parseFloat(viewportStyles.paddingBottom) || 0;
 
-      const topEdgeToTriggerMiddle = triggerRect.top + triggerRect.height / 2 - CONTENT_MARGIN;
+      const topEdgeToTriggerMiddle =
+        (triggerRect.top + triggerRect.height / 2) / zoom - CONTENT_MARGIN;
       const triggerMiddleToBottomEdge = availableHeight - topEdgeToTriggerMiddle;
 
       const selectedItemHalfHeight = selectedItem.offsetHeight / 2;
@@ -1311,7 +1344,8 @@ const SelectViewport = /* @__PURE__ */ React.forwardRef<SelectViewportElement, S
               if (shouldExpandOnScrollRef?.current && contentWrapper) {
                 const scrolledBy = Math.abs(prevScrollTopRef.current - viewport.scrollTop);
                 if (scrolledBy > 0) {
-                  const availableHeight = window.innerHeight - CONTENT_MARGIN * 2;
+                  const zoom = getCSSZoom(contentWrapper);
+                  const availableHeight = window.innerHeight / zoom - CONTENT_MARGIN * 2;
                   const cssMinHeight = parseFloat(contentWrapper.style.minHeight);
                   const cssHeight = parseFloat(contentWrapper.style.height);
                   const prevHeight = Math.max(cssMinHeight, cssHeight);
@@ -1635,21 +1669,8 @@ const SelectScrollUpButton = /* @__PURE__ */ React.forwardRef<
 >(function SelectScrollUpButton(props: ScopedProps<SelectScrollUpButtonProps>, forwardedRef) {
   const contentContext = useSelectContentContext(SCROLL_UP_BUTTON_NAME, props.__scopeSelect);
   const viewportContext = useSelectViewportContext(SCROLL_UP_BUTTON_NAME, props.__scopeSelect);
-  const [canScrollUp, setCanScrollUp] = React.useState(false);
+  const canScrollUp = useScrollButton(contentContext, props.__scopeSelect, 'up');
   const composedRefs = useComposedRefs(forwardedRef, viewportContext.onScrollButtonChange);
-
-  useLayoutEffect(() => {
-    if (contentContext.viewport && contentContext.isPositioned) {
-      const viewport = contentContext.viewport;
-      function handleScroll() {
-        const canScrollUp = viewport.scrollTop > 0;
-        setCanScrollUp(canScrollUp);
-      }
-      handleScroll();
-      viewport.addEventListener('scroll', handleScroll);
-      return () => viewport.removeEventListener('scroll', handleScroll);
-    }
-  }, [contentContext.viewport, contentContext.isPositioned]);
 
   return canScrollUp ? (
     <SelectScrollButtonImpl
@@ -1680,24 +1701,8 @@ const SelectScrollDownButton = /* @__PURE__ */ React.forwardRef<
 >(function SelectScrollDownButton(props: ScopedProps<SelectScrollDownButtonProps>, forwardedRef) {
   const contentContext = useSelectContentContext(SCROLL_DOWN_BUTTON_NAME, props.__scopeSelect);
   const viewportContext = useSelectViewportContext(SCROLL_DOWN_BUTTON_NAME, props.__scopeSelect);
-  const [canScrollDown, setCanScrollDown] = React.useState(false);
+  const canScrollDown = useScrollButton(contentContext, props.__scopeSelect, 'down');
   const composedRefs = useComposedRefs(forwardedRef, viewportContext.onScrollButtonChange);
-
-  useLayoutEffect(() => {
-    if (contentContext.viewport && contentContext.isPositioned) {
-      const viewport = contentContext.viewport;
-      function handleScroll() {
-        const maxScroll = viewport.scrollHeight - viewport.clientHeight;
-        // we use Math.ceil here because if the UI is zoomed-in
-        // `scrollTop` is not always reported as an integer
-        const canScrollDown = Math.ceil(viewport.scrollTop) < maxScroll;
-        setCanScrollDown(canScrollDown);
-      }
-      handleScroll();
-      viewport.addEventListener('scroll', handleScroll);
-      return () => viewport.removeEventListener('scroll', handleScroll);
-    }
-  }, [contentContext.viewport, contentContext.isPositioned]);
 
   return canScrollDown ? (
     <SelectScrollButtonImpl
@@ -1713,6 +1718,57 @@ const SelectScrollDownButton = /* @__PURE__ */ React.forwardRef<
   ) : null;
 });
 
+function useScrollButton(
+  { viewport, isPositioned }: SelectContentContextValue,
+  scope: Scope | undefined,
+  direction: 'up' | 'down',
+) {
+  const [canScroll, setCanScroll] = React.useState(false);
+  const previousHeightRef = React.useRef(0);
+  const getItems = useCollection(scope);
+
+  useLayoutEffect(() => {
+    if (viewport && isPositioned) {
+      let wasScrollable = false;
+      const handleScroll = () => {
+        // When zoomed in, scrollTop can be fractional.
+        const scrollable =
+          direction === 'up'
+            ? viewport.scrollTop > 0
+            : Math.ceil(viewport.scrollTop) < viewport.scrollHeight - viewport.clientHeight;
+        if (scrollable && !wasScrollable) {
+          previousHeightRef.current = viewport.getBoundingClientRect().height;
+        }
+        wasScrollable = scrollable;
+        setCanScroll(scrollable);
+      };
+      handleScroll();
+      viewport.addEventListener('scroll', handleScroll);
+      return () => viewport.removeEventListener('scroll', handleScroll);
+    }
+  }, [viewport, isPositioned, direction]);
+
+  // Mounting a scroll button can shrink the viewport. Keep the focused item visible
+  // only if it was in view before the button appeared, so manual scrolling stays put.
+  useLayoutEffect(() => {
+    if (canScroll && viewport) {
+      const activeItem = getItems().find((item) => item.ref.current === document.activeElement);
+      const item = activeItem?.ref.current;
+      if (item) {
+        const itemBottom = item.getBoundingClientRect().bottom;
+        const viewportRect = viewport.getBoundingClientRect();
+        const previousBottom = viewportRect.top + previousHeightRef.current;
+        // Rounding scrollTop at fractional zoom can leave a row less than a pixel out of view.
+        if (itemBottom > viewportRect.bottom && itemBottom < previousBottom + 1) {
+          item.scrollIntoView({ block: 'nearest' });
+        }
+      }
+    }
+  }, [canScroll, viewport, getItems]);
+
+  return canScroll;
+}
+
 type SelectScrollButtonImplElement = React.ComponentRef<typeof Primitive.div>;
 interface SelectScrollButtonImplProps extends PrimitiveDivProps {
   onAutoScroll(): void;
@@ -1725,7 +1781,6 @@ const SelectScrollButtonImpl = /* @__PURE__ */ React.forwardRef<
   const { __scopeSelect, onAutoScroll, ...scrollIndicatorProps } = props;
   const contentContext = useSelectContentContext('SelectScrollButton', __scopeSelect);
   const autoScrollTimerRef = React.useRef<number | null>(null);
-  const getItems = useCollection(__scopeSelect);
 
   const clearAutoScrollTimer = React.useCallback(() => {
     if (autoScrollTimerRef.current !== null) {
@@ -1737,15 +1792,6 @@ const SelectScrollButtonImpl = /* @__PURE__ */ React.forwardRef<
   React.useEffect(() => {
     return () => clearAutoScrollTimer();
   }, [clearAutoScrollTimer]);
-
-  // When the viewport becomes scrollable on either side, the relevant scroll button will mount.
-  // Because it is part of the normal flow, it will push down (top button) or shrink (bottom button)
-  // the viewport, potentially causing the active item to now be partially out of view.
-  // We re-run the `scrollIntoView` logic to make sure it stays within the viewport.
-  useLayoutEffect(() => {
-    const activeItem = getItems().find((item) => item.ref.current === document.activeElement);
-    activeItem?.ref.current?.scrollIntoView({ block: 'nearest' });
-  }, [getItems]);
 
   return (
     <Primitive.div
@@ -2026,12 +2072,28 @@ function findNextItem<T extends { textValue: string }>(
   return nextItem !== currentItem ? nextItem : undefined;
 }
 
-/**
- * Wraps an array around itself at a given start index
- * Example: `wrapArray(['a', 'b', 'c', 'd'], 2) === ['c', 'd', 'a', 'b']`
- */
-function wrapArray<T>(array: T[], startIndex: number) {
-  return array.map<T>((_, index) => array[(startIndex + index) % array.length]!);
+function getCSSZoom(element: HTMLElement): number {
+  if (typeof element.currentCSSZoom === 'number' && element.currentCSSZoom > 0) {
+    return element.currentCSSZoom;
+  }
+  let zoom = 1;
+  let current: HTMLElement | null = element;
+  while (current) {
+    const rawZoom = window.getComputedStyle(current).zoom;
+    if (rawZoom && rawZoom !== 'normal') {
+      const parsed = parseFloat(rawZoom);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        zoom *= rawZoom.trim().endsWith('%') ? parsed / 100 : parsed;
+      }
+    }
+    if (current.parentElement) {
+      current = current.parentElement;
+    } else {
+      const root = current.getRootNode();
+      current = root instanceof ShadowRoot && root.host instanceof HTMLElement ? root.host : null;
+    }
+  }
+  return zoom;
 }
 
 export {

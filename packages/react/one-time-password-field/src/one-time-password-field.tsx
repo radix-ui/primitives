@@ -2,6 +2,7 @@ import * as Primitive from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { unstable_createCollection as createCollection } from '@radix-ui/react-collection';
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
 import { createRovingFocusGroupScope } from '@radix-ui/react-roving-focus';
@@ -227,7 +228,7 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
       children,
       onPaste,
       onAutoSubmit,
-      disabled = false,
+      disabled: disabledProp = false,
       readOnly = false,
       autoComplete = AutoComplete.OneTimeCode,
       autoFocus = false,
@@ -415,7 +416,10 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
 
     const userActionRef = React.useRef<KeyboardActionDetails | null>(null);
     const rootRef = React.useRef<HTMLDivElement | null>(null);
-    const composedRefs = useComposedRefs(forwardedRef, rootRef);
+    const [root, setRoot] = React.useState<HTMLDivElement | null>(null);
+    const composedRefs = useComposedRefs(forwardedRef, rootRef, setRoot);
+    const isFieldsetDisabled = useFieldsetDisabled(root);
+    const disabled = disabledProp || isFieldsetDisabled;
 
     const firstInput = collection.at(0)?.element;
     const locateForm = React.useCallback(() => {

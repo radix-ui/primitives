@@ -433,6 +433,57 @@ describe('Form.Label', () => {
 describe('Form.Control', () => {
   afterEach(cleanup);
 
+  it('only validates a pending edit on blur', () => {
+    const match = vi.fn((value: string) => value === 'equal');
+    render(
+      <Form.Root>
+        <Form.Field name="word">
+          <Form.Control />
+          <Form.Message match={match}>Choose another word</Form.Message>
+        </Form.Field>
+      </Form.Root>,
+    );
+    const control = screen.getByRole('textbox');
+
+    fireEvent.focus(control);
+    fireEvent.blur(control);
+    expect(match).not.toHaveBeenCalled();
+
+    fireEvent.focus(control);
+    fireEvent.input(control, { target: { value: 'equal' } });
+    expect(match).not.toHaveBeenCalled();
+    fireEvent.change(control);
+    expect(match).toHaveBeenCalled();
+    match.mockClear();
+    fireEvent.blur(control);
+    expect(match).not.toHaveBeenCalled();
+
+    fireEvent.focus(control);
+    fireEvent.input(control, { target: { value: 'equa' } });
+    fireEvent.input(control, { target: { value: 'equal' } });
+    expect(match).not.toHaveBeenCalled();
+    fireEvent.blur(control);
+    expect(screen.getByText('Choose another word')).toBeVisible();
+  });
+
+  it('discards a pending edit on form reset', () => {
+    const match = vi.fn(() => false);
+    render(
+      <Form.Root data-testid="form">
+        <Form.Field name="word">
+          <Form.Control />
+          <Form.Message match={match} />
+        </Form.Field>
+      </Form.Root>,
+    );
+    const control = screen.getByRole('textbox');
+    fireEvent.focus(control);
+    fireEvent.input(control, { target: { value: 'a' } });
+    fireEvent.reset(screen.getByTestId('form'));
+    fireEvent.blur(control);
+    expect(match).not.toHaveBeenCalled();
+  });
+
   it('spreads props it does not consume onto the element it renders', () => {
     const ref = React.createRef<HTMLInputElement>();
     const onClick = vi.fn();
@@ -494,33 +545,55 @@ describe('Form.Control', () => {
     expect(onClick).toHaveBeenCalled();
   });
 
-  // Regression test for https://github.com/radix-ui/primitives/issues/3467
-  it('validates a native `select` when its value changes', async () => {
-    render(
-      <Form.Root>
-        <Form.Field name="country">
-          <Form.Label>Country</Form.Label>
-          <Form.Control asChild>
-            <select required defaultValue="fr">
-              <option value="">Choose a country</option>
-              <option value="fr">France</option>
-            </select>
-          </Form.Control>
-          <Form.Message match="valueMissing">Please choose a country.</Form.Message>
-        </Form.Field>
-      </Form.Root>,
-    );
+  // Regression tests for https://github.com/radix-ui/primitives/issues/3467
+  describe('with a native `select`', () => {
+    function CountryForm(props: React.ComponentProps<'select'>) {
+      return (
+        <Form.Root>
+          <Form.Field name="country">
+            <Form.Label>Country</Form.Label>
+            <Form.Control asChild>
+              <select required {...props}>
+                <option value="">Choose a country</option>
+                <option value="fr">France</option>
+              </select>
+            </Form.Control>
+            <Form.Message match="valueMissing">Please choose a country.</Form.Message>
+          </Form.Field>
+        </Form.Root>
+      );
+    }
 
-    const control = screen.getByLabelText('Country');
-    await act(async () => {
-      fireEvent.change(control, { target: { value: '' } });
-    });
-    expect(screen.getByText('Please choose a country.')).toBeInTheDocument();
+    async function choose(value: string) {
+      await act(async () => {
+        fireEvent.change(screen.getByLabelText('Country'), { target: { value } });
+        await new Promise((resolve) => setTimeout(resolve));
+      });
+    }
 
-    await act(async () => {
-      fireEvent.change(control, { target: { value: 'fr' } });
+    it('validates it when its value changes', async () => {
+      render(<CountryForm defaultValue="fr" />);
+      await choose('');
+      expect(screen.getByText('Please choose a country.')).toBeInTheDocument();
+      await choose('fr');
+      expect(screen.queryByText('Please choose a country.')).not.toBeInTheDocument();
     });
-    expect(screen.queryByText('Please choose a country.')).not.toBeInTheDocument();
+
+    it('validates the value that a controlled `select` keeps', async () => {
+      const onChange = vi.fn();
+      render(<CountryForm value="fr" onChange={onChange} />);
+      await choose('');
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText('Country')).toHaveValue('fr');
+      expect(screen.queryByText('Please choose a country.')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Country')).not.toHaveAttribute('data-invalid');
+    });
+
+    it('validates it when `onChange` prevents the default', async () => {
+      render(<CountryForm defaultValue="fr" onChange={(event) => event.preventDefault()} />);
+      await choose('');
+      expect(screen.getByText('Please choose a country.')).toBeInTheDocument();
+    });
   });
 });
 

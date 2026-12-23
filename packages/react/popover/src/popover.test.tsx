@@ -1,4 +1,5 @@
 import * as React from 'react';
+import userEvent from '@testing-library/user-event';
 import type { RenderResult } from '@testing-library/react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
@@ -212,6 +213,319 @@ describe('given a closed Popover', () => {
   });
 });
 
+describe('given a modal Popover containing a nested Popover', () => {
+  afterEach(cleanupModal);
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4380
+  it('does not hide the nested Popover when both open in the same update', async () => {
+    render(
+      <Popover.Root defaultOpen modal>
+        <Popover.Trigger>outer trigger</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content data-testid="outer-content">
+            <Popover.Root open>
+              <Popover.Anchor>inner anchor</Popover.Anchor>
+              <Popover.Portal>
+                <Popover.Content data-testid="inner-content">inner</Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+
+    expect(screen.getByTestId('inner-content').closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.getByTestId('outer-content').closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.getByText('outer trigger').closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it('does not warn about a nested Popover rendered into another document', async () => {
+    const consoleErrorMock = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+
+    const { unmount } = render(
+      <Popover.Root defaultOpen modal>
+        <Popover.Trigger>outer trigger</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content>
+            <Popover.Root open>
+              <Popover.Anchor>inner anchor</Popover.Anchor>
+              <Popover.Portal container={iframeBody}>
+                <Popover.Content data-testid="inner-content">inner</Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+
+    expect(iframeBody.querySelector('[data-testid="inner-content"]')).not.toBeNull();
+    expect(consoleErrorMock).not.toHaveBeenCalledWith(
+      'aria-hidden',
+      expect.anything(),
+      'in not contained inside',
+      expect.anything(),
+      '. Doing nothing',
+    );
+
+    unmount();
+
+    consoleErrorMock.mockRestore();
+    iframe.remove();
+  });
+
+  // Regression tests for https://github.com/radix-ui/primitives/issues/4383
+  it('keeps the nested Popover open and focused when both open in the same update', async () => {
+    const onInnerOpenChange = vi.fn();
+
+    function App() {
+      const [open, setOpen] = React.useState(false);
+      const [innerOpen, setInnerOpen] = React.useState(false);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true);
+              setInnerOpen(true);
+            }}
+          >
+            open both
+          </button>
+          <Popover.Root open={open} onOpenChange={setOpen} modal>
+            <Popover.Anchor>outer anchor</Popover.Anchor>
+            <Popover.Portal>
+              <Popover.Content>
+                <button type="button">outer action</button>
+                <Popover.Root
+                  open={innerOpen}
+                  onOpenChange={(nextOpen) => {
+                    onInnerOpenChange(nextOpen);
+                    setInnerOpen(nextOpen);
+                  }}
+                >
+                  <Popover.Anchor>inner anchor</Popover.Anchor>
+                  <Popover.Portal>
+                    <Popover.Content>
+                      <button type="button">inner action</button>
+                    </Popover.Content>
+                  </Popover.Portal>
+                </Popover.Root>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+        </>
+      );
+    }
+
+    render(<App />);
+    fireEvent.click(screen.getByText('open both'));
+    await act(async () => {});
+
+    expect(onInnerOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByText('inner action')).toHaveFocus();
+  });
+
+  it('traps focus in a nested modal Popover when both open in the same update', async () => {
+    render(
+      <Popover.Root defaultOpen modal>
+        <Popover.Anchor>outer anchor</Popover.Anchor>
+        <Popover.Portal>
+          <Popover.Content>
+            <button type="button">outer action</button>
+            <Popover.Root open modal>
+              <Popover.Anchor>inner anchor</Popover.Anchor>
+              <Popover.Portal>
+                <Popover.Content>
+                  <button type="button">inner action</button>
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+
+    expect(screen.getByText('inner action')).toHaveFocus();
+    act(() => screen.getByText('outer action').focus());
+    expect(screen.getByText('inner action')).toHaveFocus();
+  });
+
+  it('keeps focus trapped in the modal Popover when a nested modal Popover opening with it prevents auto-focus', async () => {
+    render(
+      <>
+        <button type="button">outside</button>
+        <Popover.Root defaultOpen modal>
+          <Popover.Anchor>outer anchor</Popover.Anchor>
+          <Popover.Portal>
+            <Popover.Content>
+              <button type="button">outer first</button>
+              <button type="button">outer last</button>
+              <Popover.Root open modal>
+                <Popover.Anchor>inner anchor</Popover.Anchor>
+                <Popover.Portal>
+                  <Popover.Content onOpenAutoFocus={(event) => event.preventDefault()}>
+                    <button type="button">inner action</button>
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      </>,
+    );
+    await act(async () => {});
+    expect(screen.getByText('outer first')).toHaveFocus();
+
+    const outerFirst = screen.getByText('outer first');
+    fireEvent.keyDown(outerFirst, { key: 'Tab', shiftKey: true });
+
+    expect(screen.getByText('outer last')).toHaveFocus();
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4384
+  it('exposes a nested Popover that opens later into an external container', async () => {
+    const portalHost = document.createElement('div');
+    document.body.append(portalHost);
+
+    render(
+      <Popover.Root defaultOpen modal>
+        <Popover.Anchor>outer anchor</Popover.Anchor>
+        <Popover.Portal>
+          <Popover.Content>
+            <Popover.Root>
+              <Popover.Trigger>inner trigger</Popover.Trigger>
+              <Popover.Portal container={portalHost}>
+                <Popover.Content data-testid="inner-content">inner</Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+    expect(portalHost).toHaveAttribute('aria-hidden', 'true');
+
+    fireEvent.click(screen.getByText('inner trigger'));
+    await act(async () => {});
+
+    expect(screen.getByTestId('inner-content').closest('[aria-hidden="true"]')).toBeNull();
+
+    portalHost.remove();
+  });
+});
+
+describe('given a Popover with a custom anchor', () => {
+  afterEach(() => {
+    cleanupModal();
+    vi.restoreAllMocks();
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/3659
+  it('positions the content against an anchor rendered before the trigger', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        if (this.dataset.testid === 'anchor') {
+          return DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 });
+        }
+        if (this.dataset.testid === 'trigger') {
+          return DOMRect.fromRect({ x: 300, y: 200, width: 60, height: 30 });
+        }
+        return DOMRect.fromRect();
+      },
+    );
+    render(
+      <Popover.Root>
+        <Popover.Anchor data-testid="anchor">Anchor</Popover.Anchor>
+        <Popover.Trigger data-testid="trigger">{TRIGGER_TEXT}</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content avoidCollisions={false}>{CONTENT_TEXT}</Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    await act(async () => {});
+
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/3659
+  it('positions the content against an anchor rendered before the trigger when open by default', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        if (this.dataset.testid === 'anchor') {
+          return DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 });
+        }
+        if (this.dataset.testid === 'trigger') {
+          return DOMRect.fromRect({ x: 300, y: 200, width: 60, height: 30 });
+        }
+        return DOMRect.fromRect();
+      },
+    );
+    render(
+      <Popover.Root defaultOpen>
+        <Popover.Anchor data-testid="anchor">Anchor</Popover.Anchor>
+        <Popover.Trigger data-testid="trigger">{TRIGGER_TEXT}</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content avoidCollisions={false}>{CONTENT_TEXT}</Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    await act(async () => {});
+
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+  });
+
+  it('moves the content back to the trigger when the anchor unmounts', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        if (this.dataset.testid === 'anchor') {
+          return DOMRect.fromRect({ x: 100, y: 50, width: 40, height: 20 });
+        }
+        if (this.dataset.testid === 'trigger') {
+          return DOMRect.fromRect({ x: 300, y: 200, width: 60, height: 30 });
+        }
+        return DOMRect.fromRect();
+      },
+    );
+    function Test() {
+      const [hasAnchor, setHasAnchor] = React.useState(true);
+      return (
+        <Popover.Root defaultOpen>
+          {hasAnchor ? <Popover.Anchor data-testid="anchor">Anchor</Popover.Anchor> : null}
+          <Popover.Trigger data-testid="trigger">{TRIGGER_TEXT}</Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content avoidCollisions={false}>
+              {CONTENT_TEXT}
+              <button onClick={() => setHasAnchor(false)}>remove anchor</button>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      );
+    }
+    render(<Test />);
+    await act(async () => {});
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    expect(wrapper?.style.transform).toBe('translate(120px, 70px)');
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('remove anchor'));
+    });
+    await act(async () => {});
+
+    expect(wrapper?.style.transform).toBe('translate(330px, 230px)');
+  });
+});
+
 describe('Popover.Anchor', () => {
   afterEach(cleanupModal);
 
@@ -372,6 +686,952 @@ describe('Popover.Trigger', () => {
 
 describe('Popover.Content', () => {
   afterEach(cleanupModal);
+
+  it('loops focus in a non-modal popover by default', async () => {
+    render(
+      <div>
+        <Popover.Root defaultOpen>
+          <Popover.Trigger>Open</Popover.Trigger>
+          <Popover.Content>
+            <button>First</button>
+            <button>Last</button>
+          </Popover.Content>
+        </Popover.Root>
+        <button>After</button>
+      </div>,
+    );
+
+    screen.getByRole('button', { name: 'Last' }).focus();
+    await userEvent.tab();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'First' })).toHaveFocus());
+  });
+
+  it('allows focus to leave a non-modal popover when `loopFocus` is false', async () => {
+    render(
+      <div>
+        <Popover.Root defaultOpen>
+          <Popover.Trigger>Open</Popover.Trigger>
+          <Popover.Content loopFocus={false}>
+            <button>First</button>
+            <button>Last</button>
+          </Popover.Content>
+        </Popover.Root>
+        <button>After</button>
+      </div>,
+    );
+
+    screen.getByRole('button', { name: 'Last' }).focus();
+    await userEvent.tab();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+  });
+
+  it('keeps looping focus in a modal popover when `loopFocus` is false', async () => {
+    render(
+      <div>
+        <Popover.Root defaultOpen modal>
+          <Popover.Trigger>Open</Popover.Trigger>
+          <Popover.Content loopFocus={false}>
+            <button>First</button>
+            <button>Last</button>
+          </Popover.Content>
+        </Popover.Root>
+        <button>After</button>
+      </div>,
+    );
+
+    screen.getByRole('button', { name: 'Last' }).focus();
+    await userEvent.tab();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'First' })).toHaveFocus());
+  });
+
+  it('does not add a focus proxy after the trigger when `loopFocus` is not false', () => {
+    render(
+      <div>
+        <Popover.Root defaultOpen>
+          <Popover.Trigger>Open</Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content>
+              <button>First</button>
+              <button>Last</button>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+        <button>After</button>
+      </div>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Open' }).nextElementSibling).toBe(
+      screen.getByRole('button', { name: 'After' }),
+    );
+  });
+
+  it('keeps treating focus on the trigger as an outside interaction when `loopFocus` is not false', async () => {
+    render(
+      <Popover.Root defaultOpen>
+        <Popover.Trigger>Open</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content>
+            <button>First</button>
+            <button>Last</button>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Open' });
+
+    act(() => trigger.focus());
+    act(() => screen.getByRole('button', { name: 'First' }).focus());
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(trigger).not.toHaveFocus();
+  });
+
+  describe('given a portalled non-modal popover with `loopFocus` set to false', () => {
+    it('moves focus to the element after the trigger when tabbing out of the last item', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const last = screen.getByRole('button', { name: 'Last' });
+
+      last.focus();
+      await userEvent.tab();
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('moves focus past the popover when tabbing out of the last item and nothing follows the trigger', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+        </div>,
+      );
+      const last = screen.getByRole('button', { name: 'Last' });
+
+      last.focus();
+      await userEvent.tab();
+
+      expect(document.body).toHaveFocus();
+    });
+
+    it('moves focus to the trigger when shift-tabbing out of the first item', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const first = screen.getByRole('button', { name: 'First' });
+
+      first.focus();
+      await userEvent.tab({ shift: true });
+
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('closes when the trigger is clicked', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'First' })).toHaveFocus());
+
+      await userEvent.click(trigger);
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('moves focus from the trigger into a popover that opened without focusing its content', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                loopFocus={false}
+                onOpenAutoFocus={(event) => event.preventDefault()}
+              >
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+
+      await userEvent.click(trigger);
+      expect(trigger).toHaveFocus();
+      await userEvent.tab();
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'First' })).toHaveFocus());
+    });
+
+    it('moves focus back into the popover when tabbing from the trigger after shift-tabbing out of the first item', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const first = screen.getByRole('button', { name: 'First' });
+
+      first.focus();
+      await userEvent.tab({ shift: true });
+      await waitFor(() => expect(trigger).toHaveFocus());
+
+      await userEvent.tab();
+
+      await waitFor(() => expect(first).toHaveFocus());
+    });
+
+    it('returns focus to the trigger on close after shift-tabbing to the trigger and tabbing back in', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const first = screen.getByRole('button', { name: 'First' });
+
+      first.focus();
+      await userEvent.tab({ shift: true });
+      await waitFor(() => expect(trigger).toHaveFocus());
+      await userEvent.tab();
+      await waitFor(() => expect(first).toHaveFocus());
+
+      await userEvent.keyboard('{Escape}');
+
+      await waitFor(() => expect(trigger).toHaveFocus());
+    });
+
+    it('skips the popover when tabbing on from the element after the trigger while it stays open', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                loopFocus={false}
+                onInteractOutside={(event) => event.preventDefault()}
+              >
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const last = screen.getByRole('button', { name: 'Last' });
+
+      last.focus();
+      await userEvent.tab();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+
+      await userEvent.tab();
+
+      expect(document.body).toHaveFocus();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('moves focus into the last item when shift-tabbing back from the element after the trigger', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                loopFocus={false}
+                onInteractOutside={(event) => event.preventDefault()}
+              >
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const last = screen.getByRole('button', { name: 'Last' });
+
+      last.focus();
+      await userEvent.tab();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+
+      await userEvent.tab({ shift: true });
+      await waitFor(() => expect(last).toHaveFocus());
+      await userEvent.tab({ shift: true });
+
+      expect(screen.getByRole('button', { name: 'First' })).toHaveFocus();
+    });
+
+    it('puts the popover back in the tab order when it is clicked into after tabbing out of it', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                loopFocus={false}
+                onInteractOutside={(event) => event.preventDefault()}
+              >
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const last = screen.getByRole('button', { name: 'Last' });
+
+      last.focus();
+      await userEvent.tab();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+
+      await userEvent.click(screen.getByRole('button', { name: 'First' }));
+      await userEvent.tab();
+
+      expect(last).toHaveFocus();
+    });
+
+    it('skips the popover when tabbing on from the element after the trigger after it opens without focusing its content', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                loopFocus={false}
+                onOpenAutoFocus={(event) => event.preventDefault()}
+                onInteractOutside={(event) => event.preventDefault()}
+              >
+                <button>First</button>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+      await userEvent.click(screen.getByRole('button', { name: 'After' }));
+      await userEvent.tab();
+
+      expect(document.body).toHaveFocus();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('restores the tab order of content that stays mounted once closed', async () => {
+      render(
+        <div>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal forceMount>
+              <Popover.Content loopFocus={false} forceMount>
+                <button>First</button>
+                <button tabIndex={0}>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const first = screen.getByRole('button', { name: 'First' });
+      const last = screen.getByRole('button', { name: 'Last' });
+
+      last.focus();
+      await userEvent.tab();
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Open' })).toHaveAttribute(
+          'aria-expanded',
+          'false',
+        ),
+      );
+
+      expect(first).not.toHaveAttribute('tabindex');
+      expect(last).toHaveAttribute('tabindex', '0');
+    });
+
+    it('moves focus to the element after the trigger when tabbing out of a checked radio in a group at the end', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" defaultChecked /> medium
+                </label>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const medium = screen.getByRole('radio', { name: 'medium' });
+
+      medium.focus();
+      await userEvent.tab();
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+    });
+
+    it('moves focus to the element after the trigger when tabbing out of an unchecked trailing radio', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" defaultChecked /> medium
+                </label>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const large = screen.getByRole('radio', { name: 'large' });
+
+      large.focus();
+      await userEvent.tab();
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+    });
+
+    it('does not leave the popover when tabbing from an unchecked radio toward a button in the same group', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <button>Middle</button>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const small = screen.getByRole('radio', { name: 'small' });
+
+      small.focus();
+      await userEvent.tab();
+
+      expect(screen.getByRole('button', { name: 'Middle' })).toHaveFocus();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('moves focus to the element after the trigger when tabbing out of a radio group with nothing checked', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" /> medium
+                </label>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const small = screen.getByRole('radio', { name: 'small' });
+
+      small.focus();
+      await userEvent.tab();
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+    });
+
+    it('moves focus to the checked radio when the proxy is entered from after the trigger', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                loopFocus={false}
+                onInteractOutside={(event) => event.preventDefault()}
+              >
+                <button>First</button>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" defaultChecked /> medium
+                </label>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const after = screen.getByRole('button', { name: 'After' });
+      const medium = screen.getByRole('radio', { name: 'medium' });
+
+      medium.focus();
+      await userEvent.tab();
+      await waitFor(() => expect(after).toHaveFocus());
+
+      fireEvent.focus(trigger.nextElementSibling!, { relatedTarget: after });
+
+      expect(medium).toHaveFocus();
+    });
+
+    it('moves focus to the trigger when shift-tabbing out of a radio group at the start', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <div role="radiogroup" tabIndex={0} data-radix-roving-focus-group="">
+                  <button role="radio" aria-checked={false} tabIndex={-1}>
+                    small
+                  </button>
+                  <button role="radio" aria-checked tabIndex={0}>
+                    medium
+                  </button>
+                  <button role="radio" aria-checked={false} tabIndex={-1}>
+                    large
+                  </button>
+                </div>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const medium = screen.getByRole('radio', { name: 'medium' });
+
+      medium.focus();
+      await userEvent.tab({ shift: true });
+
+      // The mock group is itself tabbable, so Shift+Tab from the checked radio
+      // lands on the group before leaving the popover.
+      await waitFor(() => expect(medium.parentElement).toHaveFocus());
+      await userEvent.tab({ shift: true });
+
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('does not leave the popover when shift-tabbing from a button inside a tabbable wrapper', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <div tabIndex={0}>
+                  <button>Inner</button>
+                </div>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const inner = screen.getByRole('button', { name: 'Inner' });
+
+      inner.focus();
+      await userEvent.tab({ shift: true });
+
+      expect(inner.parentElement).toHaveFocus();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('moves focus to the trigger when shift-tabbing out of a checked radio in a group at the start', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" defaultChecked /> medium
+                </label>
+                <label>
+                  <input type="radio" name="size" value="large" /> large
+                </label>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const medium = screen.getByRole('radio', { name: 'medium' });
+
+      medium.focus();
+      await userEvent.tab({ shift: true });
+
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('moves focus to the trigger when shift-tabbing from the checked radio focused on open', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <label>
+                  <input type="radio" name="size" value="small" /> small
+                </label>
+                <label>
+                  <input type="radio" name="size" value="medium" defaultChecked /> medium
+                </label>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      const medium = screen.getByRole('radio', { name: 'medium' });
+
+      await waitFor(() => expect(medium).toHaveFocus());
+      await userEvent.tab({ shift: true });
+
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('moves focus to the element after the nested trigger when tabbing out of a nested popover', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <Popover.Root>
+                  <Popover.Trigger>Open nested</Popover.Trigger>
+                  <Popover.Portal>
+                    <Popover.Content loopFocus={false}>
+                      <button>Nested</button>
+                    </Popover.Content>
+                  </Popover.Portal>
+                </Popover.Root>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Open nested' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Nested' })).toHaveFocus());
+
+      await userEvent.tab();
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Last' })).toHaveFocus());
+      await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1));
+    });
+
+    it('moves focus to the element after the outer trigger when the nested trigger is last', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>First</button>
+                <Popover.Root>
+                  <Popover.Trigger>Open nested</Popover.Trigger>
+                  <Popover.Portal>
+                    <Popover.Content loopFocus={false}>
+                      <button>Nested</button>
+                    </Popover.Content>
+                  </Popover.Portal>
+                </Popover.Root>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Open nested' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Nested' })).toHaveFocus());
+
+      await userEvent.tab();
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'After' })).toHaveFocus());
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('wraps to the start of an outer popover that loops focus when the nested trigger is last', async () => {
+      render(
+        <div>
+          <button>Before</button>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content>
+                <button>First</button>
+                <Popover.Root>
+                  <Popover.Trigger>Open nested</Popover.Trigger>
+                  <Popover.Portal>
+                    <Popover.Content loopFocus={false}>
+                      <button>Nested</button>
+                    </Popover.Content>
+                  </Popover.Portal>
+                </Popover.Root>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Open nested' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Nested' })).toHaveFocus());
+
+      await userEvent.tab();
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'First' })).toHaveFocus());
+    });
+
+    it('keeps focus in an enclosing modal popover when tabbing out in either direction', async () => {
+      render(
+        <div>
+          <Popover.Root defaultOpen modal>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content>
+                <Popover.Root>
+                  <Popover.Trigger>Open nested</Popover.Trigger>
+                  <Popover.Portal>
+                    <Popover.Content loopFocus={false}>
+                      <button>Nested</button>
+                    </Popover.Content>
+                  </Popover.Portal>
+                </Popover.Root>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const nestedTrigger = screen.getByRole('button', { name: 'Open nested' });
+      await userEvent.click(nestedTrigger);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Nested' })).toHaveFocus());
+
+      await userEvent.tab({ shift: true });
+      expect(nestedTrigger).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(nestedTrigger).toHaveFocus();
+
+      await userEvent.tab();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Nested' })).toHaveFocus());
+      await userEvent.tab();
+      await waitFor(() => expect(nestedTrigger).toHaveFocus());
+    });
+
+    it('moves focus past controls that refuse focus when tabbing from the trigger', async () => {
+      render(
+        <div>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <fieldset disabled>
+                  <button>Disabled</button>
+                </fieldset>
+                <button>First</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button>After</button>
+        </div>,
+      );
+      const first = screen.getByRole('button', { name: 'First' });
+
+      act(() => first.focus());
+      act(() => screen.getByRole('button', { name: 'Open' }).focus());
+      await userEvent.tab();
+
+      expect(first).toHaveFocus();
+    });
+
+    it('does not render focus guards around content that stays mounted once closed', () => {
+      render(
+        <Popover.Root>
+          <Popover.Trigger>Open</Popover.Trigger>
+          <Popover.Portal forceMount>
+            <Popover.Content loopFocus={false} forceMount>
+              <button>First</button>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>,
+      );
+
+      expect(document.querySelector('[data-radix-popover-focus-sentinel]')).toBeNull();
+    });
+
+    it('moves focus into a group after the trigger that hands focus over to its item', async () => {
+      render(
+        <div>
+          <Popover.Root defaultOpen>
+            <Popover.Trigger>Open</Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content loopFocus={false}>
+                <button>Last</button>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <div
+            tabIndex={0}
+            onFocus={(event) => {
+              if (event.target === event.currentTarget) {
+                event.currentTarget.querySelector('button')?.focus();
+              }
+            }}
+          >
+            <button tabIndex={-1}>Item</button>
+          </div>
+          <button>After</button>
+        </div>,
+      );
+
+      act(() => screen.getByRole('button', { name: 'Last' }).focus());
+      await userEvent.tab();
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Item' })).toHaveFocus());
+    });
+  });
 
   it('spreads props it does not consume onto the element it renders', () => {
     const ref = React.createRef<HTMLDivElement>();
@@ -812,5 +2072,25 @@ describe('handlers with a narrower parameter type than the prop', () => {
     fireEvent.click(screen.getByText(TRIGGER_TEXT));
 
     expect(handleOpenChange).toHaveBeenCalledWith(true);
+  });
+});
+
+describe('focus guards', () => {
+  afterEach(cleanupModal);
+
+  it('does not mount focus guards when non-modal', () => {
+    render(<PopoverTest />);
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    expect(document.querySelectorAll('[data-radix-focus-guard]')).toHaveLength(0);
+  });
+
+  it('mounts focus guards when modal and removes them on close', () => {
+    render(<PopoverTest modal />);
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    fireEvent.click(trigger);
+    expect(document.querySelectorAll('[data-radix-focus-guard]')).toHaveLength(2);
+
+    fireEvent.click(trigger);
+    expect(document.querySelectorAll('[data-radix-focus-guard]')).toHaveLength(0);
   });
 });

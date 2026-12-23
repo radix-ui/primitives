@@ -174,6 +174,28 @@ test.describe('Form', () => {
       await expect(page.getByText(/not valid/)).toHaveCount(0);
     });
 
+    test('restores a custom error when an edit ends at the original value', async ({ page }) => {
+      const control = page.getByLabel(/secret 1/i);
+      const message = page.getByText(/not valid/);
+      await page.getByLabel(/name/i).fill('Test');
+      await control.fill('equal');
+      await control.press('Tab');
+      await checkControlMessageAssociation(control, message);
+
+      await control.focus();
+      await control.press('End');
+      await control.press('Backspace');
+      await control.press('l');
+      await expect(message).toHaveCount(0);
+      await control.press('Tab');
+
+      await expect(control).toHaveAttribute('data-invalid', 'true');
+      await checkControlMessageAssociation(control, message);
+      await page.getByText('submit', { exact: true }).click();
+      await expect(control).toBeFocused();
+      await expect(page.getByText(/data/i)).toContainText('{}');
+    });
+
     test('should handle custom validity (async custom validator)', async ({ page }) => {
       const control = page.getByLabel(/secret 2/i);
       await control.focus();
@@ -248,5 +270,42 @@ test.describe('Form with a controlled native select', () => {
     await page.keyboard.press('ArrowDown');
     await expect(page.getByText('Value: 3')).toBeVisible();
     await expect(control).toHaveValue('3');
+  });
+});
+
+test.describe('Form controls in a disabled fieldset', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'form--disabled-fieldset');
+  });
+
+  test('should skip every control outside of the legend when tabbing', async ({ page }) => {
+    await page.getByLabel('Disable fieldset').focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('checkbox', { name: /in legend/i })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Submit' })).toBeFocused();
+  });
+
+  test('should only respond to the pointer once the fieldset is enabled', async ({ page }) => {
+    const select = page.getByRole('combobox', { name: 'Select' });
+    const slider = page.getByRole('slider', { name: 'Slider' });
+    const selectBox = (await select.boundingBox())!;
+    const sliderBox = (await slider.boundingBox())!;
+    const selectPosition = [
+      selectBox.x + selectBox.width / 2,
+      selectBox.y + selectBox.height / 2,
+    ] as const;
+    const trackPosition = [sliderBox.x - 20, sliderBox.y + sliderBox.height / 2] as const;
+
+    await page.mouse.click(...trackPosition);
+    await expect(slider).toHaveAttribute('aria-valuenow', '50');
+    await page.mouse.click(...selectPosition);
+    await expect(select).toHaveAttribute('aria-expanded', 'false');
+
+    await page.getByLabel('Disable fieldset').click();
+    await page.mouse.click(...trackPosition);
+    await expect(slider).not.toHaveAttribute('aria-valuenow', '50');
+    await page.mouse.click(...selectPosition);
+    await expect(page.getByRole('listbox')).toBeVisible();
   });
 });

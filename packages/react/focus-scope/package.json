@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/react-focus-scope",
-  "version": "1.3.4",
+  "version": "1.3.5",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -41,7 +41,8 @@
   "dependencies": {
     "@radix-ui/react-compose-refs": "workspace:*",
     "@radix-ui/react-primitive": "workspace:*",
-    "@radix-ui/react-use-callback-ref": "workspace:*"
+    "@radix-ui/react-use-callback-ref": "workspace:*",
+    "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {
     "@repo/builder": "workspace:*",

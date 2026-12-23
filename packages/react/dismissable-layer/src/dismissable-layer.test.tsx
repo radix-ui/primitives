@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
@@ -155,6 +156,61 @@ describe('DismissableLayer', () => {
     fireEvent.focusIn(screen.getByText('inside'));
 
     expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it('does not dismiss when window regains focus on the previously focused outside element', async () => {
+    const onFocusOutside = vi.fn();
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer({
+      onPointerDownOutside: (event) => event.preventDefault(),
+      onFocusOutside,
+      onDismiss,
+    });
+
+    const outsideButton = screen.getByText('outside');
+    outsideButton.focus();
+    onFocusOutside.mockClear();
+    onDismiss.mockClear();
+
+    fireEvent(window, new Event('blur'));
+    fireEvent(window, new Event('focus'));
+    fireEvent.focusIn(outsideButton);
+
+    expect(onFocusOutside).not.toHaveBeenCalled();
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    // After the scheduled clear, normal focus navigation to another outside element still dismisses
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+
+    fireEvent.focusIn(outsideButton);
+    expect(onFocusOutside).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('still dismisses when window regains focus onto a different outside element', () => {
+    const onFocusOutside = vi.fn();
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer(
+      { onFocusOutside, onDismiss },
+      <button type="button">other outside</button>,
+    );
+
+    const outsideButton = screen.getByText('outside');
+    const otherOutsideButton = screen.getByText('other outside');
+    outsideButton.focus();
+    onFocusOutside.mockClear();
+    onDismiss.mockClear();
+
+    fireEvent(window, new Event('blur'));
+    fireEvent(window, new Event('focus'));
+    fireEvent.focusIn(otherOutsideButton);
+
+    expect(onFocusOutside).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
   it('does not dismiss when interacting with a branch', async () => {
@@ -640,6 +696,222 @@ describe('DismissableLayer', () => {
     expect(onEscapeKeyDown).toHaveBeenCalledTimes(1);
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4253
+  it('dismisses the top layer on Escape even when it has not re-rendered since registering', () => {
+    const onParentDismiss = vi.fn();
+    const onChildDismiss = vi.fn();
+
+    function Test() {
+      const [childOpen, setChildOpen] = React.useState(false);
+      return (
+        <>
+          <DismissableLayer.Root onDismiss={onParentDismiss}>
+            <button type="button">parent</button>
+          </DismissableLayer.Root>
+          {childOpen && (
+            <DismissableLayer.Root
+              onDismiss={() => {
+                onChildDismiss();
+                setChildOpen(false);
+              }}
+            >
+              <button type="button">child</button>
+            </DismissableLayer.Root>
+          )}
+          <button type="button" onClick={() => setChildOpen(true)}>
+            open child
+          </button>
+        </>
+      );
+    }
+
+    render(<Test />);
+
+    // Escape must arrive during registration, before the update re-renders the child.
+    // Use a native event to avoid nesting act() inside the click.
+    const pressEscape = () => {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+    };
+    document.addEventListener('dismissableLayer.update', pressEscape, { once: true });
+    try {
+      fireEvent.click(screen.getByText('open child'));
+    } finally {
+      document.removeEventListener('dismissableLayer.update', pressEscape);
+    }
+
+    expect(onChildDismiss).toHaveBeenCalledTimes(1);
+    expect(onParentDismiss).not.toHaveBeenCalled();
+
+    // With the child gone, the next Escape dismisses the parent.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onParentDismiss).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('given a layer nested in a layer that disables outside pointer events', () => {
+  afterEach(cleanupLayer);
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4382
+  it('enables pointer events on the nested layer when both mount in the same update', () => {
+    function App() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            open
+          </button>
+          {open ? (
+            <DismissableLayer.Root disableOutsidePointerEvents data-testid="parent">
+              <DismissableLayer.Root data-testid="child" />
+            </DismissableLayer.Root>
+          ) : null}
+        </>
+      );
+    }
+
+    render(<App />);
+    fireEvent.click(screen.getByText('open'));
+
+    expect(screen.getByTestId('parent').style.pointerEvents).toBe('auto');
+    expect(screen.getByTestId('child').style.pointerEvents).toBe('auto');
+  });
+
+  it('enables pointer events on the nested layer when it renders in a portal', () => {
+    render(
+      <DismissableLayer.Root disableOutsidePointerEvents data-testid="parent">
+        {ReactDOM.createPortal(<DismissableLayer.Root data-testid="child" />, document.body)}
+      </DismissableLayer.Root>,
+    );
+
+    expect(screen.getByTestId('child').style.pointerEvents).toBe('auto');
+  });
+
+  it('disables pointer events on the parent when the nested layer also disables them', () => {
+    render(
+      <DismissableLayer.Root disableOutsidePointerEvents data-testid="grandparent">
+        <DismissableLayer.Root disableOutsidePointerEvents data-testid="parent">
+          <DismissableLayer.Root data-testid="child" />
+        </DismissableLayer.Root>
+      </DismissableLayer.Root>,
+    );
+
+    expect(screen.getByTestId('grandparent').style.pointerEvents).toBe('none');
+    expect(screen.getByTestId('parent').style.pointerEvents).toBe('auto');
+    expect(screen.getByTestId('child').style.pointerEvents).toBe('auto');
+  });
+
+  it('dismisses the nested layer first on the escape key when both mount in the same update', () => {
+    const onParentDismiss = vi.fn();
+    const onChildDismiss = vi.fn();
+
+    render(
+      <DismissableLayer.Root disableOutsidePointerEvents onDismiss={onParentDismiss}>
+        <DismissableLayer.Root onDismiss={onChildDismiss} />
+      </DismissableLayer.Root>,
+    );
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(onChildDismiss).toHaveBeenCalledTimes(1);
+    expect(onParentDismiss).not.toHaveBeenCalled();
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4383
+  it('does not dismiss the nested layer when the parent focuses itself as both mount in the same update', () => {
+    const onChildDismiss = vi.fn();
+
+    render(
+      <ParentLayerFocusingOnMount>
+        {ReactDOM.createPortal(
+          <DismissableLayer.Root onDismiss={onChildDismiss}>
+            <button type="button">child</button>
+          </DismissableLayer.Root>,
+          document.body,
+        )}
+      </ParentLayerFocusingOnMount>,
+    );
+
+    expect(screen.getByText('parent')).toHaveFocus();
+    expect(onChildDismiss).not.toHaveBeenCalled();
+  });
+
+  it('dismisses the nested layer when focus moves into the parent after they mount', async () => {
+    const onChildDismiss = vi.fn();
+
+    render(
+      <DismissableLayer.Root disableOutsidePointerEvents>
+        <button type="button">parent</button>
+        {ReactDOM.createPortal(
+          <DismissableLayer.Root onDismiss={onChildDismiss}>
+            <button type="button">child</button>
+          </DismissableLayer.Root>,
+          document.body,
+        )}
+      </DismissableLayer.Root>,
+    );
+    await waitForDocumentPointerDownListener();
+
+    act(() => screen.getByText('parent').focus());
+
+    expect(onChildDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('dismisses the nested layer when focus moves outside of all layers as they mount', () => {
+    const onChildDismiss = vi.fn();
+
+    function App() {
+      const outsideRef = React.useRef<HTMLButtonElement>(null);
+      React.useEffect(() => outsideRef.current?.focus(), []);
+      return (
+        <>
+          <button type="button" ref={outsideRef}>
+            outside
+          </button>
+          <DismissableLayer.Root disableOutsidePointerEvents>
+            {ReactDOM.createPortal(
+              <DismissableLayer.Root onDismiss={onChildDismiss}>
+                <button type="button">child</button>
+              </DismissableLayer.Root>,
+              document.body,
+            )}
+          </DismissableLayer.Root>
+        </>
+      );
+    }
+
+    render(<App />);
+
+    expect(onChildDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a sibling layer that mounts later above the nested layers', () => {
+    function App() {
+      const [showSibling, setShowSibling] = React.useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setShowSibling(true)}>
+            show sibling
+          </button>
+          <DismissableLayer.Root data-testid="parent">
+            <DismissableLayer.Root data-testid="child" />
+          </DismissableLayer.Root>
+          {showSibling ? (
+            <DismissableLayer.Root disableOutsidePointerEvents data-testid="sibling" />
+          ) : null}
+        </>
+      );
+    }
+
+    render(<App />);
+    fireEvent.click(screen.getByText('show sibling'));
+
+    expect(screen.getByTestId('parent').style.pointerEvents).toBe('none');
+    expect(screen.getByTestId('child').style.pointerEvents).toBe('none');
+    expect(screen.getByTestId('sibling').style.pointerEvents).toBe('auto');
+  });
 });
 
 describe('DismissableLayer.Root', () => {
@@ -809,6 +1081,21 @@ describe('DismissableLayer.Branch', () => {
     expect(onClick).toHaveBeenCalled();
   });
 });
+
+// Focuses its own button from an effect that runs after those of its nested
+// layers, like the mount auto-focus of a `FocusScope` wrapping a layer
+function ParentLayerFocusingOnMount({ children }: { children: React.ReactNode }) {
+  const buttonRef = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => buttonRef.current?.focus(), []);
+  return (
+    <DismissableLayer.Root disableOutsidePointerEvents>
+      <button type="button" ref={buttonRef}>
+        parent
+      </button>
+      {children}
+    </DismissableLayer.Root>
+  );
+}
 
 function cleanupLayer() {
   cleanup();

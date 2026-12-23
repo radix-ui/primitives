@@ -579,3 +579,37 @@ describe('Switch.unstable_BubbleInput', () => {
     expect(onClick).toHaveBeenCalled();
   });
 });
+
+describe('given a Switch in a disabled fieldset', () => {
+  afterEach(cleanup);
+
+  it('should be disabled until the fieldset is enabled', () => {
+    const { rerender } = render(
+      <fieldset disabled>
+        <Switch.Root>
+          <Switch.Thumb data-testid="thumb" />
+        </Switch.Root>
+      </fieldset>,
+    );
+    const switchControl = screen.getByRole(SWITCH_ROLE);
+    const thumb = screen.getByTestId('thumb');
+    expect(switchControl).toBeDisabled();
+    expect(switchControl).toHaveAttribute('data-disabled');
+    expect(thumb).toHaveAttribute('data-disabled');
+    fireEvent.click(switchControl);
+    expect(switchControl).toHaveAttribute('aria-checked', 'false');
+
+    rerender(
+      <fieldset>
+        <Switch.Root>
+          <Switch.Thumb data-testid="thumb" />
+        </Switch.Root>
+      </fieldset>,
+    );
+    expect(switchControl).toBeEnabled();
+    expect(switchControl).not.toHaveAttribute('data-disabled');
+    expect(thumb).not.toHaveAttribute('data-disabled');
+    fireEvent.click(switchControl);
+    expect(switchControl).toHaveAttribute('aria-checked', 'true');
+  });
+});

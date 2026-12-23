@@ -369,6 +369,212 @@ describe('given a closed Tooltip', () => {
 describe('Tooltip behavior', () => {
   afterEach(cleanup);
 
+  // Regression test for https://github.com/radix-ui/primitives/issues/3299
+  it('closes on window blur and allows hovering again without a pointerleave', async () => {
+    render(
+      <Tooltip.Provider>
+        <Tooltip.Root delayDuration={0}>
+          <Tooltip.Trigger>Trigger</Tooltip.Trigger>
+          <Tooltip.Content>Content</Tooltip.Content>
+        </Tooltip.Root>
+      </Tooltip.Provider>,
+    );
+
+    const trigger = screen.getByText('Trigger');
+    await userEvent.hover(trigger);
+    expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+    fireEvent.blur(window);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    fireEvent.focus(window);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    fireEvent.pointerMove(trigger);
+    expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+  });
+
+  it('cancels a pending hover when the window loses focus', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <Tooltip.Provider>
+          <Tooltip.Root delayDuration={100}>
+            <Tooltip.Trigger>Trigger</Tooltip.Trigger>
+            <Tooltip.Content>Content</Tooltip.Content>
+          </Tooltip.Root>
+        </Tooltip.Provider>,
+      );
+
+      const trigger = screen.getByText('Trigger');
+      fireEvent.pointerMove(trigger);
+      fireEvent.blur(window);
+      act(() => void vi.advanceTimersByTime(100));
+      expect(trigger).toHaveAttribute('data-state', 'closed');
+
+      fireEvent.focus(window);
+      fireEvent.pointerMove(trigger);
+      act(() => void vi.advanceTimersByTime(100));
+      expect(trigger).toHaveAttribute('data-state', 'delayed-open');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('requests closing only once when the trigger and window both blur', () => {
+    const onOpenChange = vi.fn();
+    render(
+      <Tooltip.Provider>
+        <Tooltip.Root open onOpenChange={onOpenChange}>
+          <Tooltip.Trigger>Trigger</Tooltip.Trigger>
+          <Tooltip.Content>Content</Tooltip.Content>
+        </Tooltip.Root>
+      </Tooltip.Provider>,
+    );
+
+    const trigger = screen.getByText('Trigger');
+    act(() => trigger.focus());
+    fireEvent.pointerMove(trigger);
+    fireEvent.blur(trigger);
+    fireEvent.blur(window);
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/1944
+  it('does not close when focusing a trigger causes the page to scroll it into view', async () => {
+    const observers: Array<{
+      callback: IntersectionObserverCallback;
+      target: Element | null;
+    }> = [];
+    const OriginalIntersectionObserver = global.IntersectionObserver;
+
+    global.IntersectionObserver = class IntersectionObserver {
+      callback: IntersectionObserverCallback;
+      target: Element | null = null;
+      root = null;
+      rootMargin = '0px';
+      thresholds = [0];
+      constructor(callback: IntersectionObserverCallback) {
+        this.callback = callback;
+        observers.push(this);
+      }
+      observe(target: Element) {
+        this.target = target;
+      }
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    } as unknown as typeof IntersectionObserver;
+
+    try {
+      render(
+        <div data-testid="scroll-container">
+          <Tooltip.Provider>
+            <Tooltip.Root delayDuration={0}>
+              <Tooltip.Trigger>Trigger</Tooltip.Trigger>
+              <Tooltip.Content>Content</Tooltip.Content>
+            </Tooltip.Root>
+          </Tooltip.Provider>
+        </div>,
+      );
+
+      const trigger = screen.getByText('Trigger');
+      const scrollContainer = screen.getByTestId('scroll-container');
+      act(() => trigger.focus());
+      expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+      fireEvent.scroll(scrollContainer);
+      expect(screen.getByRole('tooltip')).toBeInTheDocument();
+
+      const observer = observers[0];
+      expect(observer?.target).toBe(trigger);
+      act(() => {
+        observer?.callback(
+          [{ isIntersecting: true, target: trigger } as unknown as IntersectionObserverEntry],
+          observer as unknown as IntersectionObserver,
+        );
+      });
+
+      fireEvent.scroll(scrollContainer);
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    } finally {
+      global.IntersectionObserver = OriginalIntersectionObserver;
+    }
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/1944
+  it('does not close a force-mounted tooltip when re-focusing a trigger scrolled out of view', async () => {
+    const observers: Array<{
+      callback: IntersectionObserverCallback;
+      target: Element | null;
+    }> = [];
+    const OriginalIntersectionObserver = global.IntersectionObserver;
+
+    global.IntersectionObserver = class IntersectionObserver {
+      callback: IntersectionObserverCallback;
+      target: Element | null = null;
+      root = null;
+      rootMargin = '0px';
+      thresholds = [0];
+      constructor(callback: IntersectionObserverCallback) {
+        this.callback = callback;
+        observers.push(this);
+      }
+      observe(target: Element) {
+        this.target = target;
+      }
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    } as unknown as typeof IntersectionObserver;
+
+    try {
+      render(
+        <div data-testid="scroll-container">
+          <Tooltip.Provider>
+            <Tooltip.Root delayDuration={0}>
+              <Tooltip.Trigger>Trigger</Tooltip.Trigger>
+              <Tooltip.Content forceMount>Content</Tooltip.Content>
+            </Tooltip.Root>
+          </Tooltip.Provider>
+        </div>,
+      );
+
+      const trigger = screen.getByText('Trigger');
+      const scrollContainer = screen.getByTestId('scroll-container');
+
+      act(() => trigger.focus());
+      expect(trigger).toHaveAttribute('data-state', 'instant-open');
+
+      fireEvent.scroll(scrollContainer);
+      expect(trigger).toHaveAttribute('data-state', 'instant-open');
+
+      const firstObserver = observers.at(-1);
+      expect(firstObserver?.target).toBe(trigger);
+      act(() => {
+        firstObserver?.callback(
+          [{ isIntersecting: true, target: trigger } as unknown as IntersectionObserverEntry],
+          firstObserver as unknown as IntersectionObserver,
+        );
+      });
+
+      fireEvent.scroll(scrollContainer);
+      expect(trigger).toHaveAttribute('data-state', 'closed');
+
+      act(() => trigger.blur());
+      act(() => trigger.focus());
+      expect(trigger).toHaveAttribute('data-state', 'instant-open');
+
+      fireEvent.scroll(scrollContainer);
+      expect(trigger).toHaveAttribute('data-state', 'instant-open');
+    } finally {
+      global.IntersectionObserver = OriginalIntersectionObserver;
+    }
+  });
+
   it('closes when the pointer leaves a trigger that was replaced while open', async () => {
     function Test(props: { triggerKey: string }) {
       return (
@@ -398,6 +604,116 @@ describe('Tooltip behavior', () => {
     await waitFor(() => {
       expect(screen.queryByText('Content')).not.toBeInTheDocument();
     });
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/1800
+  // Switching away from and back to the browser tab refocuses the previously-focused
+  // trigger, firing a synthetic `focus` event that must not reopen the tooltip.
+  it('does not open on focus caused by the window regaining focus', () => {
+    render(
+      <Tooltip.Provider>
+        <Tooltip.Root delayDuration={0}>
+          <Tooltip.Trigger>Tooltip Trigger</Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content>Tooltip Content</Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
+        <Tooltip.Root delayDuration={0}>
+          <Tooltip.Trigger>Another Trigger</Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content>Another Content</Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
+      </Tooltip.Provider>,
+    );
+
+    const trigger = screen.getByText('Tooltip Trigger');
+    const anotherTrigger = screen.getByText('Another Trigger');
+
+    // A genuine focus opens the tooltip.
+    act(() => trigger.focus());
+    expect(trigger).toHaveAttribute('data-state', 'instant-open');
+    act(() => void fireEvent.blur(trigger));
+    expect(trigger).toHaveAttribute('data-state', 'closed');
+
+    // Simulate the window losing focus, then the tab regaining focus and refocusing
+    // the trigger. The synthetic refocus must NOT reopen the tooltip.
+    act(() => void window.dispatchEvent(new FocusEvent('blur')));
+    act(() => void window.dispatchEvent(new FocusEvent('focus')));
+    act(() => void fireEvent.focus(trigger));
+    expect(trigger).toHaveAttribute('data-state', 'closed');
+    expect(screen.queryByText('Tooltip Content')).not.toBeInTheDocument();
+
+    act(() => anotherTrigger.focus());
+    expect(anotherTrigger).toHaveAttribute('data-state', 'instant-open');
+
+    // A subsequent genuine focus still opens it (the guard is consumed once).
+    act(() => trigger.focus());
+    expect(trigger).toHaveAttribute('data-state', 'instant-open');
+  });
+
+  it('opens on later focus if the window regains focus without refocusing the trigger', async () => {
+    render(
+      <Tooltip.Provider>
+        <Tooltip.Root delayDuration={0}>
+          <Tooltip.Trigger>Tooltip Trigger</Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content>Tooltip Content</Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
+        <button>Outside</button>
+      </Tooltip.Provider>,
+    );
+
+    const trigger = screen.getByText('Tooltip Trigger');
+    act(() => trigger.focus());
+    fireEvent.blur(window);
+    await act(async () => {
+      fireEvent.focus(window);
+      screen.getByText('Outside').focus();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    expect(trigger).toHaveAttribute('data-state', 'closed');
+
+    act(() => trigger.focus());
+    expect(trigger).toHaveAttribute('data-state', 'instant-open');
+  });
+
+  it('does not open on window refocus when the trigger is inside a shadow root', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    const container = document.createElement('div');
+    shadowRoot.appendChild(container);
+
+    try {
+      render(
+        <Tooltip.Provider>
+          <Tooltip.Root delayDuration={0}>
+            <Tooltip.Trigger>Tooltip Trigger</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Tooltip Content</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+        </Tooltip.Provider>,
+        { container },
+      );
+
+      const trigger = shadowRoot.querySelector('button')!;
+      act(() => trigger.focus());
+      expect(shadowRoot.activeElement).toBe(trigger);
+      expect(trigger).toHaveAttribute('data-state', 'instant-open');
+      act(() => void fireEvent.blur(trigger));
+      expect(trigger).toHaveAttribute('data-state', 'closed');
+
+      act(() => void window.dispatchEvent(new FocusEvent('blur')));
+      act(() => void window.dispatchEvent(new FocusEvent('focus')));
+      act(() => void fireEvent.focus(trigger));
+      expect(trigger).toHaveAttribute('data-state', 'closed');
+      expect(screen.queryByText('Tooltip Content')).not.toBeInTheDocument();
+    } finally {
+      host.remove();
+    }
   });
 
   // Regression test for https://github.com/radix-ui/primitives/issues/2375
@@ -478,6 +794,40 @@ describe('Tooltip behavior', () => {
       // Moving to the second trigger within the skip window opens instantly
       act(() => void fireEvent.pointerMove(triggerB));
       expect(triggerB).toHaveAttribute('data-state', 'instant-open');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears the active skip-delay timer when the provider unmounts', () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(
+        <Tooltip.Provider delayDuration={100} skipDelayDuration={300}>
+          <Tooltip.Root>
+            <Tooltip.Trigger>Trigger A</Tooltip.Trigger>
+          </Tooltip.Root>
+          <Tooltip.Root>
+            <Tooltip.Trigger>Trigger B</Tooltip.Trigger>
+          </Tooltip.Root>
+        </Tooltip.Provider>,
+      );
+      const triggerA = screen.getByText('Trigger A');
+      const triggerB = screen.getByText('Trigger B');
+
+      act(() => void fireEvent.pointerMove(triggerA));
+      act(() => void vi.advanceTimersByTime(100));
+      expect(triggerA).toHaveAttribute('data-state', 'delayed-open');
+      act(() => void fireEvent.click(triggerA));
+      expect(vi.getTimerCount()).toBe(1);
+
+      act(() => void fireEvent.pointerMove(triggerB));
+      expect(triggerB).toHaveAttribute('data-state', 'instant-open');
+      act(() => void fireEvent.click(triggerB));
+      expect(vi.getTimerCount()).toBe(1);
+
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
     }

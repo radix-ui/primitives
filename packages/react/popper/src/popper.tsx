@@ -143,24 +143,20 @@ const PopperAnchor = /* @__PURE__ */ React.forwardRef<PopperAnchorElement, Poppe
     );
     const composedRefs = useComposedRefs(forwardedRef, callbackRef);
 
-    const anchorRef = React.useRef<Measurable | null>(null);
     React.useEffect(() => {
-      if (!virtualRef) {
-        return;
-      }
-
-      const previousAnchor = anchorRef.current;
-      anchorRef.current = virtualRef.current;
-      if (previousAnchor !== anchorRef.current) {
-        onAnchorChange(anchorRef.current);
+      // Consumer can anchor the popper to something that isn't a DOM node e.g.
+      // pointer position, so we override the `anchorRef` with their virtual ref
+      // in this case.
+      //
+      // Compare against the popper's current anchor since another anchor may
+      // have claimed the popper and then unmounted.
+      //
+      // see https://github.com/radix-ui/primitives/issues/3659
+      const desiredAnchor = virtualRef?.current || ref.current;
+      if (context.anchorRef.current !== desiredAnchor) {
+        onAnchorChange(desiredAnchor);
       }
     });
-
-    React.useEffect(() => {
-      return () => {
-        anchorRef.current = null;
-      };
-    }, []);
 
     const sideAndAlign =
       context.placementState && getSideAndAlignFromPlacement(context.placementState);

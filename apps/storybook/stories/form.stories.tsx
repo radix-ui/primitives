@@ -1,6 +1,20 @@
 import * as React from 'react';
-import { Form } from 'radix-ui';
+import {
+  Checkbox,
+  Form,
+  Label,
+  RadioGroup,
+  Select,
+  Slider,
+  Switch,
+  unstable_OneTimePasswordField as OneTimePasswordField,
+} from 'radix-ui';
 import styles from './form.stories.module.css';
+import checkboxStyles from './checkbox.stories.module.css';
+import radioGroupStyles from './radio-group.stories.module.css';
+import selectStyles from './select.stories.module.css';
+import sliderStyles from './slider.stories.module.css';
+import switchStyles from './switch.stories.module.css';
 
 export default { title: 'Components/Form' };
 
@@ -144,7 +158,9 @@ export const Cypress = () => {
         <Form.Field name="secret">
           <Form.Label>Secret 1</Form.Label>
           <Form.Control type="text" />
-          <Form.Message match={(value) => value !== 'shush'} />
+          <Form.Message match={(value) => value !== 'shush'}>
+            This value is not valid. Try “shush”.
+          </Form.Message>
         </Form.Field>
 
         <Form.Field name="asyncSecret">
@@ -239,6 +255,94 @@ export const ControlledSelect = () => {
       </Form.Field>
       <pre>Value: {value}</pre>
     </Form.Root>
+  );
+};
+
+export const DisabledFieldset = () => {
+  const [disabled, setDisabled] = React.useState(true);
+
+  return (
+    <form onSubmit={(event) => event.preventDefault()}>
+      <label>
+        <input
+          type="checkbox"
+          checked={disabled}
+          onChange={(event) => setDisabled(event.currentTarget.checked)}
+        />{' '}
+        Disable fieldset
+      </label>
+
+      <fieldset disabled={disabled} style={{ display: 'grid', gap: 20, marginBlock: 20 }}>
+        <legend>
+          <Label.Root>
+            <Checkbox.Root className={checkboxStyles.root}>
+              <Checkbox.Indicator className={checkboxStyles.indicator} />
+            </Checkbox.Root>{' '}
+            In legend (never disabled)
+          </Label.Root>
+        </legend>
+
+        <Label.Root>
+          <Checkbox.Root className={checkboxStyles.root}>
+            <Checkbox.Indicator className={checkboxStyles.indicator} />
+          </Checkbox.Root>{' '}
+          Checkbox
+        </Label.Root>
+
+        <Label.Root>
+          <Switch.Root className={switchStyles.root}>
+            <Switch.Thumb className={switchStyles.thumb} />
+          </Switch.Root>{' '}
+          Switch
+        </Label.Root>
+
+        <RadioGroup.Root className={radioGroupStyles.root} aria-label="Radio group">
+          {['One', 'Two'].map((value) => (
+            <Label.Root key={value}>
+              <RadioGroup.Item className={radioGroupStyles.item} value={value}>
+                <RadioGroup.Indicator className={radioGroupStyles.indicator} />
+              </RadioGroup.Item>{' '}
+              {value}
+            </Label.Root>
+          ))}
+        </RadioGroup.Root>
+
+        <Select.Root defaultValue="one">
+          <Select.Trigger className={selectStyles.trigger} aria-label="Select">
+            <Select.Value />
+            <Select.Icon />
+          </Select.Trigger>
+          <Select.Portal>
+            <Select.Content className={selectStyles.content}>
+              <Select.Viewport className={selectStyles.viewport}>
+                <Select.Item className={selectStyles.item} value="one">
+                  <Select.ItemText>One</Select.ItemText>
+                </Select.Item>
+                <Select.Item className={selectStyles.item} value="two">
+                  <Select.ItemText>Two</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>
+
+        <Slider.Root className={sliderStyles.root} defaultValue={[50]}>
+          <Slider.Track className={sliderStyles.track}>
+            <Slider.Range className={sliderStyles.range} />
+          </Slider.Track>
+          <Slider.Thumb className={sliderStyles.thumb} aria-label="Slider" />
+        </Slider.Root>
+
+        <OneTimePasswordField.Root aria-label="One-time password">
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.HiddenInput name="code" />
+        </OneTimePasswordField.Root>
+      </fieldset>
+
+      <button type="submit">Submit</button>
+    </form>
   );
 };
 
