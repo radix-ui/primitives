@@ -124,6 +124,25 @@ test.describe('given a non-modal popover that does not loop focus and ends with 
   });
 });
 
+test.describe('given a non-modal popover with a radio group whose trigger is first on the page', () => {
+  test('shift-tabbing past the trigger does not reach the unchecked radios', async ({ page }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-radio-group');
+    await page
+      .getByText('before', { exact: true })
+      .evaluate((element: HTMLButtonElement) => (element.disabled = true));
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByText('first', { exact: true })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByText('open', { exact: true })).toBeFocused();
+
+    // Leaves the page, then comes back in from the end of it
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Shift+Tab');
+
+    await expect(page.getByText('after', { exact: true })).toBeFocused();
+  });
+});
+
 test.describe('given a non-modal popover with a button between radios in one group', () => {
   test.beforeEach(async ({ page }) => {
     await visitStory(page, 'popover--non-modal-tab-order-split-radio-group');
@@ -315,6 +334,24 @@ test.describe('given a non-modal popover whose trigger is last in a modal dialog
     await expect(page.getByText('first', { exact: true })).toHaveCount(0);
   });
 
+  test('tabbing out of the last item stays in the dialog when an inert cross-origin frame follows', async ({
+    page,
+  }) => {
+    await page.getByText('open', { exact: true }).evaluate((element) => {
+      const frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', '');
+      frame.setAttribute('inert', '');
+      frame.srcdoc = '<button>inside frame</button>';
+      element.parentElement!.append(frame);
+    });
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('last', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByText('close dialog', { exact: true })).toBeFocused();
+  });
+
   test('shift-tabbing past the trigger stays in the dialog when it is the first control', async ({
     page,
   }) => {
@@ -460,6 +497,21 @@ test.describe('given a non-modal popover followed by a composite widget or frame
     await expect(
       page.frameLocator('iframe[title="frame"]').getByText('inside frame'),
     ).toBeFocused();
+  });
+
+  test('tabbing out of the last item skips an inert frame', async ({ page }) => {
+    await visitStory(page, 'popover--non-modal-tab-order-before-iframe');
+    await page
+      .locator('iframe[title="frame"]')
+      .evaluate((element) => element.setAttribute('inert', ''));
+    await page.getByText('open', { exact: true }).click();
+    await expect(page.getByText('first', { exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByText('last', { exact: true })).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByText('after', { exact: true })).toBeFocused();
   });
 
   test('tabbing out of the last item focuses the first control in a cross-origin frame', async ({

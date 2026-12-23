@@ -148,7 +148,9 @@ const Popover: React.FC<PopoverProps> = (props: ScopedProps<PopoverProps>) => {
               (guard): guard is HTMLSpanElement => guard !== null,
             );
             restoreContentTabOrderRef.current = removeFromTabOrder([
-              ...getTabbableCandidates(content),
+              // The browser moves on to the unchecked radios in a group when the
+              // checked one is taken out of the tab order
+              ...getTabbableCandidates(content, { includeUncheckedRadios: true }),
               ...guards,
             ]);
           }
@@ -588,7 +590,9 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
             if (last !== event.target || isFrame(last)) {
               return;
             }
-            const next = getCandidatesAfter(focusProxy, content, tabBoundary).find(isVisible);
+            const next = getCandidatesAfter(focusProxy, content, tabBoundary).find(
+              (candidate) => isVisible(candidate) && !candidate.closest('[inert]'),
+            );
             if (next && isFrame(next) && !next.contentDocument) {
               focusProxy.focus();
               onContentTabOrderRemove();
@@ -954,7 +958,15 @@ function isInTabOrder(guard: HTMLElement) {
  */
 function getTabbableCandidates(
   container: Element | ShadowRoot,
-  { position, skippedElements = [] }: { position?: Element; skippedElements?: Element[] } = {},
+  {
+    position,
+    skippedElements = [],
+    includeUncheckedRadios = false,
+  }: {
+    position?: Element;
+    skippedElements?: Element[];
+    includeUncheckedRadios?: boolean;
+  } = {},
 ) {
   const candidates: HTMLElement[] = [];
   function addCandidatesInside(parent: Element | ShadowRoot) {
@@ -962,7 +974,8 @@ function getTabbableCandidates(
       // A native radio group is a single tab stop: its checked radio, or any of
       // them when none is checked. The others still report a `tabIndex` of 0.
       const isTabStop =
-        isTabbableCandidate(element) && (!isRadioInput(element) || isRadioGroupTabStop(element));
+        isTabbableCandidate(element) &&
+        (includeUncheckedRadios || !isRadioInput(element) || isRadioGroupTabStop(element));
       if (isTabStop || element === position) {
         candidates.push(element as HTMLElement);
       }
@@ -1058,19 +1071,23 @@ function focusCandidates(candidates: HTMLElement[], direction: 'forward' | 'back
       return false;
     }
 
-    // Tabbing to a frame moves focus to the controls inside of it. Those are
-    // out of reach in a cross-origin frame, so the frame itself is focused.
-    const frameBody = isFrame(candidate) ? candidate.contentDocument?.body : null;
-    if (frameBody && focusCandidates(getTabbableCandidates(frameBody), direction)) {
-      return true;
-    }
-
     // Visible candidates can still refuse focus (eg. when they are inert), and
     // others hand it over to another element (eg. a roving focus group), so
     // check that focus moved rather than where it ended up
     const previouslyFocusedElement = getActiveElementInRoot(candidate);
     candidate.focus();
-    return getActiveElementInRoot(candidate) !== previouslyFocusedElement;
+    if (getActiveElementInRoot(candidate) === previouslyFocusedElement) {
+      return false;
+    }
+
+    // Tabbing to a frame moves focus to the controls inside of it. Those are
+    // out of reach in a cross-origin frame, so the frame itself stays focused.
+    // They can be focused even if the frame is inert, so it has to go first.
+    const frameBody = isFrame(candidate) ? candidate.contentDocument?.body : null;
+    if (frameBody) {
+      focusCandidates(getTabbableCandidates(frameBody), direction);
+    }
+    return true;
   });
 }
 
