@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { wrapArray } from '@radix-ui/utils/array';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getRootActiveElement } from '@radix-ui/utils/dom';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -414,21 +414,6 @@ function getFocusIntent(event: React.KeyboardEvent, orientation?: Orientation, d
     return undefined;
   }
   return MAP_KEY_TO_FOCUS_INTENT[key];
-}
-
-function isDocumentOrShadowRoot(node: Node): node is Document | ShadowRoot {
-  return (
-    node.nodeType === Node.DOCUMENT_NODE ||
-    (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE && 'activeElement' in node)
-  );
-}
-
-function getRootActiveElement(element: HTMLElement): Element | null {
-  const root = element.getRootNode();
-  if (isDocumentOrShadowRoot(root)) {
-    return root.activeElement;
-  }
-  return element.ownerDocument.activeElement;
 }
 
 function focusFirst(

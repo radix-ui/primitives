@@ -3,7 +3,7 @@ import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { Primitive } from '@radix-ui/react-primitive';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { arrayRemove } from '@radix-ui/utils/array';
-import { getTabbableCandidates, getTabbableEdges } from '@radix-ui/utils/dom';
+import { getRootActiveElement, getTabbableCandidates, getTabbableEdges } from '@radix-ui/utils/dom';
 
 const AUTOFOCUS_ON_MOUNT = 'focusScope.autoFocusOnMount';
 const AUTOFOCUS_ON_UNMOUNT = 'focusScope.autoFocusOnUnmount';
@@ -227,7 +227,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
           return;
         }
 
-        const focusedElement = getActiveElement(container);
+        const focusedElement = getRootActiveElement(container);
         if (focusedElement !== container.ownerDocument.body) {
           return;
         }
@@ -285,7 +285,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
         // the parent auto-focused, which may have moved it into them
         const focusedElementBeforeMount = parentMount
           ? parentMount.focusedElementBeforeMount
-          : getActiveElement(container ?? document);
+          : (getRootActiveElement(container ?? document) as HTMLElement | null);
         if (container) {
           unmount = mountFocusScope(container, focusedElementBeforeMount, Boolean(parentMount));
         }
@@ -302,7 +302,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
         isMountingWithParent: boolean,
       ) {
         focusScopesStack.add(focusScope);
-        const focusedElement = getActiveElement(container);
+        const focusedElement = getRootActiveElement(container) as HTMLElement | null;
         const hasFocusedCandidate = container.contains(focusedElementBeforeMount);
         const previouslyFocusedElement = container.contains(focusedElement)
           ? focusedElementBeforeMount
@@ -315,7 +315,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
           if (!mountEvent.defaultPrevented) {
             focusFirst(removeLinks(getTabbableCandidates(container)), { select: true });
             if (
-              getActiveElement(container) === focusedElement &&
+              getRootActiveElement(container) === focusedElement &&
               !container.contains(focusedElement)
             ) {
               focus(container);
@@ -328,7 +328,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
         const ownerDocument = container.ownerDocument;
         const rootNode = getRootNode(container);
         let stopWaitingForFocus: (() => void) | undefined;
-        if (isMountingWithParent && !isTargetInScope(getActiveElement(container))) {
+        if (isMountingWithParent && !isTargetInScope(getRootActiveElement(container))) {
           focusScopesStack.remove(focusScope);
           focusScope.pause();
 
@@ -417,7 +417,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
 
         const isTabKey = event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey;
         const container = event.currentTarget as HTMLElement;
-        const focusedElement = getActiveElement(container);
+        const focusedElement = getRootActiveElement(container);
 
         if (isTabKey && focusedElement) {
           const [first, last] = getTabbableEdges(container);
@@ -548,10 +548,10 @@ function focusFirst(candidates: HTMLElement[], { select = false } = {}) {
   if (!firstCandidate) {
     return;
   }
-  const previouslyFocusedElement = getActiveElement(firstCandidate);
+  const previouslyFocusedElement = getRootActiveElement(firstCandidate);
   for (const candidate of candidates) {
     focus(candidate, { select });
-    if (getActiveElement(candidate) !== previouslyFocusedElement) {
+    if (getRootActiveElement(candidate) !== previouslyFocusedElement) {
       return;
     }
   }
@@ -568,20 +568,6 @@ function getRootNode(node: Node): Document | ShadowRoot {
   return node.ownerDocument ?? document;
 }
 
-/**
- * Returns the focused element as seen from the tree the node is rendered in.
- * Inside a shadow root, `document.activeElement` is the shadow host rather than
- * the focused element, so we read it from the shadow root instead, and only
- * fall back to the document when focus is outside of that shadow root.
- */
-function getActiveElement(node: Node) {
-  // Prefer the node's own document over the global one: they can differ for nodes in
-  // another realm, and the global may no longer exist when this runs from the unmount timer.
-  const ownerDocument = node.ownerDocument ?? document;
-  const activeElement = getRootNode(node).activeElement ?? ownerDocument.activeElement;
-  return activeElement as HTMLElement | null;
-}
-
 function isSelectableInput(element: HTMLElement): element is HTMLInputElement {
   return element.tagName === 'INPUT' && typeof (element as HTMLInputElement).select === 'function';
 }
@@ -589,7 +575,7 @@ function isSelectableInput(element: HTMLElement): element is HTMLInputElement {
 function focus(element?: HTMLElement | null, { select = false, preventScroll = true } = {}) {
   // only focus if that element is focusable
   if (element && element.focus) {
-    const previouslyFocusedElement = getActiveElement(element);
+    const previouslyFocusedElement = getRootActiveElement(element);
     // Avoid scrolling during automatic focus changes, but let Tab reveal its target.
     element.focus({ preventScroll });
     // only select if its not the same element, it supports selection and we need to select

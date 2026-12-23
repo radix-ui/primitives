@@ -4,6 +4,7 @@ import { concatAriaDescribedby } from '@radix-ui/utils/aria';
 import {
   composeEventHandlers,
   findVisible,
+  getRootActiveElement,
   isFrame,
   isHidden,
   isTabbableCandidate,
@@ -540,7 +541,7 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
             props.onOpenAutoFocus,
             (event) => {
               const content = event.currentTarget as HTMLElement;
-              const isFocusOutside = !content.contains(getActiveElementInRoot(content));
+              const isFocusOutside = !content.contains(getRootActiveElement(content));
               if (followsTriggerTabOrder && event.defaultPrevented && isFocusOutside) {
                 onContentTabOrderRemove();
               }
@@ -570,7 +571,7 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
             const content = event.currentTarget;
             window.clearTimeout(blurTimerRef.current);
             blurTimerRef.current = window.setTimeout(() => {
-              if (!content.contains(getActiveElementInRoot(content))) {
+              if (!content.contains(getRootActiveElement(content))) {
                 onContentTabOrderRemove();
               }
             }, 0);
@@ -1032,13 +1033,6 @@ function isRadioGroupTabStop(radio: HTMLInputElement) {
 }
 
 /**
- * Returns the focused element in the document or shadow root `node` is in.
- */
-function getActiveElementInRoot(node: Node) {
-  return (node.getRootNode() as Document | ShadowRoot).activeElement;
-}
-
-/**
  * Returns the host of the shadow root `node` is in, if any.
  */
 function getShadowHost(node: Node): Element | null {
@@ -1075,9 +1069,9 @@ function focusCandidates(candidates: HTMLElement[], direction: 'forward' | 'back
     // Visible candidates can still refuse focus (eg. when they are inert), and
     // others hand it over to another element (eg. a roving focus group), so
     // check that focus moved rather than where it ended up
-    const previouslyFocusedElement = getActiveElementInRoot(candidate);
+    const previouslyFocusedElement = getRootActiveElement(candidate);
     candidate.focus();
-    if (getActiveElementInRoot(candidate) === previouslyFocusedElement) {
+    if (getRootActiveElement(candidate) === previouslyFocusedElement) {
       return false;
     }
 
