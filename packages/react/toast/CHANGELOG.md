@@ -1,5 +1,44 @@
 # @radix-ui/react-toast
 
+## 1.3.6
+
+- Updated dependencies: `@radix-ui/react-dismissable-layer@1.2.5`, `@radix-ui/react-portal@1.3.1`, `@radix-ui/utils@0.0.6`, `@radix-ui/react-presence@1.1.15`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-collection@1.2.4`, `@radix-ui/react-primitive@2.2.4`, `@radix-ui/react-visually-hidden@1.2.17`
+
+## 1.3.5
+
+- Updated dependencies: `@radix-ui/react-portal@1.3.0`, `@radix-ui/react-presence@1.1.14`
+
+## 1.3.4
+
+- Added `src` directory to published files for sourcemap support.
+- Fixed toasts not rendering in React versions without `startTransition`.
+- Fixed `Toast.Viewport` being hidden from assistive technology while a modal popover is open.
+- Updated dependencies: `@radix-ui/react-collection@1.2.3`, `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/react-context@1.3.2`, `@radix-ui/react-dismissable-layer@1.2.4`, `@radix-ui/react-portal@1.2.3`, `@radix-ui/react-presence@1.1.13`, `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-use-callback-ref@1.1.7`, `@radix-ui/react-use-controllable-state@1.3.3`, `@radix-ui/react-use-layout-effect@1.1.6`, `@radix-ui/react-visually-hidden@1.2.16`, `@radix-ui/utils@0.0.5`
+
+## 1.3.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-dismissable-layer@1.2.3`, `@radix-ui/react-use-controllable-state@1.3.2`, `@radix-ui/react-collection@1.2.2`, `@radix-ui/react-primitive@2.2.2`, `@radix-ui/react-portal@1.2.2`, `@radix-ui/react-visually-hidden@1.2.15`
+
+## 1.3.2
+
+- Updated dependencies: `@radix-ui/react-dismissable-layer@1.2.2`, `@radix-ui/react-use-controllable-state@1.3.1`, `@radix-ui/primitive@1.2.1`, `@radix-ui/react-context@1.3.1`, `@radix-ui/react-collection@1.2.1`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-portal@1.2.1`, `@radix-ui/react-presence@1.1.12`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-callback-ref@1.1.6`, `@radix-ui/react-use-layout-effect@1.1.5`, `@radix-ui/react-visually-hidden@1.2.14`
+
+## 1.3.1
+
+- Fixed a type regression where callback props that were previously declared as methods rejected handlers whose parameter is narrower than the prop's.
+- Updated dependencies: `@radix-ui/react-dismissable-layer@1.2.1`
+
+## 1.3.0
+
+- Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.
+- Fixed `Toast.Viewport` forcing a still-hydrating Suspense boundary to client-render.
+- Updated dependencies: `@radix-ui/react-collection@1.2.0`, `@radix-ui/primitive@1.2.0`, `@radix-ui/react-context@1.3.0`, `@radix-ui/react-dismissable-layer@1.2.0`, `@radix-ui/react-portal@1.2.0`, `@radix-ui/react-primitive@2.2.0`, `@radix-ui/react-use-controllable-state@1.3.0`, `@radix-ui/react-use-callback-ref@1.1.5`, `@radix-ui/react-visually-hidden@1.2.13`
+
+## 1.2.24
+
+- Fixed a bug where a paused `Toast` would not auto-close after its `duration` changed while the timer was paused.
+- Updated dependencies: `@radix-ui/react-dismissable-layer@1.1.20`, `@radix-ui/react-visually-hidden@1.2.12`, `@radix-ui/react-primitive@2.1.11`, `@radix-ui/react-presence@1.1.11`, `@radix-ui/react-portal@1.1.18`, `@radix-ui/react-collection@1.1.16`
+
 ## 1.2.23
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.

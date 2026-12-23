@@ -1,5 +1,10 @@
-import React from 'react';
-import { render, cleanup, fireEvent, screen } from '@testing-library/react';
+import * as React from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToPipeableStream } from 'react-dom/server';
+import { PassThrough } from 'node:stream';
+import { act, render, cleanup, fireEvent, screen } from '@testing-library/react';
+import { hideOthers } from '@radix-ui/utils/aria-hidden';
+import * as Dialog from '@radix-ui/react-dialog';
 import * as Toast from './toast';
 import { describe, it, afterEach, beforeEach, vi, expect, type Mock } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
@@ -105,6 +110,90 @@ describe('pause/resume with changing duration', () => {
     // advancing past the new duration should now close the toast
     vi.advanceTimersByTime(3000);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});
+
+// Regression test for https://github.com/radix-ui/primitives/issues/3355
+describe('pause state when the last toast leaves', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  function ToastList() {
+    const [toastIds, setToastIds] = React.useState<number[]>([]);
+    const nextIdRef = React.useRef(1);
+    return (
+      <Toast.Provider duration={3000}>
+        <button
+          onClick={() => {
+            const id = nextIdRef.current++;
+            setToastIds((ids) => [...ids, id]);
+          }}
+        >
+          Raise toast
+        </button>
+        {toastIds.map((id) => (
+          <Toast.Root
+            key={id}
+            onOpenChange={(open) => {
+              if (!open) {
+                setToastIds((ids) => ids.filter((toastId) => toastId !== id));
+              }
+            }}
+          >
+            <Toast.Title>Toast {id}</Toast.Title>
+            <Toast.Close>Dismiss {id}</Toast.Close>
+          </Toast.Root>
+        ))}
+        <Toast.Viewport />
+      </Toast.Provider>
+    );
+  }
+
+  it('closes the next toast after the last toast was dismissed while the pointer was over it', () => {
+    render(<ToastList />);
+
+    fireEvent.click(screen.getByText('Raise toast'));
+    act(() => void vi.advanceTimersByTime(0));
+    expect(screen.getByText('Toast 1')).toBeInTheDocument();
+
+    // hovering the toast pauses it
+    fireEvent.pointerMove(screen.getByText('Toast 1'));
+    fireEvent.click(screen.getByText('Dismiss 1'));
+    act(() => void vi.advanceTimersByTime(0));
+    expect(screen.queryByText('Toast 1')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Raise toast'));
+    act(() => void vi.advanceTimersByTime(0));
+    expect(screen.getByText('Toast 2')).toBeInTheDocument();
+
+    act(() => void vi.advanceTimersByTime(3000));
+    expect(screen.queryByText('Toast 2')).not.toBeInTheDocument();
+  });
+
+  it('closes the next toast after the last toast was dismissed while focus was inside the viewport', () => {
+    render(<ToastList />);
+
+    fireEvent.click(screen.getByText('Raise toast'));
+    act(() => void vi.advanceTimersByTime(0));
+
+    // focusing a button in the toast pauses it
+    act(() => screen.getByText('Dismiss 1').focus());
+    fireEvent.click(screen.getByText('Dismiss 1'));
+    act(() => void vi.advanceTimersByTime(0));
+    expect(screen.queryByText('Toast 1')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Raise toast'));
+    act(() => void vi.advanceTimersByTime(0));
+    expect(screen.getByText('Toast 2')).toBeInTheDocument();
+
+    act(() => void vi.advanceTimersByTime(3000));
+    expect(screen.queryByText('Toast 2')).not.toBeInTheDocument();
   });
 });
 
@@ -289,6 +378,188 @@ describe('Toast.Viewport', () => {
 
     fireEvent.click(viewport);
     expect(onClick).toHaveBeenCalled();
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4115
+  it('stays in the accessibility tree while a modal layer hides the rest of the page', () => {
+    render(
+      <Toast.Provider>
+        <main>
+          <button type="button">Outside</button>
+          <Toast.Root open duration={Infinity}>
+            <Toast.Title>Saved</Toast.Title>
+            <Toast.Action altText="Undo the save">Undo</Toast.Action>
+          </Toast.Root>
+          <Toast.Viewport />
+        </main>
+        <div data-testid="modal-content">
+          <button type="button">Inside</button>
+        </div>
+      </Toast.Provider>,
+    );
+
+    const undo = hideOthers(new Set([screen.getByTestId('modal-content')]), document.body);
+
+    expect(screen.queryByRole('button', { name: 'Outside' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Inside' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /Notifications/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+
+    undo();
+  });
+
+  it('stays in the accessibility tree while a modal dialog is open', () => {
+    render(
+      <Toast.Provider>
+        <main>
+          <Dialog.Root>
+            <Dialog.Trigger>Open dialog</Dialog.Trigger>
+            <Dialog.Portal>
+              <Dialog.Content>
+                <Dialog.Title>Dialog</Dialog.Title>
+                <Dialog.Description>Dialog description</Dialog.Description>
+                <Dialog.Close>Close dialog</Dialog.Close>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+          <Toast.Root open duration={Infinity}>
+            <Toast.Title>Saved</Toast.Title>
+            <Toast.Action altText="Undo the save">Undo</Toast.Action>
+          </Toast.Root>
+          <Toast.Viewport />
+        </main>
+      </Toast.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open dialog' }));
+
+    expect(screen.queryByRole('button', { name: 'Open dialog' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close dialog' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /Notifications/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+
+    expect(screen.getByRole('button', { name: 'Open dialog' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+  });
+
+  it('shows toasts that open after a modal layer hides the rest of the page', () => {
+    function App({ isToastOpen }: { isToastOpen: boolean }) {
+      return (
+        <Toast.Provider>
+          <main>
+            <button type="button">Outside</button>
+            <Toast.Root open={isToastOpen} duration={Infinity}>
+              <Toast.Title>Saved</Toast.Title>
+              <Toast.Action altText="Undo the save">Undo</Toast.Action>
+            </Toast.Root>
+            <Toast.Viewport />
+          </main>
+          <div data-testid="modal-content">
+            <button type="button">Inside</button>
+          </div>
+        </Toast.Provider>
+      );
+    }
+
+    const { rerender } = render(<App isToastOpen={false} />);
+    const undo = hideOthers(new Set([screen.getByTestId('modal-content')]), document.body);
+
+    rerender(<App isToastOpen />);
+
+    expect(screen.queryByRole('button', { name: 'Outside' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+
+    undo();
+  });
+
+  it('stays in the accessibility tree when it mounts after a modal layer hides the rest of the page', async () => {
+    function App({ hasViewport }: { hasViewport: boolean }) {
+      return (
+        <Toast.Provider>
+          <main>
+            <button type="button">Outside</button>
+            <Toast.Root open duration={Infinity}>
+              <Toast.Title>Saved</Toast.Title>
+              <Toast.Action altText="Undo the save">Undo</Toast.Action>
+            </Toast.Root>
+            {hasViewport && <Toast.Viewport />}
+          </main>
+          <div data-testid="modal-content">
+            <button type="button">Inside</button>
+          </div>
+        </Toast.Provider>
+      );
+    }
+
+    const { rerender } = render(<App hasViewport={false} />);
+    const undo = hideOthers(new Set([screen.getByTestId('modal-content')]), document.body);
+
+    await act(async () => rerender(<App hasViewport />));
+
+    expect(screen.queryByRole('button', { name: 'Outside' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /Notifications/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+
+    undo();
+  });
+
+  it('stays in the accessibility tree when it remounts during a modal layer', async () => {
+    function App({ viewportKey }: { viewportKey: string }) {
+      return (
+        <Toast.Provider>
+          <main>
+            <button type="button">Outside</button>
+            <Toast.Root open duration={Infinity}>
+              <Toast.Title>Saved</Toast.Title>
+              <Toast.Action altText="Undo the save">Undo</Toast.Action>
+            </Toast.Root>
+            <Toast.Viewport key={viewportKey} />
+          </main>
+          <div data-testid="modal-content">
+            <button type="button">Inside</button>
+          </div>
+        </Toast.Provider>
+      );
+    }
+
+    const { rerender } = render(<App viewportKey="first" />);
+    const undo = hideOthers(new Set([screen.getByTestId('modal-content')]), document.body);
+
+    await act(async () => rerender(<App viewportKey="second" />));
+
+    expect(screen.queryByRole('button', { name: 'Outside' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /Notifications/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+
+    undo();
+  });
+
+  it('lets the rest of the page be hidden again when it unmounts during a modal layer', async () => {
+    function App({ hasViewport }: { hasViewport: boolean }) {
+      return (
+        <Toast.Provider>
+          <main>{hasViewport ? <Toast.Viewport /> : <button type="button">Late</button>}</main>
+          <div data-testid="modal-content">
+            <button type="button">Inside</button>
+          </div>
+        </Toast.Provider>
+      );
+    }
+
+    const { rerender } = render(<App hasViewport />);
+    const undo = hideOthers(new Set([screen.getByTestId('modal-content')]), document.body);
+    expect(screen.getByRole('region', { name: /Notifications/ })).toBeInTheDocument();
+
+    await act(async () => rerender(<App hasViewport={false} />));
+
+    expect(screen.queryByRole('button', { name: 'Late' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Inside' })).toBeInTheDocument();
+
+    undo();
+
+    expect(screen.getByRole('button', { name: 'Late' })).toBeInTheDocument();
   });
 });
 
@@ -567,5 +838,106 @@ describe('Toast.Close', () => {
 
     fireEvent.click(close);
     expect(onClick).toHaveBeenCalled();
+  });
+});
+
+// Regression test for https://github.com/radix-ui/primitives/issues/3301
+describe('hydration alongside a pending Suspense boundary', () => {
+  function createSuspendedTree() {
+    function Deferred(): React.ReactElement {
+      throw new Promise(() => {});
+    }
+
+    return (
+      <div id="root">
+        <Toast.Provider>
+          <React.Suspense fallback={<span id="fallback">loading</span>}>
+            <Deferred />
+          </React.Suspense>
+          <Toast.Root open duration={Infinity}>
+            <Toast.Title>Hydrated toast</Toast.Title>
+          </Toast.Root>
+          <Toast.Viewport />
+        </Toast.Provider>
+      </div>
+    );
+  }
+
+  function renderShell(element: React.ReactElement) {
+    return new Promise<string>((resolve, reject) => {
+      let html = '';
+      let settled = false;
+      const pass = new PassThrough();
+      const finish = (value: string) => {
+        if (settled) return;
+        settled = true;
+        resolve(value);
+      };
+      pass.on('data', (chunk) => {
+        html += chunk.toString();
+        if (html.includes('<!--/$-->')) {
+          finish(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ''));
+        }
+      });
+      const { pipe, abort } = renderToPipeableStream(element, {
+        onShellReady() {
+          pipe(pass);
+        },
+        onShellError: reject,
+        onError() {},
+      });
+      setTimeout(() => {
+        abort();
+        finish(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ''));
+      }, 500);
+    });
+  }
+
+  afterEach(() => {
+    cleanup();
+    document.body.innerHTML = '';
+  });
+
+  it('keeps the suspended sibling hydrated when the viewport mounts', async () => {
+    const ui = createSuspendedTree();
+    const html = await renderShell(ui);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    container.innerHTML = html;
+
+    const errors: string[] = [];
+    const originalConsoleError = console.error;
+    console.error = (...args: unknown[]) => {
+      errors.push(args.map((arg) => (arg instanceof Error ? arg.message : String(arg))).join(' '));
+    };
+    const readyState = Object.getOwnPropertyDescriptor(Document.prototype, 'readyState');
+    Object.defineProperty(document, 'readyState', {
+      configurable: true,
+      get: () => 'loading',
+    });
+
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      root = hydrateRoot(container, ui, {
+        onRecoverableError(error) {
+          errors.push(error instanceof Error ? error.message : String(error));
+        },
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      const hydrationError = errors.find((message) =>
+        message.includes('received an update before it finished hydrating'),
+      );
+      expect(hydrationError).toBeUndefined();
+      expect(container.querySelector('#fallback')).not.toBeNull();
+      expect(container.textContent).toContain('Hydrated toast');
+    } finally {
+      console.error = originalConsoleError;
+      if (readyState) {
+        Object.defineProperty(document, 'readyState', readyState);
+      }
+      root?.unmount();
+    }
   });
 });

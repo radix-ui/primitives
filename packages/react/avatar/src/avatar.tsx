@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { IS_DEVELOPMENT } from '@radix-ui/primitive/is-development';
+import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
+import { warning } from '@radix-ui/utils/warning';
 import { createContextScope } from '@radix-ui/react-context';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
@@ -13,7 +14,7 @@ import type { Scope } from '@radix-ui/react-context';
 
 const AVATAR_NAME = 'Avatar';
 
-type ScopedProps<P> = P & { __scopeAvatar?: Scope };
+type ScopedProps<P> = P & { __scopeAvatar?: Scope | undefined };
 const [createAvatarContext, createAvatarScope] = createContextScope(AVATAR_NAME);
 
 const ImageLoadingStatus = {
@@ -75,7 +76,9 @@ const IMAGE_NAME = 'AvatarImage';
 type AvatarImageElement = React.ComponentRef<typeof Primitive.img>;
 type PrimitiveImageProps = React.ComponentPropsWithoutRef<typeof Primitive.img>;
 interface AvatarImageProps extends PrimitiveImageProps {
-  onLoadingStatusChange?: (status: ImageLoadingStatus) => void;
+  onLoadingStatusChange?:
+    | { bivarianceHack(status: ImageLoadingStatus): void }['bivarianceHack']
+    | undefined;
 }
 
 const AvatarImage = /* @__PURE__ */ React.forwardRef<AvatarImageElement, AvatarImageProps>(
@@ -119,7 +122,7 @@ const FALLBACK_NAME = 'AvatarFallback';
 
 type AvatarFallbackElement = React.ComponentRef<typeof Primitive.span>;
 interface AvatarFallbackProps extends PrimitiveSpanProps {
-  delayMs?: number;
+  delayMs?: number | undefined;
 }
 
 const AvatarFallback = /* @__PURE__ */ React.forwardRef<AvatarFallbackElement, AvatarFallbackProps>(
@@ -208,11 +211,12 @@ function useImageCount() {
     const [imageCount] = state;
     const hasWarnedRef = React.useRef(false);
     React.useEffect(() => {
-      if (imageCount > 1 && !hasWarnedRef.current) {
+      warning(
+        imageCount <= 1 || hasWarnedRef.current,
+        'Avatar: Only one `Avatar.Image` component should be rendered per `Avatar.Root`, but multiple were detected. This will lead to unexpected behavior.',
+      );
+      if (imageCount > 1) {
         hasWarnedRef.current = true;
-        console.warn(
-          'Avatar: Only one `Avatar.Image` component should be rendered per `Avatar.Root`, but multiple were detected. This will lead to unexpected behavior.',
-        );
       }
     }, [imageCount]);
   }

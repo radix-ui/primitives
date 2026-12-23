@@ -1,5 +1,31 @@
 # @radix-ui/react-announce
 
+## 0.3.4
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.4`
+
+## 0.3.3
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-use-layout-effect@1.1.6`
+
+## 0.3.2
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.2`
+
+## 0.3.1
+
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-layout-effect@1.1.5`
+
+## 0.3.0
+
+- Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.
+- Updated dependencies: `@radix-ui/react-primitive@2.2.0`
+
+## 0.2.16
+
+- Updated dependencies: `@radix-ui/react-primitive@2.1.11`
+
 ## 0.2.15
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.

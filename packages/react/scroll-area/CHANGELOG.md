@@ -1,5 +1,53 @@
 # @radix-ui/react-scroll-area
 
+## 1.4.5
+
+- Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-presence@1.1.15`, `@radix-ui/react-slot@1.5.4`, `@radix-ui/react-primitive@2.2.4`
+
+## 1.4.4
+
+- Updated dependencies: `@radix-ui/react-presence@1.1.14`
+
+## 1.4.3
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/react-context@1.3.2`, `@radix-ui/react-direction@1.2.2`, `@radix-ui/react-presence@1.1.13`, `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-slot@1.5.3`, `@radix-ui/react-use-callback-ref@1.1.7`, `@radix-ui/react-use-layout-effect@1.1.6`, `@radix-ui/utils@0.0.5`
+
+## 1.4.2
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-slot@1.5.2`, `@radix-ui/react-primitive@2.2.2`
+
+## 1.4.1
+
+- Added explicit `presentation` role to `ScrollArea.Content` to prevent browsers from inferring `table` based on its display style.
+- Updated dependencies: `@radix-ui/env-check@0.0.2`, `@radix-ui/primitive@1.2.1`, `@radix-ui/react-context@1.3.1`, `@radix-ui/number@1.1.4`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-direction@1.2.1`, `@radix-ui/react-presence@1.1.12`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-slot@1.5.1`, `@radix-ui/react-use-callback-ref@1.1.6`, `@radix-ui/react-use-layout-effect@1.1.5`
+
+## 1.4.0
+
+- Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.
+- Fixed a bug resulting from incorrect tree-shaking in SWC-minified code.
+- Updated dependencies: `@radix-ui/primitive@1.2.0`, `@radix-ui/react-context@1.3.0`, `@radix-ui/react-direction@1.2.0`, `@radix-ui/react-primitive@2.2.0`, `@radix-ui/react-slot@1.5.0`, `@radix-ui/react-use-callback-ref@1.1.5`
+
+## 1.3.0
+
+- Added a `ScrollArea.Content` part so consumers can own the wrapper element implicitly rendered by `ScrollArea.Viewport`. Pass `disableImplicitContentElement` to the viewport and render `ScrollArea.Content` as its child.
+
+  ```tsx
+  <ScrollArea.Root>
+    <ScrollArea.Viewport disableImplicitContentElement>
+      <ScrollArea.Content>{children}</ScrollArea.Content>
+    </ScrollArea.Viewport>
+    <ScrollArea.Scrollbar>
+      <ScrollArea.Thumb />
+    </ScrollArea.Scrollbar>
+  </ScrollArea.Root>
+  ```
+
+  In the next major release, the viewport will no longer render this element implicitly. We recommend migrating to this API now for a smoother upgrade.
+
+- Fixed a bug where `asChild` on `ScrollArea.Viewport` merged props onto the implicit content element instead of the consumer's element.
+- Updated dependencies: `@radix-ui/react-slot@1.4.0`, `@radix-ui/react-direction@1.1.5`, `@radix-ui/react-primitive@2.1.11`, `@radix-ui/react-presence@1.1.11`
+
 ## 1.2.18
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.

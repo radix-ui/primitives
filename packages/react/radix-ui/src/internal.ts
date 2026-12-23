@@ -21,7 +21,7 @@ export { useEscapeKeydown } from '@radix-ui/react-use-escape-keydown';
 export { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
 export { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 export { useSize } from '@radix-ui/react-use-size';
-export { composeEventHandlers } from '@radix-ui/primitive';
+export { composeEventHandlers } from '@radix-ui/utils/dom';
 
 const Primitive = BasePrimitive as typeof BasePrimitive & {
   Root: typeof BasePrimitive;

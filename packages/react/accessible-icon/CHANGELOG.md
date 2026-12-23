@@ -1,5 +1,35 @@
 # @radix-ui/react-accessible-icon
 
+## 1.2.5
+
+- Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-visually-hidden@1.2.17`
+
+## 1.2.4
+
+- Fixed `AccessibleIcon` throwing when its child is a lazy reference, such as an icon rendered by an async Server Component.
+
+## 1.2.3
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-visually-hidden@1.2.16`
+
+## 1.2.2
+
+- Updated dependencies: `@radix-ui/react-visually-hidden@1.2.15`
+
+## 1.2.1
+
+- Updated dependencies: `@radix-ui/react-visually-hidden@1.2.14`
+
+## 1.2.0
+
+- Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.
+- Updated dependencies: `@radix-ui/react-visually-hidden@1.2.13`
+
+## 1.1.16
+
+- Updated dependencies: `@radix-ui/react-visually-hidden@1.2.12`
+
 ## 1.1.15
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.

@@ -1,7 +1,7 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/primitive';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { Primitive } from '@radix-ui/react-primitive';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 
 /* -------------------------------------------------------------------------------------------------
  * Toggle
@@ -15,17 +15,17 @@ interface ToggleProps extends PrimitiveButtonProps {
   /**
    * The controlled state of the toggle.
    */
-  pressed?: boolean;
+  pressed?: boolean | undefined;
   /**
    * The state of the toggle when initially rendered. Use `defaultPressed`
    * if you do not need to control the state of the toggle.
    * @defaultValue false
    */
-  defaultPressed?: boolean;
+  defaultPressed?: boolean | undefined;
   /**
    * The callback that fires when the state of the toggle changes.
    */
-  onPressedChange?(pressed: boolean): void;
+  onPressedChange?: { bivarianceHack(pressed: boolean): void }['bivarianceHack'] | undefined;
 }
 
 const Toggle = /* @__PURE__ */ React.forwardRef<ToggleElement, ToggleProps>(

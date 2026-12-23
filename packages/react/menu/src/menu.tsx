@@ -1,5 +1,7 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { wrapArray } from '@radix-ui/utils/array';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { whenMouse } from '@radix-ui/utils/react';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -15,14 +17,18 @@ import {
 import { useId } from '@radix-ui/react-id';
 import * as PopperPrimitive from '@radix-ui/react-popper';
 import { createPopperScope } from '@radix-ui/react-popper';
-import { Portal as PortalPrimitive } from '@radix-ui/react-portal';
+import {
+  Portal as PortalPrimitive,
+  unstable_PortalRegistryProvider as PortalRegistryProvider,
+  unstable_usePortalRegistry as usePortalRegistry,
+} from '@radix-ui/react-portal';
 import { Presence } from '@radix-ui/react-presence';
 import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitive';
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
 import { createRovingFocusGroupScope } from '@radix-ui/react-roving-focus';
 import { createSlot } from '@radix-ui/react-slot';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
-import { hideOthers } from 'aria-hidden';
+import { hideOthers } from '@radix-ui/utils/aria-hidden';
 import { RemoveScroll } from 'react-remove-scroll';
 
 import type { Scope } from '@radix-ui/react-context';
@@ -59,7 +65,7 @@ const [Collection, useCollection, createCollectionScope] = createCollection<
   ItemData
 >(MENU_NAME);
 
-type ScopedProps<P> = P & { __scopeMenu?: Scope };
+type ScopedProps<P> = P & { __scopeMenu?: Scope | undefined };
 const [createMenuContext, createMenuScope] = createContextScope(MENU_NAME, [
   createCollectionScope,
   createPopperScope,
@@ -87,11 +93,11 @@ type MenuRootContextValue = {
 const [MenuRootProvider, useMenuRootContext] = createMenuContext<MenuRootContextValue>(MENU_NAME);
 
 interface MenuProps {
-  children?: React.ReactNode;
-  open?: boolean;
-  onOpenChange?(open: boolean): void;
-  dir?: Direction;
-  modal?: boolean;
+  children?: React.ReactNode | undefined;
+  open?: boolean | undefined;
+  onOpenChange?: { bivarianceHack(open: boolean): void }['bivarianceHack'] | undefined;
+  dir?: Direction | undefined;
+  modal?: boolean | undefined;
 }
 
 const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
@@ -177,23 +183,23 @@ const MenuAnchor = /* @__PURE__ */ React.forwardRef<MenuAnchorElement, MenuAncho
 
 const PORTAL_NAME = 'MenuPortal';
 
-type PortalContextValue = { forceMount?: true };
+type PortalContextValue = { forceMount?: true | undefined };
 const [PortalProvider, usePortalContext] = createMenuContext<PortalContextValue>(PORTAL_NAME, {
   forceMount: undefined,
 });
 
 type PortalProps = React.ComponentPropsWithoutRef<typeof PortalPrimitive>;
 interface MenuPortalProps {
-  children?: React.ReactNode;
+  children?: React.ReactNode | undefined;
   /**
    * Specify a container element to portal the content into.
    */
-  container?: PortalProps['container'];
+  container?: PortalProps['container'] | undefined;
   /**
    * Used to force mounting when more control is needed. Useful when
    * controlling animation with React animation libraries.
    */
-  forceMount?: true;
+  forceMount?: true | undefined;
 }
 
 const MenuPortal: React.FC<MenuPortalProps> = (props: ScopedProps<MenuPortalProps>) => {
@@ -238,7 +244,7 @@ interface MenuContentProps extends MenuRootContentTypeProps {
    * Used to force mounting when more control is needed. Useful when
    * controlling animation with React animation libraries.
    */
-  forceMount?: true;
+  forceMount?: true | undefined;
 }
 
 const MenuContent = /* @__PURE__ */ React.forwardRef<MenuContentElement, MenuContentProps>(
@@ -281,33 +287,55 @@ const MenuRootContentModal = /* @__PURE__ */ React.forwardRef<
     const context = useMenuContext(CONTENT_NAME, props.__scopeMenu);
     const ref = React.useRef<MenuRootContentTypeElement>(null);
     const composedRefs = useComposedRefs(forwardedRef, ref);
+    const portalRegistry = usePortalRegistry();
 
-    // Hide everything from ARIA except the `MenuContent`
+    // Hide everything from ARIA except the `MenuContent` and layers portalled
+    // from within it
     React.useEffect(() => {
       const content = ref.current;
-      if (content) return hideOthers(content);
-    }, []);
+      if (content) {
+        const ownerDocument = content.ownerDocument;
+        const portalledElements = [...portalRegistry.elements].filter(
+          (element) => element.ownerDocument === ownerDocument,
+        );
+        const hiddenOthers = hideOthers(
+          new Set([content, ...portalledElements]),
+          ownerDocument.body,
+        );
+        const unsubscribe = portalRegistry.subscribe((element) => {
+          if (element.ownerDocument === ownerDocument) {
+            return hiddenOthers.keep(element);
+          }
+        });
+        return () => {
+          unsubscribe();
+          hiddenOthers();
+        };
+      }
+    }, [portalRegistry]);
 
     return (
-      <MenuContentImpl
-        {...props}
-        ref={composedRefs}
-        // we make sure we're not trapping once it's been closed
-        // (closed !== unmounted when animating out)
-        trapFocus={context.open}
-        // make sure to only disable pointer events when open
-        // this avoids blocking interactions while animating out
-        disableOutsidePointerEvents={context.open}
-        disableOutsideScroll
-        // When focus is trapped, a `focusout` event may still happen.
-        // We make sure we don't trigger our `onDismiss` in such case.
-        onFocusOutside={composeEventHandlers(
-          props.onFocusOutside,
-          (event) => event.preventDefault(),
-          { checkForDefaultPrevented: false },
-        )}
-        onDismiss={() => context.onOpenChange(false)}
-      />
+      <PortalRegistryProvider registry={portalRegistry}>
+        <MenuContentImpl
+          {...props}
+          ref={composedRefs}
+          // we make sure we're not trapping once it's been closed
+          // (closed !== unmounted when animating out)
+          trapFocus={context.open}
+          // make sure to only disable pointer events when open
+          // this avoids blocking interactions while animating out
+          disableOutsidePointerEvents={context.open}
+          disableOutsideScroll
+          // When focus is trapped, a `focusout` event may still happen.
+          // We make sure we don't trigger our `onDismiss` in such case.
+          onFocusOutside={composeEventHandlers(
+            props.onFocusOutside,
+            (event) => event.preventDefault(),
+            { checkForDefaultPrevented: false },
+          )}
+          onDismiss={() => context.onOpenChange(false)}
+        />
+      </PortalRegistryProvider>
     );
   },
 );
@@ -337,21 +365,21 @@ type DismissableLayerProps = React.ComponentPropsWithoutRef<typeof DismissableLa
 type RovingFocusGroupProps = React.ComponentPropsWithoutRef<typeof RovingFocusGroup.Root>;
 type PopperContentProps = React.ComponentPropsWithoutRef<typeof PopperPrimitive.Content>;
 type MenuContentImplPrivateProps = {
-  onOpenAutoFocus?: FocusScopeProps['onMountAutoFocus'];
-  onDismiss?: DismissableLayerProps['onDismiss'];
-  disableOutsidePointerEvents?: DismissableLayerProps['disableOutsidePointerEvents'];
+  onOpenAutoFocus?: FocusScopeProps['onMountAutoFocus'] | undefined;
+  onDismiss?: DismissableLayerProps['onDismiss'] | undefined;
+  disableOutsidePointerEvents?: DismissableLayerProps['disableOutsidePointerEvents'] | undefined;
 
   /**
    * Whether scrolling outside the `MenuContent` should be prevented
    * (default: `false`)
    */
-  disableOutsideScroll?: boolean;
+  disableOutsideScroll?: boolean | undefined;
 
   /**
    * Whether focus should be trapped within the `MenuContent`
    * (default: false)
    */
-  trapFocus?: FocusScopeProps['trapped'];
+  trapFocus?: FocusScopeProps['trapped'] | undefined;
 };
 interface MenuContentImplProps
   extends MenuContentImplPrivateProps, Omit<PopperContentProps, 'dir' | 'onPlaced'> {
@@ -359,19 +387,19 @@ interface MenuContentImplProps
    * Event handler called when auto-focusing on close.
    * Can be prevented.
    */
-  onCloseAutoFocus?: FocusScopeProps['onUnmountAutoFocus'];
+  onCloseAutoFocus?: FocusScopeProps['onUnmountAutoFocus'] | undefined;
 
   /**
    * Whether keyboard navigation should loop around
    * @defaultValue false
    */
-  loop?: RovingFocusGroupProps['loop'];
+  loop?: RovingFocusGroupProps['loop'] | undefined;
 
-  onEntryFocus?: RovingFocusGroupProps['onEntryFocus'];
-  onEscapeKeyDown?: DismissableLayerProps['onEscapeKeyDown'];
-  onPointerDownOutside?: DismissableLayerProps['onPointerDownOutside'];
-  onFocusOutside?: DismissableLayerProps['onFocusOutside'];
-  onInteractOutside?: DismissableLayerProps['onInteractOutside'];
+  onEntryFocus?: RovingFocusGroupProps['onEntryFocus'] | undefined;
+  onEscapeKeyDown?: DismissableLayerProps['onEscapeKeyDown'] | undefined;
+  onPointerDownOutside?: DismissableLayerProps['onPointerDownOutside'] | undefined;
+  onFocusOutside?: DismissableLayerProps['onFocusOutside'] | undefined;
+  onInteractOutside?: DismissableLayerProps['onInteractOutside'] | undefined;
 }
 
 const Slot = createSlot('MenuContent.ScrollLock');
@@ -454,11 +482,12 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
       const newItem = items.find((item) => item.textValue === nextMatch)?.ref.current;
 
       // Reset `searchRef` 1 second after it was last updated
-      (function updateSearch(value: string) {
+      function updateSearch(value: string) {
         searchRef.current = value;
         window.clearTimeout(timerRef.current);
         if (value !== '') timerRef.current = window.setTimeout(() => updateSearch(''), 1000);
-      })(search);
+      }
+      updateSearch(search);
 
       if (newItem) {
         /**
@@ -473,12 +502,74 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
       return () => window.clearTimeout(timerRef.current);
     }, []);
 
+    const handleOpenAutoFocus = useCallbackRef(
+      composeEventHandlers(onOpenAutoFocus, (event) => {
+        // when opening, explicitly focus the content area only and leave
+        // `onEntryFocus` in  control of focusing first item
+        event.preventDefault();
+        contentRef.current?.focus({ preventScroll: true });
+      }),
+    );
+
+    // Reopening while the content is still mounted (eg. during an exit
+    // animation, or with `forceMount`) does not remount it, so the mount
+    // autofocus above never runs again and the previous opening's state
+    // survives. Treat it as a fresh opening: reset that state and run the
+    // open autofocus again. See:
+    // https://github.com/radix-ui/primitives/issues/4371
+    const wasOpenRef = React.useRef(context.open);
+    React.useEffect(() => {
+      const wasOpen = wasOpenRef.current;
+      wasOpenRef.current = context.open;
+      if (!context.open || wasOpen) {
+        return;
+      }
+      setCurrentItemId(null);
+      window.clearTimeout(timerRef.current);
+      searchRef.current = '';
+      pointerGraceIntentRef.current = null;
+      // Wait a tick so the reset above has rendered before entry focus
+      // reads the current tab stop, otherwise it would focus the item
+      // highlighted by the previous opening.
+      const timeoutId = window.setTimeout(() => {
+        if (!wasOpenRef.current) {
+          return;
+        }
+        // Dispatch on the content like `FocusScope` does on mount, so the
+        // event carries the content as its target. `FocusScope` only
+        // listens when it auto-focused on mount, so fall back to calling
+        // the handler directly when nothing handled the event.
+        const content = contentRef.current;
+        const event = new CustomEvent('focusScope.autoFocusOnMount', {
+          bubbles: false,
+          cancelable: true,
+        });
+        if (!content) {
+          handleOpenAutoFocus(event);
+          return;
+        }
+        content.dispatchEvent(event);
+        // The handler always prevents default, whether the consumer did or
+        // we did, so an unprevented event means nothing handled it.
+        if (!event.defaultPrevented) {
+          handleOpenAutoFocus(event);
+        }
+      }, 0);
+      return () => window.clearTimeout(timeoutId);
+    }, [context.open, handleOpenAutoFocus]);
+
     // Make sure the whole tree has focus guards as our `MenuContent` may be
     // the last element in the DOM (because of the `Portal`)
     useFocusGuards();
 
     const isPointerMovingToSubmenu = React.useCallback((event: React.PointerEvent) => {
-      const isMovingTowards = pointerDirRef.current === pointerGraceIntentRef.current?.side;
+      // A pointerleave can be the first event after a coalesced move, so use its coordinates
+      // instead of relying on the direction recorded by the last pointermove.
+      let pointerDir = pointerDirRef.current;
+      if (event.type === 'pointerleave' && event.clientX !== lastPointerXRef.current) {
+        pointerDir = event.clientX > lastPointerXRef.current ? 'right' : 'left';
+      }
+      const isMovingTowards = pointerDir === pointerGraceIntentRef.current?.side;
       return isMovingTowards && isPointerInGraceArea(event, pointerGraceIntentRef.current?.area);
     }, []);
 
@@ -486,19 +577,20 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
       <MenuContentProvider
         scope={__scopeMenu}
         searchRef={searchRef}
+        // ignore pointer movement once closed, the content stays mounted while animating out
         onItemEnter={React.useCallback(
           (event) => {
-            if (isPointerMovingToSubmenu(event)) event.preventDefault();
+            if (!context.open || isPointerMovingToSubmenu(event)) event.preventDefault();
           },
-          [isPointerMovingToSubmenu],
+          [context.open, isPointerMovingToSubmenu],
         )}
         onItemLeave={React.useCallback(
           (event) => {
-            if (isPointerMovingToSubmenu(event)) return;
+            if (!context.open || isPointerMovingToSubmenu(event)) return;
             contentRef.current?.focus();
             setCurrentItemId(null);
           },
-          [isPointerMovingToSubmenu],
+          [context.open, isPointerMovingToSubmenu],
         )}
         onTriggerLeave={React.useCallback(
           (event) => {
@@ -517,12 +609,7 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
               asChild
               trapped={trapFocus}
               branches={branchNodes}
-              onMountAutoFocus={composeEventHandlers(onOpenAutoFocus, (event) => {
-                // when opening, explicitly focus the content area only and leave
-                // `onEntryFocus` in  control of focusing first item
-                event.preventDefault();
-                contentRef.current?.focus({ preventScroll: true });
-              })}
+              onMountAutoFocus={handleOpenAutoFocus}
               onUnmountAutoFocus={onCloseAutoFocus}
             >
               <DismissableLayer
@@ -532,7 +619,15 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
                 onPointerDownOutside={onPointerDownOutside}
                 onFocusOutside={onFocusOutside}
                 onInteractOutside={onInteractOutside}
-                onDismiss={onDismiss}
+                onDismiss={() => {
+                  // The content stays mounted while animating out. A
+                  // pointerdown that reopens the menu in that window is
+                  // outside this layer, and dismissing for it would close
+                  // the menu that just reopened.
+                  if (context.open) {
+                    onDismiss?.();
+                  }
+                }}
               >
                 <RovingFocusGroup.Root
                   asChild
@@ -653,7 +748,7 @@ const ITEM_SELECT = 'menu.itemSelect';
 
 type MenuItemElement = MenuItemImplElement;
 interface MenuItemProps extends Omit<MenuItemImplProps, 'onSelect'> {
-  onSelect?: (event: Event) => void;
+  onSelect?: { bivarianceHack(event: Event): void }['bivarianceHack'] | undefined;
 }
 
 const MenuItem = /* @__PURE__ */ React.forwardRef<MenuItemElement, MenuItemProps>(
@@ -732,8 +827,8 @@ const MenuItem = /* @__PURE__ */ React.forwardRef<MenuItemElement, MenuItemProps
 
 type MenuItemImplElement = React.ComponentRef<typeof Primitive.div>;
 interface MenuItemImplProps extends PrimitiveDivProps {
-  disabled?: boolean;
-  textValue?: string;
+  disabled?: boolean | undefined;
+  textValue?: string | undefined;
 }
 
 const MenuItemImpl = /* @__PURE__ */ React.forwardRef<MenuItemImplElement, MenuItemImplProps>(
@@ -815,9 +910,9 @@ type MenuCheckboxItemElement = MenuItemElement;
 type CheckedState = boolean | 'indeterminate';
 
 interface MenuCheckboxItemProps extends MenuItemProps {
-  checked?: CheckedState;
+  checked?: CheckedState | undefined;
   // `onCheckedChange` can never be called with `"indeterminate"` from the inside
-  onCheckedChange?: (checked: boolean) => void;
+  onCheckedChange?: { bivarianceHack(checked: boolean): void }['bivarianceHack'] | undefined;
 }
 
 const MenuCheckboxItem = /* @__PURE__ */ React.forwardRef<
@@ -859,8 +954,8 @@ const [RadioGroupProvider, useRadioGroupContext] = createMenuContext<MenuRadioGr
 
 type MenuRadioGroupElement = React.ComponentRef<typeof MenuGroup>;
 interface MenuRadioGroupProps extends MenuGroupProps {
-  value?: string;
-  onValueChange?: (value: string) => void;
+  value?: string | undefined;
+  onValueChange?: { bivarianceHack(value: string): void }['bivarianceHack'] | undefined;
 }
 
 const MenuRadioGroup = /* @__PURE__ */ React.forwardRef<MenuRadioGroupElement, MenuRadioGroupProps>(
@@ -930,7 +1025,7 @@ interface MenuItemIndicatorProps extends PrimitiveSpanProps {
    * Used to force mounting when more control is needed. Useful when
    * controlling animation with React animation libraries.
    */
-  forceMount?: true;
+  forceMount?: true | undefined;
 }
 
 const MenuItemIndicator = /* @__PURE__ */ React.forwardRef<
@@ -1012,9 +1107,9 @@ type MenuSubContextValue = {
 const [MenuSubProvider, useMenuSubContext] = createMenuContext<MenuSubContextValue>(SUB_NAME);
 
 interface MenuSubProps {
-  children?: React.ReactNode;
-  open?: boolean;
-  onOpenChange?(open: boolean): void;
+  children?: React.ReactNode | undefined;
+  open?: boolean | undefined;
+  onOpenChange?: { bivarianceHack(open: boolean): void }['bivarianceHack'] | undefined;
 }
 
 const MenuSub: React.FC<MenuSubProps> = (props: ScopedProps<MenuSubProps>) => {
@@ -1081,9 +1176,8 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
     React.useEffect(() => clearOpenTimer, [clearOpenTimer]);
 
     React.useEffect(() => {
-      const pointerGraceTimer = pointerGraceTimerRef.current;
       return () => {
-        window.clearTimeout(pointerGraceTimer);
+        window.clearTimeout(pointerGraceTimerRef.current);
         onPointerGraceIntentChange(null);
       };
     }, [pointerGraceTimerRef, onPointerGraceIntentChange]);
@@ -1214,13 +1308,13 @@ interface MenuSubContentProps extends Omit<
    * Used to force mounting when more control is needed. Useful when
    * controlling animation with React animation libraries.
    */
-  forceMount?: true;
+  forceMount?: true | undefined;
 
   /**
    * Controls the direction the subcontent appears from its anchor menu item
    * Default: start
    */
-  align?: AlignSubContent;
+  align?: AlignSubContent | undefined;
 }
 
 const MenuSubContent = /* @__PURE__ */ React.forwardRef<MenuSubContentElement, MenuSubContentProps>(
@@ -1309,14 +1403,6 @@ function focusFirst(candidates: HTMLElement[]) {
 }
 
 /**
- * Wraps an array around itself at a given start index
- * Example: `wrapArray(['a', 'b', 'c', 'd'], 2) === ['c', 'd', 'a', 'b']`
- */
-function wrapArray<T>(array: T[], startIndex: number) {
-  return array.map<T>((_, index) => array[(startIndex + index) % array.length]!);
-}
-
-/**
  * This is the "meat" of the typeahead matching logic. It takes in all the values,
  * the search and the current match, and returns the next match (or `undefined`).
  *
@@ -1376,10 +1462,6 @@ function isPointerInGraceArea(event: React.PointerEvent, area?: Polygon) {
   if (!area) return false;
   const cursorPos = { x: event.clientX, y: event.clientY };
   return isPointInPolygon(cursorPos, area);
-}
-
-function whenMouse<E>(handler: React.PointerEventHandler<E>): React.PointerEventHandler<E> {
-  return (event) => (event.pointerType === 'mouse' ? handler(event) : undefined);
 }
 
 export {

@@ -1,8 +1,9 @@
 import * as React from 'react';
 import * as VisuallyHiddenPrimitive from '@radix-ui/react-visually-hidden';
+import { useUnwrappedLazy } from '@radix-ui/utils/react';
 
 interface AccessibleIconProps {
-  children?: React.ReactNode;
+  children?: React.ReactNode | undefined;
   /**
    * The accessible label for the icon. This label will be visually hidden but announced to screen
    * reader users, similar to `alt` text for `img` tags.
@@ -11,7 +12,7 @@ interface AccessibleIconProps {
 }
 
 const AccessibleIcon: React.FC<AccessibleIconProps> = ({ children, label }) => {
-  const child = React.Children.only(children);
+  const child = React.Children.only(useUnwrappedLazy(children));
   return (
     <>
       {React.cloneElement(child as React.ReactElement<React.SVGAttributes<SVGElement>>, {

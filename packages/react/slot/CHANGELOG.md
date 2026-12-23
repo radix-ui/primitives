@@ -1,5 +1,32 @@
 # @radix-ui/react-slot
 
+## 1.5.4
+
+- Updated dependencies: `@radix-ui/utils@0.0.6`
+
+## 1.5.3
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/utils@0.0.5`
+
+## 1.5.2
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`
+
+## 1.5.1
+
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.6`
+
+## 1.5.0
+
+- Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.
+- Fixed `Slot` throwing when an `asChild` child is a lazy reference whose resolved value is itself a lazy reference.
+
+## 1.4.0
+
+- Added support for multiple `aria-describedby` attributes.
+- Fixed compatibility issues with React Server Components.
+
 ## 1.3.2, 1.3.3
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.

@@ -1,5 +1,36 @@
 # @radix-ui/react-form
 
+## 0.3.5
+
+- Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-primitive@2.2.4`, `@radix-ui/react-label@2.1.21`
+
+## 0.3.4
+
+- Updated dependencies: `@radix-ui/react-id@1.1.7`
+
+## 0.3.3
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/react-context@1.3.2`, `@radix-ui/react-id@1.1.6`, `@radix-ui/react-label@2.1.20`, `@radix-ui/react-primitive@2.2.3`, `@radix-ui/utils@0.0.5`
+
+## 0.3.2
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-primitive@2.2.2`, `@radix-ui/react-label@2.1.19`
+
+## 0.3.1
+
+- Updated dependencies: `@radix-ui/primitive@1.2.1`, `@radix-ui/react-context@1.3.1`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-id@1.1.5`, `@radix-ui/react-label@2.1.18`, `@radix-ui/react-primitive@2.2.1`
+
+## 0.3.0
+
+- Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.
+- Updated dependencies: `@radix-ui/primitive@1.2.0`, `@radix-ui/react-context@1.3.0`, `@radix-ui/react-primitive@2.2.0`, `@radix-ui/react-label@2.1.17`
+
+## 0.2.0
+
+- Added support for multiple `aria-describedby` attributes.
+- Updated dependencies: `@radix-ui/react-primitive@2.1.11`, `@radix-ui/react-label@2.1.16`
+
 ## 0.1.16
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.

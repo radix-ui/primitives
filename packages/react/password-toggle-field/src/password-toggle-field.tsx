@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { flushSync } from 'react-dom';
-import { IS_DEVELOPMENT } from '@radix-ui/primitive/is-development';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
+import { warning } from '@radix-ui/utils/warning';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { Primitive, type PrimitivePropsWithRef } from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -47,21 +48,23 @@ const [PasswordToggleFieldProvider, usePasswordToggleFieldContext] =
  * PasswordToggleField
  * -----------------------------------------------------------------------------------------------*/
 
-type ScopedProps<P> = P & { __scopePasswordToggleField?: Scope };
+type ScopedProps<P> = P & { __scopePasswordToggleField?: Scope | undefined };
 
 interface PasswordToggleFieldProps {
-  id?: string;
-  visible?: boolean;
-  defaultVisible?: boolean;
-  onVisibilityChange?: (visible: boolean) => void;
-  children?: React.ReactNode;
+  id?: string | undefined;
+  visible?: boolean | undefined;
+  defaultVisible?: boolean | undefined;
+  onVisibilityChange?: { bivarianceHack(visible: boolean): void }['bivarianceHack'] | undefined;
+  children?: React.ReactNode | undefined;
 }
 
-const INITIAL_FOCUS_STATE: InternalFocusState = {
-  clickTriggered: false,
-  selectionStart: null,
-  selectionEnd: null,
-};
+function createInitialFocusState(): InternalFocusState {
+  return {
+    clickTriggered: false,
+    selectionStart: null,
+    selectionEnd: null,
+  };
+}
 
 const PasswordToggleField: React.FC<PasswordToggleFieldProps> = ({
   __scopePasswordToggleField,
@@ -95,11 +98,10 @@ const PasswordToggleField: React.FC<PasswordToggleFieldProps> = ({
   if (IS_DEVELOPMENT) {
     // oxlint-disable-next-line react-hooks/rules-of-hooks
     React.useEffect(() => {
-      if (shouldWarn) {
-        console.warn(
-          'PasswordToggleField: The misspelled `onVisiblityChange` prop has been removed. Please use `onVisibilityChange` instead.',
-        );
-      }
+      warning(
+        !shouldWarn,
+        'PasswordToggleField: The misspelled `onVisiblityChange` prop has been removed. Please use `onVisibilityChange` instead.',
+      );
     }, [shouldWarn]);
   }
 
@@ -111,7 +113,7 @@ const PasswordToggleField: React.FC<PasswordToggleFieldProps> = ({
   });
 
   const inputRef = React.useRef<HTMLInputElement | null>(null);
-  const focusState = React.useRef<InternalFocusState>(INITIAL_FOCUS_STATE);
+  const focusState = React.useRef<InternalFocusState>(createInitialFocusState());
 
   return (
     <PasswordToggleFieldProvider
@@ -137,14 +139,14 @@ const PASSWORD_TOGGLE_FIELD_INPUT_NAME = PASSWORD_TOGGLE_FIELD_NAME + 'Input';
 type PrimitiveInputProps = PrimitivePropsWithRef<'input'>;
 
 interface PasswordToggleFieldOwnProps {
-  autoComplete?: AutoComplete;
+  autoComplete?: AutoComplete | undefined;
 }
 
 interface PasswordToggleFieldInputProps
   extends
     PasswordToggleFieldOwnProps,
     Omit<PrimitiveInputProps, keyof PasswordToggleFieldOwnProps | 'type'> {
-  autoComplete?: AutoComplete;
+  autoComplete?: AutoComplete | undefined;
 }
 
 const PasswordToggleFieldInput = /* @__PURE__ */ React.forwardRef<
@@ -336,7 +338,6 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
         aria-hidden={ariaHidden}
         aria-label={ariaLabel}
         ref={ref}
-        id={inputId}
         {...props}
         onPointerDown={composeEventHandlers(onPointerDown, () => {
           focusState.current.clickTriggered = true;
@@ -346,7 +347,7 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
           // reset the ref on cancellation, regardless of whether the user has
           // called preventDefault on the event
           onPointerCancel?.(event);
-          focusState.current = INITIAL_FOCUS_STATE;
+          focusState.current = createInitialFocusState();
         }}
         // do not use `composeEventHandlers` here because we always want to
         // reset the ref after click, regardless of whether the user has
@@ -354,7 +355,7 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
         onClick={(event) => {
           onClick?.(event);
           if (event.defaultPrevented) {
-            focusState.current = INITIAL_FOCUS_STATE;
+            focusState.current = createInitialFocusState();
             return;
           }
 
@@ -370,7 +371,7 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
                 // wait a tick so that focus has settled, then restore select position
                 requestAnimationFrame(() => {
                   // make sure the input still has focus (developer may have
-                  // programatically moved focus elsewhere)
+                  // programmatically moved focus elsewhere)
                   if (input.ownerDocument.activeElement === input) {
                     input.selectionStart = selectionStart;
                     input.selectionEnd = selectionEnd;
@@ -379,7 +380,7 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
               }
             }
           }
-          focusState.current = INITIAL_FOCUS_STATE;
+          focusState.current = createInitialFocusState();
         }}
         onPointerUp={(event) => {
           onPointerUp?.(event);
@@ -387,7 +388,7 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
           // intercepted, in which case we still want to reset our internal
           // state
           setTimeout(() => {
-            focusState.current = INITIAL_FOCUS_STATE;
+            focusState.current = createInitialFocusState();
           }, 50);
         }}
         type="button"

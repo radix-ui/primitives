@@ -9,13 +9,13 @@
   },
   "scripts": {
     "lint": "oxlint --max-warnings 0 .",
-    "typecheck": "tsc --noEmit"
+    "types:check:pkg": "tsc --noEmit"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
     "@testing-library/react": "^16.3.2",
-    "@types/react": "^19.2.17",
-    "react": "^19.2.8",
+    "@types/react": "^19.3.0",
+    "react": "^19.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.7"
   },

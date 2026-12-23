@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
@@ -23,7 +23,7 @@ type Direction = (typeof Direction)[keyof typeof Direction];
 
 const DROPDOWN_MENU_NAME = 'DropdownMenu';
 
-type ScopedProps<P> = P & { __scopeDropdownMenu?: Scope };
+type ScopedProps<P> = P & { __scopeDropdownMenu?: Scope | undefined };
 const [createDropdownMenuContext, createDropdownMenuScope] = createContextScope(
   DROPDOWN_MENU_NAME,
   [createMenuScope],
@@ -44,12 +44,12 @@ const [DropdownMenuProvider, useDropdownMenuContext] =
   createDropdownMenuContext<DropdownMenuContextValue>(DROPDOWN_MENU_NAME);
 
 interface DropdownMenuProps {
-  children?: React.ReactNode;
-  dir?: Direction;
-  open?: boolean;
-  defaultOpen?: boolean;
-  onOpenChange?(open: boolean): void;
-  modal?: boolean;
+  children?: React.ReactNode | undefined;
+  dir?: Direction | undefined;
+  open?: boolean | undefined;
+  defaultOpen?: boolean | undefined;
+  onOpenChange?: { bivarianceHack(open: boolean): void }['bivarianceHack'] | undefined;
+  modal?: boolean | undefined;
 }
 
 const DropdownMenu: React.FC<DropdownMenuProps> = (props: ScopedProps<DropdownMenuProps>) => {
@@ -182,6 +182,16 @@ const DropdownMenuContent = /* @__PURE__ */ React.forwardRef<
     const menuScope = useMenuScope(__scopeDropdownMenu);
     const hasInteractedOutsideRef = React.useRef(false);
 
+    // Reopening while the content is still mounted (eg. during an exit
+    // animation) does not run `onCloseAutoFocus`, which is what resets
+    // this. Reset it on open so closing the reopened menu still returns
+    // focus to the trigger.
+    React.useEffect(() => {
+      if (context.open) {
+        hasInteractedOutsideRef.current = false;
+      }
+    }, [context.open]);
+
     return (
       <MenuPrimitive.Content
         id={context.contentId}
@@ -199,7 +209,26 @@ const DropdownMenuContent = /* @__PURE__ */ React.forwardRef<
           const originalEvent = event.detail.originalEvent as PointerEvent;
           const ctrlLeftClick = originalEvent.button === 0 && originalEvent.ctrlKey === true;
           const isRightClick = originalEvent.button === 2 || ctrlLeftClick;
-          if (!context.modal || isRightClick) hasInteractedOutsideRef.current = true;
+
+          // A press on the trigger toggles the menu in its own handler,
+          // which runs before this outside interaction is reported. When
+          // the content is still mounted during an exit animation, that
+          // press reopens the menu, and dismissing for it would close the
+          // menu that just reopened. The trigger already handled the
+          // press, so do not dismiss or count it as interacting outside.
+          const isTriggerPress =
+            originalEvent.type === 'pointerdown' &&
+            originalEvent.button === 0 &&
+            originalEvent.ctrlKey === false &&
+            context.triggerRef.current?.contains(event.target as Node);
+          if (isTriggerPress) {
+            event.preventDefault();
+            return;
+          }
+
+          if (!context.modal || isRightClick) {
+            hasInteractedOutsideRef.current = true;
+          }
         })}
         style={{
           ...props.style,
@@ -395,10 +424,10 @@ const DropdownMenuArrow = /* @__PURE__ */ React.forwardRef<
  * -----------------------------------------------------------------------------------------------*/
 
 interface DropdownMenuSubProps {
-  children?: React.ReactNode;
-  open?: boolean;
-  defaultOpen?: boolean;
-  onOpenChange?(open: boolean): void;
+  children?: React.ReactNode | undefined;
+  open?: boolean | undefined;
+  defaultOpen?: boolean | undefined;
+  onOpenChange?: { bivarianceHack(open: boolean): void }['bivarianceHack'] | undefined;
 }
 
 const DropdownMenuSub: React.FC<DropdownMenuSubProps> = (

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
@@ -24,7 +24,18 @@ const DismissableLayerContext = React.createContext({
   //
   // See https://github.com/radix-ui/primitives/issues/3346
   dismissableSurfaces: new Set<DismissableLayerBranchElement>(),
+
+  // The nearest ancestor layer of each layer in the React tree, used to keep
+  // nested layers above their ancestors when they register first (eg. when
+  // both mount in the same commit, since effects run from the inside out).
+  //
+  // See https://github.com/radix-ui/primitives/issues/4382
+  parentLayerRefs: new WeakMap<DismissableLayerElement, ParentLayerRef>(),
 });
+
+type ParentLayerRef = React.RefObject<DismissableLayerElement | null>;
+
+const ParentLayerContext = React.createContext<ParentLayerRef | null>(null);
 
 type DismissableLayerElement = React.ComponentRef<typeof Primitive.div>;
 type PrimitiveDivProps = React.ComponentPropsWithoutRef<typeof Primitive.div>;
@@ -34,38 +45,42 @@ interface DismissableLayerProps extends PrimitiveDivProps {
    * the `DismissableLayer`. Users will need to click twice on outside elements to
    * interact with them: once to close the `DismissableLayer`, and again to trigger the element.
    */
-  disableOutsidePointerEvents?: boolean;
+  disableOutsidePointerEvents?: boolean | undefined;
   /**
    * When `true`, a `'pointerdown'` event outside of the layered element will
    * wait for the interaction's click event before dispatching, allowing
    * third-party code to stop propagation of later events and cancel dismissal.
    */
-  deferPointerDownOutside?: boolean;
+  deferPointerDownOutside?: boolean | undefined;
   /**
    * Event handler called when the escape key is down.
    * Can be prevented.
    */
-  onEscapeKeyDown?: (event: KeyboardEvent) => void;
+  onEscapeKeyDown?: { bivarianceHack(event: KeyboardEvent): void }['bivarianceHack'] | undefined;
   /**
    * Event handler called when the a `pointerdown` event happens outside of the `DismissableLayer`.
    * Can be prevented.
    */
-  onPointerDownOutside?: (event: PointerDownOutsideEvent) => void;
+  onPointerDownOutside?:
+    | { bivarianceHack(event: PointerDownOutsideEvent): void }['bivarianceHack']
+    | undefined;
   /**
    * Event handler called when the focus moves outside of the `DismissableLayer`.
    * Can be prevented.
    */
-  onFocusOutside?: (event: FocusOutsideEvent) => void;
+  onFocusOutside?: { bivarianceHack(event: FocusOutsideEvent): void }['bivarianceHack'] | undefined;
   /**
    * Event handler called when an interaction happens outside the `DismissableLayer`.
    * Specifically, when a `pointerdown` event happens outside or focus moves outside of it.
    * Can be prevented.
    */
-  onInteractOutside?: (event: PointerDownOutsideEvent | FocusOutsideEvent) => void;
+  onInteractOutside?:
+    | { bivarianceHack(event: PointerDownOutsideEvent | FocusOutsideEvent): void }['bivarianceHack']
+    | undefined;
   /**
    * Handler called when the `DismissableLayer` should be dismissed
    */
-  onDismiss?: () => void;
+  onDismiss?: (() => void) | undefined;
 }
 
 const DismissableLayer = /* @__PURE__ */ React.forwardRef<
@@ -85,20 +100,26 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
       ...layerProps
     } = props;
     const context = React.useContext(DismissableLayerContext);
+    const parentLayerRef = React.useContext(ParentLayerContext);
     const [node, setNode] = React.useState<DismissableLayerElement | null>(null);
+    const nodeRef = React.useRef<DismissableLayerElement>(null);
     const ownerDocument = node?.ownerDocument ?? globalThis?.document;
     const [, force] = React.useState({});
-    const composedRefs = useComposedRefs(forwardedRef, setNode);
+    const composedRefs = useComposedRefs(forwardedRef, setNode, nodeRef);
     const layers = Array.from(context.layers);
-    const [highestLayerWithOutsidePointerEventsDisabled] = [
-      ...context.layersWithOutsidePointerEventsDisabled,
-    ].slice(-1);
-    const highestLayerWithOutsidePointerEventsDisabledIndex =
-      highestLayerWithOutsidePointerEventsDisabled
-        ? layers.indexOf(highestLayerWithOutsidePointerEventsDisabled)
-        : -1;
+    const highestLayerWithOutsidePointerEventsDisabledIndex = Math.max(
+      -1,
+      ...Array.from(context.layersWithOutsidePointerEventsDisabled, (layer) =>
+        layers.indexOf(layer),
+      ),
+    );
     const index = node ? layers.indexOf(node) : -1;
-    const isBodyPointerEventsDisabled = context.layersWithOutsidePointerEventsDisabled.size > 0;
+    // Apply the override before the effect disables `body` pointer-events so
+    // the layer is never painted while inheriting `none`
+    //
+    // See https://github.com/radix-ui/primitives/issues/4093
+    const isBodyPointerEventsDisabled =
+      context.layersWithOutsidePointerEventsDisabled.size > 0 || disableOutsidePointerEvents;
     const isPointerEventsEnabled = index >= highestLayerWithOutsidePointerEventsDisabledIndex;
     const isDeferredPointerDownOutsideRef = React.useRef(false);
 
@@ -129,6 +150,20 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
       },
     );
 
+    // Focus moving into an ancestor layer while this layer mounts comes from
+    // the ancestor's own mount auto-focus when both open in the same commit,
+    // rather than from the user leaving this layer
+    //
+    // See https://github.com/radix-ui/primitives/issues/4383
+    const isMountingRef = React.useRef(true);
+    React.useEffect(() => {
+      isMountingRef.current = true;
+      const timerId = window.setTimeout(() => {
+        isMountingRef.current = false;
+      }, 0);
+      return () => window.clearTimeout(timerId);
+    }, []);
+
     const focusOutside = useFocusOutside((event) => {
       if (deferPointerDownOutside && isDeferredPointerDownOutsideRef.current) {
         return;
@@ -137,12 +172,16 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
       const target = event.target as HTMLElement;
       const isFocusInBranch = [...context.branches].some((branch) => branch.contains(target));
       if (isFocusInBranch) return;
+      if (
+        isMountingRef.current &&
+        isInsideAncestorLayer(context.parentLayerRefs, parentLayerRef, target)
+      ) {
+        return;
+      }
       onFocusOutside?.(event);
       onInteractOutside?.(event);
       if (!event.defaultPrevented) onDismiss?.();
     }, ownerDocument);
-
-    const isHighestLayer = node ? index === layers.length - 1 : false;
 
     // Stabilize via `useCallbackRef` rather than `useEffectEvent`: React's
     // native `useEffectEvent` returns a stale closure inside `forwardRef`
@@ -158,6 +197,26 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
         return;
       }
 
+      // An Escape pressed while an IME composition is open cancels the composition or the
+      // conversion, so it belongs to the input method, not to the layer. On macOS it arrives
+      // with the real key: Chromium sends `key: "Escape"` with `isComposing: true` and
+      // `keyCode: 229`, and Safari sends it after `compositionend` with `isComposing: false`
+      // and `keyCode: 229`, so the key alone does not tell them apart.
+      if (event.isComposing || event.keyCode === 229) {
+        return;
+      }
+
+      // Decide "highest" from the live layer set at event time, not from the
+      // index captured at render. The top layer's last render can predate its
+      // own registration, leaving the render-time index stale (-1), so an
+      // Escape in that window would otherwise be ignored entirely.
+      // See https://github.com/radix-ui/primitives/issues/4253
+      const activeLayers = Array.from(context.layers);
+      const isHighestLayer = node != null && activeLayers[activeLayers.length - 1] === node;
+      if (!isHighestLayer) {
+        return;
+      }
+
       onEscapeKeyDown?.(event);
       if (!event.defaultPrevented && onDismiss) {
         event.preventDefault();
@@ -165,14 +224,19 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
       }
     });
 
+    // Attach the listener whenever the layer is mounted and let the handler
+    // decide at event time whether this layer is on top. Gating the
+    // attachment on the render-time index misses the case where the layer
+    // registered after its last render.
+    // See https://github.com/radix-ui/primitives/issues/4253
     React.useEffect(() => {
-      if (!isHighestLayer) {
+      if (!node) {
         return;
       }
 
       ownerDocument.addEventListener('keydown', handleKeyDown, { capture: true });
       return () => ownerDocument.removeEventListener('keydown', handleKeyDown, { capture: true });
-    }, [ownerDocument, isHighestLayer, handleKeyDown]);
+    }, [ownerDocument, node, handleKeyDown]);
 
     React.useEffect(() => {
       if (!node) return;
@@ -183,7 +247,7 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
         }
         context.layersWithOutsidePointerEventsDisabled.add(node);
       }
-      context.layers.add(node);
+      addLayer(context, node, parentLayerRef);
       dispatchUpdate();
       return () => {
         // We must remove this layer from the disabled set whenever
@@ -199,7 +263,7 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
           }
         }
       };
-    }, [node, ownerDocument, disableOutsidePointerEvents, context]);
+    }, [node, ownerDocument, disableOutsidePointerEvents, context, parentLayerRef]);
 
     /**
      * We purposefully prevent combining this effect with the `disableOutsidePointerEvents` effect
@@ -212,6 +276,7 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
         if (!node) return;
         context.layers.delete(node);
         context.layersWithOutsidePointerEventsDisabled.delete(node);
+        context.parentLayerRefs.delete(node);
         dispatchUpdate();
       };
     }, [node, context]);
@@ -223,27 +288,91 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
     }, []);
 
     return (
-      <Primitive.div
-        {...layerProps}
-        ref={composedRefs}
-        style={{
-          pointerEvents: isBodyPointerEventsDisabled
-            ? isPointerEventsEnabled
-              ? 'auto'
-              : 'none'
-            : undefined,
-          ...props.style,
-        }}
-        onFocusCapture={composeEventHandlers(props.onFocusCapture, focusOutside.onFocusCapture)}
-        onBlurCapture={composeEventHandlers(props.onBlurCapture, focusOutside.onBlurCapture)}
-        onPointerDownCapture={composeEventHandlers(
-          props.onPointerDownCapture,
-          pointerDownOutside.onPointerDownCapture,
-        )}
-      />
+      <ParentLayerContext.Provider value={nodeRef}>
+        <Primitive.div
+          {...layerProps}
+          ref={composedRefs}
+          style={{
+            pointerEvents: isBodyPointerEventsDisabled
+              ? isPointerEventsEnabled
+                ? 'auto'
+                : 'none'
+              : undefined,
+            ...props.style,
+          }}
+          onFocusCapture={composeEventHandlers(props.onFocusCapture, focusOutside.onFocusCapture)}
+          onBlurCapture={composeEventHandlers(props.onBlurCapture, focusOutside.onBlurCapture)}
+          onPointerDownCapture={composeEventHandlers(
+            props.onPointerDownCapture,
+            pointerDownOutside.onPointerDownCapture,
+          )}
+        />
+      </ParentLayerContext.Provider>
     );
   },
 );
+
+/**
+ * Adds `layer` to the stack in creation order, except that it is placed below
+ * any already registered layers nested inside it so it never sits above them.
+ */
+function addLayer(
+  context: React.ContextType<typeof DismissableLayerContext>,
+  layer: DismissableLayerElement,
+  parentLayerRef: ParentLayerRef | null,
+) {
+  if (parentLayerRef) {
+    context.parentLayerRefs.set(layer, parentLayerRef);
+  }
+  if (context.layers.has(layer)) {
+    return;
+  }
+
+  const layers = [...context.layers];
+  const firstNestedLayerIndex = layers.findIndex((otherLayer) =>
+    isNestedLayer(context.parentLayerRefs, otherLayer, layer),
+  );
+  if (firstNestedLayerIndex === -1) {
+    context.layers.add(layer);
+    return;
+  }
+
+  layers.splice(firstNestedLayerIndex, 0, layer);
+  context.layers.clear();
+  for (const orderedLayer of layers) {
+    context.layers.add(orderedLayer);
+  }
+}
+
+function isInsideAncestorLayer(
+  parentLayerRefs: WeakMap<DismissableLayerElement, ParentLayerRef>,
+  parentLayerRef: ParentLayerRef | null,
+  target: Node,
+) {
+  let ancestorLayer = parentLayerRef?.current;
+  while (ancestorLayer) {
+    if (ancestorLayer.contains(target)) {
+      return true;
+    }
+    ancestorLayer = parentLayerRefs.get(ancestorLayer)?.current;
+  }
+  return false;
+}
+
+function isNestedLayer(
+  parentLayerRefs: WeakMap<DismissableLayerElement, ParentLayerRef>,
+  layer: DismissableLayerElement,
+  ancestorLayer: DismissableLayerElement,
+) {
+  let parentLayer = parentLayerRefs.get(layer)?.current;
+  while (parentLayer) {
+    if (parentLayer === ancestorLayer) {
+      return true;
+    }
+    parentLayer = parentLayerRefs.get(parentLayer)?.current;
+  }
+  return false;
+}
 
 /* -------------------------------------------------------------------------------------------------
  * DismissableLayerBranch
@@ -275,6 +404,8 @@ const DismissableLayerBranch = /* @__PURE__ */ React.forwardRef<
 
 /* -----------------------------------------------------------------------------------------------*/
 
+const NOOP_CLICK_LISTENER_FOR_IOS_SAFARI_TAPS = () => {};
+
 /**
  * Registers a node as a "dismiss surface" for the enclosing DismissableLayer
  */
@@ -287,8 +418,10 @@ function useDismissableLayerSurface(): React.RefCallback<DismissableLayerBranchE
       return;
     }
     context.dismissableSurfaces.add(node);
+    node.addEventListener('click', NOOP_CLICK_LISTENER_FOR_IOS_SAFARI_TAPS);
     return () => {
       context.dismissableSurfaces.delete(node);
+      node.removeEventListener('click', NOOP_CLICK_LISTENER_FOR_IOS_SAFARI_TAPS);
     };
   }, [node, context.dismissableSurfaces]);
 
@@ -312,7 +445,9 @@ function usePointerDownOutside(
     deferPointerDownOutside: boolean;
     isDeferredPointerDownOutsideRef: React.RefObject<boolean>;
     dismissableSurfaces: Set<DismissableLayerBranchElement>;
-    shouldHandlePointerDownOutside?: (target: EventTarget | null) => boolean;
+    shouldHandlePointerDownOutside?:
+      | { bivarianceHack(target: EventTarget | null): boolean }['bivarianceHack']
+      | undefined;
   },
 ) {
   const {
@@ -326,9 +461,11 @@ function usePointerDownOutside(
   const isPointerInsideReactTreeRef = React.useRef(false);
   const isPointerDownOutsideRef = React.useRef(false);
   const interceptedOutsideInteractionEventsRef = React.useRef<Map<string, boolean>>(new Map());
-  const handleClickRef = React.useRef(() => {});
+  const handleClickRef = React.useRef((_event: Event) => {});
 
   React.useEffect(() => {
+    let isListening = true;
+    const timers = new Set<number>();
     function resetOutsideInteraction() {
       isPointerDownOutsideRef.current = false;
       isDeferredPointerDownOutsideRef.current = false;
@@ -354,11 +491,13 @@ function usePointerDownOutside(
       }
 
       if (event.type === 'click') {
-        window.setTimeout(() => {
+        const timerId = window.setTimeout(() => {
+          timers.delete(timerId);
           if (isPointerDownOutsideRef.current) {
-            handleClickRef.current();
+            handleClickRef.current(event);
           }
         }, 0);
+        timers.add(timerId);
       }
     }
 
@@ -427,7 +566,21 @@ function usePointerDownOutside(
           handleAndDispatchPointerDownOutsideEvent();
         } else {
           ownerDocument.removeEventListener('click', handleClickRef.current);
-          handleClickRef.current = handleAndDispatchPointerDownOutsideEvent;
+          handleClickRef.current = (event: Event) => {
+            if (event.isTrusted) {
+              handleAndDispatchPointerDownOutsideEvent();
+              return;
+            }
+
+            // Programmatic clicks can fire during a React commit, where
+            // flushSync is not allowed.
+            // See https://github.com/radix-ui/primitives/issues/4121
+            queueMicrotask(() => {
+              if (isListening && isPointerDownOutsideRef.current) {
+                handleAndDispatchPointerDownOutsideEvent();
+              }
+            });
+          };
           ownerDocument.addEventListener('click', handleClickRef.current, { once: true });
         }
       } else {
@@ -467,10 +620,16 @@ function usePointerDownOutside(
      * });
      */
     const timerId = window.setTimeout(() => {
+      timers.delete(timerId);
       ownerDocument.addEventListener('pointerdown', handlePointerDown);
     }, 0);
+    timers.add(timerId);
     return () => {
-      window.clearTimeout(timerId);
+      isListening = false;
+      resetOutsideInteraction();
+      for (const timerId of timers) {
+        window.clearTimeout(timerId);
+      }
       ownerDocument.removeEventListener('pointerdown', handlePointerDown);
       ownerDocument.removeEventListener('click', handleClickRef.current);
       for (const eventName of outsideInteractionEvents) {
@@ -503,18 +662,66 @@ function useFocusOutside(
 ) {
   const handleFocusOutside = useCallbackRef(onFocusOutside) as EventListener;
   const isFocusInsideReactTreeRef = React.useRef(false);
+  const lastFocusedBeforeWindowBlurRef = React.useRef<Element | null>(null);
 
   React.useEffect(() => {
+    const ownerWindow = ownerDocument.defaultView;
+    let clearLastFocusedTimer: number | undefined;
+
     const handleFocus = (event: FocusEvent) => {
-      if (event.target && !isFocusInsideReactTreeRef.current) {
+      if (
+        event.target &&
+        !isFocusInsideReactTreeRef.current &&
+        event.target !== lastFocusedBeforeWindowBlurRef.current
+      ) {
         const eventDetail = { originalEvent: event };
         handleAndDispatchCustomEvent(FOCUS_OUTSIDE, handleFocusOutside, eventDetail, {
           discrete: false,
         });
       }
     };
+
     ownerDocument.addEventListener('focusin', handleFocus);
-    return () => ownerDocument.removeEventListener('focusin', handleFocus);
+
+    if (!ownerWindow) {
+      return () => {
+        ownerDocument.removeEventListener('focusin', handleFocus);
+        lastFocusedBeforeWindowBlurRef.current = null;
+      };
+    }
+
+    const handleWindowBlur = () => {
+      if (clearLastFocusedTimer !== undefined) {
+        ownerWindow.clearTimeout(clearLastFocusedTimer);
+        clearLastFocusedTimer = undefined;
+      }
+      lastFocusedBeforeWindowBlurRef.current = ownerDocument.activeElement;
+    };
+
+    const handleWindowFocus = () => {
+      if (clearLastFocusedTimer !== undefined) {
+        ownerWindow.clearTimeout(clearLastFocusedTimer);
+      }
+      // Clear after the current task so focusin fired during tab/window focus
+      // restoration still matches, while subsequent in-page focus changes work normally.
+      clearLastFocusedTimer = ownerWindow.setTimeout(() => {
+        lastFocusedBeforeWindowBlurRef.current = null;
+        clearLastFocusedTimer = undefined;
+      }, 0);
+    };
+
+    ownerWindow.addEventListener('blur', handleWindowBlur);
+    ownerWindow.addEventListener('focus', handleWindowFocus);
+
+    return () => {
+      ownerDocument.removeEventListener('focusin', handleFocus);
+      ownerWindow.removeEventListener('blur', handleWindowBlur);
+      ownerWindow.removeEventListener('focus', handleWindowFocus);
+      if (clearLastFocusedTimer !== undefined) {
+        ownerWindow.clearTimeout(clearLastFocusedTimer);
+      }
+      lastFocusedBeforeWindowBlurRef.current = null;
+    };
   }, [ownerDocument, handleFocusOutside]);
 
   return {

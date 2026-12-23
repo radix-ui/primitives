@@ -20,7 +20,6 @@ import { useSize } from '@radix-ui/react-use-size';
 
 import type { Placement, Middleware } from '@floating-ui/react-dom';
 import type { Scope } from '@radix-ui/react-context';
-import type { Measurable } from '@radix-ui/rect';
 
 const SIDE_OPTIONS = ['top', 'right', 'bottom', 'left'] as const;
 const ALIGN_OPTIONS = ['start', 'center', 'end'] as const;
@@ -33,12 +32,18 @@ const Sticky = {
   Always: 'always',
 } as const;
 
+const CollisionStrategy = {
+  Flip: 'flip',
+  Shift: 'shift',
+} as const;
+
 const UpdatePositionStrategy = {
   Optimized: 'optimized',
   Always: 'always',
 } as const;
 
 type Sticky = (typeof Sticky)[keyof typeof Sticky];
+type CollisionStrategy = (typeof CollisionStrategy)[keyof typeof CollisionStrategy];
 type UpdatePositionStrategy = (typeof UpdatePositionStrategy)[keyof typeof UpdatePositionStrategy];
 
 /* -------------------------------------------------------------------------------------------------
@@ -47,29 +52,59 @@ type UpdatePositionStrategy = (typeof UpdatePositionStrategy)[keyof typeof Updat
 
 const POPPER_NAME = 'Popper';
 
-type ScopedProps<P> = P & { __scopePopper?: Scope };
+type ScopedProps<P> = P & { __scopePopper?: Scope | undefined };
 const [createPopperContext, createPopperScope] = createContextScope(POPPER_NAME);
 
+type AnchorChangeListener = (anchor: Measurable | null) => void;
+
 type PopperContextValue = {
-  anchor: Measurable | null;
+  anchorRef: React.RefObject<Measurable | null>;
   onAnchorChange(anchor: Measurable | null): void;
+  subscribeToAnchorChange(listener: AnchorChangeListener): () => void;
   placementState: Placement | undefined;
   setPlacementState: React.Dispatch<React.SetStateAction<Placement | undefined>>;
 };
 const [PopperProvider, usePopperContext] = createPopperContext<PopperContextValue>(POPPER_NAME);
 
 interface PopperProps {
-  children?: React.ReactNode;
+  children?: React.ReactNode | undefined;
 }
 const Popper: React.FC<PopperProps> = (props: ScopedProps<PopperProps>) => {
   const { __scopePopper, children } = props;
-  const [anchor, setAnchor] = React.useState<Measurable | null>(null);
+  // The anchor is stored in a ref rather than state so that registering an
+  // anchor never schedules a render. Only a mounted `PopperContent` needs the
+  // anchor.
+  // see https://github.com/radix-ui/primitives/issues/3858
+  const anchorRef = React.useRef<Measurable | null>(null);
+  const [anchorChangeListeners] = React.useState(() => new Set<AnchorChangeListener>());
   const [placementState, setPlacementState] = React.useState<Placement | undefined>(undefined);
+
+  const onAnchorChange = React.useCallback(
+    (anchor: Measurable | null) => {
+      anchorRef.current = anchor;
+      for (const listener of anchorChangeListeners) {
+        listener(anchor);
+      }
+    },
+    [anchorChangeListeners],
+  );
+
+  const subscribeToAnchorChange = React.useCallback(
+    (listener: AnchorChangeListener) => {
+      anchorChangeListeners.add(listener);
+      return () => {
+        anchorChangeListeners.delete(listener);
+      };
+    },
+    [anchorChangeListeners],
+  );
+
   return (
     <PopperProvider
       scope={__scopePopper}
-      anchor={anchor}
-      onAnchorChange={setAnchor}
+      anchorRef={anchorRef}
+      onAnchorChange={onAnchorChange}
+      subscribeToAnchorChange={subscribeToAnchorChange}
       placementState={placementState}
       setPlacementState={setPlacementState}
     >
@@ -87,7 +122,7 @@ const ANCHOR_NAME = 'PopperAnchor';
 type PopperAnchorElement = React.ComponentRef<typeof Primitive.div>;
 type PrimitiveDivProps = React.ComponentPropsWithoutRef<typeof Primitive.div>;
 interface PopperAnchorProps extends PrimitiveDivProps {
-  virtualRef?: React.RefObject<Measurable | null>;
+  virtualRef?: React.RefObject<Measurable | null> | undefined;
 }
 
 const PopperAnchor = /* @__PURE__ */ React.forwardRef<PopperAnchorElement, PopperAnchorProps>(
@@ -97,12 +132,6 @@ const PopperAnchor = /* @__PURE__ */ React.forwardRef<PopperAnchorElement, Poppe
     const ref = React.useRef<PopperAnchorElement>(null);
     const onAnchorChange = context.onAnchorChange;
 
-    // For DOM anchors, set the anchor from a callback ref rather than an
-    // effect. React invokes callback refs during the commit phase which does
-    // not count toward the nested update depth limit, so mounting many
-    // Popper-based components at once doesn't trigger "Maximum update depth
-    // exceeded"
-    // see https://github.com/radix-ui/primitives/issues/3858
     const callbackRef = React.useCallback(
       (node: PopperAnchorElement | null) => {
         ref.current = node;
@@ -114,16 +143,18 @@ const PopperAnchor = /* @__PURE__ */ React.forwardRef<PopperAnchorElement, Poppe
     );
     const composedRefs = useComposedRefs(forwardedRef, callbackRef);
 
-    const anchorRef = React.useRef<Measurable | null>(null);
     React.useEffect(() => {
-      if (!virtualRef) {
-        return;
-      }
-
-      const previousAnchor = anchorRef.current;
-      anchorRef.current = virtualRef.current;
-      if (previousAnchor !== anchorRef.current) {
-        onAnchorChange(anchorRef.current);
+      // Consumer can anchor the popper to something that isn't a DOM node e.g.
+      // pointer position, so we override the `anchorRef` with their virtual ref
+      // in this case.
+      //
+      // Compare against the popper's current anchor since another anchor may
+      // have claimed the popper and then unmounted.
+      //
+      // see https://github.com/radix-ui/primitives/issues/3659
+      const desiredAnchor = virtualRef?.current || ref.current;
+      if (context.anchorRef.current !== desiredAnchor) {
+        onAnchorChange(desiredAnchor);
       }
     });
 
@@ -153,8 +184,8 @@ type PopperContentContextValue = {
   placedSide: Side;
   placedAlign: Align;
   onArrowChange(arrow: HTMLSpanElement | null): void;
-  arrowX?: number;
-  arrowY?: number;
+  arrowX?: number | undefined;
+  arrowY?: number | undefined;
   shouldHideArrow: boolean;
 };
 
@@ -165,18 +196,19 @@ type Boundary = Element | null;
 
 type PopperContentElement = React.ComponentRef<typeof Primitive.div>;
 interface PopperContentProps extends PrimitiveDivProps {
-  side?: Side;
-  sideOffset?: number;
-  align?: Align;
-  alignOffset?: number;
-  arrowPadding?: number;
-  avoidCollisions?: boolean;
-  collisionBoundary?: Boundary | Boundary[];
-  collisionPadding?: number | Partial<Record<Side, number>>;
-  sticky?: Sticky;
-  hideWhenDetached?: boolean;
-  updatePositionStrategy?: UpdatePositionStrategy;
-  onPlaced?: () => void;
+  side?: Side | undefined;
+  sideOffset?: number | undefined;
+  align?: Align | undefined;
+  alignOffset?: number | undefined;
+  arrowPadding?: number | undefined;
+  avoidCollisions?: boolean | undefined;
+  collisionBoundary?: Boundary | Boundary[] | undefined;
+  collisionPadding?: number | Partial<Record<Side, number>> | undefined;
+  collisionStrategy?: CollisionStrategy | undefined;
+  sticky?: Sticky | undefined;
+  hideWhenDetached?: boolean | undefined;
+  updatePositionStrategy?: UpdatePositionStrategy | undefined;
+  onPlaced?: (() => void) | undefined;
 }
 
 const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, PopperContentProps>(
@@ -191,6 +223,7 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
       avoidCollisions = true,
       collisionBoundary = [],
       collisionPadding: collisionPaddingProp = 0,
+      collisionStrategy = CollisionStrategy.Flip,
       sticky = Sticky.Partial,
       hideWhenDetached = false,
       updatePositionStrategy = UpdatePositionStrategy.Optimized,
@@ -199,6 +232,13 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
     } = props;
 
     const context = usePopperContext(CONTENT_NAME, __scopePopper);
+
+    const [anchor, setAnchor] = React.useState<Measurable | null>(null);
+    const { anchorRef, subscribeToAnchorChange } = context;
+    useLayoutEffect(() => {
+      setAnchor(anchorRef.current);
+      return subscribeToAnchorChange(setAnchor);
+    }, [anchorRef, subscribeToAnchorChange]);
 
     const [content, setContent] = React.useState<HTMLDivElement | null>(null);
     const composedRefs = useComposedRefs(forwardedRef, setContent);
@@ -236,18 +276,22 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
         return cleanup;
       },
       elements: {
-        reference: context.anchor,
+        reference: anchor,
       },
       middleware: [
         offset({ mainAxis: sideOffset + arrowHeight, alignmentAxis: alignOffset }),
         avoidCollisions &&
           shift({
             mainAxis: true,
-            crossAxis: false,
-            limiter: sticky === Sticky.Partial ? limitShift() : undefined,
+            crossAxis: collisionStrategy === CollisionStrategy.Shift,
+            // Spread rather than passing `limiter: undefined`, which
+            // `exactOptionalPropertyTypes` rejects for Floating UI's optional option.
+            ...(sticky === Sticky.Partial ? { limiter: limitShift() } : {}),
             ...detectOverflowOptions,
           }),
-        avoidCollisions && flip({ ...detectOverflowOptions }),
+        avoidCollisions &&
+          collisionStrategy === CollisionStrategy.Flip &&
+          flip({ ...detectOverflowOptions }),
         size({
           ...detectOverflowOptions,
           apply: ({ elements, rects, availableWidth, availableHeight }) => {
@@ -262,18 +306,24 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
         arrow && floatingUIarrow({ element: arrow, padding: arrowPadding }),
         transformOrigin({ arrowWidth, arrowHeight }),
         hideWhenDetached &&
-          hide({
-            strategy: 'referenceHidden',
-            ...detectOverflowOptions,
-            // `hide` detects whether the anchor (reference) is clipped, so when
-            // no explicit `collisionBoundary` is set we fall back to Floating
-            // UI's default clipping ancestors (e.g. a scrollable menu). This
-            // lets an occluded submenu hide once its anchor scrolls out of view
-            // (#3237). The collision/size middlewares deliberately keep the
-            // viewport-based default to avoid clamping content rendered inside
-            // transformed or overflow-clipping portal containers.
-            boundary: hasExplicitBoundaries ? detectOverflowOptions.boundary : undefined,
-          }),
+          // `hide` detects whether the anchor (reference) is clipped, so when
+          // no explicit `collisionBoundary` is set we omit `boundary` entirely
+          // and fall back to Floating UI's default clipping ancestors (e.g. a
+          // scrollable menu). This lets an occluded submenu hide once its anchor
+          // scrolls out of view (#3237). The collision/size middlewares
+          // deliberately keep the viewport-based default to avoid clamping
+          // content rendered inside transformed or overflow-clipping portal
+          // containers. The key is omitted rather than set to `undefined`
+          // because `exactOptionalPropertyTypes` rejects the explicit value.
+          hide(
+            hasExplicitBoundaries
+              ? { strategy: 'referenceHidden', ...detectOverflowOptions }
+              : {
+                  strategy: 'referenceHidden',
+                  padding: detectOverflowOptions.padding,
+                  altBoundary: detectOverflowOptions.altBoundary,
+                },
+          ),
       ],
     });
 
@@ -422,6 +472,10 @@ const PopperArrow = /* @__PURE__ */ React.forwardRef<PopperArrowElement, PopperA
 );
 
 /* -----------------------------------------------------------------------------------------------*/
+
+interface Measurable {
+  getBoundingClientRect(): DOMRect;
+}
 
 function isNotNull<T>(value: T | null): value is T {
   return value !== null;

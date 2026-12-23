@@ -1,5 +1,26 @@
 # @radix-ui/react-presence
 
+## 1.1.15
+
+- Fixed refs not being cleared when a `Presence` child is replaced by one without them.
+
+## 1.1.14
+
+- Fixed `Presence` re-rendering right after it mounts while not present.
+
+## 1.1.13
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.6`
+
+## 1.1.12
+
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.5`
+
+## 1.1.11
+
+- Internal refactoring only; no behavioral or API changes.
+
 ## 1.1.10
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.

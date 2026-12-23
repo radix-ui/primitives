@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import userEvent from '@testing-library/user-event';
 import { cleanup, render, waitFor, fireEvent, screen } from '@testing-library/react';
 import * as FocusScope from './focus-scope';
@@ -38,6 +39,13 @@ describe('FocusScope', () => {
       tabbableLast = rendered.getByText(INNER_SUBMIT_LABEL) as HTMLButtonElement;
     });
 
+    it('should move focus back into the scope when it moves to an outside element', async () => {
+      const outerInput = rendered.getByLabelText('other') as HTMLInputElement;
+      tabbableSecond.focus();
+      outerInput.focus();
+      await waitFor(() => expect(tabbableSecond).toHaveFocus());
+    });
+
     it('should focus the next element in the scope on tab', async () => {
       tabbableFirst.focus();
       await userEvent.tab();
@@ -54,6 +62,39 @@ describe('FocusScope', () => {
       tabbableLast.focus();
       await userEvent.tab();
       await waitFor(() => expect(tabbableFirst).toHaveFocus());
+    });
+
+    it('should wrap focus on a plain shift+tab keydown from the first element in scope', () => {
+      tabbableFirst.focus();
+      const notCancelled = fireEvent.keyDown(tabbableFirst, {
+        key: 'Tab',
+        shiftKey: true,
+        keyCode: 9,
+      });
+      expect(notCancelled).toBe(false);
+      expect(tabbableLast).toHaveFocus();
+    });
+
+    it('should leave a tab that belongs to an IME composition to the input method', () => {
+      tabbableFirst.focus();
+      const notCancelled = fireEvent.keyDown(tabbableFirst, {
+        key: 'Tab',
+        shiftKey: true,
+        isComposing: true,
+      });
+      expect(notCancelled).toBe(true);
+      expect(tabbableFirst).toHaveFocus();
+    });
+
+    it('should leave a tab the IME processed (keyCode 229) to the input method', () => {
+      tabbableFirst.focus();
+      const notCancelled = fireEvent.keyDown(tabbableFirst, {
+        key: 'Tab',
+        shiftKey: true,
+        keyCode: 229,
+      });
+      expect(notCancelled).toBe(true);
+      expect(tabbableFirst).toHaveFocus();
     });
   });
 
@@ -130,6 +171,72 @@ describe('FocusScope', () => {
       branchInput.focus();
       await waitFor(() => expect(branchInput).toHaveFocus());
     });
+
+    it('does not recurse when an outside element refocuses itself on blur', async () => {
+      const rendered = render(
+        <div>
+          <FocusScope.Root asChild loop trapped>
+            <form>
+              <TestField label={INNER_NAME_INPUT_LABEL} />
+              <button>{INNER_SUBMIT_LABEL}</button>
+            </form>
+          </FocusScope.Root>
+          <input aria-label="outside-input" onBlur={(event) => event.currentTarget.focus()} />
+        </div>,
+      );
+      const inner = rendered.getByLabelText(INNER_NAME_INPUT_LABEL) as HTMLInputElement;
+      const outsideInput = rendered.getByLabelText('outside-input') as HTMLInputElement;
+      inner.focus();
+      outsideInput.focus();
+      await waitFor(() => expect(inner).toHaveFocus());
+      expect(outsideInput).not.toHaveFocus();
+    });
+  });
+
+  describe('given a trapped FocusScope whose content gets removed', () => {
+    function RemovableContentHarness() {
+      const [hasHint, setHasHint] = React.useState(true);
+      const [hasRemovableButton, setHasRemovableButton] = React.useState(true);
+      return (
+        <FocusScope.Root trapped data-testid="scope">
+          <TestField label={INNER_NAME_INPUT_LABEL} />
+          {hasHint && <p>hint</p>}
+          <button type="button" onClick={() => setHasHint(false)}>
+            remove hint
+          </button>
+          {hasRemovableButton && (
+            <button type="button" onClick={() => setHasRemovableButton(false)}>
+              remove me
+            </button>
+          )}
+        </FocusScope.Root>
+      );
+    }
+
+    it('moves focus to the container when the focused element is removed', async () => {
+      const rendered = render(<RemovableContentHarness />);
+      const scope = rendered.getByTestId('scope');
+      const removableButton = rendered.getByText('remove me');
+      removableButton.focus();
+      fireEvent.click(removableButton);
+      await waitFor(() => expect(scope).toHaveFocus());
+    });
+
+    // Regression test for https://github.com/radix-ui/primitives/issues/2436
+    it('does not move focus to the container when another element is removed while focus is on the body', async () => {
+      const rendered = render(<RemovableContentHarness />);
+      const scope = rendered.getByTestId('scope');
+      const input = rendered.getByLabelText(INNER_NAME_INPUT_LABEL) as HTMLInputElement;
+      input.focus();
+      // Browsers report the body as the active element while focus moves between two elements.
+      input.blur();
+      fireEvent.click(rendered.getByText('remove hint'));
+      await waitFor(() => expect(rendered.queryByText('hint')).not.toBeInTheDocument());
+      // Let the mutation observer callback run.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(scope).not.toHaveFocus();
+      expect(document.body).toHaveFocus();
+    });
   });
 
   describe('given a FocusScope with internal focus handlers', () => {
@@ -170,6 +277,71 @@ describe('FocusScope', () => {
     });
   });
 
+  // Regression test for https://github.com/radix-ui/primitives/issues/4148
+  describe('unmount timer', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
+
+    it('does not read realm globals after the environment has been torn down', () => {
+      vi.useFakeTimers();
+      const onUnmountAutoFocus = vi.fn();
+      const rendered = render(
+        <FocusScope.Root trapped onUnmountAutoFocus={onUnmountAutoFocus}>
+          <TestField label={INNER_NAME_INPUT_LABEL} />
+        </FocusScope.Root>,
+      );
+      const body = document.body;
+
+      rendered.unmount();
+
+      // Simulate a test runner restoring Node's globals once the test file has finished (vitest +
+      // jsdom): the container's document still exists, but the globals no longer belong to it.
+      // Node's `CustomEvent` isn't a jsdom `Event`, so dispatching one would throw.
+      class NodeCustomEvent {
+        constructor(public type: string) {}
+      }
+      vi.stubGlobal('CustomEvent', NodeCustomEvent);
+      vi.stubGlobal('HTMLInputElement', undefined);
+      vi.stubGlobal('document', undefined);
+
+      expect(() => vi.runAllTimers()).not.toThrow();
+      expect(onUnmountAutoFocus).toHaveBeenCalledTimes(1);
+      expect(body.ownerDocument.activeElement).toBe(body);
+    });
+
+    it('still restores focus and honours `preventDefault` after unmount', () => {
+      vi.useFakeTimers();
+      const outer = document.createElement('input');
+      document.body.appendChild(outer);
+      outer.focus();
+
+      const rendered = render(
+        <FocusScope.Root trapped>
+          <TestField label={INNER_NAME_INPUT_LABEL} />
+        </FocusScope.Root>,
+      );
+      expect(rendered.getByLabelText(INNER_NAME_INPUT_LABEL)).toHaveFocus();
+      rendered.unmount();
+      vi.runAllTimers();
+      expect(outer).toHaveFocus();
+
+      const prevented = render(
+        <FocusScope.Root trapped onUnmountAutoFocus={(event) => event.preventDefault()}>
+          <TestField label={INNER_EMAIL_INPUT_LABEL} />
+        </FocusScope.Root>,
+      );
+      const inner = prevented.getByLabelText(INNER_EMAIL_INPUT_LABEL);
+      expect(inner).toHaveFocus();
+      prevented.unmount();
+      vi.runAllTimers();
+      expect(outer).not.toHaveFocus();
+
+      outer.remove();
+    });
+  });
+
   describe('given a FocusScope with hidden elements', () => {
     let rendered: RenderResult;
     let visibleFirst: HTMLInputElement;
@@ -204,7 +376,465 @@ describe('FocusScope', () => {
       await waitFor(() => expect(visibleFirst).toHaveFocus());
     });
   });
+
+  describe('given a portalled FocusScope nested in another that mount in the same update', () => {
+    // Regression tests for https://github.com/radix-ui/primitives/issues/4383
+    it('focuses the nested scope', () => {
+      render(
+        <FocusScope.Root>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(screen.getByText('child')).toHaveFocus();
+    });
+
+    it('auto-focuses the parent scope before the nested scope', () => {
+      const calls: string[] = [];
+
+      render(
+        <FocusScope.Root onMountAutoFocus={() => calls.push('parent')}>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root onMountAutoFocus={() => calls.push('child')}>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(calls).toEqual(['parent', 'child']);
+    });
+
+    it('keeps the focus of the parent scope when the nested scope prevents auto-focus', () => {
+      render(
+        <FocusScope.Root>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root onMountAutoFocus={(event) => event.preventDefault()}>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(screen.getByText('parent')).toHaveFocus();
+    });
+
+    it('traps focus in the nested scope rather than the parent scope', async () => {
+      render(
+        <FocusScope.Root trapped>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root trapped>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(screen.getByText('child')).toHaveFocus();
+      screen.getByText('parent').focus();
+      await waitFor(() => expect(screen.getByText('child')).toHaveFocus());
+    });
+
+    it('focuses the most deeply nested scope', () => {
+      render(
+        <FocusScope.Root>
+          <button type="button">grandparent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root>
+              <button type="button">parent</button>
+              {ReactDOM.createPortal(
+                <FocusScope.Root>
+                  <button type="button">child</button>
+                </FocusScope.Root>,
+                document.body,
+              )}
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(screen.getByText('child')).toHaveFocus();
+    });
+
+    it('lets an inline nested scope auto-focus when the parent focused into it', () => {
+      const onChildMountAutoFocus = vi.fn((event: Event) => {
+        event.preventDefault();
+        screen.getByLabelText('child field').focus();
+      });
+
+      function App() {
+        const [open, setOpen] = React.useState(false);
+        return (
+          <>
+            <button type="button" onClick={() => setOpen(true)}>
+              open
+            </button>
+            {open ? (
+              <FocusScope.Root>
+                <FocusScope.Root onMountAutoFocus={onChildMountAutoFocus}>
+                  <button type="button">cancel</button>
+                  <TestField label="child field" />
+                </FocusScope.Root>
+              </FocusScope.Root>
+            ) : null}
+          </>
+        );
+      }
+
+      render(<App />);
+      const openButton = screen.getByText('open');
+      openButton.focus();
+      fireEvent.click(openButton);
+
+      expect(onChildMountAutoFocus).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText('child field')).toHaveFocus();
+    });
+
+    it('keeps the parent trap when the nested scope prevents auto-focus', async () => {
+      render(
+        <>
+          <button type="button">outside</button>
+          <FocusScope.Root trapped loop>
+            <button type="button">parent first</button>
+            <button type="button">parent last</button>
+            {ReactDOM.createPortal(
+              <FocusScope.Root trapped loop onMountAutoFocus={(event) => event.preventDefault()}>
+                <button type="button">child</button>
+              </FocusScope.Root>,
+              document.body,
+            )}
+          </FocusScope.Root>
+        </>,
+      );
+
+      expect(screen.getByText('parent first')).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByText('parent last')).toHaveFocus();
+
+      screen.getByText('outside').focus();
+      await waitFor(() => expect(screen.getByText('parent last')).toHaveFocus());
+    });
+
+    it('moves the trap to the nested scope once focus moves into it', async () => {
+      render(
+        <FocusScope.Root trapped loop>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root trapped loop onMountAutoFocus={(event) => event.preventDefault()}>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+
+      expect(screen.getByText('parent')).toHaveFocus();
+      screen.getByText('child').focus();
+      expect(screen.getByText('child')).toHaveFocus();
+
+      screen.getByText('parent').focus();
+      await waitFor(() => expect(screen.getByText('child')).toHaveFocus());
+    });
+
+    // Like `Select`, which prevents auto-focus and focuses its selected item later
+    it('does not reclaim focus as it moves into a nested scope that prevented auto-focus', () => {
+      render(
+        <FocusScope.Root trapped loop>
+          <button type="button">parent</button>
+          {ReactDOM.createPortal(
+            <FocusScope.Root trapped loop onMountAutoFocus={(event) => event.preventDefault()}>
+              <button type="button">child</button>
+            </FocusScope.Root>,
+            document.body,
+          )}
+        </FocusScope.Root>,
+      );
+      const parentButton = screen.getByText('parent');
+      const childButton = screen.getByText('child');
+      expect(parentButton).toHaveFocus();
+      const focusParentButton = vi.spyOn(parentButton, 'focus');
+
+      fireEvent.focusOut(parentButton, { relatedTarget: childButton });
+      childButton.focus();
+
+      expect(focusParentButton).not.toHaveBeenCalled();
+      expect(childButton).toHaveFocus();
+    });
+  });
+
+  // Regression tests for https://github.com/radix-ui/primitives/issues/3353
+  describe('given a trapped FocusScope that opens in the light DOM', () => {
+    let rendered: RenderResult;
+
+    beforeEach(() => {
+      rendered = render(<OpenableScopeHarness />);
+    });
+
+    it('focuses the first tabbable element when it mounts', () => {
+      const trigger = rendered.getByText('open');
+      trigger.focus();
+      fireEvent.click(trigger);
+      expect(rendered.getByLabelText(INNER_NAME_INPUT_LABEL)).toHaveFocus();
+    });
+
+    it('focuses the first element in scope on tab from the last element in scope', () => {
+      fireEvent.click(rendered.getByText('open'));
+      const closeButton = rendered.getByText('close');
+      closeButton.focus();
+      const notCancelled = fireEvent.keyDown(closeButton, { key: 'Tab', keyCode: 9 });
+      expect(notCancelled).toBe(false);
+      expect(rendered.getByLabelText(INNER_NAME_INPUT_LABEL)).toHaveFocus();
+    });
+
+    it('focuses the last element in scope on shift+tab from the first element in scope', () => {
+      fireEvent.click(rendered.getByText('open'));
+      const nameInput = rendered.getByLabelText(INNER_NAME_INPUT_LABEL);
+      const notCancelled = fireEvent.keyDown(nameInput, {
+        key: 'Tab',
+        shiftKey: true,
+        keyCode: 9,
+      });
+      expect(notCancelled).toBe(false);
+      expect(rendered.getByText('close')).toHaveFocus();
+    });
+
+    it('moves focus back into the scope when it moves to an outside element', async () => {
+      fireEvent.click(rendered.getByText('open'));
+      rendered.getByText('outside').focus();
+      await waitFor(() => expect(rendered.getByLabelText(INNER_NAME_INPUT_LABEL)).toHaveFocus());
+    });
+
+    it('returns focus to the trigger when it unmounts', async () => {
+      const trigger = rendered.getByText('open');
+      trigger.focus();
+      fireEvent.click(trigger);
+      fireEvent.click(rendered.getByText('close'));
+      await waitFor(() => expect(trigger).toHaveFocus());
+    });
+  });
+
+  describe('given a trapped FocusScope that opens inside a shadow root', () => {
+    let shadowHost: HTMLDivElement;
+    let shadowRoot: ShadowRoot;
+    let rendered: RenderResult;
+
+    beforeEach(() => {
+      shadowHost = document.createElement('div');
+      document.body.append(shadowHost);
+      shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+      const mountPoint = document.createElement('div');
+      shadowRoot.append(mountPoint);
+      rendered = render(<OpenableScopeHarness />, { container: mountPoint });
+    });
+
+    afterEach(() => {
+      cleanup();
+      shadowHost.remove();
+    });
+
+    it('focuses the first tabbable element when it mounts', () => {
+      const trigger = rendered.getByText('open');
+      trigger.focus();
+      fireEvent.click(trigger);
+      expect(shadowRoot.activeElement).toBe(rendered.getByLabelText(INNER_NAME_INPUT_LABEL));
+    });
+
+    it('focuses the first element in scope on tab from the last element in scope', () => {
+      fireEvent.click(rendered.getByText('open'));
+      const closeButton = rendered.getByText('close');
+      closeButton.focus();
+      const notCancelled = fireEvent.keyDown(closeButton, { key: 'Tab', keyCode: 9 });
+      expect(notCancelled).toBe(false);
+      expect(shadowRoot.activeElement).toBe(rendered.getByLabelText(INNER_NAME_INPUT_LABEL));
+    });
+
+    it('focuses the last element in scope on shift+tab from the first element in scope', () => {
+      fireEvent.click(rendered.getByText('open'));
+      const nameInput = rendered.getByLabelText(INNER_NAME_INPUT_LABEL);
+      nameInput.focus();
+      const notCancelled = fireEvent.keyDown(nameInput, {
+        key: 'Tab',
+        shiftKey: true,
+        keyCode: 9,
+      });
+      expect(notCancelled).toBe(false);
+      expect(shadowRoot.activeElement).toBe(rendered.getByText('close'));
+    });
+
+    it('moves focus back into the scope when it moves to an outside element', async () => {
+      fireEvent.click(rendered.getByText('open'));
+      const nameInput = rendered.getByLabelText(INNER_NAME_INPUT_LABEL);
+      nameInput.focus();
+      rendered.getByText('outside').focus();
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(nameInput));
+    });
+
+    it('returns focus to the trigger when it unmounts', async () => {
+      const trigger = rendered.getByText('open');
+      trigger.focus();
+      fireEvent.click(trigger);
+      fireEvent.click(rendered.getByText('close'));
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(trigger));
+    });
+  });
+
+  describe('given a trapped FocusScope that opens inside a nested shadow root', () => {
+    let shadowHost: HTMLDivElement;
+    let innerShadowRoot: ShadowRoot;
+    let rendered: RenderResult;
+
+    beforeEach(() => {
+      shadowHost = document.createElement('div');
+      document.body.append(shadowHost);
+      const outerShadowRoot = shadowHost.attachShadow({ mode: 'open' });
+      const innerShadowHost = document.createElement('div');
+      outerShadowRoot.append(innerShadowHost);
+      innerShadowRoot = innerShadowHost.attachShadow({ mode: 'open' });
+      const mountPoint = document.createElement('div');
+      innerShadowRoot.append(mountPoint);
+      rendered = render(<OpenableScopeHarness />, { container: mountPoint });
+    });
+
+    afterEach(() => {
+      cleanup();
+      shadowHost.remove();
+    });
+
+    it('focuses the first tabbable element when it mounts', () => {
+      const trigger = rendered.getByText('open');
+      trigger.focus();
+      fireEvent.click(trigger);
+      expect(innerShadowRoot.activeElement).toBe(rendered.getByLabelText(INNER_NAME_INPUT_LABEL));
+    });
+
+    it('focuses the first element in scope on tab from the last element in scope', () => {
+      fireEvent.click(rendered.getByText('open'));
+      const closeButton = rendered.getByText('close');
+      closeButton.focus();
+      const notCancelled = fireEvent.keyDown(closeButton, { key: 'Tab', keyCode: 9 });
+      expect(notCancelled).toBe(false);
+      expect(innerShadowRoot.activeElement).toBe(rendered.getByLabelText(INNER_NAME_INPUT_LABEL));
+    });
+
+    it('focuses the last element in scope on shift+tab from the first element in scope', () => {
+      fireEvent.click(rendered.getByText('open'));
+      const nameInput = rendered.getByLabelText(INNER_NAME_INPUT_LABEL);
+      nameInput.focus();
+      const notCancelled = fireEvent.keyDown(nameInput, {
+        key: 'Tab',
+        shiftKey: true,
+        keyCode: 9,
+      });
+      expect(notCancelled).toBe(false);
+      expect(innerShadowRoot.activeElement).toBe(rendered.getByText('close'));
+    });
+
+    it('moves focus back into the scope when it moves to an outside element', async () => {
+      fireEvent.click(rendered.getByText('open'));
+      const nameInput = rendered.getByLabelText(INNER_NAME_INPUT_LABEL);
+      nameInput.focus();
+      rendered.getByText('outside').focus();
+      await waitFor(() => expect(innerShadowRoot.activeElement).toBe(nameInput));
+    });
+
+    it('returns focus to the trigger when it unmounts', async () => {
+      const trigger = rendered.getByText('open');
+      trigger.focus();
+      fireEvent.click(trigger);
+      fireEvent.click(rendered.getByText('close'));
+      await waitFor(() => expect(innerShadowRoot.activeElement).toBe(trigger));
+    });
+  });
+
+  describe('given a trapped FocusScope inside a shadow root with a branch in the document', () => {
+    let shadowHost: HTMLDivElement;
+    let branch: HTMLDivElement;
+    let outsideButton: HTMLButtonElement;
+    let shadowRoot: ShadowRoot;
+    let rendered: RenderResult;
+
+    beforeEach(() => {
+      branch = document.createElement('div');
+      branch.innerHTML = '<input aria-label="branch-input" />';
+      outsideButton = document.createElement('button');
+      outsideButton.textContent = 'outside';
+      shadowHost = document.createElement('div');
+      document.body.append(shadowHost, branch, outsideButton);
+      shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+      const mountPoint = document.createElement('div');
+      shadowRoot.append(mountPoint);
+      rendered = render(
+        <FocusScope.Root loop trapped branches={[branch]}>
+          <TestField label={INNER_NAME_INPUT_LABEL} />
+          <button>{INNER_SUBMIT_LABEL}</button>
+        </FocusScope.Root>,
+        { container: mountPoint },
+      );
+    });
+
+    afterEach(() => {
+      cleanup();
+      shadowHost.remove();
+      branch.remove();
+      outsideButton.remove();
+    });
+
+    it('keeps focus when it moves into the branch', async () => {
+      const branchInput = branch.querySelector('input')!;
+      branchInput.focus();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(branchInput).toHaveFocus();
+    });
+
+    it('moves focus back into the branch when it moves from the branch to an outside element', async () => {
+      const branchInput = branch.querySelector('input')!;
+      branchInput.focus();
+      outsideButton.focus();
+      await waitFor(() => expect(branchInput).toHaveFocus());
+    });
+
+    it('moves focus back into the scope when it moves from the scope to an outside element', async () => {
+      const nameInput = rendered.getByLabelText(INNER_NAME_INPUT_LABEL);
+      nameInput.focus();
+      outsideButton.focus();
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(nameInput));
+    });
+  });
 });
+
+function OpenableScopeHarness() {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen(true)}>
+        open
+      </button>
+      {open && (
+        <FocusScope.Root loop trapped>
+          <TestField label={INNER_NAME_INPUT_LABEL} />
+          <TestField label={INNER_EMAIL_INPUT_LABEL} />
+          <button type="button" onClick={() => setOpen(false)}>
+            close
+          </button>
+        </FocusScope.Root>
+      )}
+      <button type="button">outside</button>
+    </div>
+  );
+}
 
 function TestField({ label, ...props }: { label: string } & React.ComponentProps<'input'>) {
   return (

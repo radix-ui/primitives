@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { Primitive } from '@radix-ui/react-primitive';
@@ -15,18 +15,16 @@ import {
   RadioIndicator,
   createRadioScope,
   useRadioContext,
-} from './radio';
+} from './radio.js';
 
 import type { Scope } from '@radix-ui/react-context';
-
-const ARROW_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
 /* -------------------------------------------------------------------------------------------------
  * RadioGroup
  * -----------------------------------------------------------------------------------------------*/
 const RADIO_GROUP_NAME = 'RadioGroup';
 
-type ScopedProps<P> = P & { __scopeRadioGroup?: Scope };
+type ScopedProps<P> = P & { __scopeRadioGroup?: Scope | undefined };
 const [createRadioGroupContext, createRadioGroupScope] = createContextScope(RADIO_GROUP_NAME, [
   createRovingFocusGroupScope,
   createRadioScope,
@@ -35,12 +33,13 @@ const useRovingFocusGroupScope = createRovingFocusGroupScope();
 const useRadioScope = createRadioScope();
 
 type RadioGroupContextValue = {
-  name?: string;
-  form?: string;
+  name?: string | undefined;
+  form?: string | undefined;
   required: boolean;
   disabled: boolean;
   value: string | null;
   onValueChange(value: string): void;
+  orientation?: React.ComponentPropsWithoutRef<typeof RovingFocusGroup.Root>['orientation'];
 };
 
 const [RadioGroupProvider, useRadioGroupContext] =
@@ -50,16 +49,16 @@ type RadioGroupElement = React.ComponentRef<typeof Primitive.div>;
 type RovingFocusGroupProps = React.ComponentPropsWithoutRef<typeof RovingFocusGroup.Root>;
 type PrimitiveDivProps = React.ComponentPropsWithoutRef<typeof Primitive.div>;
 interface RadioGroupProps extends PrimitiveDivProps {
-  name?: RadioGroupContextValue['name'];
-  form?: React.ComponentPropsWithoutRef<typeof Radio>['form'];
-  required?: React.ComponentPropsWithoutRef<typeof Radio>['required'];
-  disabled?: React.ComponentPropsWithoutRef<typeof Radio>['disabled'];
-  dir?: RovingFocusGroupProps['dir'];
-  orientation?: RovingFocusGroupProps['orientation'];
-  loop?: RovingFocusGroupProps['loop'];
-  defaultValue?: string;
-  value?: string | null;
-  onValueChange?: RadioGroupContextValue['onValueChange'];
+  name?: RadioGroupContextValue['name'] | undefined;
+  form?: React.ComponentPropsWithoutRef<typeof Radio>['form'] | undefined;
+  required?: React.ComponentPropsWithoutRef<typeof Radio>['required'] | undefined;
+  disabled?: React.ComponentPropsWithoutRef<typeof Radio>['disabled'] | undefined;
+  dir?: RovingFocusGroupProps['dir'] | undefined;
+  orientation?: RovingFocusGroupProps['orientation'] | undefined;
+  loop?: RovingFocusGroupProps['loop'] | undefined;
+  defaultValue?: string | undefined;
+  value?: string | null | undefined;
+  onValueChange?: RadioGroupContextValue['onValueChange'] | undefined;
 }
 
 const RadioGroup = /* @__PURE__ */ React.forwardRef<RadioGroupElement, RadioGroupProps>(
@@ -110,18 +109,18 @@ const RadioGroup = /* @__PURE__ */ React.forwardRef<RadioGroupElement, RadioGrou
         disabled={disabled}
         value={value}
         onValueChange={setValue}
+        orientation={orientation}
       >
-        <RovingFocusGroup.Root
-          asChild
-          {...rovingFocusGroupScope}
-          orientation={orientation}
-          dir={direction}
-          loop={loop}
-        >
+        {/* Radio groups support all arrow keys regardless of orientation, so
+            `orientation` is not passed to `RovingFocusGroup`. It is only used
+            for `aria-orientation` and `data-orientation` below. */}
+        <RovingFocusGroup.Root asChild {...rovingFocusGroupScope} dir={direction} loop={loop}>
           <Primitive.div
             role="radiogroup"
             aria-required={required}
             aria-orientation={orientation}
+            data-orientation={orientation}
+            aria-disabled={disabled || undefined}
             data-disabled={disabled ? '' : undefined}
             dir={direction}
             {...groupProps}
@@ -141,8 +140,8 @@ const ITEM_TRIGGER_NAME = 'RadioGroupItemTrigger';
 
 interface RadioGroupItemProviderProps {
   value: string;
-  disabled?: boolean;
-  children?: React.ReactNode;
+  disabled?: boolean | undefined;
+  children?: React.ReactNode | undefined;
 }
 
 function RadioGroupItemProvider(props: ScopedProps<RadioGroupItemProviderProps>) {
@@ -190,25 +189,10 @@ const RadioGroupItemTrigger = /* @__PURE__ */ React.forwardRef<
   const { __scopeRadioGroup, ...triggerProps } = props;
   const rovingFocusGroupScope = useRovingFocusGroupScope(__scopeRadioGroup);
   const radioScope = useRadioScope(__scopeRadioGroup);
+  const { orientation } = useRadioGroupContext(ITEM_TRIGGER_NAME, __scopeRadioGroup);
   const { checked, disabled } = useRadioContext(ITEM_TRIGGER_NAME, radioScope.__scopeRadio);
   const ref = React.useRef<RadioGroupItemTriggerElement>(null);
   const composedRefs = useComposedRefs(forwardedRef, ref);
-  const isArrowKeyPressedRef = React.useRef(false);
-
-  React.useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (ARROW_KEYS.includes(event.key)) {
-        isArrowKeyPressedRef.current = true;
-      }
-    };
-    const handleKeyUp = () => (isArrowKeyPressedRef.current = false);
-    document.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('keyup', handleKeyUp);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.removeEventListener('keyup', handleKeyUp);
-    };
-  }, []);
 
   return (
     <RovingFocusGroup.Item
@@ -216,26 +200,38 @@ const RadioGroupItemTrigger = /* @__PURE__ */ React.forwardRef<
       {...rovingFocusGroupScope}
       focusable={!disabled}
       active={checked}
+      onRovingFocus={(intent) => {
+        /**
+         * Our `RovingFocusGroup` will focus the radio when navigating with
+         * arrow keys and we need to "check" it in that case. We click it to
+         * "check" it (instead of updating `context.value`) so that the radio
+         * change event fires.
+         */
+        switch (intent) {
+          case 'prev':
+          case 'next': {
+            ref.current?.click();
+            break;
+          }
+          case 'first':
+          case 'last': {
+            break;
+          }
+          default: {
+            intent satisfies never;
+          }
+        }
+      }}
     >
       <RadioTrigger
         {...radioScope}
+        data-orientation={orientation}
         {...triggerProps}
         ref={composedRefs}
         onKeyDown={composeEventHandlers(triggerProps.onKeyDown, (event) => {
           // According to WAI ARIA, radio groups don't activate items on enter
           // keypress
           if (event.key === 'Enter') event.preventDefault();
-        })}
-        onFocus={composeEventHandlers(triggerProps.onFocus, () => {
-          /**
-           * Our `RovingFocusGroup` will focus the radio when navigating with
-           * arrow keys and we need to "check" it in that case. We click it to
-           * "check" it (instead of updating `context.value`) so that the radio
-           * change event fires.
-           */
-          if (isArrowKeyPressedRef.current) {
-            ref.current?.click();
-          }
         })}
       />
     </RovingFocusGroup.Item>

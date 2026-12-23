@@ -1,12 +1,14 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { createContextScope } from '@radix-ui/react-context';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { composeEventHandlers, getTabbableCandidates } from '@radix-ui/utils/dom';
+import { whenMouse } from '@radix-ui/utils/react';
 import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitive';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useDirection } from '@radix-ui/react-direction';
 import { Presence } from '@radix-ui/react-presence';
+import { createSlottable } from '@radix-ui/react-slot';
 import { useId } from '@radix-ui/react-id';
 import { createCollection } from '@radix-ui/react-collection';
 import { DismissableLayer } from '@radix-ui/react-dismissable-layer';
@@ -50,14 +52,14 @@ const [Collection, useCollection, createCollectionScope] = createCollection<
 const [FocusGroupCollection, useFocusGroupCollection, createFocusGroupCollectionScope] =
   createCollection<FocusGroupItemElement, {}>(NAVIGATION_MENU_NAME);
 
-type ScopedProps<P> = P & { __scopeNavigationMenu?: Scope };
+type ScopedProps<P> = P & { __scopeNavigationMenu?: Scope | undefined };
 const [createNavigationMenuContext, createNavigationMenuScope] = createContextScope(
   NAVIGATION_MENU_NAME,
   [createCollectionScope, createFocusGroupCollectionScope],
 );
 
 type ContentData = {
-  ref?: React.Ref<ViewportContentMounterElement>;
+  ref?: React.Ref<ViewportContentMounterElement> | undefined;
 } & ViewportContentMounterProps;
 
 interface NavigationMenuContextValue {
@@ -96,25 +98,25 @@ interface NavigationMenuProps
   extends
     Omit<NavigationMenuProviderProps, keyof NavigationMenuProviderPrivateProps>,
     PrimitiveNavProps {
-  value?: string;
-  defaultValue?: string;
-  onValueChange?: (value: string) => void;
-  dir?: Direction;
-  orientation?: Orientation;
+  value?: string | undefined;
+  defaultValue?: string | undefined;
+  onValueChange?: { bivarianceHack(value: string): void }['bivarianceHack'] | undefined;
+  dir?: Direction | undefined;
+  orientation?: Orientation | undefined;
   /**
    * The duration from when the pointer enters the trigger until the tooltip
    * gets opened. When `activationMode` is `manual`, this prop is ignored.
    *
    * @default 200
    */
-  delayDuration?: number;
+  delayDuration?: number | undefined;
   /**
    * How much time a user has to enter another trigger without incurring a delay
    * again. When `activationMode` is `manual`, this prop is ignored.
    *
    * @default 300
    */
-  skipDelayDuration?: number;
+  skipDelayDuration?: number | undefined;
   /**
    * Whether an item is activated automatically or manually.
    * - `"automatic"`: hovering or focusing a trigger opens its item, and moving
@@ -123,7 +125,7 @@ interface NavigationMenuProps
    *
    * @default "automatic"
    */
-  activationMode?: ActivationMode;
+  activationMode?: ActivationMode | undefined;
 }
 
 const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, NavigationMenuProps>(
@@ -146,7 +148,7 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
     const openTimerRef = React.useRef(0);
     const closeTimerRef = React.useRef(0);
     const skipDelayTimerRef = React.useRef(0);
-    const [isOpenDelayed, setIsOpenDelayed] = React.useState(true);
+    const isOpenDelayedRef = React.useRef(true);
     const [value, setValue] = useControllableState({
       prop: valueProp,
       onChange: (value) => {
@@ -155,11 +157,13 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
 
         if (isOpen) {
           window.clearTimeout(skipDelayTimerRef.current);
-          if (hasSkipDelayDuration) setIsOpenDelayed(false);
+          if (hasSkipDelayDuration) {
+            isOpenDelayedRef.current = false;
+          }
         } else {
           window.clearTimeout(skipDelayTimerRef.current);
           skipDelayTimerRef.current = window.setTimeout(
-            () => setIsOpenDelayed(true),
+            () => (isOpenDelayedRef.current = true),
             skipDelayDuration,
           );
         }
@@ -220,7 +224,7 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
         onTriggerEnter={(itemValue) => {
           if (activationMode === ActivationMode.Automatic) {
             window.clearTimeout(openTimerRef.current);
-            if (isOpenDelayed) {
+            if (isOpenDelayedRef.current) {
               handleDelayedOpen(itemValue);
             } else {
               handleOpen(itemValue);
@@ -272,10 +276,10 @@ interface NavigationMenuSubProps
   extends
     Omit<NavigationMenuProviderProps, keyof NavigationMenuProviderPrivateProps>,
     PrimitiveDivProps {
-  value?: string;
-  defaultValue?: string;
-  onValueChange?: (value: string) => void;
-  orientation?: Orientation;
+  value?: string | undefined;
+  defaultValue?: string | undefined;
+  onValueChange?: { bivarianceHack(value: string): void }['bivarianceHack'] | undefined;
+  orientation?: Orientation | undefined;
   /**
    * Whether an item is activated automatically or manually.
    * - `"automatic"`: hovering or focusing a trigger opens its item, and moving
@@ -287,13 +291,13 @@ interface NavigationMenuSubProps
    * component. If no value is provided to the parent, the default value is
    * `"automatic"`.
    */
-  activationMode?: ActivationMode;
+  activationMode?: ActivationMode | undefined;
   /**
    * When true, clicking a sub-menu item's trigger once it's active will not deactivate it.
    *
    * @default true
    */
-  disableToggle?: boolean;
+  disableToggle?: boolean | undefined;
 }
 
 const NavigationMenuSub = /* @__PURE__ */ React.forwardRef<
@@ -358,9 +362,9 @@ interface NavigationMenuProviderPrivateProps {
   rootNavigationMenu: NavigationMenuElement | null;
   value: string;
   onTriggerEnter(itemValue: string): void;
-  onTriggerLeave?(): void;
-  onContentEnter?(): void;
-  onContentLeave?(): void;
+  onTriggerLeave?: (() => void) | undefined;
+  onContentEnter?: (() => void) | undefined;
+  onContentLeave?: (() => void) | undefined;
   onItemSelect(itemValue: string): void;
   onItemDismiss(): void;
 }
@@ -493,7 +497,7 @@ const [NavigationMenuItemContextProvider, useNavigationMenuItemContext] =
 type NavigationMenuItemElement = React.ComponentRef<typeof Primitive.li>;
 type PrimitiveListItemProps = React.ComponentPropsWithoutRef<typeof Primitive.li>;
 interface NavigationMenuItemProps extends PrimitiveListItemProps {
-  value?: string;
+  value?: string | undefined;
 }
 
 const NavigationMenuItem = /* @__PURE__ */ React.forwardRef<
@@ -665,8 +669,8 @@ const LINK_SELECT = 'navigationMenu.linkSelect';
 type NavigationMenuLinkElement = React.ComponentRef<typeof Primitive.a>;
 type PrimitiveLinkProps = React.ComponentPropsWithoutRef<typeof Primitive.a>;
 interface NavigationMenuLinkProps extends Omit<PrimitiveLinkProps, 'onSelect'> {
-  active?: boolean;
-  onSelect?: (event: Event) => void;
+  active?: boolean | undefined;
+  onSelect?: { bivarianceHack(event: Event): void }['bivarianceHack'] | undefined;
 }
 
 const NavigationMenuLink = /* @__PURE__ */ React.forwardRef<
@@ -723,7 +727,7 @@ interface NavigationMenuIndicatorProps extends NavigationMenuIndicatorImplProps 
    * Used to force mounting when more control is needed. Useful when
    * controlling animation with React animation libraries.
    */
-  forceMount?: true;
+  forceMount?: true | undefined;
 }
 
 const NavigationMenuIndicator = /* @__PURE__ */ React.forwardRef<
@@ -770,19 +774,17 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
     if (triggerNode) setActiveTrigger(triggerNode);
   }, [getItems, context.value]);
 
-  /**
-   * Update position when the indicator or parent track size changes
-   */
   const handlePositionChange = () => {
     if (activeTrigger) {
-      setPosition({
-        size: isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight,
-        offset: isHorizontal ? activeTrigger.offsetLeft : activeTrigger.offsetTop,
-      });
+      const size = isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight;
+      const offset = isHorizontal ? activeTrigger.offsetLeft : activeTrigger.offsetTop;
+      setPosition((prev) =>
+        prev?.size === size && prev.offset === offset ? prev : { size, offset },
+      );
     }
   };
   useResizeObserver(activeTrigger, handlePositionChange);
-  useResizeObserver(context.indicatorTrack, handlePositionChange);
+  useResizeObserver(context.indicatorTrack, handlePositionChange, { observeItems: true });
 
   // We need to wait for the indicator position to be available before rendering to
   // snap immediately into position rather than transitioning from initial
@@ -829,7 +831,7 @@ interface NavigationMenuContentProps extends Omit<
    * Used to force mounting when more control is needed. Useful when
    * controlling animation with React animation libraries.
    */
-  forceMount?: true;
+  forceMount?: true | undefined;
 }
 
 const NavigationMenuContent = /* @__PURE__ */ React.forwardRef<
@@ -841,6 +843,7 @@ const NavigationMenuContent = /* @__PURE__ */ React.forwardRef<
   const itemContext = useNavigationMenuItemContext(CONTENT_NAME, props.__scopeNavigationMenu);
   const composedRefs = useComposedRefs(itemContext.contentRef, forwardedRef);
   const open = itemContext.value === context.value;
+  const openState = getOpenState(open);
 
   const commonProps = {
     value: itemContext.value,
@@ -855,7 +858,7 @@ const NavigationMenuContent = /* @__PURE__ */ React.forwardRef<
   return !context.viewport ? (
     <Presence present={forceMount || open}>
       <NavigationMenuContentImpl
-        data-state={getOpenState(open)}
+        data-state={openState}
         {...commonProps}
         ref={composedRefs}
         onPointerEnter={composeEventHandlers(props.onPointerEnter, context.onContentEnter)}
@@ -871,7 +874,12 @@ const NavigationMenuContent = /* @__PURE__ */ React.forwardRef<
       />
     </Presence>
   ) : (
-    <ViewportContentMounter forceMount={forceMount} {...commonProps} ref={composedRefs} />
+    <ViewportContentMounter
+      data-state={openState}
+      forceMount={forceMount}
+      {...commonProps}
+      ref={composedRefs}
+    />
   );
 });
 
@@ -883,7 +891,7 @@ interface ViewportContentMounterProps extends NavigationMenuContentImplProps {
    * Used to force mounting when more control is needed. Useful when
    * controlling animation with React animation libraries.
    */
-  forceMount?: true;
+  forceMount?: true | undefined;
 }
 
 const ViewportContentMounter = /* @__PURE__ */ React.forwardRef<
@@ -1078,6 +1086,7 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
  * -----------------------------------------------------------------------------------------------*/
 
 const VIEWPORT_NAME = 'NavigationMenuViewport';
+const Slottable = createSlottable(VIEWPORT_NAME);
 
 type NavigationMenuViewportElement = NavigationMenuViewportImplElement;
 interface NavigationMenuViewportProps extends Omit<
@@ -1088,7 +1097,7 @@ interface NavigationMenuViewportProps extends Omit<
    * Used to force mounting when more control is needed. Useful when
    * controlling animation with React animation libraries.
    */
-  forceMount?: true;
+  forceMount?: true | undefined;
 }
 
 const NavigationMenuViewport = /* @__PURE__ */ React.forwardRef<
@@ -1161,6 +1170,13 @@ const NavigationMenuViewportImpl = /* @__PURE__ */ React.forwardRef<
       onPointerEnter={composeEventHandlers(props.onPointerEnter, context.onContentEnter)}
       onPointerLeave={composeEventHandlers(props.onPointerLeave, whenMouse(context.onContentLeave))}
     >
+      {/*
+       * `Slottable` marks the consumer element as the `asChild` slot target.
+       * Without it, `Slot` sees multiple children (consumer element + proxied
+       * content) and throws. Consumer children render before proxied content,
+       * matching the non-`asChild` order.
+       */}
+      <Slottable>{children}</Slottable>
       {Array.from(viewportContentContext.items).map(([value, { ref, forceMount, ...props }]) => {
         const isActive = activeContentValue === value;
         return (
@@ -1181,7 +1197,7 @@ const NavigationMenuViewportImpl = /* @__PURE__ */ React.forwardRef<
 /* -----------------------------------------------------------------------------------------------*/
 
 interface NavigationMenuViewportItemProps extends NavigationMenuContentImplProps {
-  contentRef?: React.Ref<ViewportContentMounterElement>;
+  contentRef?: React.Ref<ViewportContentMounterElement> | undefined;
   isActive: boolean;
   onActiveContentChange: (node: NavigationMenuContentElement | null) => void;
 }
@@ -1274,34 +1290,6 @@ const FocusGroupItem = /* @__PURE__ */ React.forwardRef<FocusGroupItemElement, F
   },
 );
 
-/**
- * Returns a list of potential tabbable candidates.
- *
- * NOTE: This is only a close approximation. For example it doesn't take into account cases like when
- * elements are not visible. This cannot be worked out easily by just reading a property, but rather
- * necessitate runtime knowledge (computed styles, etc). We deal with these cases separately.
- *
- * See: https://developer.mozilla.org/en-US/docs/Web/API/TreeWalker
- * Credit: https://github.com/discord/focus-layers/blob/master/src/util/wrapFocus.tsx#L1
- */
-function getTabbableCandidates(container: HTMLElement) {
-  const nodes: HTMLElement[] = [];
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
-    acceptNode: (node: any) => {
-      const isHiddenInput = node.tagName === 'INPUT' && node.type === 'hidden';
-      if (node.disabled || node.hidden || isHiddenInput) return NodeFilter.FILTER_SKIP;
-      // `.tabIndex` is not the same as the `tabindex` attribute. It works on the
-      // runtime's understanding of tabbability, so this automatically accounts
-      // for any kind of element that could be tabbed to.
-      return node.tabIndex >= 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
-    },
-  });
-  while (walker.nextNode()) nodes.push(walker.currentNode as HTMLElement);
-  // we do not take into account the order of nodes with positive `tabIndex` as it
-  // hinders accessibility to have tab order different from visual order.
-  return nodes;
-}
-
 function focusFirst(candidates: HTMLElement[]) {
   const previouslyFocusedElement = document.activeElement;
   return candidates.some((candidate) => {
@@ -1325,7 +1313,11 @@ function removeFromTabOrder(candidates: HTMLElement[]) {
   };
 }
 
-function useResizeObserver(element: HTMLElement | null, onResize: () => void) {
+function useResizeObserver(
+  element: HTMLElement | null,
+  onResize: () => void,
+  { observeItems = false } = {},
+) {
   const handleResize = useCallbackRef(onResize);
   useLayoutEffect(() => {
     let rAF = 0;
@@ -1341,13 +1333,32 @@ function useResizeObserver(element: HTMLElement | null, onResize: () => void) {
         cancelAnimationFrame(rAF);
         rAF = window.requestAnimationFrame(handleResize);
       });
-      resizeObserver.observe(element);
+      // The track wraps the list. A sibling can move the trigger without resizing either.
+      const list = observeItems ? element.firstElementChild : null;
+      const observe = () => {
+        resizeObserver.observe(element);
+        for (const item of list?.children ?? []) {
+          resizeObserver.observe(item, { box: 'border-box' });
+        }
+      };
+      observe();
+
+      let mutations: MutationObserver | undefined;
+      if (list) {
+        mutations = new MutationObserver(() => {
+          resizeObserver.disconnect();
+          observe();
+        });
+        mutations.observe(list, { childList: true });
+      }
+
       return () => {
         window.cancelAnimationFrame(rAF);
-        resizeObserver.unobserve(element);
+        mutations?.disconnect();
+        resizeObserver.disconnect();
       };
     }
-  }, [element, handleResize]);
+  }, [element, handleResize, observeItems]);
 }
 
 function getOpenState(open: boolean) {
@@ -1360,10 +1371,6 @@ function makeTriggerId(baseId: string, value: string) {
 
 function makeContentId(baseId: string, value: string) {
   return `${baseId}-content-${value}`;
-}
-
-function whenMouse<E>(handler: React.PointerEventHandler<E>): React.PointerEventHandler<E> {
-  return (event) => (event.pointerType === 'mouse' ? handler(event) : undefined);
 }
 
 /* -----------------------------------------------------------------------------------------------*/

@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/react-use-previous",
-  "version": "1.1.4",
+  "version": "1.1.6",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -24,6 +24,9 @@
   },
   "files": [
     "dist",
+    "src",
+    "!src/**/*.test.*",
+    "!src/**/__snapshots__",
     "README.md"
   ],
   "sideEffects": false,
@@ -31,16 +34,16 @@
     "lint": "oxlint --max-warnings 0 src",
     "clean": "rm -rf dist",
     "reset": "rm -rf dist node_modules",
-    "typecheck": "tsc --noEmit",
+    "types:check:pkg": "tsc --noEmit",
     "build": "radix-build"
   },
   "devDependencies": {
     "@repo/builder": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
     "typescript": "^5.9.3"
   },
   "peerDependencies": {

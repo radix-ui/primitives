@@ -1,5 +1,17 @@
 # @radix-ui/react-context
 
+## 1.3.2
+
+- Added `src` directory to published files for sourcemap support.
+
+## 1.3.1
+
+- Fixed broken type references for libraries that re-export Radix context hooks.
+
+## 1.3.0
+
+- Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.
+
 ## 1.2.2
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.

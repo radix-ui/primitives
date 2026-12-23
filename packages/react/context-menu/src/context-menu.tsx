@@ -1,6 +1,7 @@
 import * as React from 'react';
-import { IS_DEVELOPMENT } from '@radix-ui/primitive/is-development';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
+import { warning } from '@radix-ui/utils/warning';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { createContextScope } from '@radix-ui/react-context';
 import { Primitive } from '@radix-ui/react-primitive';
 import * as MenuPrimitive from '@radix-ui/react-menu';
@@ -23,7 +24,7 @@ type Point = { x: number; y: number };
 
 const CONTEXT_MENU_NAME = 'ContextMenu';
 
-type ScopedProps<P> = P & { __scopeContextMenu?: Scope };
+type ScopedProps<P> = P & { __scopeContextMenu?: Scope | undefined };
 const [createContextMenuContext, createContextMenuScope] = createContextScope(CONTEXT_MENU_NAME, [
   createMenuScope,
 ]);
@@ -40,11 +41,11 @@ const [ContextMenuProvider, useContextMenuContext] =
   createContextMenuContext<ContextMenuContextValue>(CONTEXT_MENU_NAME);
 
 interface ContextMenuProps {
-  children?: React.ReactNode;
-  open?: boolean;
-  onOpenChange?(open: boolean): void;
-  dir?: Direction;
-  modal?: boolean;
+  children?: React.ReactNode | undefined;
+  open?: boolean | undefined;
+  onOpenChange?: { bivarianceHack(open: boolean): void }['bivarianceHack'] | undefined;
+  dir?: Direction | undefined;
+  modal?: boolean | undefined;
 }
 
 const ContextMenu: React.FC<ContextMenuProps> = (props: ScopedProps<ContextMenuProps>) => {
@@ -58,16 +59,16 @@ const ContextMenu: React.FC<ContextMenuProps> = (props: ScopedProps<ContextMenuP
   if (IS_DEVELOPMENT) {
     const hasWarnedRef = React.useRef(false);
     React.useEffect(() => {
-      if (openProp === true && !hasInteractedRef.current && !hasWarnedRef.current) {
+      // `open` is controllable so the menu can be read or closed programmatically,
+      // but opening it before the trigger has been interacted with leaves its
+      // position indeterminate and anchors it to the top-left of the viewport.
+      const openedBeforeInteraction = openProp === true && !hasInteractedRef.current;
+      warning(
+        !openedBeforeInteraction || hasWarnedRef.current,
+        'ContextMenu: The `open` prop has been set to `true` before the user has interacted with the trigger, so its position is indeterminate. This is likely unintended and will result in the menu being anchored to the top-left corner of the viewport.',
+      );
+      if (openedBeforeInteraction) {
         hasWarnedRef.current = true;
-        // dev warning: open prop is controllable but its position has not been set
-        // because the user has not interacted with the trigger. The controllable
-        // state is only enabled so that the user can read or programatically close
-        // the menu. Programatically opening the menu will anchor it to the most
-        // recently interacted position.
-        console.warn(
-          'ContextMenu: The `open` prop has been set to `true` before the user has interacted with the trigger, so its position is indeterminate. This is likely unintended and will result in the menu being anchored to the top-left corner of the viewport.',
-        );
       }
     }, [openProp]);
   }
@@ -103,10 +104,15 @@ const ContextMenu: React.FC<ContextMenuProps> = (props: ScopedProps<ContextMenuP
 
 const TRIGGER_NAME = 'ContextMenuTrigger';
 
+// Native pointerdown events that a trigger has already armed a long press for.
+// Nested triggers all receive the same bubbling event, so only the innermost
+// one (which handles it first) may start a long press timer.
+const claimedLongPressEvents = /* @__PURE__ */ new WeakSet<Event>();
+
 type ContextMenuTriggerElement = React.ComponentRef<typeof Primitive.span>;
 type PrimitiveSpanProps = React.ComponentPropsWithoutRef<typeof Primitive.span>;
 interface ContextMenuTriggerProps extends PrimitiveSpanProps {
-  disabled?: boolean;
+  disabled?: boolean | undefined;
 }
 
 const ContextMenuTrigger = /* @__PURE__ */ React.forwardRef<
@@ -178,6 +184,10 @@ const ContextMenuTrigger = /* @__PURE__ */ React.forwardRef<
                     if (context.open) {
                       context.onOpenChange(false);
                     }
+                    if (claimedLongPressEvents.has(event.nativeEvent)) {
+                      return;
+                    }
+                    claimedLongPressEvents.add(event.nativeEvent);
                     longPressTimerRef.current = window.setTimeout(() => handleOpen(event), 700);
                   }),
                 )
@@ -226,10 +236,7 @@ const CONTENT_NAME = 'ContextMenuContent';
 
 type ContextMenuContentElement = React.ComponentRef<typeof MenuPrimitive.Content>;
 type MenuContentProps = React.ComponentPropsWithoutRef<typeof MenuPrimitive.Content>;
-interface ContextMenuContentProps extends Omit<
-  MenuContentProps,
-  'onEntryFocus' | 'side' | 'sideOffset' | 'align'
-> {}
+interface ContextMenuContentProps extends Omit<MenuContentProps, 'onEntryFocus'> {}
 
 const ContextMenuContent = /* @__PURE__ */ React.forwardRef<
   ContextMenuContentElement,
@@ -242,14 +249,24 @@ const ContextMenuContent = /* @__PURE__ */ React.forwardRef<
     const menuScope = useMenuScope(__scopeContextMenu);
     const hasInteractedOutsideRef = React.useRef(false);
 
+    // Reopening while the content is still mounted (eg. during an exit
+    // animation) does not run `onCloseAutoFocus`, which is what resets
+    // this. Reset it on open so closing the reopened menu still restores
+    // focus instead of leaving it on the body.
+    React.useEffect(() => {
+      if (context.open) {
+        hasInteractedOutsideRef.current = false;
+      }
+    }, [context.open]);
+
     return (
       <MenuPrimitive.Content
         {...menuScope}
-        {...contentProps}
-        ref={forwardedRef}
         side="right"
         sideOffset={2}
         align="start"
+        {...contentProps}
+        ref={forwardedRef}
         onCloseAutoFocus={(event) => {
           props.onCloseAutoFocus?.(event);
 
@@ -455,10 +472,10 @@ const ContextMenuArrow = /* @__PURE__ */ React.forwardRef<
 const SUB_NAME = 'ContextMenuSub';
 
 interface ContextMenuSubProps {
-  children?: React.ReactNode;
-  open?: boolean;
-  defaultOpen?: boolean;
-  onOpenChange?(open: boolean): void;
+  children?: React.ReactNode | undefined;
+  open?: boolean | undefined;
+  defaultOpen?: boolean | undefined;
+  onOpenChange?: { bivarianceHack(open: boolean): void }['bivarianceHack'] | undefined;
 }
 
 const ContextMenuSub: React.FC<ContextMenuSubProps> = (props: ScopedProps<ContextMenuSubProps>) => {

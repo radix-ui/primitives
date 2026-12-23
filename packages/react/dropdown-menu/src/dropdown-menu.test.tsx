@@ -87,6 +87,47 @@ describe('closing on window blur', () => {
   });
 });
 
+// Regression test for https://github.com/radix-ui/primitives/issues/4411
+describe('pointer grace timer', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    cleanup();
+  });
+
+  it('should clear the pointer grace timer when the sub trigger unmounts', () => {
+    vi.useFakeTimers();
+    const { unmount } = render(
+      <DropdownMenu.Root defaultOpen>
+        <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content>
+            <DropdownMenu.Sub defaultOpen>
+              <DropdownMenu.SubTrigger>{SUB_TRIGGER_TEXT}</DropdownMenu.SubTrigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.SubContent>
+                  <DropdownMenu.Item>{SUB_ITEM_TEXT}</DropdownMenu.Item>
+                </DropdownMenu.SubContent>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Sub>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>,
+    );
+
+    const setTimeoutSpy = vi.spyOn(window, 'setTimeout');
+    const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout');
+
+    fireEvent.pointerLeave(screen.getByText(SUB_TRIGGER_TEXT), { pointerType: 'mouse' });
+    expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 300);
+    const pointerGraceTimer = setTimeoutSpy.mock.results.at(-1)?.value;
+
+    unmount();
+
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(pointerGraceTimer);
+  });
+});
+
 // Regression tests for https://github.com/radix-ui/primitives/issues/3232
 describe('keys from focusable descendants', () => {
   afterEach(cleanup);
@@ -130,6 +171,162 @@ describe('keys from focusable descendants', () => {
     item.focus();
     fireEvent.keyDown(item, { key: 'Enter' });
     await waitFor(() => expect(onSelect).toHaveBeenCalledTimes(1));
+  });
+});
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/4195
+describe('pointer movement while closing', () => {
+  afterEach(cleanupModal);
+
+  // `forceMount` keeps the content mounted after it closes, as an exit animation does.
+  const ClosingMenu = ({ open }: { open: boolean }) => (
+    <>
+      <DropdownMenu.Root open={open}>
+        <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
+        <DropdownMenu.Portal forceMount>
+          <DropdownMenu.Content forceMount>
+            <DropdownMenu.Item>{ITEM_TEXT}</DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+      <input data-testid="input" />
+    </>
+  );
+
+  async function renderClosed() {
+    const { rerender } = render(<ClosingMenu open />);
+    const item = await waitFor(() => screen.getByText(ITEM_TEXT));
+    rerender(<ClosingMenu open={false} />);
+    const input = screen.getByTestId('input');
+    input.focus();
+    return { item, input };
+  }
+
+  it('does not take focus when the pointer leaves an item', async () => {
+    const { item, input } = await renderClosed();
+    fireEvent.pointerLeave(item, { pointerType: 'mouse' });
+    expect(input).toHaveFocus();
+  });
+
+  it('does not focus an item the pointer moves over', async () => {
+    const { item, input } = await renderClosed();
+    fireEvent.pointerMove(item, { pointerType: 'mouse' });
+    expect(input).toHaveFocus();
+  });
+
+  const MenuWithClosingSub = ({ subOpen }: { subOpen: boolean }) => (
+    <DropdownMenu.Root open>
+      <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content>
+          <DropdownMenu.Item>{ITEM_TEXT}</DropdownMenu.Item>
+          <DropdownMenu.Sub open={subOpen}>
+            <DropdownMenu.SubTrigger>{SUB_TRIGGER_TEXT}</DropdownMenu.SubTrigger>
+            <DropdownMenu.Portal forceMount>
+              <DropdownMenu.SubContent forceMount>
+                <DropdownMenu.Item>{SUB_ITEM_TEXT}</DropdownMenu.Item>
+              </DropdownMenu.SubContent>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Sub>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+
+  async function renderClosedSub() {
+    const { rerender } = render(<MenuWithClosingSub subOpen />);
+    const subItem = await waitFor(() => screen.getByText(SUB_ITEM_TEXT));
+    rerender(<MenuWithClosingSub subOpen={false} />);
+    const item = screen.getByText(ITEM_TEXT);
+    item.focus();
+    return { item, subItem };
+  }
+
+  it('does not take focus when the pointer leaves an item in a closed submenu', async () => {
+    const { item, subItem } = await renderClosedSub();
+    fireEvent.pointerLeave(subItem, { pointerType: 'mouse' });
+    expect(item).toHaveFocus();
+  });
+
+  it('does not focus an item the pointer moves over in a closed submenu', async () => {
+    const { item, subItem } = await renderClosedSub();
+    fireEvent.pointerMove(subItem, { pointerType: 'mouse' });
+    expect(item).toHaveFocus();
+  });
+});
+
+describe('given a closed DropdownMenu', () => {
+  afterEach(cleanupModal);
+
+  it('positions the content against the trigger once it opens', async () => {
+    render(<DropdownMenuTest />);
+    await act(async () => {});
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    const getBoundingClientRect = vi.spyOn(trigger, 'getBoundingClientRect');
+
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    await act(async () => {});
+
+    expect(screen.getByRole('menu')).toBeVisible();
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
+
+  it('positions the sub content against the sub trigger once it opens', async () => {
+    render(<DropdownMenuWithSubTest />);
+    fireEvent.keyDown(screen.getByText(TRIGGER_TEXT), { key: 'Enter' });
+    const subTrigger = await waitFor(() => screen.getByText(SUB_TRIGGER_TEXT));
+    await act(async () => {});
+    const getBoundingClientRect = vi.spyOn(subTrigger, 'getBoundingClientRect');
+
+    fireEvent.keyDown(subTrigger, { key: 'ArrowRight' });
+    await act(async () => {});
+
+    expect(screen.getByText(SUB_ITEM_TEXT)).toBeVisible();
+    expect(getBoundingClientRect).toHaveBeenCalled();
+  });
+});
+
+describe('given a DropdownMenu with a sub menu rendered into another document', () => {
+  afterEach(cleanupModal);
+
+  it('does not warn about the sub menu', async () => {
+    const consoleErrorMock = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+
+    const { unmount } = render(
+      <DropdownMenu.Root defaultOpen>
+        <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content>
+            <DropdownMenu.Sub open>
+              <DropdownMenu.SubTrigger>{SUB_TRIGGER_TEXT}</DropdownMenu.SubTrigger>
+              <DropdownMenu.Portal container={iframeBody}>
+                <DropdownMenu.SubContent data-testid="sub-content">
+                  <DropdownMenu.Item>{SUB_ITEM_TEXT}</DropdownMenu.Item>
+                </DropdownMenu.SubContent>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Sub>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>,
+    );
+    await act(async () => {});
+
+    expect(iframeBody.querySelector('[data-testid="sub-content"]')).not.toBeNull();
+    expect(consoleErrorMock).not.toHaveBeenCalledWith(
+      'aria-hidden',
+      expect.anything(),
+      'in not contained inside',
+      expect.anything(),
+      '. Doing nothing',
+    );
+
+    unmount();
+
+    consoleErrorMock.mockRestore();
+    iframe.remove();
   });
 });
 
@@ -1195,6 +1392,139 @@ describe('DropdownMenu.SubContent', () => {
 
     fireEvent.click(subContent);
     expect(onClick).toHaveBeenCalled();
+  });
+});
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/4371
+describe('reopening while content is still mounted', () => {
+  afterEach(cleanupModal);
+
+  // `forceMount` keeps the content mounted after it closes, as an exit animation does.
+  // Unmounting it through `contentMounted` stands in for the animation ending.
+  const ReopeningMenu = (props: { modal?: boolean; contentMounted?: boolean }) => (
+    <DropdownMenu.Root modal={props.modal}>
+      <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
+      {props.contentMounted === false ? null : (
+        <DropdownMenu.Portal forceMount>
+          <DropdownMenu.Content forceMount>
+            <DropdownMenu.Item>First</DropdownMenu.Item>
+            <DropdownMenu.Item>Second</DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      )}
+    </DropdownMenu.Root>
+  );
+
+  // `DismissableLayer` registers its document `pointerdown` listener in a
+  // `setTimeout`, and re-registers it when the menu closes. A real exit
+  // animation outlasts that tick, so wait for it before pressing again.
+  async function waitForPointerDownListener() {
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+  }
+
+  it('focuses the first item when reopened from the keyboard', async () => {
+    render(<ReopeningMenu />);
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    const first = await waitFor(() => screen.getByText('First'));
+    await waitFor(() => expect(first).toHaveFocus());
+
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    const second = screen.getByText('Second');
+    await waitFor(() => expect(second).toHaveFocus());
+
+    fireEvent.keyDown(second, { key: 'Escape' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
+
+    // Reopen before the content unmounts, as happens during an exit animation.
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'));
+    await waitFor(() => expect(first).toHaveFocus());
+  });
+
+  it('focuses the first item when a non-modal menu is reopened from the keyboard', async () => {
+    render(<ReopeningMenu modal={false} />);
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    const first = await waitFor(() => screen.getByText('First'));
+    await waitFor(() => expect(first).toHaveFocus());
+
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    const second = screen.getByText('Second');
+    await waitFor(() => expect(second).toHaveFocus());
+
+    fireEvent.keyDown(second, { key: 'Escape' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
+
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    await waitFor(() => expect(first).toHaveFocus());
+  });
+
+  it('focuses the content, not an item, when reopened with the pointer', async () => {
+    render(<ReopeningMenu />);
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    const first = await waitFor(() => screen.getByText('First'));
+    const content = screen.getByRole('menu');
+    await waitFor(() => expect(content).toHaveFocus());
+
+    fireEvent.keyDown(content, { key: 'Escape' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
+    await waitForPointerDownListener();
+
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'));
+    await waitFor(() => expect(content).toHaveFocus());
+    expect(first).not.toHaveFocus();
+  });
+
+  it('focuses the content when a non-modal menu is reopened with the pointer', async () => {
+    render(<ReopeningMenu modal={false} />);
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    const content = await waitFor(() => screen.getByRole('menu'));
+    await waitFor(() => expect(content).toHaveFocus());
+
+    fireEvent.keyDown(content, { key: 'Escape' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
+    await waitForPointerDownListener();
+
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'));
+    await waitFor(() => expect(content).toHaveFocus());
+  });
+
+  it('returns focus to the trigger when the reopened menu closes after an outside interaction during the exit', async () => {
+    const { rerender } = render(<ReopeningMenu modal={false} />);
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    const content = await waitFor(() => screen.getByRole('menu'));
+    await waitFor(() => expect(content).toHaveFocus());
+
+    fireEvent.keyDown(content, { key: 'Escape' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
+    await waitForPointerDownListener();
+
+    // Interacting outside while the content is still mounted counts as an
+    // outside interaction for the closing menu. Reopening has to clear
+    // that, or closing the reopened menu leaves focus where it was.
+    fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'));
+    await waitFor(() => expect(content).toHaveFocus());
+
+    fireEvent.keyDown(content, { key: 'Escape' });
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
+    rerender(<ReopeningMenu modal={false} contentMounted={false} />);
+    // `FocusScope` moves focus on unmount in a `setTimeout`.
+    await waitForPointerDownListener();
+    expect(trigger).toHaveFocus();
   });
 });
 

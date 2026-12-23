@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { concatAriaDescribedby } from '@radix-ui/utils/aria';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useId } from '@radix-ui/react-id';
@@ -8,7 +9,7 @@ import { Primitive } from '@radix-ui/react-primitive';
 
 import type { Scope } from '@radix-ui/react-context';
 
-type ScopedProps<P> = P & { __scopeForm?: Scope };
+type ScopedProps<P> = P & { __scopeForm?: Scope | undefined };
 const [createFormContext, createFormScope] = createContextScope('Form');
 
 /* -------------------------------------------------------------------------------------------------
@@ -50,7 +51,7 @@ const [AriaDescriptionProvider, useAriaDescriptionContext] =
 type FormElement = React.ComponentRef<typeof Primitive.form>;
 type PrimitiveFormProps = React.ComponentPropsWithoutRef<typeof Primitive.form>;
 interface FormProps extends PrimitiveFormProps {
-  onClearServerErrors?(): void;
+  onClearServerErrors?: (() => void) | undefined;
 }
 
 const Form = /* @__PURE__ */ React.forwardRef<FormElement, FormProps>(
@@ -203,7 +204,7 @@ type FormFieldElement = React.ComponentRef<typeof Primitive.div>;
 type PrimitiveDivProps = React.ComponentPropsWithoutRef<typeof Primitive.div>;
 interface FormFieldProps extends PrimitiveDivProps {
   name: string;
-  serverInvalid?: boolean;
+  serverInvalid?: boolean | undefined;
 }
 
 const FormField = /* @__PURE__ */ React.forwardRef<FormFieldElement, FormFieldProps>(
@@ -235,7 +236,7 @@ const LABEL_NAME = 'FormLabel';
 type FormLabelElement = React.ComponentRef<typeof LabelPrimitive>;
 type LabelProps = React.ComponentPropsWithoutRef<typeof LabelPrimitive>;
 interface FormLabelProps extends LabelProps {
-  name?: string;
+  name?: string | undefined;
 }
 
 const FormLabel = /* @__PURE__ */ React.forwardRef<FormLabelElement, FormLabelProps>(
@@ -313,11 +314,14 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
     }
 
     const customMatcherEntries = validationContext.getFieldCustomMatcherEntries(name);
+    const hasPendingInput = React.useRef(false);
 
     const { onFieldValidityChange, onFieldCustomErrorsChange, onFieldValiditionClear } =
       validationContext;
     const updateControlValidity = React.useCallback(
       async (control: FormControlElement) => {
+        hasPendingInput.current = false;
+
         //------------------------------------------------------------------------------------------
         // 1. first, if we have built-in errors we stop here
 
@@ -391,13 +395,17 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
       }
     }, [updateControlValidity]);
 
-    const resetControlValidity = React.useCallback(() => {
-      const control = ref.current;
-      if (control) {
-        control.setCustomValidity('');
-        onFieldValiditionClear(name);
-      }
-    }, [name, onFieldValiditionClear]);
+    const resetControlValidity = React.useCallback(
+      (event: Event) => {
+        hasPendingInput.current = event.type === 'input';
+        const control = ref.current;
+        if (control) {
+          control.setCustomValidity('');
+          onFieldValiditionClear(name);
+        }
+      },
+      [name, onFieldValiditionClear],
+    );
 
     // reset validity and errors when the form is reset
     React.useEffect(() => {
@@ -445,9 +453,14 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
           const control = event.currentTarget;
           updateControlValidity(control);
         })}
-        onChange={composeEventHandlers(props.onChange, (_event) => {
-          // reset validity when user changes value
-          resetControlValidity();
+        onChange={composeEventHandlers(props.onChange, (event) => {
+          resetControlValidity(event.nativeEvent);
+        })}
+        onBlur={composeEventHandlers(props.onBlur, (event) => {
+          // Editing back to the original value can skip native `change` after we cleared validity.
+          if (hasPendingInput.current) {
+            updateControlValidity(event.currentTarget);
+          }
         })}
       />
     );
@@ -490,9 +503,9 @@ const MESSAGE_NAME = 'FormMessage';
 
 type FormMessageElement = FormMessageImplElement;
 interface FormMessageProps extends Omit<FormMessageImplProps, 'name'> {
-  match?: ValidityMatcher | CustomMatcher;
-  forceMatch?: boolean;
-  name?: string;
+  match?: ValidityMatcher | CustomMatcher | undefined;
+  forceMatch?: boolean | undefined;
+  name?: string | undefined;
 }
 
 const FormMessage = /* @__PURE__ */ React.forwardRef<FormMessageElement, FormMessageProps>(
@@ -523,7 +536,7 @@ const FormMessage = /* @__PURE__ */ React.forwardRef<FormMessageElement, FormMes
 type FormBuiltInMessageElement = FormMessageImplElement;
 interface FormBuiltInMessageProps extends FormMessageImplProps {
   match: ValidityMatcher;
-  forceMatch?: boolean;
+  forceMatch?: boolean | undefined;
   name: string;
 }
 
@@ -553,7 +566,7 @@ const FormBuiltInMessage = /* @__PURE__ */ React.forwardRef<
 type FormCustomMessageElement = React.ComponentRef<typeof FormMessageImpl>;
 interface FormCustomMessageProps extends React.ComponentPropsWithoutRef<typeof FormMessageImpl> {
   match: CustomMatcher;
-  forceMatch?: boolean;
+  forceMatch?: boolean | undefined;
   name: string;
 }
 
@@ -630,7 +643,7 @@ const VALIDITY_STATE_NAME = 'FormValidityState';
 
 interface FormValidityStateProps {
   children(validity: ValidityState | undefined): React.ReactNode;
-  name?: string;
+  name?: string | undefined;
 }
 
 const FormValidityState = (props: ScopedProps<FormValidityStateProps>) => {
@@ -737,19 +750,6 @@ function getValidAttribute(validity: ValidityState | undefined, serverInvalid: b
 function getInvalidAttribute(validity: ValidityState | undefined, serverInvalid: boolean) {
   if (validity?.valid === false || serverInvalid) return true;
   return undefined;
-}
-
-// TODO: Move to primitive once that package exposed individual sub-modules
-function concatAriaDescribedby(...values: unknown[]): string | undefined {
-  const ids = new Set<string>();
-  for (const value of values) {
-    if (typeof value !== 'string') continue;
-    for (const id of String(value).trim().split(/\s+/)) {
-      if (id) ids.add(id);
-    }
-  }
-
-  return ids.size > 0 ? Array.from(ids).join(' ') : undefined;
 }
 
 /* -----------------------------------------------------------------------------------------------*/

@@ -15,7 +15,7 @@ export {
   Link,
   ToggleGroup,
   ToggleItem,
-} from './toolbar';
+} from './toolbar.js';
 export type {
   ToolbarProps,
   ToolbarSeparatorProps,
@@ -24,4 +24,4 @@ export type {
   ToolbarToggleGroupSingleProps,
   ToolbarToggleGroupMultipleProps,
   ToolbarToggleItemProps,
-} from './toolbar';
+} from './toolbar.js';

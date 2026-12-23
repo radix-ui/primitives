@@ -1,6 +1,10 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { composeEventHandlers, getTabbableCandidates } from '@radix-ui/utils/dom';
+import {
+  notifyExcludedElementMounted,
+  notifyExcludedElementUnmounting,
+} from '@radix-ui/utils/aria-hidden';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createCollection } from '@radix-ui/react-collection';
 import { createContextScope } from '@radix-ui/react-context';
@@ -14,6 +18,10 @@ import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
 
 import type { Scope } from '@radix-ui/react-context';
+
+const startTransition: ((scope: React.TransitionFunction) => void) | undefined = (React as any)[
+  ' startTransition '.trim().toString()
+];
 
 /* -------------------------------------------------------------------------------------------------
  * ToastProvider
@@ -49,44 +57,61 @@ type ToastProviderContextValue = {
   onToastAdd(): void;
   onToastRemove(): void;
   isClosePausedRef: React.MutableRefObject<boolean>;
-  announcerContainer?: Element | DocumentFragment;
+  announcerContainer?: Element | DocumentFragment | undefined;
 };
 
-type ScopedProps<P> = P & { __scopeToast?: Scope };
+type ScopedProps<P> = P & { __scopeToast?: Scope | undefined };
 const [createToastContext, createToastScope] = createContextScope('Toast', [createCollectionScope]);
 const [ToastProviderProvider, useToastProviderContext] =
   createToastContext<ToastProviderContextValue>(PROVIDER_NAME);
 
 interface ToastProviderProps {
-  children?: React.ReactNode;
+  children?: React.ReactNode | undefined;
   /**
    * An author-localized label for each toast. Used to help screen reader users
    * associate the interruption with a toast.
    * @defaultValue 'Notification'
    */
-  label?: string;
+  label?: string | undefined;
   /**
    * Time in milliseconds that each toast should remain visible for.
    * @defaultValue 5000
    */
-  duration?: number;
+  duration?: number | undefined;
   /**
    * Direction of pointer swipe that should close the toast.
    * @defaultValue 'right'
    */
-  swipeDirection?: SwipeDirection;
+  swipeDirection?: SwipeDirection | undefined;
   /**
    * Distance in pixels that the swipe must pass before a close is triggered.
    * @defaultValue 50
    */
-  swipeThreshold?: number;
+  swipeThreshold?: number | undefined;
   /**
    * An optional container where the toast announcements should be appended.
    * This is useful when working with focus traps or modal dialogs that make
    * other elements inert.
    * @defaultValue document.body
    */
-  announcerContainer?: Element | DocumentFragment;
+  announcerContainer?: Element | DocumentFragment | undefined;
+}
+
+/**
+ * Context updates from the toast provider reach every still-dehydrated Suspense
+ * boundary underneath it. React 18 cannot see inside those boundaries, so it
+ * treats the update as a reason to client-render them — even when the suspended
+ * tree never reads toast context. Publishing viewport and toast-count changes as
+ * transitions lets hydration finish first.
+ *
+ * @see https://github.com/radix-ui/primitives/issues/3301
+ */
+function scheduleUpdate(update: () => void) {
+  if (typeof startTransition === 'function') {
+    startTransition(update);
+  } else {
+    update();
+  }
 }
 
 const ToastProvider: React.FC<ToastProviderProps> = (props: ScopedProps<ToastProviderProps>) => {
@@ -102,6 +127,15 @@ const ToastProvider: React.FC<ToastProviderProps> = (props: ScopedProps<ToastPro
   const [viewport, setViewport] = React.useState<ToastViewportElement | null>(null);
   const [toastCount, setToastCount] = React.useState(0);
   const isClosePausedRef = React.useRef(false);
+  const onViewportChange = React.useCallback((node: ToastViewportElement | null) => {
+    scheduleUpdate(() => setViewport(node));
+  }, []);
+  const onToastAdd = React.useCallback(() => {
+    scheduleUpdate(() => setToastCount((prevCount) => prevCount + 1));
+  }, []);
+  const onToastRemove = React.useCallback(() => {
+    scheduleUpdate(() => setToastCount((prevCount) => prevCount - 1));
+  }, []);
 
   if (!label.trim()) {
     console.error(
@@ -119,9 +153,9 @@ const ToastProvider: React.FC<ToastProviderProps> = (props: ScopedProps<ToastPro
         swipeThreshold={swipeThreshold}
         toastCount={toastCount}
         viewport={viewport}
-        onViewportChange={setViewport}
-        onToastAdd={React.useCallback(() => setToastCount((prevCount) => prevCount + 1), [])}
-        onToastRemove={React.useCallback(() => setToastCount((prevCount) => prevCount - 1), [])}
+        onViewportChange={onViewportChange}
+        onToastAdd={onToastAdd}
+        onToastRemove={onToastRemove}
         isClosePausedRef={isClosePausedRef}
         announcerContainer={announcerContainer}
       >
@@ -147,13 +181,13 @@ interface ToastViewportProps extends PrimitiveOrderedListProps {
    * The keys to use as the keyboard shortcut that will move focus to the toast viewport.
    * @defaultValue ['F8']
    */
-  hotkey?: string[];
+  hotkey?: string[] | undefined;
   /**
    * An author-localized label for the toast viewport to provide context for screen reader users
    * when navigating page landmarks. The available `{hotkey}` placeholder will be replaced for you.
    * @defaultValue 'Notifications ({hotkey})'
    */
-  label?: string;
+  label?: string | undefined;
 }
 
 const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, ToastViewportProps>(
@@ -174,6 +208,18 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
     const hotkeyLabel = hotkey.join('+').replace(/Key/g, '').replace(/Digit/g, '');
     const hasToasts = context.toastCount > 0;
 
+    // Using a layout effect so the unmount notification is sent while the
+    // wrapper is still connected
+    useLayoutEffect(() => {
+      const wrapper = wrapperRef.current;
+      if (!wrapper) {
+        return;
+      }
+
+      notifyExcludedElementMounted(wrapper);
+      return () => notifyExcludedElementUnmounting(wrapper);
+    }, []);
+
     React.useEffect(() => {
       const handleKeyDown = (event: KeyboardEvent) => {
         // we use `event.code` as it is consistent regardless of meta keys that were pressed.
@@ -189,6 +235,15 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
     React.useEffect(() => {
       const wrapper = wrapperRef.current;
       const viewport = ref.current;
+
+      // The resume listeners below are only bound while there are toasts. If the last
+      // toast leaves while paused (e.g. it was dismissed while hovered or focused),
+      // nothing is left to resume, so the flag would stay set and stop the timer of
+      // every toast that comes after it.
+      if (!hasToasts) {
+        context.isClosePausedRef.current = false;
+      }
+
       if (hasToasts && wrapper && viewport) {
         const handlePause = () => {
           if (!context.isClosePausedRef.current) {
@@ -300,6 +355,7 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
         ref={wrapperRef}
         role="region"
         aria-label={label.replace('{hotkey}', hotkeyLabel)}
+        data-radix-aria-hidden-exclude=""
         // Ensure virtual cursor from landmarks menus triggers focus/blur for pause/resume
         tabIndex={-1}
         // incase list has size when empty (e.g. padding), we remove pointer events so
@@ -318,7 +374,7 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
           />
         )}
         {/**
-         * tabindex on the the list so that it can be focused when items are removed. we focus
+         * tabindex on the list so that it can be focused when items are removed. we focus
          * the list instead of the viewport so it announces number of items remaining.
          */}
         <Collection.Slot scope={__scopeToast}>
@@ -388,14 +444,14 @@ const TOAST_SWIPE_END = 'toast.swipeEnd';
 
 type ToastElement = ToastImplElement;
 interface ToastProps extends Omit<ToastImplProps, keyof ToastImplPrivateProps> {
-  open?: boolean;
-  defaultOpen?: boolean;
-  onOpenChange?(open: boolean): void;
+  open?: boolean | undefined;
+  defaultOpen?: boolean | undefined;
+  onOpenChange?: { bivarianceHack(open: boolean): void }['bivarianceHack'] | undefined;
   /**
    * Used to force mounting when more control is needed. Useful when
    * controlling animation with React animation libraries.
    */
-  forceMount?: true;
+  forceMount?: true | undefined;
 }
 
 const Toast = /* @__PURE__ */ React.forwardRef<ToastElement, ToastProps>(
@@ -464,19 +520,19 @@ type DismissableLayerProps = React.ComponentPropsWithoutRef<typeof DismissableLa
 type ToastImplPrivateProps = { open: boolean; onClose(): void };
 type PrimitiveListItemProps = React.ComponentPropsWithoutRef<typeof Primitive.li>;
 interface ToastImplProps extends ToastImplPrivateProps, PrimitiveListItemProps {
-  type?: ToastType;
+  type?: ToastType | undefined;
   /**
    * Time in milliseconds that toast should remain visible for. Overrides value
    * given to `ToastProvider`.
    */
-  duration?: number;
-  onEscapeKeyDown?: DismissableLayerProps['onEscapeKeyDown'];
-  onPause?(): void;
-  onResume?(): void;
-  onSwipeStart?(event: SwipeEvent): void;
-  onSwipeMove?(event: SwipeEvent): void;
-  onSwipeCancel?(event: SwipeEvent): void;
-  onSwipeEnd?(event: SwipeEvent): void;
+  duration?: number | undefined;
+  onEscapeKeyDown?: DismissableLayerProps['onEscapeKeyDown'] | undefined;
+  onPause?: (() => void) | undefined;
+  onResume?: (() => void) | undefined;
+  onSwipeStart?: { bivarianceHack(event: SwipeEvent): void }['bivarianceHack'] | undefined;
+  onSwipeMove?: { bivarianceHack(event: SwipeEvent): void }['bivarianceHack'] | undefined;
+  onSwipeCancel?: { bivarianceHack(event: SwipeEvent): void }['bivarianceHack'] | undefined;
+  onSwipeEnd?: { bivarianceHack(event: SwipeEvent): void }['bivarianceHack'] | undefined;
 }
 
 const ToastImpl = /* @__PURE__ */ React.forwardRef<ToastImplElement, ToastImplProps>(
@@ -844,7 +900,7 @@ const ToastClose = /* @__PURE__ */ React.forwardRef<ToastCloseElement, ToastClos
 
 type ToastAnnounceExcludeElement = React.ComponentRef<typeof Primitive.div>;
 interface ToastAnnounceExcludeProps extends PrimitiveDivProps {
-  altText?: string;
+  altText?: string | undefined;
 }
 
 const ToastAnnounceExclude = /* @__PURE__ */ React.forwardRef<
@@ -941,34 +997,6 @@ function useNextFrame(callback = () => {}) {
 
 function isHTMLElement(node: any): node is HTMLElement {
   return node.nodeType === node.ELEMENT_NODE;
-}
-
-/**
- * Returns a list of potential tabbable candidates.
- *
- * NOTE: This is only a close approximation. For example it doesn't take into account cases like when
- * elements are not visible. This cannot be worked out easily by just reading a property, but rather
- * necessitate runtime knowledge (computed styles, etc). We deal with these cases separately.
- *
- * See: https://developer.mozilla.org/en-US/docs/Web/API/TreeWalker
- * Credit: https://github.com/discord/focus-layers/blob/master/src/util/wrapFocus.tsx#L1
- */
-function getTabbableCandidates(container: HTMLElement) {
-  const nodes: HTMLElement[] = [];
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
-    acceptNode: (node: any) => {
-      const isHiddenInput = node.tagName === 'INPUT' && node.type === 'hidden';
-      if (node.disabled || node.hidden || isHiddenInput) return NodeFilter.FILTER_SKIP;
-      // `.tabIndex` is not the same as the `tabindex` attribute. It works on the
-      // runtime's understanding of tabbability, so this automatically accounts
-      // for any kind of element that could be tabbed to.
-      return node.tabIndex >= 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
-    },
-  });
-  while (walker.nextNode()) nodes.push(walker.currentNode as HTMLElement);
-  // we do not take into account the order of nodes with positive `tabIndex` as it
-  // hinders accessibility to have tab order different from visual order.
-  return nodes;
 }
 
 function focusFirst(candidates: HTMLElement[]) {

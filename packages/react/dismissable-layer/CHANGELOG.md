@@ -1,5 +1,39 @@
 # @radix-ui/react-dismissable-layer
 
+## 1.2.5
+
+- Fixed `DismissableLayer` unexpectedly dismissing via `onFocusOutside` when returning to a browser tab or window while focus was already on an outside element.
+- Fixed portal regression with nested layers inside a modal element when both open in the same update.
+- Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-primitive@2.2.4`
+
+## 1.2.4
+
+- Added `src` directory to published files for sourcemap support.
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/react-primitive@2.2.3`, `@radix-ui/react-use-callback-ref@1.1.7`, `@radix-ui/utils@0.0.5`, `@radix-ui/react-use-effect-event@0.0.7`
+
+## 1.2.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-primitive@2.2.2`
+
+## 1.2.2
+
+- Fixed a regression where a layer with `disableOutsidePointerEvents` could be un-clickable on the first frame it appears. While imperceptible to users, this can surface in tests forcing users to use timeout hacks.
+- Moved to deferring outside interaction dispatch for programmatic clicks until React finishes the current passive effect commit.
+- Updated dependencies: `@radix-ui/primitive@1.2.1`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-primitive@2.2.1`, `@radix-ui/react-use-callback-ref@1.1.6`, `@radix-ui/react-use-effect-event@0.0.6`
+
+## 1.2.1
+
+- Fixed a type regression where callback props that were previously declared as methods rejected handlers whose parameter is narrower than the prop's.
+
+## 1.2.0
+
+- Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.
+- Updated dependencies: `@radix-ui/primitive@1.2.0`, `@radix-ui/react-primitive@2.2.0`, `@radix-ui/react-use-callback-ref@1.1.5`
+
+## 1.1.20
+
+- Updated dependencies: `@radix-ui/react-primitive@2.1.11`
+
 ## 1.1.19
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.

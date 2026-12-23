@@ -1,5 +1,39 @@
 # @radix-ui/react-alert-dialog
 
+## 1.2.6
+
+- Updated dependencies: `@radix-ui/react-dialog@1.3.6`, `@radix-ui/utils@0.0.6`, `@radix-ui/react-primitive@2.2.4`
+
+## 1.2.5
+
+- Updated dependencies: `@radix-ui/react-dialog@1.3.5`
+
+## 1.2.4
+
+- Updated dependencies: `@radix-ui/react-compose-refs@1.1.7`, `@radix-ui/react-context@1.3.2`, `@radix-ui/react-dialog@1.3.4`, `@radix-ui/react-primitive@2.2.3`, `@radix-ui/utils@0.0.5`
+
+## 1.2.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.4`, `@radix-ui/react-dialog@1.3.3`, `@radix-ui/react-primitive@2.2.2`
+
+## 1.2.2
+
+- Improved the performance of hiding content outside of modal components. Elements that are never rendered are no longer marked, and `<script>` elements no longer prevent their ancestors from being hidden.
+- Updated dependencies: `@radix-ui/react-dialog@1.3.2`, `@radix-ui/primitive@1.2.1`, `@radix-ui/react-context@1.3.1`, `@radix-ui/react-compose-refs@1.1.6`, `@radix-ui/react-primitive@2.2.1`
+
+## 1.2.1
+
+- Updated dependencies: `@radix-ui/react-dialog@1.3.1`
+
+## 1.2.0
+
+- Allow explicit `undefined` for all optional types for compatibility with TypeScript's `exactOptionalPropertyTypes` flag.
+- Updated dependencies: `@radix-ui/primitive@1.2.0`, `@radix-ui/react-context@1.3.0`, `@radix-ui/react-dialog@1.3.0`, `@radix-ui/react-primitive@2.2.0`
+
+## 1.1.24
+
+- Updated dependencies: `@radix-ui/react-dialog@1.2.0`, `@radix-ui/react-primitive@2.1.11`
+
 ## 1.1.23
 
 - Reverted breaking changes that caused compatibility issues with React Server Components.

@@ -1,11 +1,9 @@
 import * as React from 'react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
+import { concatAriaDescribedby } from '@radix-ui/utils/aria';
+import { isLazyComponent, useUnwrappedLazy } from '@radix-ui/utils/react';
 
-declare module 'react' {
-  interface ReactElement {
-    $$typeof?: symbol | string;
-  }
-}
+const use: typeof React.use | undefined = (React as any)[' use '.trim().toString()];
 
 /* -------------------------------------------------------------------------------------------------
  * Slot
@@ -14,7 +12,7 @@ declare module 'react' {
 export type Usable<T> = PromiseLike<T> | React.Context<T>;
 
 type SlotProps<Elem extends Element = HTMLElement, Props = React.HTMLAttributes<Elem>> = Props & {
-  children?: React.ReactNode;
+  children?: React.ReactNode | undefined;
 };
 
 /* @__NO_SIDE_EFFECTS__ */ export function createSlot<
@@ -27,9 +25,7 @@ type SlotProps<Elem extends Element = HTMLElement, Props = React.HTMLAttributes<
     let hasSlottable = false;
     const newChildren: React.ReactNode[] = [];
 
-    if (isLazyComponent(children) && typeof use === 'function') {
-      children = use(children._payload);
-    }
+    children = useUnwrappedLazy(children);
 
     React.Children.forEach(children, (maybeSlottable) => {
       if (isSlottable(maybeSlottable)) {
@@ -37,7 +33,10 @@ type SlotProps<Elem extends Element = HTMLElement, Props = React.HTMLAttributes<
         const slottable = maybeSlottable;
         let child = 'child' in slottable.props ? slottable.props.child : slottable.props.children;
 
-        if (isLazyComponent(child) && typeof use === 'function') {
+        // Unwrap to completion — a reference can resolve to another reference
+        // (see `useUnwrappedLazy`). Inlined rather than delegated because this
+        // callback is neither a component nor a hook, which rules-of-hooks rejects.
+        while (isLazyComponent(child) && typeof use === 'function') {
           child = use(child._payload);
         }
 
@@ -127,7 +126,6 @@ const Slottable = createSlottable('Slottable');
 
 const getSlottableElementFromSlottable = (slottable: SlottableElement, child: React.ReactNode) => {
   if ('child' in slottable.props) {
-    const child = slottable.props.child;
     if (!React.isValidElement<React.PropsWithChildren>(child)) return null;
     return React.cloneElement(child, undefined, slottable.props.children(child.props.children));
   }
@@ -198,11 +196,11 @@ function getElementRef(element: React.ReactElement) {
   getter = Object.getOwnPropertyDescriptor(element, 'ref')?.get;
   mayWarn = getter && 'isReactWarning' in getter && getter.isReactWarning;
   if (mayWarn) {
-    return (element.props as { ref?: React.Ref<unknown> }).ref;
+    return (element.props as { ref?: React.Ref<unknown> | undefined }).ref;
   }
 
   // Not DEV
-  return (element.props as { ref?: React.Ref<unknown> }).ref || (element as any).ref;
+  return (element.props as { ref?: React.Ref<unknown> | undefined }).ref || (element as any).ref;
 }
 
 /* ---------------------------------------------------------------------------------------------- */
@@ -220,41 +218,6 @@ function isSlottable(
   );
 }
 
-const REACT_LAZY_TYPE = Symbol.for('react.lazy');
-
-interface LazyReactElement extends React.ReactElement {
-  $$typeof: typeof REACT_LAZY_TYPE;
-  _payload: PromiseLike<Exclude<React.ReactNode, PromiseLike<any>>>;
-}
-
-function isLazyComponent(element: React.ReactNode): element is LazyReactElement {
-  return (
-    element != null &&
-    typeof element === 'object' &&
-    '$$typeof' in element &&
-    element.$$typeof === REACT_LAZY_TYPE &&
-    '_payload' in element &&
-    isPromiseLike(element._payload)
-  );
-}
-
-function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
-  return typeof value === 'object' && value !== null && 'then' in value;
-}
-
-// TODO: Move to primitive once that package exposed individual sub-modules
-function concatAriaDescribedby(...values: unknown[]): string | undefined {
-  const ids = new Set<string>();
-  for (const value of values) {
-    if (typeof value !== 'string') continue;
-    for (const id of String(value).trim().split(/\s+/)) {
-      if (id) ids.add(id);
-    }
-  }
-
-  return ids.size > 0 ? Array.from(ids).join(' ') : undefined;
-}
-
 const createSlotError = (ownerName: string) => {
   return `${ownerName} failed to slot onto its children. Expected a single React element child or \`Slottable\`.`;
 };
@@ -262,8 +225,6 @@ const createSlotError = (ownerName: string) => {
 const createSlottableError = (ownerName: string) => {
   return `${ownerName} failed to slot onto its \`Slottable\`. Expected \`Slottable\` to receive a single React element child.`;
 };
-
-const use: typeof React.use | undefined = (React as any)[' use '.trim().toString()];
 
 export {
   Slot,

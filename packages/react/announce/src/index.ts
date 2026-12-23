@@ -3,5 +3,5 @@ export {
   Announce,
   //
   Root,
-} from './announce';
-export type { AnnounceProps } from './announce';
+} from './announce.js';
+export type { AnnounceProps } from './announce.js';

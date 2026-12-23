@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { axe } from 'vitest-axe';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import * as ContextMenu from './context-menu';
 import type { MockInstance } from 'vitest';
 import { afterEach, beforeEach, describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
@@ -37,6 +37,19 @@ describe('rendering and opening', () => {
     await waitFor(() => expect(screen.getByRole('menu')).toBeInTheDocument());
     expect(screen.getByText(ITEM_TEXT)).toBeVisible();
     expect(screen.getByText(TRIGGER_TEXT)).toHaveAttribute('data-state', 'open');
+  });
+
+  it('positions the content at the pointer once it opens', async () => {
+    render(<ContextMenuTest />);
+    await act(async () => {});
+
+    fireEvent.contextMenu(screen.getByText(TRIGGER_TEXT), { clientX: 100, clientY: 50 });
+    await act(async () => {});
+
+    expect(screen.getByRole('menu')).toBeVisible();
+    const wrapper = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]');
+    // Un-positioned content is parked offscreen with `translate(0, -200%)`.
+    expect(wrapper?.style.transform).toMatch(/^translate\(\d+px, 50px\)$/);
   });
 
   it('re-anchors the content when re-triggered in a new location while open', async () => {
@@ -524,6 +537,68 @@ describe('controlled `open` state', () => {
       await waitFor(() => expect(screen.getByText(ITEM_TEXT)).toBeVisible());
       expect(consoleWarnMock).not.toHaveBeenCalled();
     });
+  });
+});
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/4371
+describe('reopening while content is still mounted', () => {
+  afterEach(cleanupModal);
+
+  // `forceMount` keeps the content mounted after it closes, as an exit animation does.
+  // Unmounting it through `contentMounted` stands in for the animation ending.
+  const ReopeningMenu = (props: { contentMounted?: boolean }) => (
+    <>
+      <input data-testid="focused-before-open" />
+      <ContextMenu.Root modal={false}>
+        <ContextMenu.Trigger>{TRIGGER_TEXT}</ContextMenu.Trigger>
+        {props.contentMounted === false ? null : (
+          <ContextMenu.Portal forceMount>
+            <ContextMenu.Content forceMount>
+              <ContextMenu.Item>{ITEM_TEXT}</ContextMenu.Item>
+            </ContextMenu.Content>
+          </ContextMenu.Portal>
+        )}
+      </ContextMenu.Root>
+    </>
+  );
+
+  it('restores focus when the reopened non-modal menu closes after an outside interaction during the exit', async () => {
+    // The content mounts after the focus is set so that it restores focus
+    // there, as it does when it mounts on open without `forceMount`.
+    const { rerender } = render(<ReopeningMenu contentMounted={false} />);
+    const focusedBeforeOpen = screen.getByTestId('focused-before-open');
+    focusedBeforeOpen.focus();
+    rerender(<ReopeningMenu />);
+    const trigger = screen.getByText(TRIGGER_TEXT);
+
+    fireEvent.contextMenu(trigger);
+    const content = await waitFor(() => screen.getByRole('menu'));
+    await waitFor(() => expect(content).toHaveFocus());
+
+    fireEvent.keyDown(content, { key: 'Escape' });
+    await waitFor(() => expect(trigger).toHaveAttribute('data-state', 'closed'));
+    // `DismissableLayer` registers its document `pointerdown` listener in a
+    // `setTimeout`. A real exit animation outlasts that tick.
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+
+    // Interacting outside while the content is still mounted counts as an
+    // outside interaction for the closing menu. Reopening has to clear
+    // that, or closing the reopened menu leaves focus on the body.
+    fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' });
+    fireEvent.contextMenu(trigger);
+    await waitFor(() => expect(trigger).toHaveAttribute('data-state', 'open'));
+    await waitFor(() => expect(content).toHaveFocus());
+
+    fireEvent.keyDown(content, { key: 'Escape' });
+    await waitFor(() => expect(trigger).toHaveAttribute('data-state', 'closed'));
+    rerender(<ReopeningMenu contentMounted={false} />);
+    // `FocusScope` moves focus on unmount in a `setTimeout`.
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+    expect(focusedBeforeOpen).toHaveFocus();
   });
 });
 
@@ -1519,3 +1594,81 @@ function cleanupModal() {
   // Modal menus set this on the `body` and only restore it on close.
   document.body.style.pointerEvents = '';
 }
+
+describe('touch long press with nested triggers', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  function NestedContextMenuTest(props: { innerDisabled?: boolean }) {
+    return (
+      <ContextMenu.Root>
+        <ContextMenu.Trigger data-testid="outer">
+          <ContextMenu.Root>
+            <ContextMenu.Trigger data-testid="inner" disabled={props.innerDisabled}>
+              {TRIGGER_TEXT}
+            </ContextMenu.Trigger>
+            <ContextMenu.Portal>
+              <ContextMenu.Content aria-label="inner menu">
+                <ContextMenu.Item>Inner item</ContextMenu.Item>
+              </ContextMenu.Content>
+            </ContextMenu.Portal>
+          </ContextMenu.Root>
+        </ContextMenu.Trigger>
+        <ContextMenu.Portal>
+          <ContextMenu.Content aria-label="outer menu">
+            <ContextMenu.Item>Outer item</ContextMenu.Item>
+          </ContextMenu.Content>
+        </ContextMenu.Portal>
+      </ContextMenu.Root>
+    );
+  }
+
+  const openMenus = () =>
+    screen.queryAllByRole('menu').map((menu) => menu.getAttribute('aria-label'));
+
+  it('opens only the innermost menu on a touch long press', () => {
+    render(<NestedContextMenuTest />);
+    fireEvent.pointerDown(screen.getByTestId('inner'), { pointerType: 'touch' });
+    act(() => {
+      vi.advanceTimersByTime(750);
+    });
+    expect(openMenus()).toEqual(['inner menu']);
+  });
+
+  it('opens only the innermost menu when the platform fires contextmenu during the long press', () => {
+    render(<NestedContextMenuTest />);
+    const inner = screen.getByTestId('inner');
+    fireEvent.pointerDown(inner, { pointerType: 'touch' });
+    act(() => {
+      vi.advanceTimersByTime(520);
+    });
+    fireEvent.contextMenu(inner);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(openMenus()).toEqual(['inner menu']);
+  });
+
+  it('opens the menu on a touch long press', () => {
+    render(<ContextMenuTest />);
+    fireEvent.pointerDown(screen.getByText(TRIGGER_TEXT), { pointerType: 'touch' });
+    act(() => {
+      vi.advanceTimersByTime(750);
+    });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
+
+  it('opens the outer menu when the inner trigger is disabled', () => {
+    render(<NestedContextMenuTest innerDisabled />);
+    fireEvent.pointerDown(screen.getByTestId('inner'), { pointerType: 'touch' });
+    act(() => {
+      vi.advanceTimersByTime(750);
+    });
+    expect(openMenus()).toEqual(['outer menu']);
+  });
+});

@@ -1,6 +1,9 @@
 'use client';
-export { createCollection } from './collection-legacy';
-export type { CollectionProps } from './collection-legacy';
+export { createCollection } from './collection-legacy.js';
+export type { CollectionProps } from './collection-legacy.js';
 
-export { createCollection as unstable_createCollection } from './collection';
-export type { CollectionProps as unstable_CollectionProps } from './collection';
+export { createCollection as unstable_createCollection } from './collection.js';
+export type {
+  CollectionSlotProps as unstable_CollectionSlotProps,
+  CollectionDict as unstable_CollectionDict,
+} from './collection.js';

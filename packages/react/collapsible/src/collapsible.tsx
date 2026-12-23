@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { createContextScope } from '@radix-ui/react-context';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
@@ -16,12 +16,12 @@ import type { Scope } from '@radix-ui/react-context';
 
 const COLLAPSIBLE_NAME = 'Collapsible';
 
-type ScopedProps<P> = P & { __scopeCollapsible?: Scope };
+type ScopedProps<P> = P & { __scopeCollapsible?: Scope | undefined };
 const [createCollapsibleContext, createCollapsibleScope] = createContextScope(COLLAPSIBLE_NAME);
 
 type CollapsibleContextValue = {
   contentId: string;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
   open: boolean;
   onOpenToggle(): void;
 };
@@ -32,10 +32,10 @@ const [CollapsibleProvider, useCollapsibleContext] =
 type CollapsibleElement = React.ComponentRef<typeof Primitive.div>;
 type PrimitiveDivProps = React.ComponentPropsWithoutRef<typeof Primitive.div>;
 interface CollapsibleProps extends PrimitiveDivProps {
-  defaultOpen?: boolean;
-  open?: boolean;
-  disabled?: boolean;
-  onOpenChange?(open: boolean): void;
+  defaultOpen?: boolean | undefined;
+  open?: boolean | undefined;
+  disabled?: boolean | undefined;
+  onOpenChange?: { bivarianceHack(open: boolean): void }['bivarianceHack'] | undefined;
 }
 
 const Collapsible = /* @__PURE__ */ React.forwardRef<CollapsibleElement, CollapsibleProps>(
@@ -121,7 +121,7 @@ interface CollapsibleContentProps extends Omit<CollapsibleContentImplProps, 'pre
    * Used to force mounting when more control is needed. Useful when
    * controlling animation with React animation libraries.
    */
-  forceMount?: true;
+  forceMount?: true | undefined;
 }
 
 const CollapsibleContent = /* @__PURE__ */ React.forwardRef<
@@ -158,9 +158,9 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   const [isPresent, setIsPresent] = React.useState(present);
   const ref = React.useRef<CollapsibleContentImplElement>(null);
   const composedRefs = useComposedRefs(forwardedRef, ref);
-  const heightRef = React.useRef<number | undefined>(0);
+  const heightRef = React.useRef<number | undefined>(undefined);
   const height = heightRef.current;
-  const widthRef = React.useRef<number | undefined>(0);
+  const widthRef = React.useRef<number | undefined>(undefined);
   const width = widthRef.current;
   // when opening we want it to immediately open to retrieve dimensions
   // when closing we delay `present` to retrieve dimensions before closing
@@ -170,7 +170,11 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
 
   React.useEffect(() => {
     const rAF = requestAnimationFrame(() => (isMountAnimationPreventedRef.current = false));
-    return () => cancelAnimationFrame(rAF);
+    return () => {
+      cancelAnimationFrame(rAF);
+      // effects run again when an `<Activity>` shows the content, which is like a mount
+      isMountAnimationPreventedRef.current = true;
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -214,8 +218,10 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
       {...contentProps}
       ref={composedRefs}
       style={{
-        [`--radix-collapsible-content-height` as any]: height ? `${height}px` : undefined,
-        [`--radix-collapsible-content-width` as any]: width ? `${width}px` : undefined,
+        [`--radix-collapsible-content-height` as any]:
+          height !== undefined ? `${height}px` : undefined,
+        [`--radix-collapsible-content-width` as any]:
+          width !== undefined ? `${width}px` : undefined,
         ...props.style,
       }}
     >

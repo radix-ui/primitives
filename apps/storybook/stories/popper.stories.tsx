@@ -603,6 +603,52 @@ export const Chromatic = () => {
 };
 Chromatic.parameters = { chromatic: { disable: false } };
 
+// Both anchors sit at the bottom of the viewport with no room for the content
+// below them. The default `collisionStrategy` (`"flip"`) moves the content to the
+// opposite side, while `collisionStrategy="shift"` keeps it on the requested side
+// and shifts it back into view.
+export const CollisionStrategy = () => (
+  <div
+    style={{
+      position: 'fixed',
+      bottom: 20,
+      left: 0,
+      right: 0,
+      display: 'flex',
+      justifyContent: 'space-around',
+    }}
+  >
+    <Popper.Root>
+      <Popper.Anchor data-testid="flip-anchor" className={anchorClass({ size: 'small' })}>
+        flip
+      </Popper.Anchor>
+      <Popper.Content
+        data-testid="flip-content"
+        className={contentClass({ size: 'large' })}
+        sideOffset={5}
+      >
+        flip
+        <Popper.Arrow className={styles.arrow} width={20} height={10} />
+      </Popper.Content>
+    </Popper.Root>
+
+    <Popper.Root>
+      <Popper.Anchor data-testid="shift-anchor" className={anchorClass({ size: 'small' })}>
+        shift
+      </Popper.Anchor>
+      <Popper.Content
+        data-testid="shift-content"
+        className={contentClass({ size: 'large' })}
+        sideOffset={5}
+        collisionStrategy="shift"
+      >
+        shift
+        <Popper.Arrow className={styles.arrow} width={20} height={10} />
+      </Popper.Content>
+    </Popper.Root>
+  </div>
+);
+
 const Scrollable = (props: any) => (
   <div
     style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '200vh' }}

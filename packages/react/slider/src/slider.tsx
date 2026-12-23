@@ -1,16 +1,15 @@
 import * as React from 'react';
-import { clamp } from '@radix-ui/number';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useDirection } from '@radix-ui/react-direction';
-import { usePrevious } from '@radix-ui/react-use-previous';
-import { useSize } from '@radix-ui/react-use-size';
+import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
+import { useSize, type Size } from '@radix-ui/react-use-size';
 import { Primitive } from '@radix-ui/react-primitive';
 import { createCollection } from '@radix-ui/react-collection';
-
 import type { Scope } from '@radix-ui/react-context';
+import { clamp } from '@radix-ui/utils/math';
 
 const Orientation = {
   Vertical: 'vertical',
@@ -24,16 +23,24 @@ const Direction = {
 
 type Orientation = (typeof Orientation)[keyof typeof Orientation];
 type Direction = (typeof Direction)[keyof typeof Direction];
+type ThumbAlignment = 'edge' | 'edge-proportional' | 'center';
+type Side = 'top' | 'right' | 'bottom' | 'left';
 
 const PAGE_KEYS = ['PageUp', 'PageDown'];
 const ARROW_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
-type SlideDirection = 'from-left' | 'from-right' | 'from-bottom' | 'from-top';
-const BACK_KEYS: Record<SlideDirection, string[]> = {
-  'from-left': ['Home', 'PageDown', 'ArrowDown', 'ArrowLeft'],
-  'from-right': ['Home', 'PageDown', 'ArrowDown', 'ArrowRight'],
-  'from-bottom': ['Home', 'PageDown', 'ArrowDown', 'ArrowLeft'],
-  'from-top': ['Home', 'PageDown', 'ArrowUp', 'ArrowLeft'],
+const BACK_KEYS: Record<Side, string[]> = {
+  left: ['Home', 'PageDown', 'ArrowDown', 'ArrowLeft'],
+  right: ['Home', 'PageDown', 'ArrowDown', 'ArrowRight'],
+  bottom: ['Home', 'PageDown', 'ArrowDown', 'ArrowLeft'],
+  top: ['Home', 'PageDown', 'ArrowUp', 'ArrowLeft'],
+};
+
+const THUMB_TRANSFORMS: Record<Side, string> = {
+  left: 'translateX(-50%)',
+  right: 'translateX(50%)',
+  bottom: 'translateY(50%)',
+  top: 'translateY(-50%)',
 };
 
 declare global {
@@ -47,7 +54,7 @@ declare global {
      * @see
      * https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/focus#focusvisible
      */
-    focusVisible?: boolean;
+    focusVisible?: boolean | undefined;
   }
 }
 
@@ -58,40 +65,43 @@ declare global {
 const SLIDER_NAME = 'Slider';
 
 const [Collection, useCollection, createCollectionScope] =
-  createCollection<SliderThumbElement>(SLIDER_NAME);
+  createCollection<HTMLSpanElement>(SLIDER_NAME);
 
-type ScopedProps<P> = P & { __scopeSlider?: Scope };
+type ScopedProps<P> = P & { __scopeSlider?: Scope | undefined };
 const [createSliderContext, createSliderScope] = createContextScope(SLIDER_NAME, [
   createCollectionScope,
 ]);
 
-type SliderContextValue = {
+interface SliderContextValue {
   name: string | undefined;
   disabled: boolean | undefined;
   min: number;
   max: number;
   values: number[];
   valueIndexToChangeRef: React.MutableRefObject<number>;
-  thumbs: Set<SliderThumbElement>;
+  thumbs: Set<HTMLSpanElement>;
   orientation: SliderProps['orientation'];
+  thumbAlignment: ThumbAlignment;
+  thumbSizes: (Size | undefined)[];
+  onThumbSizeChange(index: number, size: Size | undefined): void;
   form: string | undefined;
-};
+  userRequestedValues: number[] | null;
+}
 
 const [SliderProvider, useSliderContext] = createSliderContext<SliderContextValue>(SLIDER_NAME);
 
-type SliderElement = SliderHorizontalElement | SliderVerticalElement;
 interface SliderProps extends Omit<
-  SliderHorizontalProps | SliderVerticalProps,
+  SliderOrientationProps,
   keyof SliderOrientationPrivateProps | 'defaultValue'
 > {
-  name?: string;
-  disabled?: boolean;
-  orientation?: Orientation;
-  dir?: Direction;
-  min?: number;
-  max?: number;
-  step?: number;
-  minStepsBetweenThumbs?: number;
+  name?: string | undefined;
+  disabled?: boolean | undefined;
+  orientation?: Orientation | undefined;
+  dir?: Direction | undefined;
+  min?: number | undefined;
+  max?: number | undefined;
+  step?: number | undefined;
+  minStepsBetweenThumbs?: number | undefined;
   /**
    * When `true`, thumbs keep their relative order and won't cross over one
    * another while dragging. Each thumb is constrained to the values of its
@@ -99,16 +109,34 @@ interface SliderProps extends Omit<
    *
    * @defaultValue false
    */
-  preserveThumbOrder?: boolean;
-  value?: number[];
-  defaultValue?: number[];
-  onValueChange?(value: number[]): void;
-  onValueCommit?(value: number[]): void;
-  inverted?: boolean;
-  form?: string;
+  preserveThumbOrder?: boolean | undefined;
+  value?: number[] | undefined;
+  defaultValue?: number[] | undefined;
+  onValueChange?: { bivarianceHack(value: number[]): void }['bivarianceHack'] | undefined;
+  onValueCommit?: { bivarianceHack(value: number[]): void }['bivarianceHack'] | undefined;
+  inverted?: boolean | undefined;
+  /**
+   * How thumbs are positioned at the slider's edges and how they follow the
+   * pointer while dragging.
+   *
+   * - `'edge-proportional'`: Thumbs stop at the slider's edges, staying within
+   *   its bounds. The value is proportional to the pointer's position along the
+   *   whole slider, so pressing 25% of the way along always sets 25% of the
+   *   range, regardless of thumb size or where a thumb was grabbed. To stay
+   *   within bounds, a dragged thumb moves slightly less than the pointer.
+   * - `'edge'`: Thumbs stop at the slider's edges, staying within its bounds.
+   *   Pressing the track moves a thumb's center to the pointer, and a dragged
+   *   thumb keeps the point where it was grabbed under the pointer.
+   * - `'center'`: Thumbs are centered on the slider's edges at the minimum and
+   *   maximum values, extending past them.
+   *
+   * @defaultValue 'edge-proportional'
+   */
+  thumbAlignment?: ThumbAlignment | undefined;
+  form?: string | undefined;
 }
 
-const Slider = /* @__PURE__ */ React.forwardRef<SliderElement, SliderProps>(
+const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
   // blank line to reduce diff noise
   function Slider(props: ScopedProps<SliderProps>, forwardedRef) {
     const {
@@ -125,28 +153,57 @@ const Slider = /* @__PURE__ */ React.forwardRef<SliderElement, SliderProps>(
       onValueChange = () => {},
       onValueCommit = () => {},
       inverted = false,
+      thumbAlignment = 'edge-proportional',
       form,
       ...sliderProps
     } = props;
     const thumbRefs = React.useRef<SliderContextValue['thumbs']>(new Set());
     const valueIndexToChangeRef = React.useRef<number>(0);
-    const isKeyboardInteractionRef = React.useRef(false);
-    const isHorizontal = orientation === Orientation.Horizontal;
-    const SliderOrientation = isHorizontal ? SliderHorizontal : SliderVertical;
-    const [control, setControl] = React.useState<SliderElement | null>(null);
+    // The interaction changing the value, or `null` for changes that aren't
+    // made by interacting with the slider, such as form resets.
+    const interactionRef = React.useRef<'keyboard' | 'pointer' | null>(null);
+
+    // The values requested by the latest user interaction, used by the bubble
+    // input to tell user-driven value changes apart from programmatic ones.
+    const [userRequestedValues, setUserRequestedValues] = React.useState<number[] | null>(null);
+    // The size of each `edge` thumb by index, so that the range can end at
+    // their centers.
+    const [thumbSizes, setThumbSizes] = React.useState<(Size | undefined)[]>([]);
+    const handleThumbSizeChange = React.useCallback((index: number, size: Size | undefined) => {
+      setThumbSizes((prevThumbSizes) => {
+        const prevSize = prevThumbSizes[index];
+        if (prevSize?.width === size?.width && prevSize?.height === size?.height) {
+          return prevThumbSizes;
+        }
+        const nextThumbSizes = [...prevThumbSizes];
+        nextThumbSizes[index] = size;
+        return nextThumbSizes;
+      });
+    }, []);
+
+    const [control, setControl] = React.useState<HTMLSpanElement | null>(null);
     const composedRefs = useComposedRefs(forwardedRef, setControl);
+
+    // Whether the pending value change should be committed once `onValueChange`
+    // has been called so that a commit always follows the change it commits.
+    const isCommitPendingRef = React.useRef(false);
 
     const [values = [], setValues] = useControllableState({
       prop: value,
       defaultProp: defaultValue,
       onChange: (value) => {
-        const thumbs = [...thumbRefs.current];
-        thumbs[valueIndexToChangeRef.current]?.focus({
-          preventScroll: true,
-          focusVisible: isKeyboardInteractionRef.current,
-        });
-        isKeyboardInteractionRef.current = false;
+        if (interactionRef.current) {
+          const thumbs = [...thumbRefs.current];
+          thumbs[valueIndexToChangeRef.current]?.focus({
+            preventScroll: true,
+            focusVisible: interactionRef.current === 'keyboard',
+          });
+        }
         onValueChange(value);
+        if (isCommitPendingRef.current) {
+          isCommitPendingRef.current = false;
+          onValueCommit(value);
+        }
       },
     });
     const valuesBeforeSlideStartRef = React.useRef(values);
@@ -157,18 +214,21 @@ const Slider = /* @__PURE__ */ React.forwardRef<SliderElement, SliderProps>(
         ? control?.ownerDocument.getElementById(form)
         : control?.closest('form');
       if (associatedForm instanceof HTMLFormElement) {
-        const reset = () => setValues(initialValuesRef.current);
+        const reset = () => {
+          interactionRef.current = null;
+          setValues(initialValuesRef.current);
+        };
         associatedForm.addEventListener('reset', reset);
         return () => associatedForm.removeEventListener('reset', reset);
       }
     }, [control, form, setValues]);
 
-    function handleSlideStart(value: number) {
-      const closestIndex = getClosestValueIndex(values, value);
-      updateValues(value, closestIndex);
+    function handleSlideStart(value: number, thumbIndex: number) {
+      updateValues(value, thumbIndex);
     }
 
     function handleSlideMove(value: number) {
+      interactionRef.current = 'pointer';
       updateValues(value, valueIndexToChangeRef.current);
     }
 
@@ -178,37 +238,56 @@ const Slider = /* @__PURE__ */ React.forwardRef<SliderElement, SliderProps>(
     }
 
     function updateValues(value: number, atIndex: number, { commit } = { commit: false }) {
-      const decimalCount = getDecimalCount(step);
+      const decimalCount = Math.max(getDecimalCount(min), getDecimalCount(step));
       const snapToStep = roundValue(Math.round((value - min) / step) * step + min, decimalCount);
       const nextValue = clamp(snapToStep, [min, max]);
+      const minStepsDistance = multiplyValues(minStepsBetweenThumbs, step);
 
-      setValues((prevValues = []) => {
-        const minStepsDistance = minStepsBetweenThumbs * step;
+      function getNextValues(prevValues: number[]) {
+        const prev = prevValues[atIndex - 1];
+        const next = prevValues[atIndex + 1];
+
         // When thumb order is preserved, constrain the thumb to its neighbors
         // so it stops at their boundaries (respecting `minStepsBetweenThumbs`)
         // rather than crossing over and being reordered.
         const constrainedValue = preserveThumbOrder
           ? clamp(nextValue, [
-              prevValues[atIndex - 1] === undefined
-                ? min
-                : prevValues[atIndex - 1]! + minStepsDistance,
-              prevValues[atIndex + 1] === undefined
-                ? max
-                : prevValues[atIndex + 1]! - minStepsDistance,
+              prev === undefined ? min : addValues(prev, minStepsDistance),
+              next === undefined ? max : addValues(next, -minStepsDistance),
             ])
           : nextValue;
 
         const nextValues = getNextSortedValues(prevValues, constrainedValue, atIndex);
-        if (hasMinStepsBetweenValues(nextValues, minStepsDistance)) {
-          valueIndexToChangeRef.current = preserveThumbOrder
+        if (!hasMinStepsBetweenValues(nextValues, minStepsDistance)) {
+          return null;
+        }
+        return {
+          nextValues,
+          changedIndex: preserveThumbOrder
             ? atIndex
-            : nextValues.indexOf(constrainedValue);
-          const hasChanged = String(nextValues) !== String(prevValues);
-          if (hasChanged && commit) onValueCommit(nextValues);
-          return hasChanged ? nextValues : prevValues;
-        } else {
+            : clamp(atIndex, [
+                nextValues.indexOf(constrainedValue),
+                nextValues.lastIndexOf(constrainedValue),
+              ]),
+          hasChanged: String(nextValues) !== String(prevValues),
+        };
+      }
+
+      // Only record interactions that change the value so that pointer moves
+      // within a single step don't re-render the slider.
+      const requested = getNextValues(values);
+      if (requested?.hasChanged) {
+        setUserRequestedValues(requested.nextValues);
+        isCommitPendingRef.current = commit;
+      }
+
+      setValues((prevValues = []) => {
+        const next = getNextValues(prevValues);
+        if (!next) {
           return prevValues;
         }
+        valueIndexToChangeRef.current = next.changedIndex;
+        return next.hasChanged ? next.nextValues : prevValues;
       });
     }
 
@@ -223,42 +302,48 @@ const Slider = /* @__PURE__ */ React.forwardRef<SliderElement, SliderProps>(
         thumbs={thumbRefs.current}
         values={values}
         orientation={orientation}
+        thumbAlignment={thumbAlignment}
+        thumbSizes={thumbSizes}
+        onThumbSizeChange={handleThumbSizeChange}
         form={form}
+        userRequestedValues={userRequestedValues}
       >
         <Collection.Provider scope={props.__scopeSlider}>
           <Collection.Slot scope={props.__scopeSlider}>
             <SliderOrientation
-              aria-disabled={disabled}
+              aria-disabled={disabled || undefined}
               data-disabled={disabled ? '' : undefined}
               {...sliderProps}
               ref={composedRefs}
               onPointerDown={composeEventHandlers(sliderProps.onPointerDown, () => {
                 if (!disabled) {
                   valuesBeforeSlideStartRef.current = values;
-                  isKeyboardInteractionRef.current = false;
+                  interactionRef.current = 'pointer';
                 }
               })}
+              orientation={orientation}
               min={min}
               max={max}
               inverted={inverted}
+              thumbAlignment={thumbAlignment}
               onSlideStart={disabled ? undefined : handleSlideStart}
               onSlideMove={disabled ? undefined : handleSlideMove}
               onSlideEnd={disabled ? undefined : handleSlideEnd}
               onHomeKeyDown={() => {
                 if (!disabled) {
-                  isKeyboardInteractionRef.current = true;
-                  updateValues(min, 0, { commit: true });
+                  interactionRef.current = 'keyboard';
+                  updateValues(min, valueIndexToChangeRef.current, { commit: true });
                 }
               }}
               onEndKeyDown={() => {
                 if (!disabled) {
-                  isKeyboardInteractionRef.current = true;
-                  updateValues(max, values.length - 1, { commit: true });
+                  interactionRef.current = 'keyboard';
+                  updateValues(max, valueIndexToChangeRef.current, { commit: true });
                 }
               }}
               onStepKeyDown={({ event, direction: stepDirection }) => {
                 if (!disabled) {
-                  isKeyboardInteractionRef.current = true;
+                  interactionRef.current = 'keyboard';
                   const isPageKey = PAGE_KEYS.includes(event.key);
                   const isSkipKey = isPageKey || (event.shiftKey && ARROW_KEYS.includes(event.key));
                   const multiplier = isSkipKey ? 10 : 1;
@@ -282,15 +367,13 @@ const Slider = /* @__PURE__ */ React.forwardRef<SliderElement, SliderProps>(
 );
 
 /* -------------------------------------------------------------------------------------------------
- * SliderHorizontal
+ * SliderOrientation
  * -----------------------------------------------------------------------------------------------*/
-
-type Side = 'top' | 'right' | 'bottom' | 'left';
 
 const [SliderOrientationProvider, useSliderOrientationContext] = createSliderContext<{
   startEdge: Side;
   endEdge: Side;
-  size: keyof NonNullable<ReturnType<typeof useSize>>;
+  size: keyof Size;
   direction: number;
 }>(SLIDER_NAME, {
   startEdge: 'left',
@@ -300,163 +383,178 @@ const [SliderOrientationProvider, useSliderOrientationContext] = createSliderCon
 });
 
 type SliderOrientationPrivateProps = {
+  orientation: Orientation;
   min: number;
   max: number;
   inverted: boolean;
-  onSlideStart?(value: number): void;
-  onSlideMove?(value: number): void;
-  onSlideEnd?(): void;
+  thumbAlignment: ThumbAlignment;
+  onSlideStart?:
+    | { bivarianceHack(value: number, thumbIndex: number): void }['bivarianceHack']
+    | undefined;
+  onSlideMove?: { bivarianceHack(value: number): void }['bivarianceHack'] | undefined;
+  onSlideEnd?: (() => void) | undefined;
   onHomeKeyDown(event: React.KeyboardEvent): void;
   onEndKeyDown(event: React.KeyboardEvent): void;
   onStepKeyDown(step: { event: React.KeyboardEvent; direction: number }): void;
 };
 interface SliderOrientationProps
-  extends Omit<SliderImplProps, keyof SliderImplPrivateProps>, SliderOrientationPrivateProps {}
-
-type SliderHorizontalElement = SliderImplElement;
-interface SliderHorizontalProps extends SliderOrientationProps {
-  dir?: Direction;
+  extends Omit<SliderImplProps, keyof SliderImplPrivateProps>, SliderOrientationPrivateProps {
+  dir?: Direction | undefined;
 }
 
-const SliderHorizontal = /* @__PURE__ */ React.forwardRef<
-  SliderHorizontalElement,
-  SliderHorizontalProps
+interface SlideBounds {
+  /** The client position of the slider edge at the minimum value */
+  startPosition: number;
+  /** The client position of the slider edge at the maximum value */
+  endPosition: number;
+}
+
+type SliderOrientationElement = SliderImplElement;
+
+const SliderOrientation = /* @__PURE__ */ React.forwardRef<
+  SliderOrientationElement,
+  SliderOrientationProps
 >(
   // blank line to reduce diff noise
-  function SliderHorizontal(props: ScopedProps<SliderHorizontalProps>, forwardedRef) {
+  function SliderOrientation(props: ScopedProps<SliderOrientationProps>, forwardedRef) {
     const {
+      orientation,
+      dir,
       min,
       max,
-      dir,
       inverted,
+      thumbAlignment,
       onSlideStart,
       onSlideMove,
       onSlideEnd,
       onStepKeyDown,
       ...sliderProps
     } = props;
-    const [slider, setSlider] = React.useState<SliderImplElement | null>(null);
-    const composedRefs = useComposedRefs(forwardedRef, setSlider);
-    const rectRef = React.useRef<DOMRect>(undefined);
+    const context = useSliderContext(SLIDER_NAME, props.__scopeSlider);
+    const getItems = useCollection(props.__scopeSlider);
+    const sliderRef = React.useRef<SliderImplElement>(null);
+    const composedRefs = useComposedRefs(forwardedRef, sliderRef);
+    const slideBoundsRef = React.useRef<SlideBounds>(undefined);
+    const draggedThumbRef = React.useRef<HTMLSpanElement | null>(null);
+    const grabOffsetRef = React.useRef(0);
     const direction = useDirection(dir);
-    const isDirectionLTR = direction === Direction.LTR;
-    const isSlidingFromLeft = (isDirectionLTR && !inverted) || (!isDirectionLTR && inverted);
+    const isHorizontal = orientation === Orientation.Horizontal;
 
-    function getValueFromPointer(pointerPosition: number) {
-      const rect = rectRef.current || slider!.getBoundingClientRect();
-      const input: [number, number] = [0, rect.width];
-      const output: [number, number] = isSlidingFromLeft ? [min, max] : [max, min];
-      const value = linearScale(input, output);
+    // Horizontal sliders start from the left (or the right in right-to-left
+    // layouts) and vertical sliders start from the bottom, unless inverted.
+    const [defaultStartEdge, defaultEndEdge]: [Side, Side] = isHorizontal
+      ? ['left', 'right']
+      : ['bottom', 'top'];
+    const isRightToLeft = isHorizontal && direction === Direction.RTL;
+    const isSlidingFromDefaultStart = isRightToLeft ? inverted : !inverted;
+    const startEdge = isSlidingFromDefaultStart ? defaultStartEdge : defaultEndEdge;
+    const endEdge = isSlidingFromDefaultStart ? defaultEndEdge : defaultStartEdge;
+    // `getThumbInBoundsOffset` expects thumbs that aren't `center` aligned to be
+    // shifted towards the default start edge.
+    const thumbTransform =
+      THUMB_TRANSFORMS[thumbAlignment === 'center' ? startEdge : defaultStartEdge];
 
-      rectRef.current = rect;
-      return value(pointerPosition - rect.left);
+    function getPointerPosition(event: React.PointerEvent) {
+      return isHorizontal ? event.clientX : event.clientY;
+    }
+
+    function getThumbSize(thumb: HTMLSpanElement | null) {
+      return (isHorizontal ? thumb?.offsetWidth : thumb?.offsetHeight) ?? 0;
+    }
+
+    function getSlideBounds() {
+      if (!slideBoundsRef.current) {
+        const rect = sliderRef.current!.getBoundingClientRect();
+        const edgePositions: Record<Side, number> = {
+          left: rect.left,
+          right: rect.left + rect.width,
+          top: rect.top,
+          bottom: rect.top + rect.height,
+        };
+        slideBoundsRef.current = {
+          startPosition: edgePositions[startEdge],
+          endPosition: edgePositions[endEdge],
+        };
+      }
+      return slideBoundsRef.current;
+    }
+
+    /**
+     * Thumb sizes are read on every call rather than cached for the slide, as
+     * they can change mid-slide (e.g. through `:active` or `:focus` styles).
+     */
+    function getValueFromPointer(pointerPosition: number, thumb: HTMLSpanElement | null) {
+      const thumbTravel = getThumbTravel(getSlideBounds(), getThumbSize(thumb), thumbAlignment);
+      const thumbCenter = pointerPosition - grabOffsetRef.current;
+      return linearScale(thumbTravel.pointer, [min, max])(thumbCenter);
     }
 
     return (
       <SliderOrientationProvider
         scope={props.__scopeSlider}
-        startEdge={isSlidingFromLeft ? 'left' : 'right'}
-        endEdge={isSlidingFromLeft ? 'right' : 'left'}
-        direction={isSlidingFromLeft ? 1 : -1}
-        size="width"
+        startEdge={startEdge}
+        endEdge={endEdge}
+        direction={isSlidingFromDefaultStart ? 1 : -1}
+        size={isHorizontal ? 'width' : 'height'}
       >
         <SliderImpl
-          dir={direction}
-          data-orientation="horizontal"
+          dir={isHorizontal ? direction : dir}
+          data-orientation={orientation}
           {...sliderProps}
           ref={composedRefs}
           style={{
+            // Touch browsers otherwise take over a drag as a pan gesture and
+            // cancel the pointer after its first move. Disabled sliders can't
+            // be dragged.
+            touchAction: context.disabled ? undefined : 'none',
             ...sliderProps.style,
-            '--radix-slider-thumb-transform': 'translateX(-50%)',
+            '--radix-slider-thumb-transform': thumbTransform,
+          }}
+          onThumbPointerDown={(event, thumb) => {
+            const thumbIndex = getItems().findIndex((item) => item.ref.current === thumb);
+            draggedThumbRef.current = thumb;
+            grabOffsetRef.current = getGrabOffset(
+              getPointerPosition(event),
+              context.values[thumbIndex],
+              {
+                slideBounds: getSlideBounds(),
+                thumbSize: getThumbSize(thumb),
+                min,
+                max,
+                thumbAlignment,
+              },
+            );
           }}
           onSlideStart={(event) => {
-            const value = getValueFromPointer(event.clientX);
-            onSlideStart?.(value);
+            const pointerPosition = getPointerPosition(event);
+            const thumbs = getItems().map((item) => item.ref.current);
+            const thumbIndex = getClosestThumbIndex(pointerPosition, context.values, {
+              slideBounds: getSlideBounds(),
+              thumbSizes: thumbs.map(getThumbSize),
+              min,
+              max,
+              thumbAlignment,
+            });
+            draggedThumbRef.current = thumbs[thumbIndex] ?? null;
+            grabOffsetRef.current = 0;
+            const value = getValueFromPointer(pointerPosition, draggedThumbRef.current);
+            onSlideStart?.(value, thumbIndex);
           }}
           onSlideMove={(event) => {
-            const value = getValueFromPointer(event.clientX);
+            // The thumb that was grabbed keeps setting the scale, even once it
+            // passes another thumb and the sorted value moves to that thumb.
+            // Switching to a differently sized thumb would make the value jump.
+            const value = getValueFromPointer(getPointerPosition(event), draggedThumbRef.current);
             onSlideMove?.(value);
           }}
           onSlideEnd={() => {
-            rectRef.current = undefined;
+            slideBoundsRef.current = undefined;
+            draggedThumbRef.current = null;
+            grabOffsetRef.current = 0;
             onSlideEnd?.();
           }}
           onStepKeyDown={(event) => {
-            const slideDirection = isSlidingFromLeft ? 'from-left' : 'from-right';
-            const isBackKey = BACK_KEYS[slideDirection].includes(event.key);
-            onStepKeyDown?.({ event, direction: isBackKey ? -1 : 1 });
-          }}
-        />
-      </SliderOrientationProvider>
-    );
-  },
-);
-
-/* -------------------------------------------------------------------------------------------------
- * SliderVertical
- * -----------------------------------------------------------------------------------------------*/
-
-type SliderVerticalElement = SliderImplElement;
-interface SliderVerticalProps extends SliderOrientationProps {}
-
-const SliderVertical = /* @__PURE__ */ React.forwardRef<SliderVerticalElement, SliderVerticalProps>(
-  function SliderVertical(props: ScopedProps<SliderVerticalProps>, forwardedRef) {
-    const {
-      min,
-      max,
-      inverted,
-      onSlideStart,
-      onSlideMove,
-      onSlideEnd,
-      onStepKeyDown,
-      ...sliderProps
-    } = props;
-    const sliderRef = React.useRef<SliderImplElement>(null);
-    const ref = useComposedRefs(forwardedRef, sliderRef);
-    const rectRef = React.useRef<DOMRect>(undefined);
-    const isSlidingFromBottom = !inverted;
-
-    function getValueFromPointer(pointerPosition: number) {
-      const rect = rectRef.current || sliderRef.current!.getBoundingClientRect();
-      const input: [number, number] = [0, rect.height];
-      const output: [number, number] = isSlidingFromBottom ? [max, min] : [min, max];
-      const value = linearScale(input, output);
-
-      rectRef.current = rect;
-      return value(pointerPosition - rect.top);
-    }
-
-    return (
-      <SliderOrientationProvider
-        scope={props.__scopeSlider}
-        startEdge={isSlidingFromBottom ? 'bottom' : 'top'}
-        endEdge={isSlidingFromBottom ? 'top' : 'bottom'}
-        size="height"
-        direction={isSlidingFromBottom ? 1 : -1}
-      >
-        <SliderImpl
-          data-orientation="vertical"
-          {...sliderProps}
-          ref={ref}
-          style={{
-            ...sliderProps.style,
-            '--radix-slider-thumb-transform': 'translateY(50%)',
-          }}
-          onSlideStart={(event) => {
-            const value = getValueFromPointer(event.clientY);
-            onSlideStart?.(value);
-          }}
-          onSlideMove={(event) => {
-            const value = getValueFromPointer(event.clientY);
-            onSlideMove?.(value);
-          }}
-          onSlideEnd={() => {
-            rectRef.current = undefined;
-            onSlideEnd?.();
-          }}
-          onStepKeyDown={(event) => {
-            const slideDirection = isSlidingFromBottom ? 'from-bottom' : 'from-top';
-            const isBackKey = BACK_KEYS[slideDirection].includes(event.key);
+            const isBackKey = BACK_KEYS[startEdge].includes(event.key);
             onStepKeyDown?.({ event, direction: isBackKey ? -1 : 1 });
           }}
         />
@@ -470,8 +568,9 @@ const SliderVertical = /* @__PURE__ */ React.forwardRef<SliderVerticalElement, S
  * -----------------------------------------------------------------------------------------------*/
 
 type SliderImplElement = React.ComponentRef<typeof Primitive.span>;
-type PrimitiveDivProps = React.ComponentPropsWithoutRef<typeof Primitive.div>;
+type PrimitiveSpanProps = React.ComponentPropsWithoutRef<typeof Primitive.span>;
 type SliderImplPrivateProps = {
+  onThumbPointerDown(event: React.PointerEvent, thumb: HTMLSpanElement): void;
   onSlideStart(event: React.PointerEvent): void;
   onSlideMove(event: React.PointerEvent): void;
   onSlideEnd(event: React.PointerEvent): void;
@@ -479,12 +578,13 @@ type SliderImplPrivateProps = {
   onEndKeyDown(event: React.KeyboardEvent): void;
   onStepKeyDown(event: React.KeyboardEvent): void;
 };
-interface SliderImplProps extends PrimitiveDivProps, SliderImplPrivateProps {}
+interface SliderImplProps extends PrimitiveSpanProps, SliderImplPrivateProps {}
 
 const SliderImpl = /* @__PURE__ */ React.forwardRef<SliderImplElement, SliderImplProps>(
   function SliderImpl(props: ScopedProps<SliderImplProps>, forwardedRef) {
     const {
       __scopeSlider,
+      onThumbPointerDown,
       onSlideStart,
       onSlideMove,
       onSlideEnd,
@@ -494,6 +594,7 @@ const SliderImpl = /* @__PURE__ */ React.forwardRef<SliderImplElement, SliderImp
       ...sliderProps
     } = props;
     const context = useSliderContext(SLIDER_NAME, __scopeSlider);
+    const isDragging = React.useRef(false);
 
     return (
       <Primitive.span
@@ -517,13 +618,19 @@ const SliderImpl = /* @__PURE__ */ React.forwardRef<SliderImplElement, SliderImp
         onPointerDown={composeEventHandlers(props.onPointerDown, (event) => {
           const target = event.target as HTMLElement;
           target.setPointerCapture(event.pointerId);
+          isDragging.current = true;
           // Prevent browser focus behaviour because we focus a thumb manually when values change.
           event.preventDefault();
           // Touch devices have a delay before focusing so won't focus if touch immediately moves
           // away from target (sliding). We want thumb to focus regardless.
-          if (context.thumbs.has(target)) {
+          const thumb = getThumbContainingTarget(context.thumbs, target);
+          // Pressing a thumb focuses it rather than calling `onSlideStart`.
+          if (thumb) {
+            // Called before focusing so that the thumb is measured before any
+            // `:focus` styles apply.
+            onThumbPointerDown(event, thumb);
             // Pointer interaction, so avoid showing the focus ring (`:focus-visible`).
-            target.focus({ preventScroll: true, focusVisible: false });
+            thumb.focus({ preventScroll: true, focusVisible: false });
           } else {
             onSlideStart(event);
           }
@@ -537,7 +644,14 @@ const SliderImpl = /* @__PURE__ */ React.forwardRef<SliderImplElement, SliderImp
           if (target.hasPointerCapture(event.pointerId)) {
             target.releasePointerCapture(event.pointerId);
             onSlideEnd(event);
+            isDragging.current = false;
           }
+        })}
+        onLostPointerCapture={composeEventHandlers(props.onLostPointerCapture, (event) => {
+          if (isDragging.current) {
+            onSlideEnd(event);
+          }
+          isDragging.current = false;
         })}
       />
     );
@@ -550,11 +664,9 @@ const SliderImpl = /* @__PURE__ */ React.forwardRef<SliderImplElement, SliderImp
 
 const TRACK_NAME = 'SliderTrack';
 
-type SliderTrackElement = React.ComponentRef<typeof Primitive.span>;
-type PrimitiveSpanProps = React.ComponentPropsWithoutRef<typeof Primitive.span>;
 interface SliderTrackProps extends PrimitiveSpanProps {}
 
-const SliderTrack = /* @__PURE__ */ React.forwardRef<SliderTrackElement, SliderTrackProps>(
+const SliderTrack = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderTrackProps>(
   function SliderTrack(props: ScopedProps<SliderTrackProps>, forwardedRef) {
     const { __scopeSlider, ...trackProps } = props;
     const context = useSliderContext(TRACK_NAME, __scopeSlider);
@@ -575,22 +687,42 @@ const SliderTrack = /* @__PURE__ */ React.forwardRef<SliderTrackElement, SliderT
 
 const RANGE_NAME = 'SliderRange';
 
-type SliderRangeElement = React.ComponentRef<typeof Primitive.span>;
-interface SliderRangeProps extends PrimitiveSpanProps {}
+interface SliderRangeProps extends PrimitiveSpanProps {
+  /**
+   * The value the range fills from when the slider has a single thumb, such as
+   * `0` for a slider from `-100` to `100`. Ignored when there are multiple thumbs.
+   *
+   * @defaultValue min
+   */
+  origin?: number | undefined;
+}
 
-const SliderRange = /* @__PURE__ */ React.forwardRef<SliderRangeElement, SliderRangeProps>(
+const SliderRange = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderRangeProps>(
   function SliderRange(props: ScopedProps<SliderRangeProps>, forwardedRef) {
-    const { __scopeSlider, ...rangeProps } = props;
+    const { __scopeSlider, origin, ...rangeProps } = props;
     const context = useSliderContext(RANGE_NAME, __scopeSlider);
     const orientation = useSliderOrientationContext(RANGE_NAME, __scopeSlider);
     const ref = React.useRef<HTMLSpanElement>(null);
     const composedRefs = useComposedRefs(forwardedRef, ref);
     const valuesCount = context.values.length;
-    const percentages = context.values.map((value) =>
-      convertValueToPercentage(value, context.min, context.max),
-    );
-    const offsetStart = valuesCount > 1 ? Math.min(...percentages) : 0;
-    const offsetEnd = 100 - Math.max(...percentages);
+    const ends = context.values.map((value, index) => {
+      const percent = convertValueToPercentage(value, context.min, context.max);
+      const thumbSize = context.thumbSizes[index]?.[orientation.size];
+      // `edge` thumbs are drawn away from their percentage to stay within the
+      // slider, so the range ends at their centers instead.
+      const offset =
+        context.thumbAlignment === 'edge' && thumbSize
+          ? getThumbCenterOffset(thumbSize, percent)
+          : 0;
+      return { percent, offset };
+    });
+    // With a single thumb, the range fills from `origin` to the thumb.
+    if (valuesCount < 2) {
+      ends.push({
+        percent: convertValueToPercentage(origin ?? context.min, context.min, context.max),
+        offset: 0,
+      });
+    }
 
     return (
       <Primitive.span
@@ -600,8 +732,8 @@ const SliderRange = /* @__PURE__ */ React.forwardRef<SliderRangeElement, SliderR
         ref={composedRefs}
         style={{
           ...props.style,
-          [orientation.startEdge]: offsetStart + '%',
-          [orientation.endEdge]: offsetEnd + '%',
+          [orientation.startEdge]: getRangeStartEdgePosition(ends),
+          [orientation.endEdge]: getRangeEndEdgePosition(ends),
         }}
       />
     );
@@ -620,10 +752,10 @@ type SliderThumbContextValue = {
   form: string | undefined;
   isFormControl: boolean;
   index: number;
-  thumb: SliderThumbTriggerElement | null;
-  onThumbChange(thumb: SliderThumbTriggerElement | null): void;
+  thumb: HTMLSpanElement | null;
+  onThumbChange(thumb: HTMLSpanElement | null): void;
   percent: number;
-  size: ReturnType<typeof useSize>;
+  size: Size | undefined;
 };
 
 const [SliderThumbContextProvider, useSliderThumbContext] =
@@ -636,8 +768,8 @@ const [SliderThumbContextProvider, useSliderThumbContext] =
 const THUMB_PROVIDER_NAME = 'SliderThumbProvider';
 
 interface SliderThumbProviderProps {
-  name?: string;
-  children?: React.ReactNode;
+  name?: string | undefined;
+  children?: React.ReactNode | undefined;
 }
 
 function SliderThumbProvider(props: ScopedProps<SliderThumbProviderProps>) {
@@ -650,7 +782,7 @@ function SliderThumbProvider(props: ScopedProps<SliderThumbProviderProps>) {
   } = props;
   const context = useSliderContext(THUMB_PROVIDER_NAME, __scopeSlider);
   const getItems = useCollection(__scopeSlider);
-  const [thumb, setThumb] = React.useState<SliderThumbTriggerElement | null>(null);
+  const [thumb, setThumb] = React.useState<HTMLSpanElement | null>(null);
   const index = React.useMemo(
     () => (thumb ? getItems().findIndex((item) => item.ref.current === thumb) : -1),
     [getItems, thumb],
@@ -673,6 +805,16 @@ function SliderThumbProvider(props: ScopedProps<SliderThumbProviderProps>) {
       };
     }
   }, [thumb, context.thumbs]);
+
+  const { thumbAlignment, onThumbSizeChange } = context;
+  useLayoutEffect(() => {
+    if (index !== -1 && thumbAlignment === 'edge') {
+      onThumbSizeChange(index, size);
+      return () => {
+        onThumbSizeChange(index, undefined);
+      };
+    }
+  }, [index, size, thumbAlignment, onThumbSizeChange]);
 
   const thumbContext: SliderThumbContextValue = {
     value,
@@ -699,11 +841,10 @@ function SliderThumbProvider(props: ScopedProps<SliderThumbProviderProps>) {
 
 const THUMB_TRIGGER_NAME = 'SliderThumbTrigger';
 
-type SliderThumbTriggerElement = React.ComponentRef<typeof Primitive.span>;
 interface SliderThumbTriggerProps extends PrimitiveSpanProps {}
 
 const SliderThumbTrigger = /* @__PURE__ */ React.forwardRef<
-  SliderThumbTriggerElement,
+  HTMLSpanElement,
   SliderThumbTriggerProps
 >(
   // blank line to reduce diff noise
@@ -718,9 +859,10 @@ const SliderThumbTrigger = /* @__PURE__ */ React.forwardRef<
     const composedRefs = useComposedRefs(forwardedRef, onThumbChange);
     const label = getLabel(index, context.values.length);
     const orientationSize = size?.[orientation.size];
-    const thumbInBoundsOffset = orientationSize
-      ? getThumbInBoundsOffset(orientationSize, percent, orientation.direction)
-      : 0;
+    const thumbInBoundsOffset =
+      orientationSize && context.thumbAlignment !== 'center'
+        ? getThumbInBoundsOffset(orientationSize, percent, orientation.direction)
+        : 0;
 
     return (
       <span
@@ -762,12 +904,11 @@ const SliderThumbTrigger = /* @__PURE__ */ React.forwardRef<
 
 /* -----------------------------------------------------------------------------------------------*/
 
-type SliderThumbElement = SliderThumbTriggerElement;
 interface SliderThumbProps extends SliderThumbTriggerProps {
-  name?: string;
+  name?: string | undefined;
 }
 
-const SliderThumb = /* @__PURE__ */ React.forwardRef<SliderThumbElement, SliderThumbProps>(
+const SliderThumb = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderThumbProps>(
   function SliderThumb(props: ScopedProps<SliderThumbProps>, forwardedRef) {
     const { __scopeSlider, name, ...thumbProps } = props;
     return (
@@ -813,28 +954,62 @@ const SliderBubbleInput = /* @__PURE__ */ React.forwardRef<
 >(
   // blank line to reduce diff noise
   function SliderBubbleInput(
-    { __scopeSlider, ...props }: ScopedProps<SliderBubbleInputProps>,
+    { __scopeSlider, onInput, ...props }: ScopedProps<SliderBubbleInputProps>,
     forwardedRef,
   ) {
-    const { value, name, form } = useSliderThumbContext(BUBBLE_INPUT_NAME, __scopeSlider);
+    const { index, value, name, form } = useSliderThumbContext(BUBBLE_INPUT_NAME, __scopeSlider);
+    const { userRequestedValues } = useSliderContext(BUBBLE_INPUT_NAME, __scopeSlider);
     const ref = React.useRef<SliderBubbleInputElement>(null);
     const composedRefs = useComposedRefs(ref, forwardedRef);
-    const prevValue = usePrevious(value);
+
+    const shouldStopInputPropagationRef = React.useRef(false);
+    const prevValueRef = React.useRef(value);
+
+    const handledUserRequestedValuesRef = React.useRef(userRequestedValues);
+    const prevUserRequestedValuesRef = React.useRef(userRequestedValues);
 
     // Bubble value change to parents (e.g form change event)
     React.useEffect(() => {
       const input = ref.current;
-      if (!input) return;
+      if (!input) {
+        return;
+      }
 
       const inputProto = window.HTMLInputElement.prototype;
       const descriptor = Object.getOwnPropertyDescriptor(inputProto, 'value') as PropertyDescriptor;
       const setValue = descriptor.set;
-      if (prevValue !== value && setValue) {
+
+      const prevValue = prevValueRef.current;
+      const valueChanged = prevValue !== value;
+      prevValueRef.current = value;
+      const isUserRequestFromThisRender =
+        userRequestedValues !== prevUserRequestedValuesRef.current;
+      prevUserRequestedValuesRef.current = userRequestedValues;
+
+      if (valueChanged && setValue) {
+        const hasUnhandledUserRequest =
+          userRequestedValues !== handledUserRequestedValuesRef.current;
+        handledUserRequestedValuesRef.current = userRequestedValues;
+        // A thumb whose value the request changed is user-driven when its
+        // value changes in the same render as the request, even if the
+        // controlled parent changed it. A single request can change several
+        // thumbs when a drag crosses thumbs and the values are re-sorted.
+        // Otherwise the value must match the request, so a parent moving other
+        // thumbs or applying the request later stays programmatic unless it
+        // applies the requested value.
+        const requestedValue = userRequestedValues?.[index];
+        const isUserInteraction =
+          hasUnhandledUserRequest &&
+          ((isUserRequestFromThisRender && requestedValue !== prevValue) ||
+            requestedValue === value);
+
+        shouldStopInputPropagationRef.current = !isUserInteraction;
         const event = new Event('input', { bubbles: true });
         setValue.call(input, value);
         input.dispatchEvent(event);
+        shouldStopInputPropagationRef.current = false;
       }
-    }, [prevValue, value]);
+    }, [index, value, userRequestedValues]);
 
     /**
      * We purposefully do not use `type="hidden"` here otherwise forms that
@@ -853,6 +1028,11 @@ const SliderBubbleInput = /* @__PURE__ */ React.forwardRef<
         {...props}
         ref={composedRefs}
         defaultValue={value}
+        onInput={composeEventHandlers(onInput, (event) => {
+          if (shouldStopInputPropagationRef.current) {
+            event.stopPropagation();
+          }
+        })}
       />
     );
   },
@@ -887,22 +1067,143 @@ function getLabel(index: number, totalValues: number) {
 }
 
 /**
- * Given a `values` array and a `nextValue`, determine which value in
- * the array is closest to `nextValue` and return its index.
- *
- * @example
- * // returns 1
- * getClosestValueIndex([10, 30], 25);
+ * Returns the thumb that contains `target`, so that pressing an element inside
+ * a thumb is handled the same as pressing the thumb itself.
  */
-function getClosestValueIndex(values: number[], nextValue: number) {
-  if (values.length === 1) return 0;
-  const distances = values.map((value) => Math.abs(value - nextValue));
-  const closestDistance = Math.min(...distances);
-  return distances.indexOf(closestDistance);
+function getThumbContainingTarget(thumbs: Set<HTMLSpanElement>, target: EventTarget | null) {
+  return [...thumbs].find((thumb) => thumb.contains(target as Node | null));
 }
 
 /**
- * Offsets the thumb centre point while sliding to ensure it remains
+ * Returns the client positions of a thumb's center at the minimum and maximum
+ * values, both where the thumb is drawn (`visual`) and where the pointer maps
+ * to those values (`pointer`).
+ *
+ * Edge-aligned thumbs stop half their size short of each edge, so larger
+ * thumbs travel a shorter distance. `edge-proportional` still maps the pointer
+ * across the whole slider so that the value is proportional to the pointer's
+ * position, which means its thumbs move slightly less than the pointer.
+ */
+function getThumbTravel(
+  { startPosition, endPosition }: SlideBounds,
+  thumbSize: number,
+  thumbAlignment: ThumbAlignment,
+): { visual: [number, number]; pointer: [number, number] } {
+  const direction = Math.sign(endPosition - startPosition);
+  const fullTravel: [number, number] = [startPosition, endPosition];
+  const insetTravel: [number, number] = [
+    startPosition + (thumbSize / 2) * direction,
+    endPosition - (thumbSize / 2) * direction,
+  ];
+  switch (thumbAlignment) {
+    case 'edge': {
+      return { visual: insetTravel, pointer: insetTravel };
+    }
+    case 'edge-proportional': {
+      return { visual: insetTravel, pointer: fullTravel };
+    }
+    case 'center': {
+      return { visual: fullTravel, pointer: fullTravel };
+    }
+    default: {
+      thumbAlignment satisfies never;
+      return { visual: fullTravel, pointer: fullTravel };
+    }
+  }
+}
+
+/**
+ * Returns how far the pointer is from the center of the thumb it pressed, so
+ * that the grabbed point stays under the pointer while dragging.
+ * `edge-proportional` maps the pointer across the whole slider rather than to
+ * where thumbs are drawn, so it doesn't keep this offset and a pressed thumb
+ * moves to the value under the pointer instead.
+ */
+function getGrabOffset(
+  pointerPosition: number,
+  value: number | undefined,
+  {
+    slideBounds,
+    thumbSize,
+    min,
+    max,
+    thumbAlignment,
+  }: {
+    slideBounds: SlideBounds;
+    thumbSize: number;
+    min: number;
+    max: number;
+    thumbAlignment: ThumbAlignment;
+  },
+) {
+  if (value === undefined || thumbAlignment === 'edge-proportional') {
+    return 0;
+  }
+  const thumbTravel = getThumbTravel(slideBounds, thumbSize, thumbAlignment);
+  const thumbCenter = linearScale([min, max], thumbTravel.pointer)(clamp(value, [min, max]));
+  return pointerPosition - thumbCenter;
+}
+
+/**
+ * Returns the index of the thumb to move when the track is pressed: the nearest
+ * by value with `edge-proportional`, otherwise the one whose edge is nearest
+ * the pointer on screen, since that thumb lands under the pointer.
+ *
+ * Thumbs that would have to pass a neighbor to reach the pointer are skipped
+ * unless none can reach it, as sorting would hand the value to another thumb or
+ * `preserveThumbOrder` would stop it short.
+ */
+function getClosestThumbIndex(
+  pointerPosition: number,
+  values: number[],
+  {
+    slideBounds,
+    thumbSizes,
+    min,
+    max,
+    thumbAlignment,
+  }: {
+    slideBounds: SlideBounds;
+    thumbSizes: number[];
+    min: number;
+    max: number;
+    thumbAlignment: ThumbAlignment;
+  },
+) {
+  if (values.length === 0) {
+    return -1;
+  }
+
+  if (values.length === 1) {
+    return 0;
+  }
+
+  const thumbs = values.map((value, index) => {
+    const thumbSize = thumbSizes[index] ?? 0;
+    const thumbTravel = getThumbTravel(slideBounds, thumbSize, thumbAlignment);
+    const pointerValue = linearScale(thumbTravel.pointer, [min, max])(pointerPosition);
+    const thumbCenter = linearScale([min, max], thumbTravel.visual)(value);
+    const previousValue = values[index - 1] ?? -Infinity;
+    const nextValue = values[index + 1] ?? Infinity;
+    return {
+      index,
+      distance:
+        thumbAlignment === 'edge-proportional'
+          ? Math.abs(pointerValue - value)
+          : Math.abs(pointerPosition - thumbCenter) - thumbSize / 2,
+      canReachPointer: pointerValue >= previousValue && pointerValue <= nextValue,
+    };
+  });
+  const reachableThumbs = thumbs.filter((thumb) => thumb.canReachPointer);
+  const candidateThumbs = reachableThumbs.length > 0 ? reachableThumbs : thumbs;
+  const closestThumb = candidateThumbs.reduce((closest, thumb) =>
+    thumb.distance < closest.distance ? thumb : closest,
+  );
+  return closestThumb.index;
+}
+
+/**
+ * Offsets the thumb center point while sliding to ensure it remains
  * within the bounds of the slider when reaching the edges
  */
 function getThumbInBoundsOffset(width: number, left: number, direction: number) {
@@ -910,6 +1211,36 @@ function getThumbInBoundsOffset(width: number, left: number, direction: number) 
   const halfPercent = 50;
   const offset = linearScale([0, halfPercent], [0, halfWidth]);
   return (halfWidth - offset(left) * direction) * direction;
+}
+
+/**
+ * Returns how far an `edge` thumb's center is drawn from its percentage towards
+ * the end of the slider, as its center travels from half its size in from the
+ * start to half its size in from the end.
+ */
+function getThumbCenterOffset(thumbSize: number, percent: number) {
+  const halfThumbSize = thumbSize / 2;
+  return (halfThumbSize * (50 - percent)) / 50;
+}
+
+type RangeEnd = { percent: number; offset: number };
+
+function getRangeStartEdgePosition(ends: RangeEnd[]) {
+  if (ends.every((end) => end.offset === 0)) {
+    return Math.min(...ends.map((end) => end.percent)) + '%';
+  }
+  return `min(${ends.map(getRangeEndPosition).join(', ')})`;
+}
+
+function getRangeEndEdgePosition(ends: RangeEnd[]) {
+  if (ends.every((end) => end.offset === 0)) {
+    return 100 - Math.max(...ends.map((end) => end.percent)) + '%';
+  }
+  return `calc(100% - max(${ends.map(getRangeEndPosition).join(', ')}))`;
+}
+
+function getRangeEndPosition(end: RangeEnd) {
+  return end.offset ? `${end.percent}% + ${end.offset}px` : end.percent + '%';
 }
 
 /**
@@ -939,7 +1270,10 @@ function hasMinStepsBetweenValues(values: number[], minStepsBetweenValues: numbe
   if (minStepsBetweenValues > 0) {
     const stepsBetweenValues = getStepsBetweenValues(values);
     const actualMinStepsBetweenValues = Math.min(...stepsBetweenValues);
-    return actualMinStepsBetweenValues >= minStepsBetweenValues;
+    // Allow a few units of floating-point error, which grows with the
+    // magnitude of the values.
+    const tolerance = Math.max(...values.map(Math.abs), minStepsBetweenValues) * Number.EPSILON * 4;
+    return actualMinStepsBetweenValues >= minStepsBetweenValues - tolerance;
   }
   return true;
 }
@@ -975,7 +1309,46 @@ function getDecimalCount(value: number) {
 
 function roundValue(value: number, decimalCount: number) {
   const rounder = Math.pow(10, decimalCount);
-  return Math.round(value * rounder) / rounder;
+  const scaled = value * rounder;
+  return Number.isFinite(scaled) ? Math.round(scaled) / rounder : value;
+}
+
+/**
+ * Adds two numbers, rounding the result to the precision of its operands so
+ * that it doesn't carry floating-point error.
+ *
+ * @example
+ * // returns 0.325 rather than 0.32499999999999996
+ * addValues(0.425, -0.1);
+ */
+function addValues(a: number, b: number) {
+  const decimalCount = Math.max(getDecimalCount(a), getDecimalCount(b));
+  return roundToOperandPrecision(a + b, decimalCount, Math.abs(a) + Math.abs(b));
+}
+
+/**
+ * Multiplies two numbers, rounding the result to the precision of its operands
+ * so that it doesn't carry floating-point error.
+ *
+ * @example
+ * // returns 0.3 rather than 0.30000000000000004
+ * multiplyValues(3, 0.1);
+ */
+function multiplyValues(a: number, b: number) {
+  const decimalCount = getDecimalCount(a) + getDecimalCount(b);
+  return roundToOperandPrecision(a * b, decimalCount, Math.abs(a * b));
+}
+
+/**
+ * Rounds the result of an operation to `decimalCount` places when `magnitude`
+ * fits in the 15 significant digits that doubles hold reliably. Beyond that,
+ * rounding would shift the result instead of removing floating-point error.
+ */
+function roundToOperandPrecision(value: number, decimalCount: number, magnitude: number) {
+  if (magnitude * Math.pow(10, decimalCount) >= 1e15) {
+    return value;
+  }
+  return roundValue(value, decimalCount);
 }
 
 function getNextStepValue(
@@ -992,11 +1365,17 @@ function getNextStepValue(
     multiplier: number;
   },
 ) {
-  const decimalCount = getDecimalCount(step);
+  const decimalCount = Math.max(getDecimalCount(min), getDecimalCount(step));
   const stepsFromMin = (value - min) / step;
   const nearestSteps = Math.round(stepsFromMin);
+  const nearestValue = roundValue(nearestSteps * step + min, decimalCount);
+  // Rounding the input to the step's precision can hide a real gap, e.g. 3.2 with step 1.
+  // Only ignore floating-point error around an aligned value.
+  const magnitude = Math.max(Math.abs(value), Math.abs(min), step);
+  const tolerance = magnitude * Number.EPSILON * 4;
   const isAligned =
-    roundValue(nearestSteps * step + min, decimalCount) === roundValue(value, decimalCount);
+    Math.abs(nearestValue - value) <= tolerance &&
+    roundToOperandPrecision(value, decimalCount, magnitude) === nearestValue;
 
   let nextSteps: number;
   if (isAligned) {

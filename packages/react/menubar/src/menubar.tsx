@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { createCollection } from '@radix-ui/react-collection';
 import { useDirection } from '@radix-ui/react-direction';
-import { composeEventHandlers } from '@radix-ui/primitive';
+import { wrapArray } from '@radix-ui/utils/array';
+import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useId } from '@radix-ui/react-id';
@@ -33,7 +34,7 @@ const [Collection, useCollection, createCollectionScope] = createCollection<
   ItemData
 >(MENUBAR_NAME);
 
-type ScopedProps<P> = P & { __scopeMenubar?: Scope };
+type ScopedProps<P> = P & { __scopeMenubar?: Scope | undefined };
 const [createMenubarContext, createMenubarScope] = createContextScope(MENUBAR_NAME, [
   createCollectionScope,
   createRovingFocusGroupScope,
@@ -58,11 +59,11 @@ type MenubarElement = React.ComponentRef<typeof Primitive.div>;
 type RovingFocusGroupProps = React.ComponentPropsWithoutRef<typeof RovingFocusGroup.Root>;
 type PrimitiveDivProps = React.ComponentPropsWithoutRef<typeof Primitive.div>;
 interface MenubarProps extends PrimitiveDivProps {
-  value?: string;
-  defaultValue?: string;
-  onValueChange?: (value: string) => void;
-  loop?: RovingFocusGroupProps['loop'];
-  dir?: RovingFocusGroupProps['dir'];
+  value?: string | undefined;
+  defaultValue?: string | undefined;
+  onValueChange?: { bivarianceHack(value: string): void }['bivarianceHack'] | undefined;
+  loop?: RovingFocusGroupProps['loop'] | undefined;
+  dir?: RovingFocusGroupProps['dir'] | undefined;
 }
 
 const Menubar = /* @__PURE__ */ React.forwardRef<MenubarElement, MenubarProps>(
@@ -153,8 +154,8 @@ const [MenubarMenuProvider, useMenubarMenuContext] =
   createMenubarContext<MenubarMenuContextValue>(MENU_NAME);
 
 interface MenubarMenuProps {
-  value?: string;
-  children?: React.ReactNode;
+  value?: string | undefined;
+  children?: React.ReactNode | undefined;
 }
 
 const MenubarMenu = (props: ScopedProps<MenubarMenuProps>) => {
@@ -311,6 +312,17 @@ const MenubarContent = /* @__PURE__ */ React.forwardRef<MenubarContentElement, M
     const menuContext = useMenubarMenuContext(CONTENT_NAME, __scopeMenubar);
     const getItems = useCollection(__scopeMenubar);
     const hasInteractedOutsideRef = React.useRef(false);
+    const open = context.value === menuContext.value;
+
+    // Reopening while the content is still mounted (eg. during an exit
+    // animation) does not run `onCloseAutoFocus`, which is what resets
+    // this. Reset it on open so closing the reopened menu still returns
+    // focus to the trigger.
+    React.useEffect(() => {
+      if (open) {
+        hasInteractedOutsideRef.current = false;
+      }
+    }, [open]);
 
     return (
       <MenuPrimitive.Content
@@ -560,10 +572,10 @@ const MenubarArrow = /* @__PURE__ */ React.forwardRef<MenubarArrowElement, Menub
 const SUB_NAME = 'MenubarSub';
 
 interface MenubarSubProps {
-  children?: React.ReactNode;
-  open?: boolean;
-  defaultOpen?: boolean;
-  onOpenChange?(open: boolean): void;
+  children?: React.ReactNode | undefined;
+  open?: boolean | undefined;
+  defaultOpen?: boolean | undefined;
+  onOpenChange?: { bivarianceHack(open: boolean): void }['bivarianceHack'] | undefined;
 }
 
 const MenubarSub: React.FC<MenubarSubProps> = (props: ScopedProps<MenubarSubProps>) => {
@@ -650,14 +662,6 @@ const MenubarSubContent = /* @__PURE__ */ React.forwardRef<
 );
 
 /* -----------------------------------------------------------------------------------------------*/
-
-/**
- * Wraps an array around itself at a given start index
- * Example: `wrapArray(['a', 'b', 'c', 'd'], 2) === ['c', 'd', 'a', 'b']`
- */
-function wrapArray<T>(array: T[], startIndex: number) {
-  return array.map<T>((_, index) => array[(startIndex + index) % array.length]!);
-}
 
 export {
   createMenubarScope,

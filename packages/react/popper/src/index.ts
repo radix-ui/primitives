@@ -14,10 +14,10 @@ export {
   //
   SIDE_OPTIONS,
   ALIGN_OPTIONS,
-} from './popper';
+} from './popper.js';
 export type {
   PopperProps,
   PopperAnchorProps,
   PopperContentProps,
   PopperArrowProps,
-} from './popper';
+} from './popper.js';
