@@ -14,7 +14,7 @@ import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import * as VisuallyHiddenPrimitive from '@radix-ui/react-visually-hidden';
 import { concatAriaDescribedby } from '@radix-ui/utils/aria';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getRootActiveElement } from '@radix-ui/utils/dom';
 import type { Scope } from '@radix-ui/react-context';
 
 type ScopedProps<P = {}> = P & { __scopeTooltip?: Scope | undefined };
@@ -301,8 +301,10 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
     const providerContext = useTooltipProviderContext(TRIGGER_NAME, __scopeTooltip);
     const popperScope = usePopperScope(__scopeTooltip);
     const onTriggerChange = context.onTriggerChange;
+    const triggerElementRef = React.useRef<TooltipTriggerElement>(null);
     const triggerRef = React.useCallback(
       (node: TooltipTriggerElement | null) => {
+        triggerElementRef.current = node;
         // A replaced trigger calls this with null before the next node.
         // Publishing only the next node keeps the previous trigger until then.
         if (node) {
@@ -314,6 +316,7 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
     const composedRefs = useComposedRefs(forwardedRef, triggerRef);
     const isPointerDownRef = React.useRef(false);
     const hasPointerMoveOpenedRef = React.useRef(false);
+    const isWindowBlurredRef = React.useRef(false);
     const handlePointerUp = React.useCallback(() => (isPointerDownRef.current = false), []);
 
     React.useEffect(() => {
@@ -337,6 +340,39 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
       }
       return () => window.removeEventListener('blur', handleBlur);
     }, [open, handleBlur]);
+
+    // Ignore browser refocus on the trigger that held focus when the window blurred. See #1800.
+    React.useEffect(() => {
+      const ownerWindow = triggerElementRef.current?.ownerDocument.defaultView ?? window;
+      let resetFrame: number | undefined;
+      const cancelReset = () => {
+        if (resetFrame !== undefined) {
+          ownerWindow.cancelAnimationFrame(resetFrame);
+          resetFrame = undefined;
+        }
+      };
+      const handleWindowBlur = () => {
+        cancelReset();
+        const trigger = triggerElementRef.current;
+        isWindowBlurredRef.current = trigger !== null && getRootActiveElement(trigger) === trigger;
+      };
+      const handleWindowFocus = () => {
+        cancelReset();
+        if (isWindowBlurredRef.current) {
+          resetFrame = ownerWindow.requestAnimationFrame(() => {
+            isWindowBlurredRef.current = false;
+            resetFrame = undefined;
+          });
+        }
+      };
+      ownerWindow.addEventListener('blur', handleWindowBlur);
+      ownerWindow.addEventListener('focus', handleWindowFocus);
+      return () => {
+        ownerWindow.removeEventListener('blur', handleWindowBlur);
+        ownerWindow.removeEventListener('focus', handleWindowFocus);
+        cancelReset();
+      };
+    }, []);
 
     return (
       <PopperPrimitive.Anchor asChild {...popperScope}>
@@ -378,6 +414,12 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
             document.addEventListener('pointerup', handlePointerUp, { once: true });
           })}
           onFocus={composeEventHandlers(props.onFocus, () => {
+            // Ignore focus caused by the tab/window regaining focus, which would
+            // otherwise reopen the tooltip on the previously-focused trigger. See #1800.
+            if (isWindowBlurredRef.current) {
+              isWindowBlurredRef.current = false;
+              return;
+            }
             if (!isPointerDownRef.current) context.onOpen();
           })}
           onBlur={composeEventHandlers(props.onBlur, handleBlur)}

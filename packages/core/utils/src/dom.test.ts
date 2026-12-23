@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { findVisible, getTabbableCandidates, getTabbableEdges, isHidden } from './dom';
+import {
+  findVisible,
+  getRootActiveElement,
+  getTabbableCandidates,
+  getTabbableEdges,
+  isHidden,
+} from './dom';
 
 describe('getTabbableCandidates', () => {
   afterEach(() => {
@@ -96,5 +102,62 @@ describe('getTabbableEdges', () => {
     const container = document.getElementById('container')!;
 
     expect(getTabbableEdges(container).map((node) => node?.id)).toEqual(['first', 'last']);
+  });
+});
+
+describe('getRootActiveElement', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('returns the focused element in the document', () => {
+    document.body.innerHTML = `<button id="trigger">Trigger</button>`;
+    const trigger = document.getElementById('trigger')!;
+    trigger.focus();
+
+    expect(getRootActiveElement(trigger)).toBe(trigger);
+  });
+
+  it('returns the focused element inside an open shadow root', () => {
+    document.body.innerHTML = `<div id="host"></div>`;
+    const host = document.getElementById('host')!;
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    shadowRoot.innerHTML = `<button id="trigger">Trigger</button>`;
+    const trigger = shadowRoot.getElementById('trigger')!;
+    trigger.focus();
+
+    expect(document.activeElement).toBe(host);
+    expect(getRootActiveElement(trigger)).toBe(trigger);
+  });
+
+  it('returns the focused element inside a nested shadow root', () => {
+    document.body.innerHTML = `<div id="outer-host"></div>`;
+    const outerHost = document.getElementById('outer-host')!;
+    const outerShadowRoot = outerHost.attachShadow({ mode: 'open' });
+    outerShadowRoot.innerHTML = `<div id="inner-host"></div>`;
+    const innerHost = outerShadowRoot.getElementById('inner-host')!;
+    const innerShadowRoot = innerHost.attachShadow({ mode: 'open' });
+    innerShadowRoot.innerHTML = `<button id="trigger">Trigger</button>`;
+    const trigger = innerShadowRoot.getElementById('trigger')!;
+    trigger.focus();
+
+    expect(document.activeElement).toBe(outerHost);
+    expect(getRootActiveElement(trigger)).toBe(trigger);
+  });
+
+  it('falls back to the document when focus is outside the shadow root', () => {
+    document.body.innerHTML = `
+      <button id="outside">Outside</button>
+      <div id="host"></div>
+    `;
+    const outside = document.getElementById('outside')!;
+    const host = document.getElementById('host')!;
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    shadowRoot.innerHTML = `<button id="trigger">Trigger</button>`;
+    const trigger = shadowRoot.getElementById('trigger')!;
+    outside.focus();
+
+    expect(shadowRoot.activeElement).toBe(null);
+    expect(getRootActiveElement(trigger)).toBe(outside);
   });
 });
