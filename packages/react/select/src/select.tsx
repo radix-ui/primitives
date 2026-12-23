@@ -2,6 +2,7 @@ import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { wrapArray } from '@radix-ui/utils/array';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -183,7 +184,7 @@ function SelectProvider(props: ScopedProps<SelectProviderProps>) {
     dir,
     name,
     autoComplete,
-    disabled,
+    disabled: disabledProp,
     required,
     form,
     // @ts-expect-error internal render prop used by `Select` to compose its default parts
@@ -191,6 +192,8 @@ function SelectProvider(props: ScopedProps<SelectProviderProps>) {
   } = props;
   const popperScope = usePopperScope(__scopeSelect);
   const [trigger, setTrigger] = React.useState<SelectTriggerElement | null>(null);
+  const isFieldsetDisabled = useFieldsetDisabled(trigger);
+  const disabled = disabledProp || isFieldsetDisabled;
   const [valueNode, setValueNode] = React.useState<SelectValueElement | null>(null);
   const [valueNodeHasChildren, setValueNodeHasChildren] = React.useState(false);
   const direction = useDirection(dir);

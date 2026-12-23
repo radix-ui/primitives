@@ -275,3 +275,36 @@ describe('OneTimePasswordField.HiddenInput', () => {
     expect(ref.current).toBe(hiddenInput);
   });
 });
+
+describe('given a OneTimePasswordField in a disabled fieldset', () => {
+  afterEach(cleanup);
+
+  it('should be disabled until the fieldset is enabled', () => {
+    const { rerender } = render(
+      <fieldset disabled>
+        <OneTimePasswordField.Root data-testid="root">
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.HiddenInput name="code" />
+        </OneTimePasswordField.Root>
+      </fieldset>,
+    );
+    const root = screen.getByTestId('root');
+    const inputs = screen.getAllByRole('textbox');
+    // The root must not be a tab stop when none of its inputs can be focused
+    expect(root).toHaveAttribute('tabindex', '-1');
+    inputs.forEach((input) => expect(input).toBeDisabled());
+
+    rerender(
+      <fieldset>
+        <OneTimePasswordField.Root data-testid="root">
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.HiddenInput name="code" />
+        </OneTimePasswordField.Root>
+      </fieldset>,
+    );
+    expect(root).toHaveAttribute('tabindex', '0');
+    inputs.forEach((input) => expect(input).toBeEnabled());
+  });
+});

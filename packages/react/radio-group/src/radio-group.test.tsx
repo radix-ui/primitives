@@ -1619,3 +1619,52 @@ describe('RadioGroup.ItemBubbleInput', () => {
     expect(onClick).toHaveBeenCalled();
   });
 });
+
+describe('given a RadioGroup in a disabled fieldset', () => {
+  afterEach(cleanup);
+
+  it('should be disabled until the fieldset is enabled', () => {
+    const { rerender } = render(
+      <fieldset disabled>
+        <ClassicRadioGroup />
+      </fieldset>,
+    );
+    const group = screen.getByRole('radiogroup');
+    const radios = screen.getAllByRole(RADIO_ROLE);
+    expect(group).toHaveAttribute('aria-disabled', 'true');
+    expect(group).toHaveAttribute('data-disabled');
+    // The group must not be a tab stop when none of its items can be focused
+    expect(group).toHaveAttribute('tabindex', '-1');
+    radios.forEach((radio) => {
+      expect(radio).toBeDisabled();
+      expect(radio).toHaveAttribute('data-disabled');
+    });
+
+    rerender(
+      <fieldset>
+        <ClassicRadioGroup />
+      </fieldset>,
+    );
+    expect(group).not.toHaveAttribute('aria-disabled');
+    expect(group).not.toHaveAttribute('data-disabled');
+    expect(group).toHaveAttribute('tabindex', '0');
+    radios.forEach((radio) => {
+      expect(radio).toBeEnabled();
+      expect(radio).not.toHaveAttribute('data-disabled');
+    });
+  });
+
+  it('should only disable the items inside of the fieldset', () => {
+    render(
+      <RadioGroup.Root aria-label="pets">
+        <RadioGroup.Item value="1" aria-label="cat" />
+        <fieldset disabled>
+          <RadioGroup.Item value="2" aria-label="dog" />
+        </fieldset>
+      </RadioGroup.Root>,
+    );
+    expect(screen.getByRole('radiogroup')).not.toHaveAttribute('data-disabled');
+    expect(screen.getByRole(RADIO_ROLE, { name: 'cat' })).not.toHaveAttribute('data-disabled');
+    expect(screen.getByRole(RADIO_ROLE, { name: 'dog' })).toHaveAttribute('data-disabled');
+  });
+});

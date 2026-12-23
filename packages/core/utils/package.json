@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./is-development": "./src/conditional/is-development.true.ts",
     "./conditional/*": null,
+    "./react/*": null,
     "./*": "./src/*.ts"
   },
   "publishConfig": {
@@ -59,6 +60,7 @@
         }
       },
       "./conditional/*": null,
+      "./react/*": null,
       "./*": {
         "import": {
           "types": "./dist/*.d.mts",

@@ -3205,6 +3205,55 @@ describe('Slider.BubbleInput', () => {
  *
  * See https://github.com/jsdom/jsdom/pull/2666
  */
+describe('given a Slider in a disabled fieldset', () => {
+  afterEach(cleanup);
+
+  it('should be disabled until the fieldset is enabled', () => {
+    const { rerender } = render(
+      <fieldset disabled>
+        <Slider.Root data-testid="root" defaultValue={[50]}>
+          <Slider.Track data-testid="track">
+            <Slider.Range data-testid="range" />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>
+      </fieldset>,
+    );
+    const root = screen.getByTestId('root');
+    const thumb = screen.getByRole('slider');
+    shimBoundingClientRect(root, { width: 100, height: 10, right: 100, bottom: 10 });
+    shimPointerCapture(root);
+
+    expect(root).toHaveAttribute('aria-disabled', 'true');
+    expect(root).toHaveAttribute('data-disabled');
+    expect(screen.getByTestId('track')).toHaveAttribute('data-disabled');
+    expect(screen.getByTestId('range')).toHaveAttribute('data-disabled');
+    expect(thumb).toHaveAttribute('data-disabled');
+    expect(thumb).not.toHaveAttribute('tabindex');
+    fireEvent.pointerDown(root, { pointerId: 1, clientX: 10 });
+    fireEvent.pointerUp(root, { pointerId: 1, clientX: 10 });
+    fireEvent.keyDown(thumb, { key: 'ArrowRight' });
+    expect(getThumbValue()).toBe(50);
+
+    rerender(
+      <fieldset>
+        <Slider.Root data-testid="root" defaultValue={[50]}>
+          <Slider.Track data-testid="track">
+            <Slider.Range data-testid="range" />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>
+      </fieldset>,
+    );
+    expect(root).not.toHaveAttribute('aria-disabled');
+    expect(root).not.toHaveAttribute('data-disabled');
+    expect(thumb).toHaveAttribute('tabindex', '0');
+    fireEvent.pointerDown(root, { pointerId: 1, clientX: 10 });
+    fireEvent.pointerUp(root, { pointerId: 1, clientX: 10 });
+    expect(getThumbValue()).toBe(10);
+  });
+});
+
 function shimPointerCapture(element: HTMLElement) {
   element.setPointerCapture = () => {};
   element.releasePointerCapture = () => {};

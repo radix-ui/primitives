@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
@@ -145,7 +146,7 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
       max = 100,
       step = 1,
       orientation = Orientation.Horizontal,
-      disabled = false,
+      disabled: disabledProp = false,
       minStepsBetweenThumbs = 0,
       preserveThumbOrder = false,
       defaultValue = [min],
@@ -182,6 +183,8 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
     }, []);
 
     const [control, setControl] = React.useState<HTMLSpanElement | null>(null);
+    const isFieldsetDisabled = useFieldsetDisabled(control);
+    const disabled = disabledProp || isFieldsetDisabled;
     const composedRefs = useComposedRefs(forwardedRef, setControl);
 
     // Whether the pending value change should be committed once `onValueChange`

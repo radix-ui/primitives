@@ -249,6 +249,29 @@ export function isRadioInputElement(
   return element.tagName === 'INPUT' && (element as HTMLInputElement).type === 'radio';
 }
 
+export function isFieldsetDisabled(element: Element | null) {
+  return getFieldsets(element).some((fieldset) => fieldset.disabled);
+}
+
+/**
+ * Returns every `fieldset` that disables the element when it is disabled. This
+ * leaves out a `fieldset` whose first `legend` contains the element.
+ *
+ * See: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-fe-disabled
+ */
+export function getFieldsets(element: Element | null) {
+  const fieldsets: HTMLFieldSetElement[] = [];
+  let fieldset = element?.closest('fieldset');
+  while (fieldset) {
+    const legend = Array.from(fieldset.children).find((child) => child.tagName === 'LEGEND');
+    if (!legend?.contains(element)) {
+      fieldsets.push(fieldset);
+    }
+    fieldset = fieldset.parentElement?.closest('fieldset');
+  }
+  return fieldsets;
+}
+
 /**
  * Returns whether an element is a potential tabbable candidate. The same
  * caveats as for `getTabbableCandidates` apply.
