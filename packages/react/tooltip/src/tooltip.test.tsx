@@ -679,6 +679,43 @@ describe('Tooltip behavior', () => {
     expect(trigger).toHaveAttribute('data-state', 'instant-open');
   });
 
+  it('does not open on window refocus when the trigger is inside a shadow root', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    const container = document.createElement('div');
+    shadowRoot.appendChild(container);
+
+    try {
+      render(
+        <Tooltip.Provider>
+          <Tooltip.Root delayDuration={0}>
+            <Tooltip.Trigger>Tooltip Trigger</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Tooltip Content</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+        </Tooltip.Provider>,
+        { container },
+      );
+
+      const trigger = shadowRoot.querySelector('button')!;
+      act(() => trigger.focus());
+      expect(shadowRoot.activeElement).toBe(trigger);
+      expect(trigger).toHaveAttribute('data-state', 'instant-open');
+      act(() => void fireEvent.blur(trigger));
+      expect(trigger).toHaveAttribute('data-state', 'closed');
+
+      act(() => void window.dispatchEvent(new FocusEvent('blur')));
+      act(() => void window.dispatchEvent(new FocusEvent('focus')));
+      act(() => void fireEvent.focus(trigger));
+      expect(trigger).toHaveAttribute('data-state', 'closed');
+      expect(screen.queryByText('Tooltip Content')).not.toBeInTheDocument();
+    } finally {
+      host.remove();
+    }
+  });
+
   // Regression test for https://github.com/radix-ui/primitives/issues/2375
   it('hovering one tooltip does not re-render sibling tooltips', async () => {
     const commitCounts: Record<string, number> = {};

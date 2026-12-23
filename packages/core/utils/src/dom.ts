@@ -62,6 +62,28 @@ export function getActiveElement(
   return activeElement as HTMLElement | null;
 }
 
+export function isDocumentOrShadowRoot(node: Node): node is Document | ShadowRoot {
+  return (
+    node.nodeType === Node.DOCUMENT_NODE ||
+    (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE && 'activeElement' in node)
+  );
+}
+
+/**
+ * Returns the focused element as seen from the tree `node` is rendered in.
+ * Inside a shadow root, `document.activeElement` is the shadow host rather than
+ * the focused element, so this reads `activeElement` from the node's root and
+ * falls back to the document when focus is outside that shadow root.
+ */
+export function getRootActiveElement(node: Node): Element | null {
+  const ownerDocument = getOwnerDocument(node);
+  const rootNode = node.getRootNode();
+  if (isDocumentOrShadowRoot(rootNode)) {
+    return rootNode.activeElement ?? ownerDocument.activeElement;
+  }
+  return ownerDocument.activeElement;
+}
+
 export function isFrame(element: Element): element is HTMLIFrameElement {
   return element.tagName === 'IFRAME';
 }

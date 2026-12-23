@@ -14,7 +14,7 @@ import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import * as VisuallyHiddenPrimitive from '@radix-ui/react-visually-hidden';
 import { concatAriaDescribedby } from '@radix-ui/utils/aria';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getRootActiveElement } from '@radix-ui/utils/dom';
 import type { Scope } from '@radix-ui/react-context';
 
 type ScopedProps<P = {}> = P & { __scopeTooltip?: Scope | undefined };
@@ -354,8 +354,7 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
       const handleWindowBlur = () => {
         cancelReset();
         const trigger = triggerElementRef.current;
-        isWindowBlurredRef.current =
-          trigger !== null && trigger.ownerDocument.activeElement === trigger;
+        isWindowBlurredRef.current = trigger !== null && getRootActiveElement(trigger) === trigger;
       };
       const handleWindowFocus = () => {
         cancelReset();
