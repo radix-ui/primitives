@@ -988,7 +988,9 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
   } = props;
   const context = useNavigationMenuContext(CONTENT_NAME, __scopeNavigationMenu);
   const ref = React.useRef<NavigationMenuContentImplElement>(null);
-  const composedRefs = useComposedRefs(ref, forwardedRef);
+  // Tracked in state too so the observer below follows an element replaced via `asChild`
+  const [content, setContent] = React.useState<NavigationMenuContentImplElement | null>(null);
+  const composedRefs = useComposedRefs(ref, forwardedRef, setContent);
   const triggerId = makeTriggerId(context.baseId, value);
   const contentId = makeContentId(context.baseId, value);
   const getItems = useCollection(__scopeNavigationMenu);
@@ -1013,14 +1015,13 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
 
   // Keep the item informed as tabbable elements are added to or removed from the content
   React.useEffect(() => {
-    const content = ref.current;
     if (content) {
       const observer = new MutationObserver(onContentChange);
       observer.observe(content, { attributes: true, childList: true, subtree: true });
       onContentChange();
       return () => observer.disconnect();
     }
-  }, [onContentChange]);
+  }, [content, onContentChange]);
 
   const motionAttribute = React.useMemo(() => {
     const items = getItems();

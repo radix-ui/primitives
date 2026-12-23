@@ -637,6 +637,37 @@ describe('focus proxy', () => {
     expect(screen.getByText(CONTENT_TEXT)).toHaveFocus();
   });
 
+  it('should become a tab stop when the content element is replaced with tabbable content', async () => {
+    const MenuWithLoadingContent = ({ isLoading }: { isLoading: boolean }) => (
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <NavigationMenu.Content asChild>
+              {isLoading ? (
+                <div>Loading</div>
+              ) : (
+                <ul>
+                  <li>
+                    <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+                  </li>
+                </ul>
+              )}
+            </NavigationMenu.Content>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+        <NavigationMenu.Viewport />
+      </NavigationMenu.Root>
+    );
+    const rendered = render(<MenuWithLoadingContent isLoading />);
+    await waitFor(() => expect(screen.getByText('Loading')).toBeInTheDocument());
+    rendered.rerender(<MenuWithLoadingContent isLoading={false} />);
+    await waitFor(() => expect(screen.getByText(CONTENT_TEXT)).toBeInTheDocument());
+
+    screen.getByText(TRIGGER_TEXT).focus();
+    await userEvent.tab();
+    expect(screen.getByText(CONTENT_TEXT)).toHaveFocus();
+  });
 });
 
 describe('native radio groups in the content', () => {
