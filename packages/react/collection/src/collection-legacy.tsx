@@ -2,7 +2,7 @@ import * as React from 'react';
 import { createContextScope } from '@radix-ui/react-context';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createSlot, type Slot } from '@radix-ui/react-slot';
-import { OrderedDict } from './ordered-dictionary';
+import { OrderedDict } from './ordered-dictionary.js';
 
 type SlotProps = React.ComponentPropsWithoutRef<typeof Slot>;
 type CollectionElement = HTMLElement;
@@ -95,8 +95,9 @@ interface CollectionProps extends SlotProps {
       const context = useCollectionContext(ITEM_SLOT_NAME, scope);
 
       React.useEffect(() => {
-        context.itemMap.current.set(ref, { ref, ...(itemData as unknown as ItemData) });
-        return () => void context.itemMap.current.delete(ref);
+        const map = context.itemMap.current;
+        map.set(ref, { ref, ...(itemData as unknown as ItemData) });
+        return () => void map.delete(ref);
       });
 
       return (
