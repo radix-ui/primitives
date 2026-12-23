@@ -110,6 +110,18 @@ test.describe('given a non-modal popover that does not loop focus and ends with 
     await expect(page.getByText('after', { exact: true })).toBeFocused();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
+
+  test('tabbing out of an unchecked trailing radio focuses the element after the trigger', async ({
+    page,
+  }) => {
+    await page.getByLabel('large').evaluate((element: HTMLInputElement) => element.focus());
+    await expect(page.getByLabel('large')).toBeFocused();
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByText('after', { exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
 });
 
 test.describe('given a non-modal popover with a button between radios in one group', () => {
