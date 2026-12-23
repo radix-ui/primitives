@@ -1,0 +1,463 @@
+import * as React from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import * as RovingFocusGroup from './roving-focus-group';
+import type { FocusIntent, RovingFocusItemProps } from './index';
+
+const ITEMS = ['A', 'B', 'C'];
+
+function TestGroup({
+  onRovingFocus,
+  ...props
+}: React.ComponentProps<typeof RovingFocusGroup.Root> & {
+  onRovingFocus: (item: string, intent: FocusIntent) => void;
+}) {
+  return (
+    <RovingFocusGroup.Root data-testid="group" {...props}>
+      {ITEMS.map((item) => (
+        <RovingFocusGroup.Item
+          key={item}
+          asChild
+          onRovingFocus={(intent) => onRovingFocus(item, intent)}
+        >
+          <button type="button">{item}</button>
+        </RovingFocusGroup.Item>
+      ))}
+    </RovingFocusGroup.Root>
+  );
+}
+
+function getItem(name: string) {
+  return screen.getByRole('button', { name });
+}
+
+describe('RovingFocusGroup.Item', () => {
+  afterEach(cleanup);
+
+  describe('onRovingFocus', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('is called with `next` on the item focused by ArrowRight', () => {
+      const onRovingFocus = vi.fn();
+      render(<TestGroup onRovingFocus={onRovingFocus} />);
+
+      act(() => {
+        getItem('A').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('A'), { key: 'ArrowRight' });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('B'));
+      expect(onRovingFocus).toHaveBeenCalledTimes(1);
+      expect(onRovingFocus).toHaveBeenCalledWith('B', 'next');
+    });
+
+    it('is called with `next` on the item focused by ArrowDown', () => {
+      const onRovingFocus = vi.fn();
+      render(<TestGroup onRovingFocus={onRovingFocus} />);
+
+      act(() => {
+        getItem('A').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('A'), { key: 'ArrowDown' });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('B'));
+      expect(onRovingFocus).toHaveBeenCalledTimes(1);
+      expect(onRovingFocus).toHaveBeenCalledWith('B', 'next');
+    });
+
+    it('is called with `prev` on the item focused by ArrowLeft', () => {
+      const onRovingFocus = vi.fn();
+      render(<TestGroup onRovingFocus={onRovingFocus} />);
+
+      act(() => {
+        getItem('B').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('B'), { key: 'ArrowLeft' });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('A'));
+      expect(onRovingFocus).toHaveBeenCalledTimes(1);
+      expect(onRovingFocus).toHaveBeenCalledWith('A', 'prev');
+    });
+
+    it('is called with `prev` on the item focused by ArrowUp', () => {
+      const onRovingFocus = vi.fn();
+      render(<TestGroup onRovingFocus={onRovingFocus} />);
+
+      act(() => {
+        getItem('B').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('B'), { key: 'ArrowUp' });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('A'));
+      expect(onRovingFocus).toHaveBeenCalledTimes(1);
+      expect(onRovingFocus).toHaveBeenCalledWith('A', 'prev');
+    });
+
+    it('is called with `first` and `last` on the items focused by Home and End', () => {
+      const onRovingFocus = vi.fn();
+      render(<TestGroup onRovingFocus={onRovingFocus} />);
+
+      act(() => {
+        getItem('B').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('B'), { key: 'Home' });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('A'));
+      expect(onRovingFocus).toHaveBeenCalledTimes(1);
+      expect(onRovingFocus).toHaveBeenLastCalledWith('A', 'first');
+
+      act(() => {
+        fireEvent.keyDown(getItem('A'), { key: 'End' });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('C'));
+      expect(onRovingFocus).toHaveBeenCalledTimes(2);
+      expect(onRovingFocus).toHaveBeenLastCalledWith('C', 'last');
+    });
+
+    it('is called with `first` and `last` on the items focused by PageUp and PageDown', () => {
+      const onRovingFocus = vi.fn();
+      render(<TestGroup onRovingFocus={onRovingFocus} />);
+
+      act(() => {
+        getItem('B').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('B'), { key: 'PageUp' });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('A'));
+      expect(onRovingFocus).toHaveBeenCalledTimes(1);
+      expect(onRovingFocus).toHaveBeenLastCalledWith('A', 'first');
+
+      act(() => {
+        fireEvent.keyDown(getItem('A'), { key: 'PageDown' });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('C'));
+      expect(onRovingFocus).toHaveBeenCalledTimes(2);
+      expect(onRovingFocus).toHaveBeenLastCalledWith('C', 'last');
+    });
+
+    it('is called when the key is released before the deferred focus runs', () => {
+      const onRovingFocus = vi.fn();
+      render(<TestGroup onRovingFocus={onRovingFocus} />);
+
+      act(() => {
+        getItem('A').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('A'), { key: 'ArrowRight' });
+        fireEvent.keyUp(getItem('A'), { key: 'ArrowRight' });
+      });
+
+      expect(onRovingFocus).not.toHaveBeenCalled();
+
+      act(() => {
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('B'));
+      expect(onRovingFocus).toHaveBeenCalledTimes(1);
+      expect(onRovingFocus).toHaveBeenCalledWith('B', 'next');
+    });
+
+    it('is called with each intent when keys are pressed before the deferred focus runs', () => {
+      const onRovingFocus = vi.fn();
+      render(<TestGroup onRovingFocus={onRovingFocus} />);
+
+      act(() => {
+        getItem('A').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('A'), { key: 'ArrowRight' });
+        fireEvent.keyDown(getItem('A'), { key: 'End' });
+      });
+      act(() => {
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('C'));
+      expect(onRovingFocus).toHaveBeenCalledTimes(2);
+      expect(onRovingFocus).toHaveBeenNthCalledWith(1, 'B', 'next');
+      expect(onRovingFocus).toHaveBeenNthCalledWith(2, 'C', 'last');
+    });
+
+    it('is not called when an item is focused directly', () => {
+      const onRovingFocus = vi.fn();
+      render(<TestGroup onRovingFocus={onRovingFocus} />);
+
+      act(() => {
+        getItem('B').focus();
+      });
+      act(() => {
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('B'));
+      expect(onRovingFocus).not.toHaveBeenCalled();
+    });
+
+    it('is not called when focus enters the group', () => {
+      const onRovingFocus = vi.fn();
+      render(<TestGroup onRovingFocus={onRovingFocus} />);
+
+      act(() => {
+        screen.getByTestId('group').focus();
+      });
+      act(() => {
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('A'));
+      expect(onRovingFocus).not.toHaveBeenCalled();
+    });
+
+    it('is not called when an arrow key is pressed with a modifier key', () => {
+      const onRovingFocus = vi.fn();
+      render(<TestGroup onRovingFocus={onRovingFocus} />);
+
+      act(() => {
+        getItem('A').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('A'), { key: 'ArrowRight', ctrlKey: true });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('A'));
+      expect(onRovingFocus).not.toHaveBeenCalled();
+    });
+
+    it('is not called for arrow keys across the orientation of the group', () => {
+      const onRovingFocus = vi.fn();
+      render(<TestGroup orientation="horizontal" onRovingFocus={onRovingFocus} />);
+
+      act(() => {
+        getItem('A').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('A'), { key: 'ArrowDown' });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('A'));
+      expect(onRovingFocus).not.toHaveBeenCalled();
+    });
+
+    it('is called with `next` on the item focused by ArrowLeft in a right-to-left group', () => {
+      const onRovingFocus = vi.fn();
+      render(<TestGroup dir="rtl" onRovingFocus={onRovingFocus} />);
+
+      act(() => {
+        getItem('A').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('A'), { key: 'ArrowLeft' });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('B'));
+      expect(onRovingFocus).toHaveBeenCalledTimes(1);
+      expect(onRovingFocus).toHaveBeenCalledWith('B', 'next');
+    });
+
+    it('is called on the first item when navigation loops past the last item', () => {
+      const onRovingFocus = vi.fn();
+      render(<TestGroup loop onRovingFocus={onRovingFocus} />);
+
+      act(() => {
+        getItem('C').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('C'), { key: 'ArrowRight' });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('A'));
+      expect(onRovingFocus).toHaveBeenCalledTimes(1);
+      expect(onRovingFocus).toHaveBeenCalledWith('A', 'next');
+    });
+
+    it('is not called at the boundary of a non-looping group or on a later direct focus', () => {
+      const onRovingFocus = vi.fn();
+      render(<TestGroup onRovingFocus={onRovingFocus} />);
+
+      act(() => {
+        getItem('C').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('C'), { key: 'ArrowRight' });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('C'));
+      expect(onRovingFocus).not.toHaveBeenCalled();
+
+      act(() => {
+        getItem('A').focus();
+      });
+
+      expect(document.activeElement).toBe(getItem('A'));
+      expect(onRovingFocus).not.toHaveBeenCalled();
+    });
+
+    it('skips items that are not focusable', () => {
+      const onRovingFocus = vi.fn();
+      render(
+        <RovingFocusGroup.Root>
+          <RovingFocusGroup.Item asChild onRovingFocus={(intent) => onRovingFocus('A', intent)}>
+            <button type="button">A</button>
+          </RovingFocusGroup.Item>
+          <RovingFocusGroup.Item
+            asChild
+            focusable={false}
+            onRovingFocus={(intent) => onRovingFocus('B', intent)}
+          >
+            <button type="button">B</button>
+          </RovingFocusGroup.Item>
+          <RovingFocusGroup.Item asChild onRovingFocus={(intent) => onRovingFocus('C', intent)}>
+            <button type="button">C</button>
+          </RovingFocusGroup.Item>
+        </RovingFocusGroup.Root>,
+      );
+
+      act(() => {
+        getItem('A').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('A'), { key: 'ArrowRight' });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('C'));
+      expect(onRovingFocus).toHaveBeenCalledTimes(1);
+      expect(onRovingFocus).toHaveBeenCalledWith('C', 'next');
+    });
+
+    it('is not called when a consumer `onFocus` prevents default', () => {
+      const onRovingFocus = vi.fn();
+      render(
+        <RovingFocusGroup.Root>
+          <RovingFocusGroup.Item asChild onRovingFocus={(intent) => onRovingFocus('A', intent)}>
+            <button type="button">A</button>
+          </RovingFocusGroup.Item>
+          <RovingFocusGroup.Item
+            asChild
+            onFocus={(event) => event.preventDefault()}
+            onRovingFocus={(intent) => onRovingFocus('B', intent)}
+          >
+            <button type="button">B</button>
+          </RovingFocusGroup.Item>
+        </RovingFocusGroup.Root>,
+      );
+
+      act(() => {
+        getItem('A').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('A'), { key: 'ArrowRight' });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('B'));
+      expect(onRovingFocus).not.toHaveBeenCalled();
+    });
+
+    it('is not called on an item that a consumer `onFocus` moves focus to', () => {
+      const onRovingFocus = vi.fn();
+      const itemCRef = React.createRef<HTMLButtonElement>();
+      render(
+        <RovingFocusGroup.Root>
+          <RovingFocusGroup.Item asChild onRovingFocus={(intent) => onRovingFocus('A', intent)}>
+            <button type="button">A</button>
+          </RovingFocusGroup.Item>
+          <RovingFocusGroup.Item
+            asChild
+            onFocus={() => itemCRef.current?.focus()}
+            onRovingFocus={(intent) => onRovingFocus('B', intent)}
+          >
+            <button type="button">B</button>
+          </RovingFocusGroup.Item>
+          <RovingFocusGroup.Item asChild onRovingFocus={(intent) => onRovingFocus('C', intent)}>
+            <button ref={itemCRef} type="button">
+              C
+            </button>
+          </RovingFocusGroup.Item>
+        </RovingFocusGroup.Root>,
+      );
+
+      act(() => {
+        getItem('A').focus();
+      });
+      act(() => {
+        fireEvent.keyDown(getItem('A'), { key: 'ArrowRight' });
+        vi.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(getItem('C'));
+      expect(onRovingFocus).not.toHaveBeenCalledWith('C', expect.anything());
+    });
+
+    it('is called once on the focused item inside an open shadow root', () => {
+      const onRovingFocus = vi.fn();
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const shadowRoot = host.attachShadow({ mode: 'open' });
+      const container = document.createElement('div');
+      shadowRoot.appendChild(container);
+
+      try {
+        render(<TestGroup onRovingFocus={onRovingFocus} />, { container });
+        const items = Array.from(shadowRoot.querySelectorAll('button'));
+        expect(items).toHaveLength(3);
+
+        act(() => {
+          items[0]!.focus();
+        });
+        act(() => {
+          fireEvent.keyDown(items[0]!, { key: 'ArrowRight' });
+          vi.runAllTimers();
+        });
+
+        expect(shadowRoot.activeElement).toBe(items[1]);
+        expect(onRovingFocus).toHaveBeenCalledTimes(1);
+        expect(onRovingFocus).toHaveBeenCalledWith('B', 'next');
+      } finally {
+        cleanup();
+        host.remove();
+      }
+    });
+
+    it('accepts a callback that takes the exported `FocusIntent` type', () => {
+      expectTypeOf<FocusIntent>().toEqualTypeOf<'first' | 'last' | 'prev' | 'next'>();
+      expectTypeOf<RovingFocusItemProps['onRovingFocus']>().toEqualTypeOf<
+        ((intent: FocusIntent) => void) | undefined
+      >();
+    });
+  });
+});

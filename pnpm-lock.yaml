@@ -1028,6 +1028,9 @@ importers:
       '@radix-ui/react-use-callback-ref':
         specifier: workspace:*
         version: link:../use-callback-ref
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -1566,6 +1569,9 @@ importers:
       '@radix-ui/react-use-layout-effect':
         specifier: workspace:*
         version: link:../use-layout-effect
+      '@radix-ui/react-visually-hidden':
+        specifier: workspace:*
+        version: link:../visually-hidden
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -1652,6 +1658,9 @@ importers:
 
   packages/react/portal:
     dependencies:
+      '@radix-ui/react-compose-refs':
+        specifier: workspace:*
+        version: link:../compose-refs
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive

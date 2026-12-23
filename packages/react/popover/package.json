@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/react-popover",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -52,6 +52,7 @@
     "@radix-ui/react-slot": "workspace:*",
     "@radix-ui/react-use-controllable-state": "workspace:*",
     "@radix-ui/react-use-layout-effect": "workspace:*",
+    "@radix-ui/react-visually-hidden": "workspace:*",
     "@radix-ui/utils": "workspace:*",
     "react-remove-scroll": "^2.7.2"
   },

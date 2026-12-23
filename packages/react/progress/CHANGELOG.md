@@ -1,5 +1,9 @@
 # @radix-ui/react-progress
 
+## 1.2.5
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.4`
+
 ## 1.2.4
 
 - Added `src` directory to published files for sourcemap support.

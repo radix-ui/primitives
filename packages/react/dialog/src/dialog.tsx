@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { concatAriaDescribedby } from '@radix-ui/utils/aria';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -10,7 +11,11 @@ import {
   FocusScopeBranchProvider,
   useFocusScopeBranchRegistry,
 } from '@radix-ui/react-focus-scope';
-import { Portal as PortalPrimitive } from '@radix-ui/react-portal';
+import {
+  Portal as PortalPrimitive,
+  unstable_PortalRegistryProvider as PortalRegistryProvider,
+  unstable_usePortalRegistry as usePortalRegistry,
+} from '@radix-ui/react-portal';
 import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 import { useFocusGuards } from '@radix-ui/react-focus-guards';
@@ -323,43 +328,62 @@ const DialogContentModal = /* @__PURE__ */ React.forwardRef<
     const context = useDialogContext(CONTENT_NAME, props.__scopeDialog);
     const contentRef = React.useRef<HTMLDivElement>(null);
     const composedRefs = useComposedRefs(forwardedRef, context.contentRef, contentRef);
+    const portalRegistry = usePortalRegistry();
 
-    // aria-hide everything except the content (better supported equivalent to setting aria-modal)
+    // aria-hide everything except the content and layers portalled from within
+    // it (better supported equivalent to setting aria-modal)
     React.useEffect(() => {
       const content = contentRef.current;
       if (content) {
         const ownerDocument = content.ownerDocument;
-        return hideOthers(new Set([content]), ownerDocument.body);
+        const portalledElements = [...portalRegistry.elements].filter(
+          (element) => element.ownerDocument === ownerDocument,
+        );
+        const hiddenOthers = hideOthers(
+          new Set([content, ...portalledElements]),
+          ownerDocument.body,
+        );
+        const unsubscribe = portalRegistry.subscribe((element) => {
+          if (element.ownerDocument === ownerDocument) {
+            return hiddenOthers.keep(element);
+          }
+        });
+        return () => {
+          unsubscribe();
+          hiddenOthers();
+        };
       }
-    }, []);
+    }, [portalRegistry]);
 
     return (
-      <DialogContentImpl
-        {...props}
-        ref={composedRefs}
-        // we make sure focus isn't trapped once `DialogContent` has been closed
-        // (closed !== unmounted when animating out)
-        trapFocus={context.open}
-        disableOutsidePointerEvents={context.open}
-        onCloseAutoFocus={composeEventHandlers(props.onCloseAutoFocus, (event) => {
-          event.preventDefault();
-          context.triggerRef.current?.focus();
-        })}
-        onPointerDownOutside={composeEventHandlers(props.onPointerDownOutside, (event) => {
-          const originalEvent = event.detail.originalEvent;
-          const ctrlLeftClick = originalEvent.button === 0 && originalEvent.ctrlKey === true;
-          const isRightClick = originalEvent.button === 2 || ctrlLeftClick;
+      <PortalRegistryProvider registry={portalRegistry}>
+        <DialogContentImpl
+          {...props}
+          ref={composedRefs}
+          // we make sure focus isn't trapped once `DialogContent` has been closed
+          // (closed !== unmounted when animating out)
+          trapFocus={context.open}
+          disableOutsidePointerEvents={context.open}
+          onCloseAutoFocus={composeEventHandlers(props.onCloseAutoFocus, (event) => {
+            event.preventDefault();
+            context.triggerRef.current?.focus();
+          })}
+          onPointerDownOutside={composeEventHandlers(props.onPointerDownOutside, (event) => {
+            const originalEvent = event.detail.originalEvent;
+            const ctrlLeftClick = originalEvent.button === 0 && originalEvent.ctrlKey === true;
+            const isRightClick = originalEvent.button === 2 || ctrlLeftClick;
 
-          // If the event is a right-click, we shouldn't close because
-          // it is effectively as if we right-clicked the `Overlay`.
-          if (isRightClick) event.preventDefault();
-        })}
-        // When focus is trapped, a `focusout` event may still happen.
-        // We make sure we don't trigger our `onDismiss` in such case.
-        onFocusOutside={composeEventHandlers(props.onFocusOutside, (event) =>
-          event.preventDefault(),
-        )}
-      />
+            // If the event is a right-click, we shouldn't close because
+            // it is effectively as if we right-clicked the `Overlay`.
+            if (isRightClick) event.preventDefault();
+          })}
+          // When focus is trapped, a `focusout` event may still happen.
+          // We make sure we don't trigger our `onDismiss` in such case.
+          onFocusOutside={composeEventHandlers(props.onFocusOutside, (event) =>
+            event.preventDefault(),
+          )}
+        />
+      </PortalRegistryProvider>
     );
   },
 );
@@ -619,23 +643,6 @@ export const WarningProvider: React.FC<
 };
 
 /* -----------------------------------------------------------------------------------------------*/
-
-// TODO: Move to primitive once that package exposed individual sub-modules
-function concatAriaDescribedby(...values: (string | null | undefined)[]): string | undefined {
-  const ids = new Set<string>();
-  for (const value of values) {
-    if (typeof value !== 'string') {
-      continue;
-    }
-    for (const id of value.trim().split(/\s+/)) {
-      if (id) {
-        ids.add(id);
-      }
-    }
-  }
-
-  return ids.size > 0 ? Array.from(ids).join(' ') : undefined;
-}
 
 function getState(open: boolean) {
   return open ? 'open' : 'closed';

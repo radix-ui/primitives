@@ -24,7 +24,18 @@ const DismissableLayerContext = React.createContext({
   //
   // See https://github.com/radix-ui/primitives/issues/3346
   dismissableSurfaces: new Set<DismissableLayerBranchElement>(),
+
+  // The nearest ancestor layer of each layer in the React tree, used to keep
+  // nested layers above their ancestors when they register first (eg. when
+  // both mount in the same commit, since effects run from the inside out).
+  //
+  // See https://github.com/radix-ui/primitives/issues/4382
+  parentLayerRefs: new WeakMap<DismissableLayerElement, ParentLayerRef>(),
 });
+
+type ParentLayerRef = React.RefObject<DismissableLayerElement | null>;
+
+const ParentLayerContext = React.createContext<ParentLayerRef | null>(null);
 
 type DismissableLayerElement = React.ComponentRef<typeof Primitive.div>;
 type PrimitiveDivProps = React.ComponentPropsWithoutRef<typeof Primitive.div>;
@@ -89,18 +100,19 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
       ...layerProps
     } = props;
     const context = React.useContext(DismissableLayerContext);
+    const parentLayerRef = React.useContext(ParentLayerContext);
     const [node, setNode] = React.useState<DismissableLayerElement | null>(null);
+    const nodeRef = React.useRef<DismissableLayerElement>(null);
     const ownerDocument = node?.ownerDocument ?? globalThis?.document;
     const [, force] = React.useState({});
-    const composedRefs = useComposedRefs(forwardedRef, setNode);
+    const composedRefs = useComposedRefs(forwardedRef, setNode, nodeRef);
     const layers = Array.from(context.layers);
-    const [highestLayerWithOutsidePointerEventsDisabled] = [
-      ...context.layersWithOutsidePointerEventsDisabled,
-    ].slice(-1);
-    const highestLayerWithOutsidePointerEventsDisabledIndex =
-      highestLayerWithOutsidePointerEventsDisabled
-        ? layers.indexOf(highestLayerWithOutsidePointerEventsDisabled)
-        : -1;
+    const highestLayerWithOutsidePointerEventsDisabledIndex = Math.max(
+      -1,
+      ...Array.from(context.layersWithOutsidePointerEventsDisabled, (layer) =>
+        layers.indexOf(layer),
+      ),
+    );
     const index = node ? layers.indexOf(node) : -1;
     // Apply the override before the effect disables `body` pointer-events so
     // the layer is never painted while inheriting `none`
@@ -138,6 +150,20 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
       },
     );
 
+    // Focus moving into an ancestor layer while this layer mounts comes from
+    // the ancestor's own mount auto-focus when both open in the same commit,
+    // rather than from the user leaving this layer
+    //
+    // See https://github.com/radix-ui/primitives/issues/4383
+    const isMountingRef = React.useRef(true);
+    React.useEffect(() => {
+      isMountingRef.current = true;
+      const timerId = window.setTimeout(() => {
+        isMountingRef.current = false;
+      }, 0);
+      return () => window.clearTimeout(timerId);
+    }, []);
+
     const focusOutside = useFocusOutside((event) => {
       if (deferPointerDownOutside && isDeferredPointerDownOutsideRef.current) {
         return;
@@ -146,12 +172,16 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
       const target = event.target as HTMLElement;
       const isFocusInBranch = [...context.branches].some((branch) => branch.contains(target));
       if (isFocusInBranch) return;
+      if (
+        isMountingRef.current &&
+        isInsideAncestorLayer(context.parentLayerRefs, parentLayerRef, target)
+      ) {
+        return;
+      }
       onFocusOutside?.(event);
       onInteractOutside?.(event);
       if (!event.defaultPrevented) onDismiss?.();
     }, ownerDocument);
-
-    const isHighestLayer = node ? index === layers.length - 1 : false;
 
     // Stabilize via `useCallbackRef` rather than `useEffectEvent`: React's
     // native `useEffectEvent` returns a stale closure inside `forwardRef`
@@ -176,6 +206,17 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
         return;
       }
 
+      // Decide "highest" from the live layer set at event time, not from the
+      // index captured at render. The top layer's last render can predate its
+      // own registration, leaving the render-time index stale (-1), so an
+      // Escape in that window would otherwise be ignored entirely.
+      // See https://github.com/radix-ui/primitives/issues/4253
+      const activeLayers = Array.from(context.layers);
+      const isHighestLayer = node != null && activeLayers[activeLayers.length - 1] === node;
+      if (!isHighestLayer) {
+        return;
+      }
+
       onEscapeKeyDown?.(event);
       if (!event.defaultPrevented && onDismiss) {
         event.preventDefault();
@@ -183,14 +224,19 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
       }
     });
 
+    // Attach the listener whenever the layer is mounted and let the handler
+    // decide at event time whether this layer is on top. Gating the
+    // attachment on the render-time index misses the case where the layer
+    // registered after its last render.
+    // See https://github.com/radix-ui/primitives/issues/4253
     React.useEffect(() => {
-      if (!isHighestLayer) {
+      if (!node) {
         return;
       }
 
       ownerDocument.addEventListener('keydown', handleKeyDown, { capture: true });
       return () => ownerDocument.removeEventListener('keydown', handleKeyDown, { capture: true });
-    }, [ownerDocument, isHighestLayer, handleKeyDown]);
+    }, [ownerDocument, node, handleKeyDown]);
 
     React.useEffect(() => {
       if (!node) return;
@@ -201,7 +247,7 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
         }
         context.layersWithOutsidePointerEventsDisabled.add(node);
       }
-      context.layers.add(node);
+      addLayer(context, node, parentLayerRef);
       dispatchUpdate();
       return () => {
         // We must remove this layer from the disabled set whenever
@@ -217,7 +263,7 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
           }
         }
       };
-    }, [node, ownerDocument, disableOutsidePointerEvents, context]);
+    }, [node, ownerDocument, disableOutsidePointerEvents, context, parentLayerRef]);
 
     /**
      * We purposefully prevent combining this effect with the `disableOutsidePointerEvents` effect
@@ -230,6 +276,7 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
         if (!node) return;
         context.layers.delete(node);
         context.layersWithOutsidePointerEventsDisabled.delete(node);
+        context.parentLayerRefs.delete(node);
         dispatchUpdate();
       };
     }, [node, context]);
@@ -241,27 +288,91 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
     }, []);
 
     return (
-      <Primitive.div
-        {...layerProps}
-        ref={composedRefs}
-        style={{
-          pointerEvents: isBodyPointerEventsDisabled
-            ? isPointerEventsEnabled
-              ? 'auto'
-              : 'none'
-            : undefined,
-          ...props.style,
-        }}
-        onFocusCapture={composeEventHandlers(props.onFocusCapture, focusOutside.onFocusCapture)}
-        onBlurCapture={composeEventHandlers(props.onBlurCapture, focusOutside.onBlurCapture)}
-        onPointerDownCapture={composeEventHandlers(
-          props.onPointerDownCapture,
-          pointerDownOutside.onPointerDownCapture,
-        )}
-      />
+      <ParentLayerContext.Provider value={nodeRef}>
+        <Primitive.div
+          {...layerProps}
+          ref={composedRefs}
+          style={{
+            pointerEvents: isBodyPointerEventsDisabled
+              ? isPointerEventsEnabled
+                ? 'auto'
+                : 'none'
+              : undefined,
+            ...props.style,
+          }}
+          onFocusCapture={composeEventHandlers(props.onFocusCapture, focusOutside.onFocusCapture)}
+          onBlurCapture={composeEventHandlers(props.onBlurCapture, focusOutside.onBlurCapture)}
+          onPointerDownCapture={composeEventHandlers(
+            props.onPointerDownCapture,
+            pointerDownOutside.onPointerDownCapture,
+          )}
+        />
+      </ParentLayerContext.Provider>
     );
   },
 );
+
+/**
+ * Adds `layer` to the stack in creation order, except that it is placed below
+ * any already registered layers nested inside it so it never sits above them.
+ */
+function addLayer(
+  context: React.ContextType<typeof DismissableLayerContext>,
+  layer: DismissableLayerElement,
+  parentLayerRef: ParentLayerRef | null,
+) {
+  if (parentLayerRef) {
+    context.parentLayerRefs.set(layer, parentLayerRef);
+  }
+  if (context.layers.has(layer)) {
+    return;
+  }
+
+  const layers = [...context.layers];
+  const firstNestedLayerIndex = layers.findIndex((otherLayer) =>
+    isNestedLayer(context.parentLayerRefs, otherLayer, layer),
+  );
+  if (firstNestedLayerIndex === -1) {
+    context.layers.add(layer);
+    return;
+  }
+
+  layers.splice(firstNestedLayerIndex, 0, layer);
+  context.layers.clear();
+  for (const orderedLayer of layers) {
+    context.layers.add(orderedLayer);
+  }
+}
+
+function isInsideAncestorLayer(
+  parentLayerRefs: WeakMap<DismissableLayerElement, ParentLayerRef>,
+  parentLayerRef: ParentLayerRef | null,
+  target: Node,
+) {
+  let ancestorLayer = parentLayerRef?.current;
+  while (ancestorLayer) {
+    if (ancestorLayer.contains(target)) {
+      return true;
+    }
+    ancestorLayer = parentLayerRefs.get(ancestorLayer)?.current;
+  }
+  return false;
+}
+
+function isNestedLayer(
+  parentLayerRefs: WeakMap<DismissableLayerElement, ParentLayerRef>,
+  layer: DismissableLayerElement,
+  ancestorLayer: DismissableLayerElement,
+) {
+  let parentLayer = parentLayerRefs.get(layer)?.current;
+  while (parentLayer) {
+    if (parentLayer === ancestorLayer) {
+      return true;
+    }
+    parentLayer = parentLayerRefs.get(parentLayer)?.current;
+  }
+  return false;
+}
 
 /* -------------------------------------------------------------------------------------------------
  * DismissableLayerBranch

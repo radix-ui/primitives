@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { createCollection } from '@radix-ui/react-collection';
 import { useDirection } from '@radix-ui/react-direction';
+import { wrapArray } from '@radix-ui/utils/array';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -311,6 +312,17 @@ const MenubarContent = /* @__PURE__ */ React.forwardRef<MenubarContentElement, M
     const menuContext = useMenubarMenuContext(CONTENT_NAME, __scopeMenubar);
     const getItems = useCollection(__scopeMenubar);
     const hasInteractedOutsideRef = React.useRef(false);
+    const open = context.value === menuContext.value;
+
+    // Reopening while the content is still mounted (eg. during an exit
+    // animation) does not run `onCloseAutoFocus`, which is what resets
+    // this. Reset it on open so closing the reopened menu still returns
+    // focus to the trigger.
+    React.useEffect(() => {
+      if (open) {
+        hasInteractedOutsideRef.current = false;
+      }
+    }, [open]);
 
     return (
       <MenuPrimitive.Content
@@ -650,14 +662,6 @@ const MenubarSubContent = /* @__PURE__ */ React.forwardRef<
 );
 
 /* -----------------------------------------------------------------------------------------------*/
-
-/**
- * Wraps an array around itself at a given start index
- * Example: `wrapArray(['a', 'b', 'c', 'd'], 2) === ['c', 'd', 'a', 'b']`
- */
-function wrapArray<T>(array: T[], startIndex: number) {
-  return array.map<T>((_, index) => array[(startIndex + index) % array.length]!);
-}
 
 export {
   createMenubarScope,

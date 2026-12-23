@@ -1,5 +1,10 @@
 # @radix-ui/utils
 
+## 0.0.6
+
+- Fixed nested modal layers that open later into an external container being hidden from the accessibility tree.
+- Fixed aria-hidden utilities throwing, hanging, or hiding the wrong elements when a `<form>` contains a control whose `name` or `id` matches a built-in DOM property.
+
 ## 0.0.5
 
 ### ### `aria-hidden`

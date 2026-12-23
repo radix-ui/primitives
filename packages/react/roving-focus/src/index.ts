@@ -8,4 +8,8 @@ export {
   Root,
   Item,
 } from './roving-focus-group.js';
-export type { RovingFocusGroupProps, RovingFocusItemProps } from './roving-focus-group.js';
+export type {
+  FocusIntent,
+  RovingFocusGroupProps,
+  RovingFocusItemProps,
+} from './roving-focus-group.js';

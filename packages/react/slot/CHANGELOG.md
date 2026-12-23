@@ -1,5 +1,9 @@
 # @radix-ui/react-slot
 
+## 1.5.4
+
+- Updated dependencies: `@radix-ui/utils@0.0.6`
+
 ## 1.5.3
 
 - Added `src` directory to published files for sourcemap support.

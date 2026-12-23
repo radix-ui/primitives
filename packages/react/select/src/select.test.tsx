@@ -3,6 +3,11 @@ import * as ReactDOM from 'react-dom';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
+import {
+  unstable_PortalRegistryProvider as PortalRegistryProvider,
+  unstable_usePortalRegistry as usePortalRegistry,
+  type unstable_PortalRegistry as PortalRegistry,
+} from '@radix-ui/react-portal';
 import * as Select from './select';
 
 const PLACEHOLDER_TEXT = 'Pick one';
@@ -713,6 +718,129 @@ describe('Select.Icon', () => {
 
     fireEvent.click(icon);
     expect(onClick).toHaveBeenCalled();
+  });
+});
+
+describe('given a Select containing a nested Select rendered into another document', () => {
+  afterEach(cleanupModal);
+
+  it('does not warn about the nested Select', async () => {
+    const consoleErrorMock = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+    // jsdom does not implement `scrollIntoView` on the iframe's window either
+    const iframeWindow = iframe.contentWindow as Window & typeof globalThis;
+    iframeWindow.Element.prototype.scrollIntoView = () => {};
+
+    const { unmount } = render(
+      <Select.Root defaultOpen defaultValue="apple">
+        <Select.Trigger aria-label="Choice">
+          <Select.Value />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content position="popper">
+            <Select.Viewport>
+              <Select.Item value="apple">
+                <Select.ItemText>Apple</Select.ItemText>
+              </Select.Item>
+            </Select.Viewport>
+            <Select.Root open defaultValue="banana">
+              <Select.Trigger aria-label="Nested choice">
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Portal container={iframeBody}>
+                <Select.Content position="popper" data-testid="nested-content">
+                  <Select.Viewport>
+                    <Select.Item value="banana">
+                      <Select.ItemText>Banana</Select.ItemText>
+                    </Select.Item>
+                  </Select.Viewport>
+                </Select.Content>
+              </Select.Portal>
+            </Select.Root>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+    await act(async () => {});
+
+    expect(iframeBody.querySelector('[data-testid="nested-content"]')).not.toBeNull();
+    expect(consoleErrorMock).not.toHaveBeenCalledWith(
+      'aria-hidden',
+      expect.anything(),
+      'in not contained inside',
+      expect.anything(),
+      '. Doing nothing',
+    );
+
+    unmount();
+
+    consoleErrorMock.mockRestore();
+    iframe.remove();
+  });
+});
+
+describe('given a Select with a ref on its content', () => {
+  afterEach(cleanupModal);
+
+  it('clears the ref once it closes', async () => {
+    const ref = React.createRef<HTMLDivElement>();
+
+    function Test({ open }: { open: boolean }) {
+      return (
+        <Select.Root open={open}>
+          <Select.Trigger aria-label="Choice">
+            <Select.Value placeholder={PLACEHOLDER_TEXT} />
+          </Select.Trigger>
+          <Select.Portal>
+            <Select.Content position="popper" ref={ref}>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>
+      );
+    }
+
+    const { rerender } = render(<Test open />);
+    await act(async () => {});
+    expect(ref.current).toBe(screen.getByRole('listbox'));
+
+    rerender(<Test open={false} />);
+    await act(async () => {});
+
+    expect(ref.current).toBeNull();
+  });
+});
+
+describe('given a Select inside a portal registry', () => {
+  afterEach(cleanupModal);
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4384
+  it('unregisters its content once it closes', async () => {
+    let registry: PortalRegistry | undefined;
+
+    function Layer({ open }: { open: boolean }) {
+      registry = usePortalRegistry();
+      return (
+        <PortalRegistryProvider registry={registry}>
+          <SelectTest open={open} />
+        </PortalRegistryProvider>
+      );
+    }
+
+    const { rerender } = render(<Layer open />);
+    await act(async () => {});
+    expect([...registry!.elements]).toEqual([screen.getByRole('listbox')]);
+
+    rerender(<Layer open={false} />);
+    await act(async () => {});
+
+    expect([...registry!.elements]).toEqual([]);
   });
 });
 

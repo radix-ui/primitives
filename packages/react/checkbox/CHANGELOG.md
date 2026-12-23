@@ -1,5 +1,9 @@
 # @radix-ui/react-checkbox
 
+## 1.4.6
+
+- Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-presence@1.1.15`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-primitive@2.2.4`
+
 ## 1.4.5
 
 - Updated dependencies: `@radix-ui/react-use-size@1.1.8`, `@radix-ui/react-presence@1.1.14`

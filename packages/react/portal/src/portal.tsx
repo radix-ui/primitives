@@ -1,5 +1,6 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
+import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { Primitive } from '@radix-ui/react-primitive';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 
@@ -39,6 +40,18 @@ const Portal = /* @__PURE__ */ React.forwardRef<PortalElement, PortalProps>(
   function Portal(props, forwardedRef) {
     const { container: containerProp, ...portalProps } = props;
     const contextContainer = React.useContext(PortalContext);
+    const registry = React.useContext(PortalRegistryContext);
+    const unregisterRef = React.useRef<(() => void) | null>(null);
+    // Registering from the ref callback rather than an effect makes the element
+    // available to ancestors' effects in the same commit it mounts in
+    const registerElement = React.useCallback(
+      (element: PortalElement | null) => {
+        unregisterRef.current?.();
+        unregisterRef.current = element && registry ? registry.register(element) : null;
+      },
+      [registry],
+    );
+    const composedRefs = useComposedRefs(forwardedRef, registerElement);
     const isHydrated = useIsHydrated();
     if (!isHydrated) {
       return null;
@@ -46,10 +59,111 @@ const Portal = /* @__PURE__ */ React.forwardRef<PortalElement, PortalProps>(
 
     const container = containerProp || contextContainer || globalThis?.document?.body || null;
     return container
-      ? ReactDOM.createPortal(<Primitive.div {...portalProps} ref={forwardedRef} />, container)
+      ? ReactDOM.createPortal(<Primitive.div {...portalProps} ref={composedRefs} />, container)
       : null;
   },
 );
+
+/* -------------------------------------------------------------------------------------------------
+ * PortalRegistry
+ * -----------------------------------------------------------------------------------------------*/
+
+/**
+ * Collects the elements rendered by `Portal`s nested in a layer's React tree,
+ * including those nested in other registries. They belong to the layer even
+ * though they render outside of its DOM subtree, so a modal layer (eg.
+ * `Dialog`) keeps them exposed when hiding everything else from assistive
+ * technology.
+ *
+ * Elements are registered while their commit is applied, so those mounting in
+ * the same commit as the layer are available in its effects.
+ *
+ * See: https://github.com/radix-ui/primitives/issues/4380
+ */
+interface PortalRegistry {
+  /**
+   * Elements rendered by currently mounted nested `Portal`s.
+   */
+  readonly elements: ReadonlySet<Element>;
+  /**
+   * Adds `element` to this registry and its ancestors. Returns a function that
+   * removes it again.
+   *
+   * @returns A function that removes the element from the registry.
+   */
+  register: (element: Element) => () => void;
+  /**
+   * Calls `listener` with each registered element, now and as they register,
+   * and the function it returns once that element unregisters.
+   *
+   * @returns A function that stops calling the listener.
+   */
+  subscribe: (listener: PortalRegistryListener) => () => void;
+}
+
+type PortalRegistryListener = (element: Element) => (() => void) | void;
+
+interface PortalRegistrySubscription {
+  listener: PortalRegistryListener;
+  cleanups: Map<Element, () => void>;
+}
+
+const PortalRegistryContext = React.createContext<PortalRegistry | null>(null);
+
+interface PortalRegistryProviderProps {
+  registry: PortalRegistry;
+  children?: React.ReactNode | undefined;
+}
+
+function PortalRegistryProvider({ registry, children }: PortalRegistryProviderProps) {
+  return (
+    <PortalRegistryContext.Provider value={registry}>{children}</PortalRegistryContext.Provider>
+  );
+}
+
+function usePortalRegistry(): PortalRegistry {
+  const parentRegistry = React.useContext(PortalRegistryContext);
+  const [registry] = React.useState<PortalRegistry>(() => {
+    const elements = new Set<Element>();
+    const subscriptions = new Set<PortalRegistrySubscription>();
+    return {
+      elements,
+      register(element) {
+        elements.add(element);
+        for (const subscription of subscriptions) {
+          notifySubscription(subscription, element);
+        }
+        const unregisterFromParent = parentRegistry?.register(element);
+        return () => {
+          elements.delete(element);
+          for (const { cleanups } of subscriptions) {
+            cleanups.get(element)?.();
+            cleanups.delete(element);
+          }
+          unregisterFromParent?.();
+        };
+      },
+      subscribe(listener) {
+        const subscription: PortalRegistrySubscription = { listener, cleanups: new Map() };
+        subscriptions.add(subscription);
+        for (const element of elements) {
+          notifySubscription(subscription, element);
+        }
+        return () => {
+          subscriptions.delete(subscription);
+        };
+      },
+    };
+  });
+  return registry;
+}
+
+function notifySubscription(subscription: PortalRegistrySubscription, element: Element) {
+  const cleanup = subscription.listener(element);
+  if (cleanup) {
+    subscription.cleanups.set(element, cleanup);
+  }
+}
 
 /* -----------------------------------------------------------------------------------------------*/
 
@@ -89,8 +203,10 @@ const useIsHydrated =
 export {
   Portal,
   PortalProvider,
+  PortalRegistryProvider,
+  usePortalRegistry,
   //
   Portal as Root,
   PortalProvider as Provider,
 };
-export type { PortalProps, PortalProviderProps };
+export type { PortalProps, PortalProviderProps, PortalRegistry, PortalRegistryProviderProps };

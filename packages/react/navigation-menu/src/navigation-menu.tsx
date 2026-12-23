@@ -1,7 +1,13 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { createContextScope } from '@radix-ui/react-context';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import {
+  composeEventHandlers,
+  getNextTabbableCandidates,
+  getTabbableCandidates,
+  isTabbableCandidate,
+} from '@radix-ui/utils/dom';
+import { whenMouse } from '@radix-ui/utils/react';
 import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitive';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -530,7 +536,14 @@ const NavigationMenuItem = /* @__PURE__ */ React.forwardRef<
 
     const handleContentExit = React.useCallback(() => {
       if (contentRef.current) {
-        const candidates = getTabbableCandidates(contentRef.current);
+        const candidates = getTabbableCandidates(contentRef.current, {
+          acceptNode: (node) => {
+            // We accept any tabbable candidate, including unchecked radios in a
+            // group. The browser moves on to the unchecked radios in a group
+            // when the checked one is taken out of the tab order.
+            return isTabbableCandidate(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+          },
+        });
         if (candidates.length) restoreContentTabOrderRef.current = removeFromTabOrder(candidates);
       }
     }, []);
@@ -790,19 +803,17 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
     if (triggerNode) setActiveTrigger(triggerNode);
   }, [getItems, context.value]);
 
-  /**
-   * Update position when the indicator or parent track size changes
-   */
   const handlePositionChange = () => {
     if (activeTrigger) {
-      setPosition({
-        size: isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight,
-        offset: isHorizontal ? activeTrigger.offsetLeft : activeTrigger.offsetTop,
-      });
+      const size = isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight;
+      const offset = isHorizontal ? activeTrigger.offsetLeft : activeTrigger.offsetTop;
+      setPosition((prev) =>
+        prev?.size === size && prev.offset === offset ? prev : { size, offset },
+      );
     }
   };
   useResizeObserver(activeTrigger, handlePositionChange);
-  useResizeObserver(context.indicatorTrack, handlePositionChange);
+  useResizeObserver(context.indicatorTrack, handlePositionChange, { observeItems: true });
 
   // We need to wait for the indicator position to be available before rendering to
   // snap immediately into position rather than transitioning from initial
@@ -1083,13 +1094,15 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
           const isMetaKey = event.altKey || event.ctrlKey || event.metaKey;
           const isTabKey = event.key === 'Tab' && !isMetaKey;
           if (isTabKey) {
-            const candidates = getTabbableCandidates(event.currentTarget);
             const focusedElement = document.activeElement;
-            const index = candidates.findIndex((candidate) => candidate === focusedElement);
+            const candidates = getTabbableCandidates(event.currentTarget, {
+              position: focusedElement,
+            });
             const isMovingBackwards = event.shiftKey;
-            const nextCandidates = isMovingBackwards
-              ? candidates.slice(0, index).reverse()
-              : candidates.slice(index + 1, candidates.length);
+            const nextCandidates = getNextTabbableCandidates(
+              isMovingBackwards ? candidates.reverse() : candidates,
+              focusedElement,
+            );
 
             if (focusFirst(nextCandidates)) {
               // prevent browser tab keydown because we've handled focus
@@ -1321,34 +1334,6 @@ const FocusGroupItem = /* @__PURE__ */ React.forwardRef<FocusGroupItemElement, F
   },
 );
 
-/**
- * Returns a list of potential tabbable candidates.
- *
- * NOTE: This is only a close approximation. For example it doesn't take into account cases like when
- * elements are not visible. This cannot be worked out easily by just reading a property, but rather
- * necessitate runtime knowledge (computed styles, etc). We deal with these cases separately.
- *
- * See: https://developer.mozilla.org/en-US/docs/Web/API/TreeWalker
- * Credit: https://github.com/discord/focus-layers/blob/master/src/util/wrapFocus.tsx#L1
- */
-function getTabbableCandidates(container: HTMLElement) {
-  const nodes: HTMLElement[] = [];
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
-    acceptNode: (node: any) => {
-      const isHiddenInput = node.tagName === 'INPUT' && node.type === 'hidden';
-      if (node.disabled || node.hidden || isHiddenInput) return NodeFilter.FILTER_SKIP;
-      // `.tabIndex` is not the same as the `tabindex` attribute. It works on the
-      // runtime's understanding of tabbability, so this automatically accounts
-      // for any kind of element that could be tabbed to.
-      return node.tabIndex >= 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
-    },
-  });
-  while (walker.nextNode()) nodes.push(walker.currentNode as HTMLElement);
-  // we do not take into account the order of nodes with positive `tabIndex` as it
-  // hinders accessibility to have tab order different from visual order.
-  return nodes;
-}
-
 function focusFirst(candidates: HTMLElement[]) {
   const previouslyFocusedElement = document.activeElement;
   return candidates.some((candidate) => {
@@ -1372,7 +1357,11 @@ function removeFromTabOrder(candidates: HTMLElement[]) {
   };
 }
 
-function useResizeObserver(element: HTMLElement | null, onResize: () => void) {
+function useResizeObserver(
+  element: HTMLElement | null,
+  onResize: () => void,
+  { observeItems = false } = {},
+) {
   const handleResize = useCallbackRef(onResize);
   useLayoutEffect(() => {
     let rAF = 0;
@@ -1388,13 +1377,32 @@ function useResizeObserver(element: HTMLElement | null, onResize: () => void) {
         cancelAnimationFrame(rAF);
         rAF = window.requestAnimationFrame(handleResize);
       });
-      resizeObserver.observe(element);
+      // The track wraps the list. A sibling can move the trigger without resizing either.
+      const list = observeItems ? element.firstElementChild : null;
+      const observe = () => {
+        resizeObserver.observe(element);
+        for (const item of list?.children ?? []) {
+          resizeObserver.observe(item, { box: 'border-box' });
+        }
+      };
+      observe();
+
+      let mutations: MutationObserver | undefined;
+      if (list) {
+        mutations = new MutationObserver(() => {
+          resizeObserver.disconnect();
+          observe();
+        });
+        mutations.observe(list, { childList: true });
+      }
+
       return () => {
         window.cancelAnimationFrame(rAF);
-        resizeObserver.unobserve(element);
+        mutations?.disconnect();
+        resizeObserver.disconnect();
       };
     }
-  }, [element, handleResize]);
+  }, [element, handleResize, observeItems]);
 }
 
 function getOpenState(open: boolean) {
@@ -1407,10 +1415,6 @@ function makeTriggerId(baseId: string, value: string) {
 
 function makeContentId(baseId: string, value: string) {
   return `${baseId}-content-${value}`;
-}
-
-function whenMouse<E>(handler: React.PointerEventHandler<E>): React.PointerEventHandler<E> {
-  return (event) => (event.pointerType === 'mouse' ? handler(event) : undefined);
 }
 
 /* -----------------------------------------------------------------------------------------------*/

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { concatAriaDescribedby } from '@radix-ui/utils/aria';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -313,11 +314,14 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
     }
 
     const customMatcherEntries = validationContext.getFieldCustomMatcherEntries(name);
+    const hasPendingInput = React.useRef(false);
 
     const { onFieldValidityChange, onFieldCustomErrorsChange, onFieldValiditionClear } =
       validationContext;
     const updateControlValidity = React.useCallback(
       async (control: FormControlElement) => {
+        hasPendingInput.current = false;
+
         //------------------------------------------------------------------------------------------
         // 1. first, if we have built-in errors we stop here
 
@@ -391,13 +395,17 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
       }
     }, [updateControlValidity]);
 
-    const resetControlValidity = React.useCallback(() => {
-      const control = ref.current;
-      if (control) {
-        control.setCustomValidity('');
-        onFieldValiditionClear(name);
-      }
-    }, [name, onFieldValiditionClear]);
+    const resetControlValidity = React.useCallback(
+      (event: Event) => {
+        hasPendingInput.current = event.type === 'input';
+        const control = ref.current;
+        if (control) {
+          control.setCustomValidity('');
+          onFieldValiditionClear(name);
+        }
+      },
+      [name, onFieldValiditionClear],
+    );
 
     // reset validity and errors when the form is reset
     React.useEffect(() => {
@@ -445,9 +453,14 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
           const control = event.currentTarget;
           updateControlValidity(control);
         })}
-        onChange={composeEventHandlers(props.onChange, (_event) => {
-          // reset validity when user changes value
-          resetControlValidity();
+        onChange={composeEventHandlers(props.onChange, (event) => {
+          resetControlValidity(event.nativeEvent);
+        })}
+        onBlur={composeEventHandlers(props.onBlur, (event) => {
+          // Editing back to the original value can skip native `change` after we cleared validity.
+          if (hasPendingInput.current) {
+            updateControlValidity(event.currentTarget);
+          }
         })}
       />
     );
@@ -737,19 +750,6 @@ function getValidAttribute(validity: ValidityState | undefined, serverInvalid: b
 function getInvalidAttribute(validity: ValidityState | undefined, serverInvalid: boolean) {
   if (validity?.valid === false || serverInvalid) return true;
   return undefined;
-}
-
-// TODO: Move to primitive once that package exposed individual sub-modules
-function concatAriaDescribedby(...values: unknown[]): string | undefined {
-  const ids = new Set<string>();
-  for (const value of values) {
-    if (typeof value !== 'string') continue;
-    for (const id of String(value).trim().split(/\s+/)) {
-      if (id) ids.add(id);
-    }
-  }
-
-  return ids.size > 0 ? Array.from(ids).join(' ') : undefined;
 }
 
 /* -----------------------------------------------------------------------------------------------*/

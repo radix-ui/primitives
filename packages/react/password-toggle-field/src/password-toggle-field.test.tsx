@@ -181,6 +181,84 @@ describe('given a PasswordToggleField in a form', () => {
   });
 });
 
+describe('given two PasswordToggleFields', () => {
+  let user: UserEvent;
+
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    user = userEvent.setup();
+    render(
+      <>
+        <label htmlFor="password">Password</label>
+        <PasswordToggleField.Root>
+          <PasswordToggleField.Input id="password" />
+          <PasswordToggleField.Toggle aria-label="Toggle password" />
+        </PasswordToggleField.Root>
+        <label htmlFor="confirm">Confirm password</label>
+        <PasswordToggleField.Root>
+          <PasswordToggleField.Input id="confirm" />
+          <PasswordToggleField.Toggle aria-label="Toggle confirm password" />
+        </PasswordToggleField.Root>
+      </>,
+    );
+  });
+
+  it("should restore each input's own selection after toggling", async () => {
+    const password = screen.getByLabelText<HTMLInputElement>('Password');
+    const confirm = screen.getByLabelText<HTMLInputElement>('Confirm password');
+    const confirmToggle = screen.getByRole('button', { name: 'Toggle confirm password' });
+
+    await act(async () => await user.click(confirm));
+    await act(async () => await user.type(confirm, 'abcdef'));
+
+    await act(async () => await user.click(password));
+    await act(async () => await user.type(password, 'secret'));
+    password.selectionStart = 0;
+    password.selectionEnd = 2;
+
+    await act(async () => await user.click(confirmToggle));
+    await act(async () => await new Promise(requestAnimationFrame));
+
+    expect(document.activeElement).toBe(confirm);
+    expect(confirm.selectionStart).toBe(6);
+    expect(confirm.selectionEnd).toBe(6);
+  });
+});
+
+describe('given a PasswordToggleField whose toggle pointer press was cancelled', () => {
+  let user: UserEvent;
+
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    user = userEvent.setup();
+    render(
+      <>
+        <label htmlFor="password">Password</label>
+        <PasswordToggleField.Root>
+          <PasswordToggleField.Input id="password" />
+          <PasswordToggleField.Toggle aria-label="Toggle password" />
+        </PasswordToggleField.Root>
+      </>,
+    );
+  });
+
+  it('should keep focus on the toggle when it is then toggled with the keyboard', async () => {
+    const input = screen.getByLabelText<HTMLInputElement>('Password');
+    const toggle = screen.getByRole('button', { name: 'Toggle password' });
+
+    fireEvent.pointerDown(toggle);
+    fireEvent.pointerCancel(toggle);
+
+    act(() => toggle.focus());
+    await act(async () => await user.keyboard('{Enter}'));
+
+    expect(input.type).toBe('text');
+    expect(document.activeElement).toBe(toggle);
+  });
+});
+
 function EyeClosedIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <svg

@@ -62,6 +62,263 @@ export function getActiveElement(
   return activeElement as HTMLElement | null;
 }
 
+export function isDocumentOrShadowRoot(node: Node): node is Document | ShadowRoot {
+  return (
+    node.nodeType === Node.DOCUMENT_NODE ||
+    (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE && 'activeElement' in node)
+  );
+}
+
+/**
+ * Returns the focused element as seen from the tree `node` is rendered in.
+ * Inside a shadow root, `document.activeElement` is the shadow host rather than
+ * the focused element, so this reads `activeElement` from the node's root and
+ * falls back to the document when focus is outside that shadow root.
+ */
+export function getRootActiveElement(node: Node): Element | null {
+  const ownerDocument = getOwnerDocument(node);
+  const rootNode = node.getRootNode();
+  if (isDocumentOrShadowRoot(rootNode)) {
+    return rootNode.activeElement ?? ownerDocument.activeElement;
+  }
+  return ownerDocument.activeElement;
+}
+
 export function isFrame(element: Element): element is HTMLIFrameElement {
   return element.tagName === 'IFRAME';
+}
+
+/**
+ * Returns a list of potential tabbable candidates.
+ *
+ * NOTE: This is only a close approximation. For example it doesn't take into account cases like when
+ * elements are not visible. This cannot be worked out easily by just reading a property, but rather
+ * necessitate runtime knowledge (computed styles, etc). We deal with these cases separately.
+ *
+ * See: https://developer.mozilla.org/en-US/docs/Web/API/TreeWalker
+ * Credit: https://github.com/discord/focus-layers/blob/master/src/util/wrapFocus.tsx#L1
+ */
+export function getTabbableCandidates(
+  container: HTMLElement,
+  {
+    acceptNode,
+    position,
+  }: {
+    /**
+     * An element to include even if it isn't tabbable, to find its place among
+     * the candidates.
+     */
+    position?: Element | null | undefined;
+    /**
+     * Replaces the default check for which elements are candidates. It isn't
+     * called for `position`.
+     * @returns `NodeFilter.FILTER_ACCEPT` to include the element, `FILTER_SKIP`
+     * to leave it out, or `FILTER_REJECT` to also leave out everything inside
+     * it.
+     */
+    acceptNode?(node: Element): number;
+  } = {},
+) {
+  const nodes: HTMLElement[] = [];
+  const document = container.ownerDocument;
+  const isUntabbableRadio = createUntabbableRadioCheck();
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
+    acceptNode: (node: Element) => {
+      if (node === position) {
+        return NodeFilter.FILTER_ACCEPT;
+      }
+
+      return acceptNode
+        ? acceptNode(node)
+        : isTabbableCandidate(node) && !isUntabbableRadio(node)
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_SKIP;
+    },
+  });
+
+  while (walker.nextNode()) {
+    nodes.push(walker.currentNode as HTMLElement);
+  }
+  // we do not take into account the order of nodes with positive `tabIndex` as it
+  // hinders accessibility to have tab order different from visual order.
+  return nodes;
+}
+
+/**
+ * Returns the candidates that Tab can move to from `element`, nearest first.
+ * `candidates` should be in the direction focus is moving in. All of them are
+ * returned when `element` isn't one of them.
+ */
+export function getNextTabbableCandidates(candidates: HTMLElement[], element: Element | null) {
+  const nextCandidates = candidates.slice(
+    candidates.findIndex((candidate) => candidate === element) + 1,
+  );
+  if (!element || !isRadioInputElement(element)) {
+    return nextCandidates;
+  }
+  // Every radio is a candidate in a group with nothing checked, but Tab leaves
+  // the group rather than moving from one to the next
+  return nextCandidates.filter(
+    (candidate) =>
+      !isRadioInputElement(candidate) ||
+      candidate.checked ||
+      !isInSameRadioGroup(candidate, element),
+  );
+}
+
+/**
+ * Returns a function that checks whether an element is a radio that tab skips. A
+ * native radio group is a single tab stop, but the others still report a
+ * `tabIndex` of 0. Each group is only looked up once, so create a new check
+ * whenever the checked radio may have changed.
+ */
+export function createUntabbableRadioCheck() {
+  const skippedRadios = new Set<Element>();
+  const visitedRadios = new Set<Element>();
+  return function isUntabbableRadio(element: Element) {
+    if (isRadioInputElement(element) && !visitedRadios.has(element)) {
+      const radioGroup = getRadioGroup(element);
+      const checkedRadio = radioGroup.find(
+        // Browsers ignore a checked radio that can't be focused
+        (radio) =>
+          radio.checked &&
+          isTabbableCandidate(radio) &&
+          isVisible(radio) &&
+          !radio.closest('[inert]'),
+      );
+
+      for (const radio of radioGroup) {
+        visitedRadios.add(radio);
+        if (checkedRadio && radio !== checkedRadio) {
+          skippedRadios.add(radio);
+        }
+      }
+    }
+    return skippedRadios.has(element);
+  };
+}
+
+export function isInSameRadioGroup(element: Element, otherElement: Element) {
+  if (!isRadioInputElement(element) || !isRadioInputElement(otherElement)) {
+    return false;
+  }
+  if (element === otherElement) {
+    return true;
+  }
+  return (
+    element.name !== '' &&
+    element.name === otherElement.name &&
+    element.form === otherElement.form &&
+    element.getRootNode() === otherElement.getRootNode()
+  );
+}
+
+function getRadioGroup(radio: HTMLInputElement): HTMLInputElement[] {
+  if (!radio.name) {
+    return [radio];
+  }
+  const rootNode = radio.getRootNode() as Document | ShadowRoot | Element;
+  return Array.from(rootNode.querySelectorAll<HTMLInputElement>('input[type="radio"]')).filter(
+    (otherRadio) => isInSameRadioGroup(otherRadio, radio),
+  );
+}
+
+export function isDOMElement(node: Node): node is Element {
+  return node.nodeType === Node.ELEMENT_NODE;
+}
+
+export function isHTMLElement(element: Element): element is HTMLElement {
+  return 'offsetParent' in element;
+}
+
+export function isSVGElement(element: Element): element is SVGElement {
+  return 'ownerSVGElement' in element;
+}
+
+export function isHTMLOrSVGElement(element: Element): element is HTMLElement | SVGElement {
+  return 'offsetParent' in element || 'ownerSVGElement' in element;
+}
+
+export function isInputElement(element: Element): element is HTMLInputElement {
+  return element.tagName === 'INPUT';
+}
+
+export function isRadioInputElement(
+  element: Element,
+): element is HTMLInputElement & { type: 'radio' } {
+  return element.tagName === 'INPUT' && (element as HTMLInputElement).type === 'radio';
+}
+
+/**
+ * Returns whether an element is a potential tabbable candidate. The same
+ * caveats as for `getTabbableCandidates` apply.
+ */
+export function isTabbableCandidate(element: Element): element is HTMLElement {
+  const isHiddenInput = isInputElement(element) && element.type === 'hidden';
+  // The `disabled` property is `false` for controls in a disabled `fieldset`
+  const isDisabled = (element as HTMLInputElement).disabled || element.matches(':disabled');
+  if (isDisabled || (element as HTMLElement).hidden || isHiddenInput) {
+    return false;
+  }
+
+  // `.tabIndex` is not the same as the `tabindex` attribute. It works on the
+  // runtime's understanding of tabbability, so this automatically accounts for
+  // any kind of element that could be tabbed to.
+  return (element as HTMLElement).tabIndex >= 0;
+}
+
+/**
+ * Returns the first and last tabbable elements inside a container.
+ */
+export function getTabbableEdges(container: HTMLElement) {
+  const candidates = getTabbableCandidates(container);
+  const first = findVisible(candidates, container);
+  const last = findVisible(candidates.reverse(), container);
+  return [first, last] as const;
+}
+
+/**
+ * Returns the first visible element in a list.
+ * NOTE: Only checks visibility up to the `container`.
+ */
+export function findVisible(elements: HTMLElement[], container: HTMLElement) {
+  // `checkVisibility` performs a single native check for `visibility: hidden`
+  // and `display: none` across the ancestor chain. This avoids the repeated
+  // `getComputedStyle` calls per ancestor that the fallback path requires,
+  // which reduces the cost of style resolution triggered by earlier DOM writes
+  // (e.g. react-remove-scroll, DismissableLayer setting body styles).
+  const canUseCheckVisibility =
+    typeof container.checkVisibility === 'function' &&
+    container.checkVisibility({ checkVisibilityCSS: true });
+
+  for (const element of elements) {
+    const hidden = canUseCheckVisibility
+      ? !element.checkVisibility({ checkVisibilityCSS: true })
+      : isHidden(element, { upTo: container });
+    // we stop checking if it's hidden at the `container` level (excluding)
+    if (!hidden) {
+      return element;
+    }
+  }
+}
+
+export function isVisible(element: HTMLElement) {
+  return element.checkVisibility?.({ checkVisibilityCSS: true }) ?? !isHidden(element, {});
+}
+
+export function isHidden(node: HTMLElement, { upTo }: { upTo?: HTMLElement | undefined }) {
+  if (getComputedStyle(node).visibility === 'hidden') {
+    return true;
+  }
+  while (node) {
+    // we stop at `upTo` (excluding it)
+    if (upTo !== undefined && node === upTo) {
+      return false;
+    }
+    if (getComputedStyle(node).display === 'none') {
+      return true;
+    }
+    node = node.parentElement as HTMLElement;
+  }
+  return false;
 }
