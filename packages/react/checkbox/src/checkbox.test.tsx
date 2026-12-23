@@ -997,3 +997,37 @@ describe('Checkbox.unstable_BubbleInput', () => {
     expect(onClick).toHaveBeenCalled();
   });
 });
+
+describe('given a Checkbox in a disabled fieldset', () => {
+  afterEach(cleanup);
+
+  it('should be disabled until the fieldset is enabled', () => {
+    const { rerender } = render(
+      <fieldset disabled>
+        <Checkbox.Root defaultChecked>
+          <Checkbox.Indicator data-testid={INDICATOR_TEST_ID} />
+        </Checkbox.Root>
+      </fieldset>,
+    );
+    const checkbox = screen.getByRole(CHECKBOX_ROLE);
+    const indicator = screen.getByTestId(INDICATOR_TEST_ID);
+    expect(checkbox).toBeDisabled();
+    expect(checkbox).toHaveAttribute('data-disabled');
+    expect(indicator).toHaveAttribute('data-disabled');
+    fireEvent.click(checkbox);
+    expect(checkbox).toHaveAttribute('aria-checked', 'true');
+
+    rerender(
+      <fieldset>
+        <Checkbox.Root defaultChecked>
+          <Checkbox.Indicator data-testid={INDICATOR_TEST_ID} />
+        </Checkbox.Root>
+      </fieldset>,
+    );
+    expect(checkbox).toBeEnabled();
+    expect(checkbox).not.toHaveAttribute('data-disabled');
+    expect(indicator).not.toHaveAttribute('data-disabled');
+    fireEvent.click(checkbox);
+    expect(checkbox).toHaveAttribute('aria-checked', 'false');
+  });
+});

@@ -1,6 +1,8 @@
 import * as React from 'react';
 import { isPromiseLike } from './type-checking.js';
 
+export { useFieldsetDisabled } from './react/use-fieldset-disabled.js';
+
 const use: typeof React.use | undefined = (React as any)[' use '.trim().toString()];
 
 const REACT_LAZY_TYPE = Symbol.for('react.lazy');

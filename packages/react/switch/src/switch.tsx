@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
@@ -61,7 +62,7 @@ function SwitchProvider(props: ScopedProps<SwitchProviderProps>) {
     checked: checkedProp,
     children,
     defaultChecked,
-    disabled,
+    disabled: disabledProp,
     form,
     name,
     onCheckedChange,
@@ -78,6 +79,8 @@ function SwitchProvider(props: ScopedProps<SwitchProviderProps>) {
     caller: SWITCH_NAME,
   });
   const [control, setControl] = React.useState<HTMLButtonElement | null>(null);
+  const isFieldsetDisabled = useFieldsetDisabled(control);
+  const disabled = disabledProp || isFieldsetDisabled;
   const [bubbleInput, setBubbleInput] = React.useState<HTMLInputElement | null>(null);
   // The latest user click on the trigger. The bubble input dispatches the click
   // to the form once React has handled it, whether or not `checked` changes in

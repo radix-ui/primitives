@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
@@ -57,7 +58,7 @@ function RadioProvider(props: ScopedProps<RadioProviderProps>) {
     __scopeRadio,
     checked = false,
     children,
-    disabled,
+    disabled: disabledProp,
     form,
     name,
     onCheck,
@@ -68,6 +69,8 @@ function RadioProvider(props: ScopedProps<RadioProviderProps>) {
   } = props;
 
   const [control, setControl] = React.useState<HTMLButtonElement | null>(null);
+  const isFieldsetDisabled = useFieldsetDisabled(control);
+  const disabled = disabledProp || isFieldsetDisabled;
   const [bubbleInput, setBubbleInput] = React.useState<HTMLInputElement | null>(null);
   // The latest user click on the trigger that checks the radio. The bubble
   // input dispatches the click to the form once React has handled it, whether

@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { Primitive } from '@radix-ui/react-primitive';
@@ -70,7 +71,7 @@ const RadioGroup = /* @__PURE__ */ React.forwardRef<RadioGroupElement, RadioGrou
       defaultValue,
       value: valueProp,
       required = false,
-      disabled = false,
+      disabled: disabledProp = false,
       orientation,
       dir,
       loop = true,
@@ -86,6 +87,8 @@ const RadioGroup = /* @__PURE__ */ React.forwardRef<RadioGroupElement, RadioGrou
       caller: RADIO_GROUP_NAME,
     });
     const [control, setControl] = React.useState<RadioGroupElement | null>(null);
+    const isFieldsetDisabled = useFieldsetDisabled(control);
+    const disabled = disabledProp || isFieldsetDisabled;
     const composedRefs = useComposedRefs(forwardedRef, setControl);
 
     const initialValueRef = React.useRef(value);

@@ -2250,3 +2250,65 @@ describe('disabling an open select', () => {
     expect(onValueChange).toHaveBeenCalledWith('banana');
   });
 });
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/2417
+describe('given a Select in a disabled fieldset', () => {
+  afterEach(cleanupModal);
+
+  it('does not open', () => {
+    const onOpenChange = vi.fn();
+    render(
+      <fieldset disabled>
+        <SelectTest onOpenChange={onOpenChange} />
+      </fieldset>,
+    );
+    const trigger = screen.getByRole('combobox', { name: 'Choice' });
+    trigger.hasPointerCapture = () => false;
+
+    expect(trigger).toBeDisabled();
+    expect(trigger).toHaveAttribute('data-disabled');
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('opens once the fieldset is enabled', () => {
+    const { rerender } = render(
+      <fieldset disabled>
+        <SelectTest />
+      </fieldset>,
+    );
+    const trigger = screen.getByRole('combobox', { name: 'Choice' });
+    trigger.hasPointerCapture = () => false;
+
+    rerender(
+      <fieldset>
+        <SelectTest />
+      </fieldset>,
+    );
+    expect(trigger).toBeEnabled();
+    expect(trigger).not.toHaveAttribute('data-disabled');
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('disables the options when the fieldset is disabled while open', () => {
+    const onValueChange = vi.fn();
+    const { rerender } = render(
+      <fieldset>
+        <SelectTest defaultOpen onValueChange={onValueChange} />
+      </fieldset>,
+    );
+
+    rerender(
+      <fieldset disabled>
+        <SelectTest defaultOpen onValueChange={onValueChange} />
+      </fieldset>,
+    );
+    const banana = screen.getByRole('option', { name: 'Banana' });
+    expect(banana).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.keyDown(banana, { key: 'Enter' });
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+});
