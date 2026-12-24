@@ -1,6 +1,6 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
-import { RemoveScroll } from 'radix-ui/internal';
+import * as RemoveScroll from '@radix-ui/react-remove-scroll';
 import styles from './remove-scroll.stories.module.css';
 import cx from 'clsx';
 
@@ -257,7 +257,7 @@ function LongList() {
   return (
     <div style={{ backgroundColor: 'white' }}>
       <RemoveScroll.Root>
-        <div style={{ overflow: 'auto', height: '100vh' }}>
+        <div data-testid="inner" style={{ overflow: 'auto', height: '100vh' }}>
           {new Array(100).fill(0).map((_, idx) => (
             <div key={idx}>Inside {idx}</div>
           ))}
@@ -275,13 +275,16 @@ export function ScrollInShadowDom() {
   const [portal, setPortal] = React.useState<any>(null);
   const setRef = React.useCallback((node: HTMLDivElement | null) => {
     if (node) {
-      const shadowRoot = node.attachShadow({ mode: 'open' });
+      const shadowRoot = node.shadowRoot ?? node.attachShadow({ mode: 'open' });
       setPortal(ReactDOM.createPortal(<LongList />, shadowRoot));
     }
   }, []);
 
   return (
-    <div style={{ height: 300, overflow: 'scroll', padding: 50, backgroundColor: 'yellow' }}>
+    <div
+      data-testid="outer"
+      style={{ height: 300, overflow: 'scroll', padding: 50, backgroundColor: 'yellow' }}
+    >
       <div ref={setRef} />
       {portal}
     </div>
