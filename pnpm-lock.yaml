@@ -453,6 +453,9 @@ importers:
       '@radix-ui/react-use-layout-effect':
         specifier: workspace:*
         version: link:../use-layout-effect
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -994,6 +997,10 @@ importers:
         version: 5.9.3
 
   packages/react/focus-guards:
+    dependencies:
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -1695,6 +1702,9 @@ importers:
       '@radix-ui/react-use-layout-effect':
         specifier: workspace:*
         version: link:../use-layout-effect
+      '@radix-ui/utils':
+        specifier: workspace:*
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
