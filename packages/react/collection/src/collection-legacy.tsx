@@ -119,12 +119,16 @@ interface CollectionProps extends SlotProps {
 
     const getItems = React.useCallback(() => {
       const collectionNode = context.collectionRef.current;
-      if (!collectionNode) return [];
+      if (!collectionNode) {
+        return [];
+      }
+
       const orderedNodes = Array.from(collectionNode.querySelectorAll(`[${ITEM_DATA_ATTR}]`));
-      const items = context.itemMap.current.toSorted(
-        (a, b) => orderedNodes.indexOf(a[0].current!) - orderedNodes.indexOf(b[0].current!),
+      const items = Array.from(context.itemMap.current.values());
+      const orderedItems = items.sort(
+        (a, b) => orderedNodes.indexOf(a.ref.current!) - orderedNodes.indexOf(b.ref.current!),
       );
-      return Array.from(items.values());
+      return orderedItems;
     }, [context.collectionRef, context.itemMap]);
 
     return getItems;
