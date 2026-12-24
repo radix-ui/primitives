@@ -57,6 +57,7 @@ const Portal = /* @__PURE__ */ React.forwardRef<PortalElement, PortalProps>(
       return null;
     }
 
+    // oxlint-disable-next-line radix/no-global-dom -- Default portal target when no container prop or context container is provided.
     const container = containerProp || contextContainer || globalThis?.document?.body || null;
     return container
       ? ReactDOM.createPortal(<Primitive.div {...portalProps} ref={composedRefs} />, container)

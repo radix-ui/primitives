@@ -7,6 +7,7 @@ import * as React from 'react';
  *
  * See: https://reactjs.org/docs/hooks-reference.html#uselayouteffect
  */
+// oxlint-disable-next-line radix/no-global-dom -- SSR feature-detection for DOM availability before any node exists.
 const useLayoutEffect = globalThis?.document ? React.useLayoutEffect : () => {};
 
 export { useLayoutEffect };

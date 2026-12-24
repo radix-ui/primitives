@@ -9,6 +9,7 @@ import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
  */
 function useEscapeKeydown(
   onEscapeKeyDownProp?: (event: KeyboardEvent) => void,
+  // oxlint-disable-next-line radix/no-global-dom -- Public hook default when caller does not pass ownerDocument.
   ownerDocument: Document = globalThis?.document,
 ) {
   const onEscapeKeyDown = useCallbackRef(onEscapeKeyDownProp);

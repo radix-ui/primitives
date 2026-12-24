@@ -103,6 +103,7 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
     const parentLayerRef = React.useContext(ParentLayerContext);
     const [node, setNode] = React.useState<DismissableLayerElement | null>(null);
     const nodeRef = React.useRef<DismissableLayerElement>(null);
+    // oxlint-disable-next-line radix/no-global-dom -- SSR-safe fallback when the layer node is not yet mounted.
     const ownerDocument = node?.ownerDocument ?? globalThis?.document;
     const [, force] = React.useState({});
     const composedRefs = useComposedRefs(forwardedRef, setNode, nodeRef);
@@ -453,6 +454,7 @@ function usePointerDownOutside(
   },
 ) {
   const {
+    // oxlint-disable-next-line radix/no-global-dom -- SSR-safe default when ownerDocument is not provided.
     ownerDocument = globalThis?.document,
     deferPointerDownOutside = false,
     isDeferredPointerDownOutsideRef,
@@ -679,6 +681,7 @@ function usePointerDownOutside(
  */
 function useFocusOutside(
   onFocusOutside?: (event: FocusOutsideEvent) => void,
+  // oxlint-disable-next-line radix/no-global-dom -- SSR-safe default when ownerDocument is not provided.
   ownerDocument: Document = globalThis?.document,
 ) {
   const handleFocusOutside = useCallbackRef(onFocusOutside) as EventListener;

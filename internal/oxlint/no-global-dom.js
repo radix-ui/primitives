@@ -10,11 +10,17 @@ const DEFAULT_ALLOWED_WINDOW_PROPERTIES = [
   'queueMicrotask',
 ];
 
+const RESTRICTED_GLOBALS = ['document', 'window', 'globalThis', 'global'];
+
 const MESSAGES = {
   document:
     'Use `getOwnerDocument` from `@radix-ui/utils/dom` instead of the global `document`. If global `document` is intentional, disable this rule with a comment explaining why.',
   window:
     'Use `getOwnerWindow` from `@radix-ui/utils/dom` instead of the global `window`. If global `window` is intentional, disable this rule with a comment explaining why.',
+  globalThis:
+    'Avoid accessing `globalThis` directly; use `getOwnerDocument` or `getOwnerWindow` from `@radix-ui/utils/dom` for DOM access. If `globalThis` is intentional, disable this rule with a comment explaining why.',
+  global:
+    'Avoid accessing `global` directly; use `getOwnerDocument` or `getOwnerWindow` from `@radix-ui/utils/dom` for DOM access. If `global` is intentional, disable this rule with a comment explaining why.',
 };
 
 /**
@@ -85,7 +91,7 @@ const noGlobalDom = {
           }
 
           const name = identifier.name;
-          if (name !== 'document' && name !== 'window') {
+          if (!Object.prototype.hasOwnProperty.call(MESSAGES, name)) {
             return;
           }
 
@@ -99,7 +105,7 @@ const noGlobalDom = {
           reported.add(identifier);
           context.report({
             node: identifier,
-            message: MESSAGES[name],
+            message: MESSAGES[/** @type {keyof typeof MESSAGES} */ (name)],
           });
         }
 
@@ -107,7 +113,7 @@ const noGlobalDom = {
           checkReference(reference);
         }
 
-        for (const name of ['document', 'window']) {
+        for (const name of RESTRICTED_GLOBALS) {
           const variable = globalScope.set.get(name);
           if (variable) {
             for (const reference of variable.references) {
