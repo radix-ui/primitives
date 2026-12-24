@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToPipeableStream } from 'react-dom/server';
 import { PassThrough } from 'node:stream';
@@ -1008,6 +1009,43 @@ describe('hydration alongside a pending Suspense boundary', () => {
         Object.defineProperty(document, 'readyState', readyState);
       }
       root?.unmount();
+    }
+  });
+});
+
+describe('given a Toast rendered in another window', () => {
+  afterEach(cleanup);
+
+  it('focuses the viewport when the hotkey is pressed in the iframe document', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+
+    try {
+      const { unmount } = render(
+        ReactDOM.createPortal(
+          <Toast.Provider>
+            <Toast.Root open duration={Infinity}>
+              <Toast.Title>Iframe toast</Toast.Title>
+            </Toast.Root>
+            <Toast.Viewport data-testid="viewport" />
+          </Toast.Provider>,
+          iframeDocument.body,
+        ),
+      );
+
+      const viewport = iframeDocument.querySelector('[data-testid="viewport"]') as HTMLElement;
+      expect(iframeDocument.activeElement).not.toBe(viewport);
+
+      fireEvent.keyDown(document, { code: 'F8' });
+      expect(iframeDocument.activeElement).not.toBe(viewport);
+
+      fireEvent.keyDown(iframeDocument, { code: 'F8' });
+      expect(iframeDocument.activeElement).toBe(viewport);
+
+      unmount();
+    } finally {
+      iframe.remove();
     }
   });
 });

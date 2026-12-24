@@ -4,6 +4,7 @@ import { createContextScope } from '@radix-ui/react-context';
 import {
   composeEventHandlers,
   getNextTabbableCandidates,
+  getOwnerDocument,
   getTabbableCandidates,
   isTabbableCandidate,
 } from '@radix-ui/utils/dom';
@@ -984,7 +985,7 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
       const handleClose = () => {
         onItemDismiss();
         onRootContentClose();
-        if (content.contains(document.activeElement)) triggerRef.current?.focus();
+        if (content.contains(getOwnerDocument(content).activeElement)) triggerRef.current?.focus();
       };
       content.addEventListener(ROOT_CONTENT_DISMISS, handleClose);
       return () => content.removeEventListener(ROOT_CONTENT_DISMISS, handleClose);
@@ -1063,7 +1064,7 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
           const isMetaKey = event.altKey || event.ctrlKey || event.metaKey;
           const isTabKey = event.key === 'Tab' && !isMetaKey;
           if (isTabKey) {
-            const focusedElement = document.activeElement;
+            const focusedElement = getOwnerDocument(event.currentTarget).activeElement;
             const candidates = getTabbableCandidates(event.currentTarget, {
               position: focusedElement,
             });
@@ -1304,12 +1305,13 @@ const FocusGroupItem = /* @__PURE__ */ React.forwardRef<FocusGroupItemElement, F
 );
 
 function focusFirst(candidates: HTMLElement[]) {
-  const previouslyFocusedElement = document.activeElement;
+  const ownerDocument = getOwnerDocument(candidates[0]);
+  const previouslyFocusedElement = ownerDocument.activeElement;
   return candidates.some((candidate) => {
     // if focus is already where we want to go, we don't want to keep going through the candidates
     if (candidate === previouslyFocusedElement) return true;
     candidate.focus();
-    return document.activeElement !== previouslyFocusedElement;
+    return ownerDocument.activeElement !== previouslyFocusedElement;
   });
 }
 

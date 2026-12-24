@@ -6,6 +6,7 @@ import {
   createUntabbableRadioCheck,
   findVisible,
   getNextTabbableCandidates,
+  getOwnerDocument,
   getRootActiveElement,
   isFrame,
   isNode,
@@ -384,12 +385,13 @@ const PopoverContentModal = /* @__PURE__ */ React.forwardRef<
   function PopoverContentModal(props: ScopedProps<PopoverContentTypeProps>, forwardedRef) {
     const context = usePopoverContext(CONTENT_NAME, props.__scopePopover);
     const contentRef = React.useRef<HTMLDivElement>(null);
-    const composedRefs = useComposedRefs(forwardedRef, contentRef);
+    const [content, setContent] = React.useState<HTMLDivElement | null>(null);
+    const composedRefs = useComposedRefs(forwardedRef, contentRef, setContent);
     const isRightClickOutsideRef = React.useRef(false);
 
     // Make sure the whole tree has focus guards as our `Popover` may be
     // the last element in the DOM (because of the `Portal`)
-    useFocusGuards();
+    useFocusGuards(content ? getOwnerDocument(content) : null);
 
     // Allows nested portalled layers to register themselves as branches of this
     // modal `Popover` so focus isn't reclaimed and scroll isn't locked for

@@ -1,7 +1,7 @@
 import * as Primitive from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
-import { composeEventHandlers, isFormElement } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getOwnerDocument, isFormElement } from '@radix-ui/utils/dom';
 import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { unstable_createCollection as createCollection } from '@radix-ui/react-collection';
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
@@ -425,7 +425,7 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
     const locateForm = React.useCallback(() => {
       let formElement: HTMLFormElement | null | undefined;
       if (form) {
-        const associatedElement = (rootRef.current?.ownerDocument ?? document).getElementById(form);
+        const associatedElement = getOwnerDocument(rootRef.current).getElementById(form);
         if (isFormElement(associatedElement)) {
           formElement = associatedElement;
         }

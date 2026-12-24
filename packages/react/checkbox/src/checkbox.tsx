@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getOwnerWindow } from '@radix-ui/utils/dom';
 import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
@@ -364,7 +364,7 @@ const CheckboxBubbleInput = /* @__PURE__ */ React.forwardRef<
       const input = bubbleInput;
       if (!input) return;
 
-      const inputProto = window.HTMLInputElement.prototype;
+      const inputProto = getOwnerWindow(input).HTMLInputElement.prototype;
       const descriptor = Object.getOwnPropertyDescriptor(
         inputProto,
         'checked',

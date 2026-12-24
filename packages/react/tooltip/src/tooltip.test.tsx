@@ -478,6 +478,40 @@ describe('Tooltip behavior', () => {
     iframe.remove();
   });
 
+  it('closes when the owning iframe window blurs', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    const iframeWindow = iframe.contentWindow!;
+
+    try {
+      const { unmount } = render(
+        ReactDOM.createPortal(
+          <Tooltip.Provider>
+            <Tooltip.Root delayDuration={0}>
+              <Tooltip.Trigger>Trigger</Tooltip.Trigger>
+              <Tooltip.Content>Content</Tooltip.Content>
+            </Tooltip.Root>
+          </Tooltip.Provider>,
+          iframeDocument.body,
+        ),
+      );
+
+      fireEvent.pointerMove(within(iframeDocument.body).getByText('Trigger'));
+      expect(await within(iframeDocument.body).findByRole('tooltip')).toHaveTextContent('Content');
+
+      fireEvent.blur(window);
+      expect(within(iframeDocument.body).getByRole('tooltip')).toHaveTextContent('Content');
+
+      fireEvent.blur(iframeWindow);
+      expect(within(iframeDocument.body).queryByRole('tooltip')).toBeNull();
+
+      unmount();
+    } finally {
+      iframe.remove();
+    }
+  });
+
   // Regression test for https://github.com/radix-ui/primitives/issues/1944
   it('does not close when focusing a trigger causes the page to scroll it into view', async () => {
     const observers: Array<{

@@ -14,17 +14,24 @@ export function composeEventHandlers<E extends { defaultPrevented: boolean }>(
   };
 }
 
+export function isDocument(node: Node): node is Document {
+  return node.nodeType === Node.DOCUMENT_NODE;
+}
+
 export function getOwnerWindow(element: Node | null | undefined) {
   if (!canUseDOM) {
     throw new Error('Cannot access window outside of the DOM');
   }
   // oxlint-disable-next-line no-restricted-globals
-  return element?.ownerDocument?.defaultView ?? window;
+  return getOwnerDocument(element).defaultView ?? window;
 }
 
 export function getOwnerDocument(element: Node | null | undefined) {
   if (!canUseDOM) {
     throw new Error('Cannot access document outside of the DOM');
+  }
+  if (element && isDocument(element)) {
+    return element;
   }
   // oxlint-disable-next-line no-restricted-globals
   return element?.ownerDocument ?? document;
@@ -342,7 +349,8 @@ export function isVisible(element: HTMLElement) {
 }
 
 export function isHidden(node: HTMLElement, { upTo }: { upTo?: HTMLElement | undefined }) {
-  if (getComputedStyle(node).visibility === 'hidden') {
+  const ownerWindow = getOwnerWindow(node);
+  if (ownerWindow.getComputedStyle(node).visibility === 'hidden') {
     return true;
   }
   while (node) {
@@ -350,7 +358,7 @@ export function isHidden(node: HTMLElement, { upTo }: { upTo?: HTMLElement | und
     if (upTo !== undefined && node === upTo) {
       return false;
     }
-    if (getComputedStyle(node).display === 'none') {
+    if (ownerWindow.getComputedStyle(node).display === 'none') {
       return true;
     }
     node = node.parentElement as HTMLElement;

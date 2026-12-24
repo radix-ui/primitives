@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { composeEventHandlers, isFormElement } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getOwnerWindow, isFormElement } from '@radix-ui/utils/dom';
 import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -335,7 +335,7 @@ const SwitchBubbleInput = /* @__PURE__ */ React.forwardRef<
       const input = bubbleInput;
       if (!input) return;
 
-      const inputProto = window.HTMLInputElement.prototype;
+      const inputProto = getOwnerWindow(input).HTMLInputElement.prototype;
       const descriptor = Object.getOwnPropertyDescriptor(
         inputProto,
         'checked',

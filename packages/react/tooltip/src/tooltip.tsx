@@ -16,6 +16,7 @@ import * as VisuallyHiddenPrimitive from '@radix-ui/react-visually-hidden';
 import { concatAriaDescribedby } from '@radix-ui/utils/aria';
 import {
   composeEventHandlers,
+  getOwnerDocument,
   getOwnerWindow,
   getRootActiveElement,
   isNode,
@@ -325,14 +326,15 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
     const handlePointerUp = React.useCallback(() => (isPointerDownRef.current = false), []);
 
     React.useEffect(() => {
-      return () => document.removeEventListener('pointerup', handlePointerUp);
+      const ownerDocument = getOwnerDocument(triggerElementRef.current);
+      return () => ownerDocument.removeEventListener('pointerup', handlePointerUp);
     }, [handlePointerUp]);
 
     const { open, onClose } = context;
     const handleBlur = React.useCallback(
       function handleBlur() {
         // The trigger may blur just before the window does.
-        window.removeEventListener('blur', handleBlur);
+        getOwnerWindow(triggerElementRef.current).removeEventListener('blur', handleBlur);
         hasPointerMoveOpenedRef.current = false;
         onClose();
       },
@@ -340,15 +342,16 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
     );
 
     React.useEffect(() => {
+      const ownerWindow = getOwnerWindow(triggerElementRef.current);
       if (open && hasPointerMoveOpenedRef.current) {
-        window.addEventListener('blur', handleBlur);
+        ownerWindow.addEventListener('blur', handleBlur);
       }
-      return () => window.removeEventListener('blur', handleBlur);
+      return () => ownerWindow.removeEventListener('blur', handleBlur);
     }, [open, handleBlur]);
 
     // Ignore browser refocus on the trigger that held focus when the window blurred. See #1800.
     React.useEffect(() => {
-      const ownerWindow = triggerElementRef.current?.ownerDocument.defaultView ?? window;
+      const ownerWindow = getOwnerWindow(triggerElementRef.current);
       let resetFrame: number | undefined;
       const cancelReset = () => {
         if (resetFrame !== undefined) {
@@ -401,14 +404,14 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
               context.onTriggerEnter();
               hasPointerMoveOpenedRef.current = true;
               // Switching windows can skip pointerleave, even during the open delay.
-              window.addEventListener('blur', handleBlur);
+              getOwnerWindow(triggerElementRef.current).addEventListener('blur', handleBlur);
             }
           })}
           onPointerLeave={composeEventHandlers(props.onPointerLeave, () => {
             context.onTriggerLeave();
             hasPointerMoveOpenedRef.current = false;
             if (!open) {
-              window.removeEventListener('blur', handleBlur);
+              getOwnerWindow(triggerElementRef.current).removeEventListener('blur', handleBlur);
             }
           })}
           onPointerDown={composeEventHandlers(props.onPointerDown, () => {
@@ -416,7 +419,11 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
               context.onClose();
             }
             isPointerDownRef.current = true;
-            document.addEventListener('pointerup', handlePointerUp, { once: true });
+            getOwnerDocument(triggerElementRef.current).addEventListener(
+              'pointerup',
+              handlePointerUp,
+              { once: true },
+            );
           })}
           onFocus={composeEventHandlers(props.onFocus, () => {
             // Ignore focus caused by the tab/window regaining focus, which would
@@ -588,8 +595,9 @@ const TooltipContentHoverable = /* @__PURE__ */ React.forwardRef<
           onClose();
         }
       };
-      document.addEventListener('pointermove', handleTrackPointerGrace);
-      return () => document.removeEventListener('pointermove', handleTrackPointerGrace);
+      const ownerDocument = getOwnerDocument(content ?? triggerRef.current);
+      ownerDocument.addEventListener('pointermove', handleTrackPointerGrace);
+      return () => ownerDocument.removeEventListener('pointermove', handleTrackPointerGrace);
     }
   }, [triggerRef, content, pointerGraceArea, onClose, handleRemoveGraceArea]);
 
