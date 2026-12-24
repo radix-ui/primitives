@@ -512,6 +512,49 @@ describe('Tooltip behavior', () => {
     }
   });
 
+  it('keeps the tooltip open when moving from an iframe trigger toward a parent-portaled tooltip', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    vi.spyOn(iframe, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 400, 400, 300));
+
+    try {
+      const { unmount } = render(
+        ReactDOM.createPortal(
+          <Tooltip.Provider>
+            <Tooltip.Root delayDuration={0}>
+              <Tooltip.Trigger>Trigger</Tooltip.Trigger>
+              <Tooltip.Portal container={document.body}>
+                <Tooltip.Content data-testid="tooltip-content">Content</Tooltip.Content>
+              </Tooltip.Portal>
+            </Tooltip.Root>
+          </Tooltip.Provider>,
+          iframeDocument.body,
+        ),
+      );
+
+      const trigger = within(iframeDocument.body).getByText('Trigger');
+      vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 100, 60, 30));
+
+      fireEvent.pointerMove(trigger);
+      const content = await screen.findByTestId('tooltip-content');
+      vi.spyOn(content, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 360, 60, 40));
+
+      // Leave the top edge of the trigger moving straight toward the parent-portaled tooltip.
+      fireEvent.pointerLeave(trigger, { clientX: 50, clientY: 100 });
+      fireEvent.pointerMove(iframeDocument.body, { clientX: 50, clientY: 90 });
+      expect(screen.queryByTestId('tooltip-content')).not.toBeNull();
+
+      // Moving outside the grace corridor dismisses the tooltip.
+      fireEvent.pointerMove(iframeDocument.body, { clientX: 300, clientY: 90 });
+      expect(screen.queryByTestId('tooltip-content')).toBeNull();
+
+      unmount();
+    } finally {
+      iframe.remove();
+    }
+  });
+
   // Regression test for https://github.com/radix-ui/primitives/issues/1944
   it('does not close when focusing a trigger causes the page to scroll it into view', async () => {
     const observers: Array<{

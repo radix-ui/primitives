@@ -551,10 +551,18 @@ const TooltipContentHoverable = /* @__PURE__ */ React.forwardRef<
   const handleCreateGraceArea = React.useCallback(
     (event: PointerEvent, hoverTarget: HTMLElement) => {
       const currentTarget = event.currentTarget as HTMLElement;
-      const exitPoint = { x: event.clientX, y: event.clientY };
-      const exitSide = getExitSideFromRect(exitPoint, currentTarget.getBoundingClientRect());
+      const isCrossDocument = getOwnerDocument(currentTarget) !== getOwnerDocument(hoverTarget);
+      const currentOffset = isCrossDocument ? getFrameOffset(currentTarget) : { x: 0, y: 0 };
+      const targetOffset = isCrossDocument ? getFrameOffset(hoverTarget) : { x: 0, y: 0 };
+      const exitPoint = {
+        x: event.clientX + currentOffset.x,
+        y: event.clientY + currentOffset.y,
+      };
+      const currentRect = offsetRect(currentTarget.getBoundingClientRect(), currentOffset);
+      const exitSide = getExitSideFromRect(exitPoint, currentRect);
       const paddedExitPoints = getPaddedExitPoints(exitPoint, exitSide);
-      const hoverTargetPoints = getPointsFromRect(hoverTarget.getBoundingClientRect());
+      const hoverTargetRect = offsetRect(hoverTarget.getBoundingClientRect(), targetOffset);
+      const hoverTargetPoints = getPointsFromRect(hoverTargetRect);
       const graceArea = getHull([...paddedExitPoints, ...hoverTargetPoints]);
       setPointerGraceArea(graceArea);
       onPointerInTransitChange(true);
@@ -582,9 +590,15 @@ const TooltipContentHoverable = /* @__PURE__ */ React.forwardRef<
 
   React.useEffect(() => {
     if (pointerGraceArea) {
+      const ownerDocuments = new Set([
+        getOwnerDocument(content),
+        getOwnerDocument(triggerRef.current),
+      ]);
+      const isCrossDocument = ownerDocuments.size > 1;
       const handleTrackPointerGrace = (event: PointerEvent) => {
         const target = event.target as HTMLElement;
-        const pointerPosition = { x: event.clientX, y: event.clientY };
+        const offset = isCrossDocument ? getFrameOffset(target) : { x: 0, y: 0 };
+        const pointerPosition = { x: event.clientX + offset.x, y: event.clientY + offset.y };
         const hasEnteredTarget = triggerRef.current?.contains(target) || content?.contains(target);
         const isPointerOutsideGraceArea = !isPointInPolygon(pointerPosition, pointerGraceArea);
 
@@ -595,10 +609,6 @@ const TooltipContentHoverable = /* @__PURE__ */ React.forwardRef<
           onClose();
         }
       };
-      const ownerDocuments = new Set([
-        getOwnerDocument(content),
-        getOwnerDocument(triggerRef.current),
-      ]);
       for (const ownerDocument of ownerDocuments) {
         ownerDocument.addEventListener('pointermove', handleTrackPointerGrace);
       }
@@ -827,8 +837,35 @@ const TooltipArrow = /* @__PURE__ */ React.forwardRef<TooltipArrowElement, Toolt
 /* -----------------------------------------------------------------------------------------------*/
 
 type Side = NonNullable<TooltipContentProps['side']>;
+type RectBounds = Pick<DOMRect, 'top' | 'right' | 'bottom' | 'left'>;
 
-function getExitSideFromRect(point: Point, rect: DOMRect): Side {
+function getFrameOffset(node: Node | null | undefined): Point {
+  let x = 0;
+  let y = 0;
+  let currentWindow: Window | null = getOwnerWindow(node);
+  while (currentWindow && currentWindow.frameElement) {
+    try {
+      const frameRect = currentWindow.frameElement.getBoundingClientRect();
+      x += frameRect.left;
+      y += frameRect.top;
+      currentWindow = currentWindow.parent;
+    } catch {
+      break;
+    }
+  }
+  return { x, y };
+}
+
+function offsetRect(rect: DOMRect, offset: Point): RectBounds {
+  return {
+    top: rect.top + offset.y,
+    right: rect.right + offset.x,
+    bottom: rect.bottom + offset.y,
+    left: rect.left + offset.x,
+  };
+}
+
+function getExitSideFromRect(point: Point, rect: RectBounds): Side {
   const top = Math.abs(rect.top - point.y);
   const bottom = Math.abs(rect.bottom - point.y);
   const right = Math.abs(rect.right - point.x);
@@ -879,7 +916,7 @@ function getPaddedExitPoints(exitPoint: Point, exitSide: Side, padding = 5) {
   return paddedExitPoints;
 }
 
-function getPointsFromRect(rect: DOMRect) {
+function getPointsFromRect(rect: RectBounds) {
   const { top, right, bottom, left } = rect;
   return [
     { x: left, y: top },
