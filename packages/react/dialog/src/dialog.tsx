@@ -1,6 +1,13 @@
 import * as React from 'react';
 import { concatAriaDescribedby } from '@radix-ui/utils/aria';
-import { composeEventHandlers, getOwnerDocument } from '@radix-ui/utils/dom';
+import {
+  composeEventHandlers,
+  getOwnerDocument,
+  getOwnerWindow,
+  isDOMElement,
+  isNode,
+  isShadowRoot,
+} from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useId } from '@radix-ui/react-id';
@@ -252,7 +259,103 @@ const DialogOverlayImpl = /* @__PURE__ */ React.forwardRef<
     // `stopPropagation` on it (eg. to avoid triggering parent handlers) does not
     // prevent the dialog from closing. See: https://github.com/radix-ui/primitives/issues/3346
     const registerDismissableSurface = useDismissableLayerSurface();
-    const composedRefs = useComposedRefs(forwardedRef, registerDismissableSurface);
+    const overlayRef = React.useRef<DialogOverlayImplElement>(null);
+    const composedRefs = useComposedRefs(forwardedRef, registerDismissableSurface, overlayRef);
+
+    // `react-remove-scroll` checks shards on `document` using `shard.contains(event.target)`.
+    // When a shard (like a sibling `Dialog.Content`) lives inside a shadow root, `event.target`
+    // is retargeted to the shadow host by the time the event reaches `document`, so `RemoveScroll`
+    // blocks scrolling inside it. Stopping propagation on the shadow root when the shard can
+    // scroll in the gesture direction lets the shard scroll while keeping background scroll locked.
+    // See: https://github.com/radix-ui/primitives/issues/3353
+    React.useEffect(() => {
+      const overlay = overlayRef.current;
+      const candidateShards = [context.contentRef.current, ...context.branchNodes].filter(
+        (node): node is HTMLElement => node !== null && !overlay?.contains(node),
+      );
+      const shardsByShadowRoot = new Map<ShadowRoot, HTMLElement[]>();
+      for (const shard of candidateShards) {
+        const rootNode = shard.getRootNode();
+        if (isShadowRoot(rootNode)) {
+          const list = shardsByShadowRoot.get(rootNode) ?? [];
+          list.push(shard);
+          shardsByShadowRoot.set(rootNode, list);
+        }
+      }
+      if (shardsByShadowRoot.size === 0) {
+        return;
+      }
+
+      const cleanups: Array<() => void> = [];
+      for (const [shadowRoot, rootShards] of shardsByShadowRoot) {
+        let lastTouch: { x: number; y: number } | null = null;
+
+        const handleWheel = (event: Event) => {
+          const wheelEvent = event as WheelEvent;
+          const target = wheelEvent.target;
+          if (!isNode(target)) {
+            return;
+          }
+          const shard = rootShards.find((node) => node.contains(target));
+          if (!shard) {
+            return;
+          }
+          if (
+            wheelEvent.ctrlKey ||
+            canScrollInDirection(target, shard, wheelEvent.deltaX, wheelEvent.deltaY)
+          ) {
+            wheelEvent.stopPropagation();
+          }
+        };
+
+        const handleTouchStart = (event: Event) => {
+          const touchEvent = event as TouchEvent;
+          const touch = touchEvent.touches[0];
+          lastTouch = touch ? { x: touch.clientX, y: touch.clientY } : null;
+        };
+
+        const handleTouchMove = (event: Event) => {
+          const touchEvent = event as TouchEvent;
+          const target = touchEvent.target;
+          if (!isNode(target)) {
+            return;
+          }
+          const shard = rootShards.find((node) => node.contains(target));
+          if (!shard) {
+            return;
+          }
+          if (touchEvent.touches.length > 1) {
+            touchEvent.stopPropagation();
+            return;
+          }
+          const touch = touchEvent.touches[0];
+          if (!touch || !lastTouch) {
+            return;
+          }
+          const deltaX = lastTouch.x - touch.clientX;
+          const deltaY = lastTouch.y - touch.clientY;
+          lastTouch = { x: touch.clientX, y: touch.clientY };
+          if (canScrollInDirection(target, shard, deltaX, deltaY)) {
+            touchEvent.stopPropagation();
+          }
+        };
+
+        shadowRoot.addEventListener('wheel', handleWheel);
+        shadowRoot.addEventListener('touchstart', handleTouchStart);
+        shadowRoot.addEventListener('touchmove', handleTouchMove);
+        cleanups.push(() => {
+          shadowRoot.removeEventListener('wheel', handleWheel);
+          shadowRoot.removeEventListener('touchstart', handleTouchStart);
+          shadowRoot.removeEventListener('touchmove', handleTouchMove);
+        });
+      }
+
+      return () => {
+        for (const cleanup of cleanups) {
+          cleanup();
+        }
+      };
+    }, [context.contentRef, context.branchNodes, context.open]);
 
     return (
       // Make sure `Content` is scrollable even when it doesn't live inside
@@ -657,6 +760,54 @@ function toValidId(value: number | string | undefined) {
     return String(value);
   }
   return value;
+}
+
+function isScrollableOverflow(overflow: string) {
+  return overflow === 'auto' || overflow === 'scroll' || overflow === 'overlay';
+}
+
+function canScrollInDirection(
+  target: Node,
+  boundary: HTMLElement,
+  deltaX: number,
+  deltaY: number,
+): boolean {
+  let current: Element | null = isDOMElement(target) ? target : target.parentElement;
+  while (current) {
+    const ownerWindow = getOwnerWindow(current);
+    const styles = ownerWindow.getComputedStyle(current);
+    if (
+      deltaY !== 0 &&
+      Math.abs(deltaY) >= Math.abs(deltaX) &&
+      current.scrollHeight > current.clientHeight &&
+      isScrollableOverflow(styles.overflowY)
+    ) {
+      if (deltaY > 0 && current.scrollTop + current.clientHeight < current.scrollHeight) {
+        return true;
+      }
+      if (deltaY < 0 && current.scrollTop > 0) {
+        return true;
+      }
+    }
+    if (
+      deltaX !== 0 &&
+      Math.abs(deltaX) >= Math.abs(deltaY) &&
+      current.scrollWidth > current.clientWidth &&
+      isScrollableOverflow(styles.overflowX)
+    ) {
+      if (deltaX > 0 && current.scrollLeft + current.clientWidth < current.scrollWidth) {
+        return true;
+      }
+      if (deltaX < 0 && current.scrollLeft > 0) {
+        return true;
+      }
+    }
+    if (current === boundary) {
+      break;
+    }
+    current = current.parentElement;
+  }
+  return false;
 }
 
 export {

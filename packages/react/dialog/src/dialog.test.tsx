@@ -1666,6 +1666,79 @@ describe('given a Dialog rendered in another window', () => {
   });
 });
 
+describe('given a modal Dialog rendered inside a Shadow DOM', () => {
+  afterEach(cleanupModal);
+
+  it('allows scrolling inside sibling Dialog.Content while keeping background scroll locked', async () => {
+    const shadowHost = document.createElement('div');
+    const outsideContent = document.createElement('div');
+    document.body.append(outsideContent, shadowHost);
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const appRoot = document.createElement('div');
+    const shadowSibling = document.createElement('div');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(shadowSibling, appRoot, portalContainer);
+
+    try {
+      const rendered = render(
+        <Dialog.Root defaultOpen>
+          <Dialog.Trigger>Open</Dialog.Trigger>
+          <Dialog.Portal container={portalContainer}>
+            <Dialog.Overlay data-testid="overlay" />
+            <Dialog.Content data-testid="content" style={{ overflowY: 'auto' }}>
+              <Dialog.Title>Shadow Dialog</Dialog.Title>
+              <div data-testid="scrollable-inner">Scrollable body</div>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>,
+        { container: appRoot },
+      );
+
+      const content = shadowRoot.querySelector('[data-testid="content"]') as HTMLElement;
+      const inner = shadowRoot.querySelector('[data-testid="scrollable-inner"]') as HTMLElement;
+      expect(content).not.toBeNull();
+
+      // Accessibility hiding applies both outside the host and to siblings inside the shadow root
+      expect(outsideContent).toHaveAttribute('aria-hidden', 'true');
+      expect(shadowSibling).toHaveAttribute('aria-hidden', 'true');
+      expect(shadowHost).not.toHaveAttribute('aria-hidden');
+      expect(content).not.toHaveAttribute('aria-hidden');
+
+      // Wait for RemoveScroll's asynchronous sidecar to attach its document wheel listener
+      await vi.waitFor(() => {
+        const bodyWheelAllowed = fireEvent.wheel(document.body, { deltaY: 10 });
+        expect(bodyWheelAllowed).toBe(false);
+      });
+
+      // Mock scrollable dimensions on Dialog.Content
+      Object.defineProperty(content, 'scrollHeight', { value: 600, configurable: true });
+      Object.defineProperty(content, 'clientHeight', { value: 200, configurable: true });
+      content.scrollTop = 100;
+
+      // Wheel down inside scrollable Dialog.Content should NOT be prevented
+      const wheelDownAllowed = fireEvent.wheel(inner, { deltaY: 50 });
+      expect(wheelDownAllowed).toBe(true);
+
+      // Wheel up when scrolled down should NOT be prevented
+      const wheelUpAllowed = fireEvent.wheel(inner, { deltaY: -50 });
+      expect(wheelUpAllowed).toBe(true);
+
+      // Wheel down at the bottom boundary SHOULD be prevented so background doesn't overscroll
+      content.scrollTop = 400;
+      const wheelAtBottomAllowed = fireEvent.wheel(inner, { deltaY: 50 });
+      expect(wheelAtBottomAllowed).toBe(false);
+
+      rendered.unmount();
+
+      expect(outsideContent).not.toHaveAttribute('aria-hidden');
+      expect(shadowSibling).not.toHaveAttribute('aria-hidden');
+    } finally {
+      outsideContent.remove();
+      shadowHost.remove();
+    }
+  });
+});
+
 function cleanupModal() {
   cleanup();
   // Modal dialogs set this on the `body` and only restore it on close.

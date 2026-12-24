@@ -2132,6 +2132,36 @@ describe('elements kept after others are hidden', () => {
     expect(document.body.querySelector('[aria-hidden]')).toBe(null);
     expect(shadowRoot.querySelector('[aria-hidden]')).toBe(null);
   });
+  it('hides unrelated content across nested shadow roots and restores on undo', () => {
+    const outerSibling = document.createElement('div');
+    const outerHost = document.createElement('div');
+    document.body.append(outerSibling, outerHost);
+
+    const outerShadow = outerHost.attachShadow({ mode: 'open' });
+    const outerShadowSibling = document.createElement('div');
+    const innerHost = document.createElement('div');
+    outerShadow.append(outerShadowSibling, innerHost);
+
+    const innerShadow = innerHost.attachShadow({ mode: 'open' });
+    const innerShadowSibling = document.createElement('div');
+    const target = document.createElement('div');
+    innerShadow.append(innerShadowSibling, target);
+
+    const undo = hideOthers(new Set([target]), document.body);
+
+    expect(outerSibling.getAttribute('aria-hidden')).toBe('true');
+    expect(outerHost.hasAttribute('aria-hidden')).toBe(false);
+    expect(outerShadowSibling.getAttribute('aria-hidden')).toBe('true');
+    expect(innerHost.hasAttribute('aria-hidden')).toBe(false);
+    expect(innerShadowSibling.getAttribute('aria-hidden')).toBe('true');
+    expect(target.hasAttribute('aria-hidden')).toBe(false);
+
+    undo();
+
+    expect(document.body.querySelector('[aria-hidden]')).toBe(null);
+    expect(outerShadow.querySelector('[aria-hidden]')).toBe(null);
+    expect(innerShadow.querySelector('[aria-hidden]')).toBe(null);
+  });
 });
 
 export function getNearestAttribute(

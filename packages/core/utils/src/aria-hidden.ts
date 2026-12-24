@@ -256,14 +256,34 @@ function getComposedParentElement(node: Element): Element | null {
 
 /**
  * Returns the node inside `parent` that stands in for `target`: `target`
- * itself, or the host of the shadow root it is in.
+ * itself, or the host of the outermost shadow root between `target` and `parent`.
  */
 function getCorrectedTarget(parent: DomParentNode, target: Element): Element | null {
-  if (contains(parent, target)) {
-    return target;
+  let current: Element | null = target;
+  while (current) {
+    if (contains(parent, current)) {
+      return current;
+    }
+    current = unwrapHost(current);
   }
-  const host = unwrapHost(target);
-  return host && contains(parent, host) ? host : null;
+  return null;
+}
+
+/**
+ * Returns the shadow roots between `target` and `parent`, innermost first.
+ */
+function getShadowRootsBetween(parent: DomParentNode, target: Element): ShadowRoot[] {
+  const roots: ShadowRoot[] = [];
+  let current: Element | null = target;
+  while (current && !contains(parent, current)) {
+    const shadowRoot = getContainingShadowRoot(current);
+    if (!shadowRoot) {
+      break;
+    }
+    roots.push(shadowRoot);
+    current = shadowRoot.host;
+  }
+  return roots;
 }
 
 /**
@@ -320,10 +340,14 @@ function applyAttributeToOthers(
     }
     visibleAncestors.add(correctedTarget);
     // Everything inside a kept element stays exposed, including shadow roots
-    const shadowRoot = getContainingShadowRoot(target);
-    if (shadowRoot && !isInsideKeptElement(correctedTarget)) {
-      shadowRoots.add(shadowRoot);
-      keepExcludedElementsInShadowRoot(shadowRoot);
+    if (!isInsideKeptElement(correctedTarget)) {
+      for (const shadowRoot of getShadowRootsBetween(parentNode, target)) {
+        if (isInsideKeptElement(shadowRoot.host)) {
+          break;
+        }
+        shadowRoots.add(shadowRoot);
+        keepExcludedElementsInShadowRoot(shadowRoot, correctedTarget);
+      }
     }
   }
 
@@ -382,11 +406,11 @@ function applyAttributeToOthers(
   // element stands in for it, and the shadow root is walked separately from the
   // kept elements inside it. Excluded elements inside it are kept along with
   // the host, independently of the element that exposed it.
-  function keepExcludedElementsInShadowRoot(shadowRoot: ShadowRoot) {
+  function keepExcludedElementsInShadowRoot(shadowRoot: ShadowRoot, standIn: Element) {
     visibleAncestors.add(shadowRoot.host);
     for (const element of querySelectorAll(shadowRoot, EXCLUDED_SELECTOR)) {
       if (!keptTargets.has(element)) {
-        keptTargets.set(element, shadowRoot.host);
+        keptTargets.set(element, standIn);
       }
     }
   }
@@ -396,8 +420,9 @@ function applyAttributeToOthers(
   function hideInsideShadowRoot(shadowRoot: ShadowRoot) {
     const targetsInShadowRoot = getRenderingSlots(shadowRoot);
     for (const target of keptTargets.keys()) {
-      if (contains(shadowRoot, target)) {
-        targetsInShadowRoot.push(target);
+      const corrected = getCorrectedTarget(shadowRoot, target);
+      if (corrected) {
+        targetsInShadowRoot.push(corrected);
       }
     }
     hideOutsideKeptTargets(shadowRoot, targetsInShadowRoot);
@@ -466,7 +491,8 @@ function applyAttributeToOthers(
     for (const [target, correctedTarget] of keptTargets) {
       if (
         contains(node, target) ||
-        (correctedTarget !== target && contains(node, correctedTarget))
+        (correctedTarget !== target &&
+          (contains(node, correctedTarget) || getCorrectedTarget(node, target) !== null))
       ) {
         return true;
       }
@@ -538,13 +564,20 @@ function applyAttributeToOthers(
       return;
     }
 
-    // The hidden ancestor is the shadow host or above it
-    const shadowRoot = getContainingShadowRoot(element);
-    if (shadowRoot) {
-      keepExcludedElementsInShadowRoot(shadowRoot);
+    // The hidden ancestor is a shadow host or above it
+    const ancestorTarget = getCorrectedTarget(hiddenAncestor, element);
+    const elementShadowRoots = getShadowRootsBetween(hiddenAncestor, element);
+    for (const shadowRoot of elementShadowRoots) {
+      keepExcludedElementsInShadowRoot(shadowRoot, correctedTarget);
     }
-    hideOutsideKeptTargets(hiddenAncestor, [correctedTarget]);
-    if (shadowRoot) {
+    if (ancestorTarget) {
+      const isInsideShadowRoot = getContainingShadowRoot(hiddenAncestor) !== null;
+      hideOutsideKeptTargets(hiddenAncestor, [
+        ancestorTarget,
+        ...(isInsideShadowRoot ? getRenderingSlots(hiddenAncestor) : []),
+      ]);
+    }
+    for (const shadowRoot of elementShadowRoots) {
       hideInsideShadowRoot(shadowRoot);
     }
   }
@@ -564,7 +597,8 @@ function applyAttributeToOthers(
       ancestors.push(ancestor);
       ancestor = getParentElementInside(ancestor);
     }
-    const shadowRoot = correctedTarget === element ? null : getContainingShadowRoot(element);
+    const elementShadowRoots =
+      correctedTarget === element ? [] : getShadowRootsBetween(parentNode, element);
 
     queueMicrotask(() => {
       // Still connected if it was remounted in place (eg. in StrictMode)
@@ -593,7 +627,11 @@ function applyAttributeToOthers(
         if (containsKeptTarget(ancestor) || isInsideKeptElement(ancestor)) {
           break;
         }
-        if (visibleAncestors.has(ancestor) && !containsRenderingSlot(shadowRoot, ancestor)) {
+        const ancestorShadowRoot = getContainingShadowRoot(ancestor);
+        if (
+          visibleAncestors.has(ancestor) &&
+          !containsRenderingSlot(ancestorShadowRoot, ancestor)
+        ) {
           nodeToHide = ancestor;
         }
       }
@@ -602,10 +640,12 @@ function applyAttributeToOthers(
         return;
       }
 
-      // Nodes hidden inside the shadow root are not found by `contains`
-      const isShadowRootHidden = shadowRoot !== null && contains(nodeToHide, correctedTarget);
+      // Nodes hidden inside shadow roots are not found by `contains`
+      const hiddenShadowRoots = elementShadowRoots.filter(
+        (sr) => getCorrectedTarget(nodeToHide, sr.host) !== null,
+      );
       for (const node of hiddenNodes) {
-        if (contains(nodeToHide, node) || (isShadowRootHidden && contains(shadowRoot, node))) {
+        if (contains(nodeToHide, node) || hiddenShadowRoots.some((sr) => contains(sr, node))) {
           unhideNode(node);
         }
       }

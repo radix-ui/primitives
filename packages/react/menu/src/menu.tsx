@@ -1,6 +1,11 @@
 import * as React from 'react';
 import { wrapArray } from '@radix-ui/utils/array';
-import { composeEventHandlers, getOwnerDocument, getOwnerWindow } from '@radix-ui/utils/dom';
+import {
+  composeEventHandlers,
+  getOwnerDocument,
+  getOwnerWindow,
+  getRootActiveElement,
+} from '@radix-ui/utils/dom';
 import { whenMouse } from '@radix-ui/utils/react';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -502,7 +507,9 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
     const handleTypeaheadSearch = (key: string) => {
       const search = searchRef.current + key;
       const items = getItems().filter((item) => !item.disabled);
-      const currentItem = getOwnerDocument(contentRef.current).activeElement;
+      const currentItem = contentRef.current
+        ? getRootActiveElement(contentRef.current)
+        : getOwnerDocument(null).activeElement;
       const currentMatch = items.find((item) => item.ref.current === currentItem)?.textValue;
       const values = items.map((item) => item.textValue);
       const nextMatch = getNextMatch(values, search, currentMatch);
@@ -1420,13 +1427,12 @@ function getCheckedState(checked: CheckedState) {
 }
 
 function focusFirst(candidates: HTMLElement[]) {
-  const ownerDocument = getOwnerDocument(candidates[0]);
-  const PREVIOUSLY_FOCUSED_ELEMENT = ownerDocument.activeElement;
   for (const candidate of candidates) {
+    const PREVIOUSLY_FOCUSED_ELEMENT = getRootActiveElement(candidate);
     // if focus is already where we want to go, we don't want to keep going through the candidates
     if (candidate === PREVIOUSLY_FOCUSED_ELEMENT) return;
     candidate.focus();
-    if (ownerDocument.activeElement !== PREVIOUSLY_FOCUSED_ELEMENT) return;
+    if (getRootActiveElement(candidate) !== PREVIOUSLY_FOCUSED_ELEMENT) return;
   }
 }
 

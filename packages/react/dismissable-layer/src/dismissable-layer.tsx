@@ -483,7 +483,7 @@ function usePointerDownOutside(
         return;
       }
 
-      const target = event.target;
+      const target = event.composedPath()[0] ?? event.target;
       const isDismissableSurface =
         isNode(target) && [...dismissableSurfaces].some((surface) => surface.contains(target));
 
@@ -509,8 +509,9 @@ function usePointerDownOutside(
     }
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (event.target && !isPointerInsideReactTreeRef.current) {
-        if (!shouldHandlePointerDownOutside(event.target)) {
+      const target = event.composedPath()[0] ?? event.target;
+      if (target && !isPointerInsideReactTreeRef.current) {
+        if (!shouldHandlePointerDownOutside(target)) {
           ownerDocument.removeEventListener('click', handleClickRef.current);
           resetOutsideInteraction();
           isPointerInsideReactTreeRef.current = false;

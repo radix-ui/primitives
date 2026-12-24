@@ -1572,6 +1572,64 @@ describe('given a DropdownMenu rendered in another window', () => {
   });
 });
 
+describe('DropdownMenu inside Shadow DOM', () => {
+  afterEach(cleanupModal);
+
+  it('navigates items with ArrowDown, ArrowUp, and typeahead inside a shadow root', async () => {
+    const shadowHost = document.createElement('div');
+    document.body.append(shadowHost);
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const appRoot = document.createElement('div');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(appRoot, portalContainer);
+
+    try {
+      const rendered = render(
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger>Open</DropdownMenu.Trigger>
+          <DropdownMenu.Portal container={portalContainer}>
+            <DropdownMenu.Content>
+              <DropdownMenu.Item>Apple</DropdownMenu.Item>
+              <DropdownMenu.Item>Apricot</DropdownMenu.Item>
+              <DropdownMenu.Item>Banana</DropdownMenu.Item>
+              <DropdownMenu.Item>Cherry</DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>,
+        { container: appRoot },
+      );
+
+      const trigger = shadowRoot.querySelector('button') as HTMLButtonElement;
+      trigger.focus();
+
+      // Opening with ArrowDown focuses the first item rather than jumping to the last
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+      const items = await waitFor(() => {
+        const nodes = Array.from(shadowRoot.querySelectorAll('[role="menuitem"]')) as HTMLElement[];
+        expect(nodes).toHaveLength(4);
+        return nodes;
+      });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(items[0]));
+
+      // ArrowDown moves to the next item
+      fireEvent.keyDown(items[0]!, { key: 'ArrowDown' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(items[1]));
+
+      // ArrowUp moves back to the first item
+      fireEvent.keyDown(items[1]!, { key: 'ArrowUp' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(items[0]));
+
+      // Typeahead cycles to the next matching item inside the shadow root
+      fireEvent.keyDown(items[0]!, { key: 'a' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(items[1]));
+
+      rendered.unmount();
+    } finally {
+      shadowHost.remove();
+    }
+  });
+});
+
 function cleanupModal() {
   cleanup();
   // Modal menus set this on the `body` and only restore it on close.
