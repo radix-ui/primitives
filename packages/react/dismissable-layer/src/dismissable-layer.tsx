@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { composeEventHandlers, isNode } from '@radix-ui/utils/dom';
+import { canUseDOM } from '@radix-ui/utils/can-use-dom';
+import { composeEventHandlers, getOwnerDocument, isNode } from '@radix-ui/utils/dom';
 import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
@@ -103,7 +104,7 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
     const parentLayerRef = React.useContext(ParentLayerContext);
     const [node, setNode] = React.useState<DismissableLayerElement | null>(null);
     const nodeRef = React.useRef<DismissableLayerElement>(null);
-    const ownerDocument = node?.ownerDocument ?? globalThis?.document;
+    const ownerDocument = canUseDOM ? getOwnerDocument(node) : undefined;
     const [, force] = React.useState({});
     const composedRefs = useComposedRefs(forwardedRef, setNode, nodeRef);
     const layers = Array.from(context.layers);
@@ -230,7 +231,7 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
     // registered after its last render.
     // See https://github.com/radix-ui/primitives/issues/4253
     React.useEffect(() => {
-      if (!node) {
+      if (!node || !ownerDocument) {
         return;
       }
 
@@ -239,7 +240,7 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
     }, [ownerDocument, node, handleKeyDown]);
 
     React.useEffect(() => {
-      if (!node) return;
+      if (!node || !ownerDocument) return;
       if (disableOutsidePointerEvents) {
         if (context.layersWithOutsidePointerEventsDisabled.size === 0) {
           originalBodyPointerEvents = ownerDocument.body.style.pointerEvents;
@@ -283,7 +284,9 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
 
     React.useEffect(() => {
       const handleUpdate = () => force({});
+      // oxlint-disable-next-line radix/no-global-dom -- Shared cross-layer event bus across all DismissableLayer instances.
       document.addEventListener(CONTEXT_UPDATE, handleUpdate);
+      // oxlint-disable-next-line radix/no-global-dom -- Shared cross-layer event bus across all DismissableLayer instances.
       return () => document.removeEventListener(CONTEXT_UPDATE, handleUpdate);
     }, []);
 
@@ -451,7 +454,7 @@ function usePointerDownOutside(
   },
 ) {
   const {
-    ownerDocument = globalThis?.document,
+    ownerDocument: ownerDocumentProp,
     deferPointerDownOutside = false,
     isDeferredPointerDownOutsideRef,
     dismissableSurfaces,
@@ -464,6 +467,7 @@ function usePointerDownOutside(
   const handleClickRef = React.useRef((_event: Event) => {});
 
   React.useEffect(() => {
+    const ownerDocument = ownerDocumentProp ?? getOwnerDocument(null);
     let isListening = true;
     let outsidePointerId: number | null = null;
     const timers = new Set<number>();
@@ -657,7 +661,7 @@ function usePointerDownOutside(
       }
     };
   }, [
-    ownerDocument,
+    ownerDocumentProp,
     handlePointerDownOutside,
     deferPointerDownOutside,
     isDeferredPointerDownOutsideRef,
@@ -677,13 +681,14 @@ function usePointerDownOutside(
  */
 function useFocusOutside(
   onFocusOutside?: (event: FocusOutsideEvent) => void,
-  ownerDocument: Document = globalThis?.document,
+  ownerDocumentProp?: Document,
 ) {
   const handleFocusOutside = useCallbackRef(onFocusOutside) as EventListener;
   const isFocusInsideReactTreeRef = React.useRef(false);
   const lastFocusedBeforeWindowBlurRef = React.useRef<Element | null>(null);
 
   React.useEffect(() => {
+    const ownerDocument = ownerDocumentProp ?? getOwnerDocument(null);
     const ownerWindow = ownerDocument.defaultView;
     let clearLastFocusedTimer: number | undefined;
 
@@ -741,7 +746,7 @@ function useFocusOutside(
       }
       lastFocusedBeforeWindowBlurRef.current = null;
     };
-  }, [ownerDocument, handleFocusOutside]);
+  }, [ownerDocumentProp, handleFocusOutside]);
 
   return {
     onFocusCapture: () => (isFocusInsideReactTreeRef.current = true),
@@ -751,6 +756,7 @@ function useFocusOutside(
 
 function dispatchUpdate() {
   const event = new CustomEvent(CONTEXT_UPDATE);
+  // oxlint-disable-next-line radix/no-global-dom -- Shared cross-layer event bus across all DismissableLayer instances.
   document.dispatchEvent(event);
 }
 

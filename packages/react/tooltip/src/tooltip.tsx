@@ -213,6 +213,7 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
 
         // as `onChange` is called within a lifecycle method we
         // avoid dispatching via `dispatchDiscreteCustomEvent`.
+        // oxlint-disable-next-line radix/no-global-dom -- Shared cross-tooltip event bus across all Tooltip instances.
         document.dispatchEvent(new CustomEvent(TOOLTIP_OPEN, { detail: contentId }));
       } else {
         providerContext.onClose();
@@ -736,7 +737,9 @@ const TooltipContentImpl = /* @__PURE__ */ React.forwardRef<
         }
         onClose();
       };
+      // oxlint-disable-next-line radix/no-global-dom -- Shared cross-tooltip event bus across all Tooltip instances.
       document.addEventListener(TOOLTIP_OPEN, handleTooltipOpen);
+      // oxlint-disable-next-line radix/no-global-dom -- Shared cross-tooltip event bus across all Tooltip instances.
       return () => document.removeEventListener(TOOLTIP_OPEN, handleTooltipOpen);
     }, [context.contentId, onClose]);
 

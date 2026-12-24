@@ -166,6 +166,7 @@ function useImageLoadingStatus(
       return;
     }
 
+    // oxlint-disable-next-line radix/no-global-dom -- Offscreen image preloader without a mounted DOM node.
     const image = new window.Image();
     const handleLoad = (event: Event) => {
       const image = event.currentTarget as HTMLImageElement;
