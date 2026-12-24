@@ -2383,6 +2383,49 @@ describe('bubble input change events', () => {
         expect(document.activeElement).toBe(apple);
       });
     });
+
+    it('shows Select.ScrollDownButton without scrolling when overflowing items load into an open empty item-aligned select', async () => {
+      const user = userEvent.setup();
+
+      function DynamicSelect({ items }: { items: string[] }) {
+        return (
+          <Select.Root>
+            <Select.Trigger aria-label="Choice">
+              <Select.Value placeholder={PLACEHOLDER_TEXT} />
+            </Select.Trigger>
+            <Select.Portal>
+              <Select.Content position="item-aligned">
+                <Select.Viewport>
+                  {items.map((item) => (
+                    <Select.Item key={item} value={item.toLowerCase()}>
+                      <Select.ItemText>{item}</Select.ItemText>
+                    </Select.Item>
+                  ))}
+                </Select.Viewport>
+                <Select.ScrollDownButton data-testid="scroll-down-button" />
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+        );
+      }
+
+      const { rerender } = render(<DynamicSelect items={[]} />);
+
+      const trigger = screen.getByRole('combobox', { name: 'Choice' });
+      trigger.focus();
+      await user.keyboard('{Enter}');
+      await screen.findByRole('listbox');
+
+      expect(screen.queryByTestId('scroll-down-button')).toBeNull();
+
+      const viewport = document.querySelector('[data-radix-select-viewport]')!;
+      Object.defineProperty(viewport, 'scrollHeight', { configurable: true, get: () => 1000 });
+      Object.defineProperty(viewport, 'clientHeight', { configurable: true, get: () => 200 });
+
+      rerender(<DynamicSelect items={['Apple', 'Banana']} />);
+
+      expect(await screen.findByTestId('scroll-down-button')).toBeInTheDocument();
+    });
   });
 });
 

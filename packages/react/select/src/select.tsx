@@ -638,6 +638,7 @@ type SelectContentContextValue = {
   selectedItemText?: SelectItemTextElement | null | undefined;
   position?: SelectContentProps['position'] | undefined;
   isPositioned?: boolean | undefined;
+  placementCount?: number | undefined;
   searchRef?: React.RefObject<string> | undefined;
 };
 
@@ -712,7 +713,11 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
       null,
     );
     const getItems = useCollection(__scopeSelect);
-    const [isPositioned, setIsPositioned] = React.useState(false);
+    const [placementCount, setPlacementCount] = React.useState(0);
+    const isPositioned = placementCount > 0;
+    const handlePlaced = React.useCallback(() => {
+      setPlacementCount((count) => count + 1);
+    }, []);
     const firstValidItemFoundRef = React.useRef(false);
     const firstItemFoundRef = React.useRef(false);
     const firstItemTextFoundRef = React.useRef(false);
@@ -915,6 +920,7 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
         selectedItemText={selectedItemText}
         position={position}
         isPositioned={isPositioned}
+        placementCount={placementCount}
         searchRef={searchRef}
       >
         <PortalRegistryProvider registry={portalRegistry}>
@@ -951,7 +957,7 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
                   onContextMenu={(event) => event.preventDefault()}
                   {...contentProps}
                   {...popperContentProps}
-                  onPlaced={() => setIsPositioned(true)}
+                  onPlaced={handlePlaced}
                   ref={composedRefs}
                   style={{
                     // flex layout so we can place the scroll buttons properly
@@ -1701,7 +1707,7 @@ const SelectScrollUpButton = /* @__PURE__ */ React.forwardRef<
       viewport.addEventListener('scroll', handleScroll);
       return () => viewport.removeEventListener('scroll', handleScroll);
     }
-  }, [contentContext.viewport, contentContext.isPositioned]);
+  }, [contentContext.viewport, contentContext.isPositioned, contentContext.placementCount]);
 
   return canScrollUp ? (
     <SelectScrollButtonImpl
@@ -1749,7 +1755,7 @@ const SelectScrollDownButton = /* @__PURE__ */ React.forwardRef<
       viewport.addEventListener('scroll', handleScroll);
       return () => viewport.removeEventListener('scroll', handleScroll);
     }
-  }, [contentContext.viewport, contentContext.isPositioned]);
+  }, [contentContext.viewport, contentContext.isPositioned, contentContext.placementCount]);
 
   return canScrollDown ? (
     <SelectScrollButtonImpl
