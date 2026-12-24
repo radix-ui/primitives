@@ -859,42 +859,45 @@ describe('given a Select rendered into a document from another window', () => {
     const container = iframeDocument.createElement('div');
     shadowRoot.append(container);
     // jsdom does not implement `zoom`
-    const originalGetComputedStyle = window.getComputedStyle;
+    const originalGetComputedStyle = iframeWindow.getComputedStyle;
     const getComputedStyleMock = vi
-      .spyOn(window, 'getComputedStyle')
+      .spyOn(iframeWindow, 'getComputedStyle')
       .mockImplementation((element, pseudoElement) => {
-        const styles = originalGetComputedStyle(element, pseudoElement);
+        const styles = originalGetComputedStyle.call(iframeWindow, element, pseudoElement);
         Object.defineProperty(styles, 'zoom', { value: element === host ? '2' : '1' });
         return styles;
       });
 
-    const { unmount } = render(
-      <Select.Root defaultOpen defaultValue="apple">
-        <Select.Trigger aria-label="Choice">
-          <Select.Value />
-        </Select.Trigger>
-        <Select.Portal container={container}>
-          <Select.Content position="item-aligned" data-testid="content">
-            <Select.Viewport>
-              <Select.Item value="apple">
-                <Select.ItemText>Apple</Select.ItemText>
-              </Select.Item>
-            </Select.Viewport>
-          </Select.Content>
-        </Select.Portal>
-      </Select.Root>,
-    );
-    await act(async () => {});
+    try {
+      const { unmount } = render(
+        <Select.Root defaultOpen defaultValue="apple">
+          <Select.Trigger aria-label="Choice">
+            <Select.Value />
+          </Select.Trigger>
+          <Select.Portal container={container}>
+            <Select.Content position="item-aligned" data-testid="content">
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+      );
+      await act(async () => {});
 
-    const content = shadowRoot.querySelector('[data-testid="content"]')!;
-    const contentMargin = 10;
-    expect(content.parentElement!.style.maxHeight).toBe(
-      `${window.innerHeight / 2 - contentMargin * 2}px`,
-    );
+      const content = shadowRoot.querySelector('[data-testid="content"]')!;
+      const contentMargin = 10;
+      expect(content.parentElement!.style.maxHeight).toBe(
+        `${iframeWindow.innerHeight / 2 - contentMargin * 2}px`,
+      );
 
-    unmount();
-    getComputedStyleMock.mockRestore();
-    iframe.remove();
+      unmount();
+    } finally {
+      getComputedStyleMock.mockRestore();
+      iframe.remove();
+    }
   });
 });
 

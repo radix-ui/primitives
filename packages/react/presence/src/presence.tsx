@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
+import { getOwnerWindow } from '@radix-ui/utils/dom';
 import { useStateMachine } from './use-state-machine.js';
 
 interface PresenceProps {
@@ -120,7 +121,7 @@ function usePresence(present: boolean) {
     (node: HTMLElement) => {
       let timeoutId: number;
       let restoreFillMode: (() => void) | undefined;
-      const ownerWindow = node.ownerDocument.defaultView ?? window;
+      const ownerWindow = getOwnerWindow(node);
       /**
        * Triggering an ANIMATION_OUT during an ANIMATION_IN will fire an `animationcancel`
        * event for ANIMATION_IN after we have entered `unmountSuspended` state. So, we
@@ -192,7 +193,7 @@ function usePresence(present: boolean) {
         animationCleanupRef.current?.();
         animationCleanupRef.current = undefined;
         if (node) {
-          const styles = getComputedStyle(node);
+          const styles = getOwnerWindow(node).getComputedStyle(node);
           stylesRef.current = styles;
           // Eagerly read the animation name while styles are clean. Ref
           // callbacks fire during the commit phase, before any passive effects

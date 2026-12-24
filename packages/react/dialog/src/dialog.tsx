@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { concatAriaDescribedby } from '@radix-ui/utils/aria';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getOwnerDocument } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useId } from '@radix-ui/react-id';
@@ -491,10 +491,12 @@ const DialogContentImpl = /* @__PURE__ */ React.forwardRef<
       ...contentProps
     } = props;
     const context = useDialogContext(CONTENT_NAME, __scopeDialog);
+    const [content, setContent] = React.useState<DialogContentImplElement | null>(null);
+    const composedRefs = useComposedRefs(forwardedRef, setContent);
 
     // Make sure the whole tree has focus guards as our `Dialog` will be
     // the last element in the DOM (because of the `Portal`)
-    useFocusGuards();
+    useFocusGuards(content ? getOwnerDocument(content) : null);
 
     const { setContentId } = context;
     useLayoutEffect(() => {
@@ -523,7 +525,7 @@ const DialogContentImpl = /* @__PURE__ */ React.forwardRef<
             }
             data-state={getState(context.open)}
             {...contentProps}
-            ref={forwardedRef}
+            ref={composedRefs}
             deferPointerDownOutside
             onDismiss={() => context.onOpenChange(false)}
           >

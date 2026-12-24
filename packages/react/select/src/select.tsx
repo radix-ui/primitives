@@ -1,7 +1,13 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { wrapArray } from '@radix-ui/utils/array';
-import { composeEventHandlers, isFormElement, isShadowRoot } from '@radix-ui/utils/dom';
+import {
+  composeEventHandlers,
+  getOwnerDocument,
+  getOwnerWindow,
+  isFormElement,
+  isShadowRoot,
+} from '@radix-ui/utils/dom';
 import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -749,14 +755,15 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
 
     // Make sure the whole tree has focus guards as our `Select` may be
     // the last element in the DOM (because of the `Portal`)
-    useFocusGuards();
+    useFocusGuards(content ? getOwnerDocument(content) : null);
 
     const focusFirst = React.useCallback(
       (candidates: Array<HTMLElement | null>) => {
         const [firstItem, ...restItems] = getItems().map((item) => item.ref.current);
         const [lastItem] = restItems.slice(-1);
 
-        const PREVIOUSLY_FOCUSED_ELEMENT = document.activeElement;
+        const ownerDocument = getOwnerDocument(content);
+        const PREVIOUSLY_FOCUSED_ELEMENT = ownerDocument.activeElement;
         for (const candidate of candidates) {
           // if focus is already where we want to go, we don't want to keep going through the candidates
           if (candidate === PREVIOUSLY_FOCUSED_ELEMENT) return;
@@ -765,10 +772,10 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
           if (candidate === firstItem && viewport) viewport.scrollTop = 0;
           if (candidate === lastItem && viewport) viewport.scrollTop = viewport.scrollHeight;
           candidate?.focus();
-          if (document.activeElement !== PREVIOUSLY_FOCUSED_ELEMENT) return;
+          if (ownerDocument.activeElement !== PREVIOUSLY_FOCUSED_ELEMENT) return;
         }
       },
-      [getItems, viewport],
+      [getItems, viewport, content],
     );
 
     const focusSelectedItem = React.useCallback(
@@ -786,9 +793,10 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
 
     // prevent selecting items on `pointerup` in some cases after opening from `pointerdown`
     // and close on `pointerup` outside.
-    const { onOpenChange, triggerPointerDownPosRef } = context;
+    const { onOpenChange, trigger, triggerPointerDownPosRef } = context;
     React.useEffect(() => {
       if (content) {
+        const ownerDocuments = new Set([getOwnerDocument(content), getOwnerDocument(trigger)]);
         let pointerMoveDelta = { x: 0, y: 0 };
 
         const handlePointerMove = (event: PointerEvent) => {
@@ -810,35 +818,48 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
               onOpenChange(false);
             }
           }
-          document.removeEventListener('pointermove', handlePointerMove);
+          for (const ownerDocument of ownerDocuments) {
+            ownerDocument.removeEventListener('pointermove', handlePointerMove);
+            ownerDocument.removeEventListener('pointerup', handlePointerUp, { capture: true });
+          }
           triggerPointerDownPosRef.current = null;
         };
 
         if (triggerPointerDownPosRef.current !== null) {
-          document.addEventListener('pointermove', handlePointerMove);
-          document.addEventListener('pointerup', handlePointerUp, { capture: true, once: true });
+          for (const ownerDocument of ownerDocuments) {
+            ownerDocument.addEventListener('pointermove', handlePointerMove);
+            ownerDocument.addEventListener('pointerup', handlePointerUp, {
+              capture: true,
+              once: true,
+            });
+          }
         }
 
         return () => {
-          document.removeEventListener('pointermove', handlePointerMove);
-          document.removeEventListener('pointerup', handlePointerUp, { capture: true });
+          for (const ownerDocument of ownerDocuments) {
+            ownerDocument.removeEventListener('pointermove', handlePointerMove);
+            ownerDocument.removeEventListener('pointerup', handlePointerUp, { capture: true });
+          }
         };
       }
-    }, [content, onOpenChange, triggerPointerDownPosRef]);
+    }, [content, trigger, onOpenChange, triggerPointerDownPosRef]);
 
     React.useEffect(() => {
+      const ownerWindow = getOwnerWindow(content);
       const close = () => onOpenChange(false);
-      window.addEventListener('blur', close);
-      window.addEventListener('resize', close);
+      ownerWindow.addEventListener('blur', close);
+      ownerWindow.addEventListener('resize', close);
       return () => {
-        window.removeEventListener('blur', close);
-        window.removeEventListener('resize', close);
+        ownerWindow.removeEventListener('blur', close);
+        ownerWindow.removeEventListener('resize', close);
       };
-    }, [onOpenChange]);
+    }, [content, onOpenChange]);
 
     const [searchRef, handleTypeaheadSearch] = useTypeaheadSearch((search) => {
       const enabledItems = getItems().filter((item) => !item.disabled);
-      const currentItem = enabledItems.find((item) => item.ref.current === document.activeElement);
+      const currentItem = enabledItems.find(
+        (item) => item.ref.current === getOwnerDocument(content).activeElement,
+      );
       const nextItem = findNextItem(enabledItems, search, currentItem);
       if (nextItem) {
         /**
@@ -1042,8 +1063,9 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
     ) {
       // Client rects include CSS zoom, but offsets and styles on the fixed wrapper
       // are in its local CSS pixels. The trigger may live outside the portal.
+      const ownerWindow = getOwnerWindow(content);
       const zoom = getCSSZoom(contentWrapper);
-      const viewportWidth = window.innerWidth / zoom;
+      const viewportWidth = ownerWindow.innerWidth / zoom;
       const triggerRect = context.trigger.getBoundingClientRect();
 
       // -----------------------------------------------------------------------------------------
@@ -1092,10 +1114,10 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
       // Vertical positioning
       // -----------------------------------------------------------------------------------------
       const items = getItems();
-      const availableHeight = window.innerHeight / zoom - CONTENT_MARGIN * 2;
+      const availableHeight = ownerWindow.innerHeight / zoom - CONTENT_MARGIN * 2;
       const itemsHeight = viewport.scrollHeight;
 
-      const contentStyles = window.getComputedStyle(content);
+      const contentStyles = ownerWindow.getComputedStyle(content);
       const contentBorderTopWidth = parseFloat(contentStyles.borderTopWidth) || 0;
       const contentPaddingTop = parseFloat(contentStyles.paddingTop) || 0;
       const contentBorderBottomWidth = parseFloat(contentStyles.borderBottomWidth) || 0;
@@ -1108,7 +1130,7 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
         contentBorderBottomWidth;
       const minContentHeight = Math.min(selectedItem.offsetHeight * 5, fullContentHeight);
 
-      const viewportStyles = window.getComputedStyle(viewport);
+      const viewportStyles = ownerWindow.getComputedStyle(viewport);
       const viewportPaddingTop = parseFloat(viewportStyles.paddingTop) || 0;
       const viewportPaddingBottom = parseFloat(viewportStyles.paddingBottom) || 0;
 
@@ -1184,7 +1206,7 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
   // copy z-index from content to wrapper
   const [contentZIndex, setContentZIndex] = React.useState<string>();
   useLayoutEffect(() => {
-    if (content) setContentZIndex(window.getComputedStyle(content).zIndex);
+    if (content) setContentZIndex(getOwnerWindow(content).getComputedStyle(content).zIndex);
   }, [content]);
 
   // When the viewport becomes scrollable at the top, the scroll up button will mount.
@@ -1345,7 +1367,8 @@ const SelectViewport = /* @__PURE__ */ React.forwardRef<SelectViewportElement, S
                 const scrolledBy = Math.abs(prevScrollTopRef.current - viewport.scrollTop);
                 if (scrolledBy > 0) {
                   const zoom = getCSSZoom(contentWrapper);
-                  const availableHeight = window.innerHeight / zoom - CONTENT_MARGIN * 2;
+                  const availableHeight =
+                    getOwnerWindow(contentWrapper).innerHeight / zoom - CONTENT_MARGIN * 2;
                   const cssMinHeight = parseFloat(contentWrapper.style.minHeight);
                   const cssHeight = parseFloat(contentWrapper.style.height);
                   const prevHeight = Math.max(cssMinHeight, cssHeight);
@@ -1535,7 +1558,7 @@ const SelectItem = /* @__PURE__ */ React.forwardRef<SelectItemElement, SelectIte
               }
             })}
             onPointerLeave={composeEventHandlers(itemProps.onPointerLeave, (event) => {
-              if (event.currentTarget === document.activeElement) {
+              if (event.currentTarget === getOwnerDocument(event.currentTarget).activeElement) {
                 contentContext.onItemLeave?.();
               }
             })}
@@ -1752,7 +1775,9 @@ function useScrollButton(
   // only if it was in view before the button appeared, so manual scrolling stays put.
   useLayoutEffect(() => {
     if (canScroll && viewport) {
-      const activeItem = getItems().find((item) => item.ref.current === document.activeElement);
+      const activeItem = getItems().find(
+        (item) => item.ref.current === getOwnerDocument(viewport).activeElement,
+      );
       const item = activeItem?.ref.current;
       if (item) {
         const itemBottom = item.getBoundingClientRect().bottom;
@@ -1901,7 +1926,7 @@ const SelectBubbleInput = /* @__PURE__ */ React.forwardRef<
       const select = ref.current;
       if (!select) return;
 
-      const selectProto = window.HTMLSelectElement.prototype;
+      const selectProto = getOwnerWindow(select).HTMLSelectElement.prototype;
       const descriptor = Object.getOwnPropertyDescriptor(
         selectProto,
         'value',
@@ -2079,7 +2104,7 @@ function getCSSZoom(element: HTMLElement): number {
   let zoom = 1;
   let current: HTMLElement | null = element;
   while (current) {
-    const rawZoom = window.getComputedStyle(current).zoom;
+    const rawZoom = getOwnerWindow(current).getComputedStyle(current).zoom;
     if (rawZoom && rawZoom !== 'normal') {
       const parsed = parseFloat(rawZoom);
       if (Number.isFinite(parsed) && parsed > 0) {

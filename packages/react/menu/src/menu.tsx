@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { wrapArray } from '@radix-ui/utils/array';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getOwnerDocument, getOwnerWindow } from '@radix-ui/utils/dom';
 import { whenMouse } from '@radix-ui/utils/react';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -79,6 +79,7 @@ type MenuContextValue = {
   onOpenChange(open: boolean): void;
   content: MenuContentElement | null;
   onContentChange(content: MenuContentElement | null): void;
+  onAnchorChange?: ((anchor: MenuAnchorElement | null) => void) | undefined;
 };
 
 const [MenuProvider, useMenuContext] = createMenuContext<MenuContextValue>(MENU_NAME);
@@ -104,26 +105,48 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
   const { __scopeMenu, open = false, children, dir, onOpenChange, modal = true } = props;
   const popperScope = usePopperScope(__scopeMenu);
   const [content, setContent] = React.useState<MenuContentElement | null>(null);
+  const [anchor, setAnchor] = React.useState<MenuAnchorElement | null>(null);
   const isUsingKeyboardRef = React.useRef(false);
   const handleOpenChange = useCallbackRef(onOpenChange);
   const direction = useDirection(dir);
 
+  const lastOwnerDocumentRef = React.useRef<Document | null>(null);
+
   React.useEffect(() => {
+    const ownerNode = content ?? anchor;
+    const ownerDocument = ownerNode
+      ? getOwnerDocument(ownerNode)
+      : (lastOwnerDocumentRef.current ?? getOwnerDocument(null));
+    lastOwnerDocumentRef.current = ownerDocument;
+    const ownerDocuments = new Set([ownerDocument]);
+    if (anchor) {
+      ownerDocuments.add(getOwnerDocument(anchor));
+    }
     // Capture phase ensures we set the boolean before any side effects execute
     // in response to the key or pointer event as they might depend on this value.
+    const handlePointer = () => (isUsingKeyboardRef.current = false);
     const handleKeyDown = () => {
       isUsingKeyboardRef.current = true;
-      document.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
-      document.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+      for (const doc of ownerDocuments) {
+        doc.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
+        doc.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+      }
     };
-    const handlePointer = () => (isUsingKeyboardRef.current = false);
-    document.addEventListener('keydown', handleKeyDown, { capture: true });
+    for (const doc of ownerDocuments) {
+      doc.addEventListener('keydown', handleKeyDown, { capture: true });
+      if (isUsingKeyboardRef.current) {
+        doc.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
+        doc.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+      }
+    }
     return () => {
-      document.removeEventListener('keydown', handleKeyDown, { capture: true });
-      document.removeEventListener('pointerdown', handlePointer, { capture: true });
-      document.removeEventListener('pointermove', handlePointer, { capture: true });
+      for (const doc of ownerDocuments) {
+        doc.removeEventListener('keydown', handleKeyDown, { capture: true });
+        doc.removeEventListener('pointerdown', handlePointer, { capture: true });
+        doc.removeEventListener('pointermove', handlePointer, { capture: true });
+      }
     };
-  }, []);
+  }, [content, anchor]);
 
   // Close the menu (and any open submenus) when the window loses focus, e.g. when
   // switching to another browser tab or application. Without this, submenus would
@@ -133,10 +156,11 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
     if (!open) {
       return;
     }
+    const ownerWindow = getOwnerWindow(content);
     const handleBlur = () => handleOpenChange(false);
-    window.addEventListener('blur', handleBlur);
-    return () => window.removeEventListener('blur', handleBlur);
-  }, [open, handleOpenChange]);
+    ownerWindow.addEventListener('blur', handleBlur);
+    return () => ownerWindow.removeEventListener('blur', handleBlur);
+  }, [open, handleOpenChange, content]);
 
   return (
     <PopperPrimitive.Root {...popperScope}>
@@ -146,6 +170,7 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
         onOpenChange={handleOpenChange}
         content={content}
         onContentChange={setContent}
+        onAnchorChange={setAnchor}
       >
         <MenuRootProvider
           scope={__scopeMenu}
@@ -172,8 +197,10 @@ interface MenuAnchorProps extends PopperAnchorProps {}
 const MenuAnchor = /* @__PURE__ */ React.forwardRef<MenuAnchorElement, MenuAnchorProps>(
   function MenuAnchor(props: ScopedProps<MenuAnchorProps>, forwardedRef) {
     const { __scopeMenu, ...anchorProps } = props;
+    const context = useMenuContext(MENU_NAME, __scopeMenu);
     const popperScope = usePopperScope(__scopeMenu);
-    return <PopperPrimitive.Anchor {...popperScope} {...anchorProps} ref={forwardedRef} />;
+    const composedRefs = useComposedRefs(forwardedRef, context.onAnchorChange);
+    return <PopperPrimitive.Anchor {...popperScope} {...anchorProps} ref={composedRefs} />;
   },
 );
 
@@ -475,7 +502,7 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
     const handleTypeaheadSearch = (key: string) => {
       const search = searchRef.current + key;
       const items = getItems().filter((item) => !item.disabled);
-      const currentItem = document.activeElement;
+      const currentItem = getOwnerDocument(contentRef.current).activeElement;
       const currentMatch = items.find((item) => item.ref.current === currentItem)?.textValue;
       const values = items.map((item) => item.textValue);
       const nextMatch = getNextMatch(values, search, currentMatch);
@@ -560,7 +587,7 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
 
     // Make sure the whole tree has focus guards as our `MenuContent` may be
     // the last element in the DOM (because of the `Portal`)
-    useFocusGuards();
+    useFocusGuards(context.content ? getOwnerDocument(context.content) : null);
 
     const isPointerMovingToSubmenu = React.useCallback((event: React.PointerEvent) => {
       // A pointerleave can be the first event after a coalesced move, so use its coordinates
@@ -1393,12 +1420,13 @@ function getCheckedState(checked: CheckedState) {
 }
 
 function focusFirst(candidates: HTMLElement[]) {
-  const PREVIOUSLY_FOCUSED_ELEMENT = document.activeElement;
+  const ownerDocument = getOwnerDocument(candidates[0]);
+  const PREVIOUSLY_FOCUSED_ELEMENT = ownerDocument.activeElement;
   for (const candidate of candidates) {
     // if focus is already where we want to go, we don't want to keep going through the candidates
     if (candidate === PREVIOUSLY_FOCUSED_ELEMENT) return;
     candidate.focus();
-    if (document.activeElement !== PREVIOUSLY_FOCUSED_ELEMENT) return;
+    if (ownerDocument.activeElement !== PREVIOUSLY_FOCUSED_ELEMENT) return;
   }
 }
 

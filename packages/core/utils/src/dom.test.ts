@@ -2,9 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   findVisible,
   getNextTabbableCandidates,
+  getOwnerDocument,
+  getOwnerWindow,
   getRootActiveElement,
   getTabbableCandidates,
   getTabbableEdges,
+  isDocument,
   isFormElement,
   isHidden,
   isNode,
@@ -449,5 +452,61 @@ describe('getRootActiveElement', () => {
 
     expect(shadowRoot.activeElement).toBe(null);
     expect(getRootActiveElement(trigger)).toBe(outside);
+  });
+});
+
+describe('getOwnerDocument and getOwnerWindow', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('returns the global document and window for nullish values', () => {
+    expect(getOwnerDocument(null)).toBe(document);
+    expect(getOwnerDocument(undefined)).toBe(document);
+    expect(getOwnerWindow(null)).toBe(window);
+    expect(getOwnerWindow(undefined)).toBe(window);
+  });
+
+  it('returns the owning document and window for elements in another window', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    const iframeWindow = iframe.contentWindow!;
+    const button = iframeDocument.createElement('button');
+    iframeDocument.body.append(button);
+
+    expect(getOwnerDocument(button)).toBe(iframeDocument);
+    expect(getOwnerWindow(button)).toBe(iframeWindow);
+  });
+
+  it('returns the document itself and its defaultView when given a Document node', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    const iframeWindow = iframe.contentWindow!;
+
+    expect(isDocument(iframeDocument)).toBe(true);
+    expect(isDocument(iframeDocument.body)).toBe(false);
+    expect(getOwnerDocument(iframeDocument)).toBe(iframeDocument);
+    expect(getOwnerWindow(iframeDocument)).toBe(iframeWindow);
+  });
+
+  it('returns the owning document and window for shadow roots in another window', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    const iframeWindow = iframe.contentWindow!;
+    const host = iframeDocument.createElement('div');
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+
+    expect(getOwnerDocument(shadowRoot)).toBe(iframeDocument);
+    expect(getOwnerWindow(shadowRoot)).toBe(iframeWindow);
+  });
+
+  it('falls back to the global window for a detached Document with no defaultView', () => {
+    const detachedDocument = document.implementation.createHTMLDocument('detached');
+    expect(detachedDocument.defaultView).toBe(null);
+    expect(getOwnerDocument(detachedDocument)).toBe(detachedDocument);
+    expect(getOwnerWindow(detachedDocument)).toBe(window);
   });
 });

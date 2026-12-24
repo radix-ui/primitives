@@ -7,7 +7,7 @@ import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useDirection } from '@radix-ui/react-direction';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getOwnerDocument, getOwnerWindow } from '@radix-ui/utils/dom';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { clamp } from '@radix-ui/utils/math';
 import { warning } from '@radix-ui/utils/warning';
@@ -638,7 +638,7 @@ const ScrollAreaScrollbarX = /* @__PURE__ */ React.forwardRef<
   const composeRefs = useComposedRefs(forwardedRef, ref, context.onScrollbarXChange);
 
   React.useEffect(() => {
-    if (ref.current) setComputedStyle(getComputedStyle(ref.current));
+    if (ref.current) setComputedStyle(getOwnerWindow(ref.current).getComputedStyle(ref.current));
   }, [ref]);
 
   return (
@@ -694,7 +694,7 @@ const ScrollAreaScrollbarY = /* @__PURE__ */ React.forwardRef<
   const composeRefs = useComposedRefs(forwardedRef, ref, context.onScrollbarYChange);
 
   React.useEffect(() => {
-    if (ref.current) setComputedStyle(getComputedStyle(ref.current));
+    if (ref.current) setComputedStyle(getOwnerWindow(ref.current).getComputedStyle(ref.current));
   }, [ref]);
 
   return (
@@ -812,13 +812,14 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
    * mode for document wheel event to allow it to be prevented
    */
   React.useEffect(() => {
+    const ownerDocument = getOwnerDocument(scrollbar);
     const handleWheel = (event: WheelEvent) => {
       const element = event.target as HTMLElement;
       const isScrollbarWheel = scrollbar?.contains(element);
       if (isScrollbarWheel) handleWheelScroll(event, maxScrollPos);
     };
-    document.addEventListener('wheel', handleWheel, { passive: false });
-    return () => document.removeEventListener('wheel', handleWheel, { passive: false } as any);
+    ownerDocument.addEventListener('wheel', handleWheel, { passive: false });
+    return () => ownerDocument.removeEventListener('wheel', handleWheel, { passive: false } as any);
   }, [viewport, scrollbar, maxScrollPos, handleWheelScroll]);
 
   /**
@@ -851,8 +852,9 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
             rectRef.current = scrollbar!.getBoundingClientRect();
             // pointer capture doesn't prevent text selection in Safari
             // so we remove text selection manually when scrolling
-            prevWebkitUserSelectRef.current = document.body.style.webkitUserSelect;
-            document.body.style.webkitUserSelect = 'none';
+            const ownerDocument = getOwnerDocument(element);
+            prevWebkitUserSelectRef.current = ownerDocument.body.style.webkitUserSelect;
+            ownerDocument.body.style.webkitUserSelect = 'none';
             if (context.viewport) context.viewport.style.scrollBehavior = 'auto';
             handleDragScroll(event);
           }
@@ -863,7 +865,7 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
           if (element.hasPointerCapture(event.pointerId)) {
             element.releasePointerCapture(event.pointerId);
           }
-          document.body.style.webkitUserSelect = prevWebkitUserSelectRef.current;
+          getOwnerDocument(element).body.style.webkitUserSelect = prevWebkitUserSelectRef.current;
           if (context.viewport) context.viewport.style.scrollBehavior = '';
           rectRef.current = null;
         })}

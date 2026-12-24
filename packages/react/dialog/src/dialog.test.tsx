@@ -1635,6 +1635,37 @@ describe('Dialog.Close', () => {
   });
 });
 
+describe('given a Dialog rendered in another window', () => {
+  afterEach(cleanupModal);
+
+  it('inserts focus guards into the iframe document instead of the main document', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+
+    try {
+      const { unmount } = render(
+        <Dialog.Root defaultOpen>
+          <Dialog.Portal container={iframeDocument.body}>
+            <Dialog.Content>
+              <Dialog.Title>Title</Dialog.Title>
+              <button type="button">Action</button>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>,
+      );
+
+      expect(iframeDocument.querySelectorAll('[data-radix-focus-guard]')).toHaveLength(2);
+      expect(document.querySelectorAll('[data-radix-focus-guard]')).toHaveLength(0);
+
+      unmount();
+      expect(iframeDocument.querySelectorAll('[data-radix-focus-guard]')).toHaveLength(0);
+    } finally {
+      iframe.remove();
+    }
+  });
+});
+
 function cleanupModal() {
   cleanup();
   // Modal dialogs set this on the `body` and only restore it on close.

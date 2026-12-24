@@ -5,6 +5,7 @@ import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { arrayRemove } from '@radix-ui/utils/array';
 import {
   getNextTabbableCandidates,
+  getOwnerDocument,
   getRootActiveElement,
   getTabbableCandidates,
   getTabbableEdges,
@@ -293,7 +294,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
         // the parent auto-focused, which may have moved it into them
         const focusedElementBeforeMount = parentMount
           ? parentMount.focusedElementBeforeMount
-          : (getRootActiveElement(container ?? document) as HTMLElement | null);
+          : (getRootActiveElement(container ?? getOwnerDocument(container)) as HTMLElement | null);
         if (container) {
           unmount = mountFocusScope(container, focusedElementBeforeMount, Boolean(parentMount));
         }
@@ -614,7 +615,7 @@ function getRootNode(node: Node): Document | ShadowRoot {
   if (rootNode.nodeType === rootNode.DOCUMENT_FRAGMENT_NODE && 'host' in rootNode) {
     return rootNode as ShadowRoot;
   }
-  return node.ownerDocument ?? document;
+  return getOwnerDocument(node);
 }
 
 function isSelectableInput(element: HTMLElement): element is HTMLInputElement {

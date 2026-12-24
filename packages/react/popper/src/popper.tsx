@@ -17,6 +17,7 @@ import { Primitive } from '@radix-ui/react-primitive';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import { useSize } from '@radix-ui/react-use-size';
+import { getOwnerWindow } from '@radix-ui/utils/dom';
 
 import type { Placement, Middleware } from '@floating-ui/react-dom';
 import type { Scope } from '@radix-ui/react-context';
@@ -350,7 +351,7 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
 
     const [contentZIndex, setContentZIndex] = React.useState<string>();
     useLayoutEffect(() => {
-      if (content) setContentZIndex(window.getComputedStyle(content).zIndex);
+      if (content) setContentZIndex(getOwnerWindow(content).getComputedStyle(content).zIndex);
     }, [content]);
 
     return (

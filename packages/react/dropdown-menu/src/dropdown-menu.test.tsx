@@ -1528,6 +1528,50 @@ describe('reopening while content is still mounted', () => {
   });
 });
 
+describe('given a DropdownMenu rendered in another window', () => {
+  afterEach(cleanupModal);
+
+  it('focuses the first item on initial keyboard open and clears keyboard mode on mouse reopen', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+
+    try {
+      const { unmount } = render(
+        ReactDOM.createPortal(
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
+            <DropdownMenu.Portal container={iframeDocument.body}>
+              <DropdownMenu.Content>
+                <DropdownMenu.Item>{ITEM_TEXT}</DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>,
+          iframeDocument.body,
+        ),
+      );
+
+      const trigger = iframeDocument.querySelector('button')!;
+      act(() => trigger.focus());
+
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+      const item = await waitFor(() => iframeDocument.querySelector('[role="menuitem"]')!);
+      await waitFor(() => expect(iframeDocument.activeElement).toBe(item));
+
+      fireEvent.keyDown(item, { key: 'Escape' });
+      await waitFor(() => expect(iframeDocument.querySelector('[role="menu"]')).toBeNull());
+
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+      const menu = await waitFor(() => iframeDocument.querySelector('[role="menu"]')!);
+      await waitFor(() => expect(iframeDocument.activeElement).toBe(menu));
+
+      unmount();
+    } finally {
+      iframe.remove();
+    }
+  });
+});
+
 function cleanupModal() {
   cleanup();
   // Modal menus set this on the `body` and only restore it on close.

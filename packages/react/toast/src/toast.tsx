@@ -3,6 +3,8 @@ import * as ReactDOM from 'react-dom';
 import {
   composeEventHandlers,
   getNextTabbableCandidates,
+  getOwnerDocument,
+  getOwnerWindow,
   getTabbableCandidates,
   isHTMLOrSVGElement,
 } from '@radix-ui/utils/dom';
@@ -233,8 +235,9 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
           hotkey.length !== 0 && hotkey.every((key) => (event as any)[key] || event.code === key);
         if (isHotkeyPressed) ref.current?.focus();
       };
-      document.addEventListener('keydown', handleKeyDown);
-      return () => document.removeEventListener('keydown', handleKeyDown);
+      const ownerDocument = getOwnerDocument(ref.current);
+      ownerDocument.addEventListener('keydown', handleKeyDown);
+      return () => ownerDocument.removeEventListener('keydown', handleKeyDown);
     }, [hotkey]);
 
     React.useEffect(() => {
@@ -271,8 +274,10 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
           if (isFocusMovingOutside) handleResume();
         };
 
+        const ownerDocument = getOwnerDocument(wrapper);
+        const ownerWindow = getOwnerWindow(wrapper);
         const handlePointerLeaveResume = () => {
-          const isFocusInside = wrapper.contains(document.activeElement);
+          const isFocusInside = wrapper.contains(ownerDocument.activeElement);
           if (!isFocusInside) handleResume();
         };
 
@@ -281,15 +286,15 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
         wrapper.addEventListener('focusout', handleFocusOutResume);
         wrapper.addEventListener('pointermove', handlePause);
         wrapper.addEventListener('pointerleave', handlePointerLeaveResume);
-        window.addEventListener('blur', handlePause);
-        window.addEventListener('focus', handleResume);
+        ownerWindow.addEventListener('blur', handlePause);
+        ownerWindow.addEventListener('focus', handleResume);
         return () => {
           wrapper.removeEventListener('focusin', handlePause);
           wrapper.removeEventListener('focusout', handleFocusOutResume);
           wrapper.removeEventListener('pointermove', handlePause);
           wrapper.removeEventListener('pointerleave', handlePointerLeaveResume);
-          window.removeEventListener('blur', handlePause);
-          window.removeEventListener('focus', handleResume);
+          ownerWindow.removeEventListener('blur', handlePause);
+          ownerWindow.removeEventListener('focus', handleResume);
         };
       }
     }, [hasToasts, context.isClosePausedRef]);
@@ -305,7 +310,7 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
           const isTabKey = event.key === 'Tab' && !isMetaKey;
 
           if (isTabKey) {
-            const focusedElement = document.activeElement;
+            const focusedElement = getOwnerDocument(viewport).activeElement;
             const isTabbingBackwards = event.shiftKey;
             const targetIsViewport = event.target === viewport;
 
@@ -559,7 +564,7 @@ const ToastImpl = /* @__PURE__ */ React.forwardRef<ToastImplElement, ToastImplPr
     const handleClose = useCallbackRef(() => {
       // focus viewport if focus is within toast to read the remaining toast
       // count to SR users and ensure focus isn't lost
-      const isFocusInToast = node?.contains(document.activeElement);
+      const isFocusInToast = node ? node.contains(getOwnerDocument(node).activeElement) : false;
       if (isFocusInToast) context.viewport?.focus();
       onClose();
     });
@@ -990,12 +995,13 @@ function useNextFrame(callback = () => {}) {
 }
 
 function focusFirst(candidates: HTMLElement[]) {
-  const previouslyFocusedElement = document.activeElement;
+  const ownerDocument = getOwnerDocument(candidates[0]);
+  const previouslyFocusedElement = ownerDocument.activeElement;
   return candidates.some((candidate) => {
     // if focus is already where we want to go, we don't want to keep going through the candidates
     if (candidate === previouslyFocusedElement) return true;
     candidate.focus();
-    return document.activeElement !== previouslyFocusedElement;
+    return ownerDocument.activeElement !== previouslyFocusedElement;
   });
 }
 

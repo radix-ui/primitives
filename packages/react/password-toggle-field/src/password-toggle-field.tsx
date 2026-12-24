@@ -2,7 +2,7 @@ import * as React from 'react';
 import { flushSync } from 'react-dom';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { warning } from '@radix-ui/utils/warning';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getOwnerWindow } from '@radix-ui/utils/dom';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { Primitive, type PrimitivePropsWithRef } from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -322,7 +322,7 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
 
     React.useEffect(() => {
       let cleanup = () => {};
-      const ownerWindow = elementRef.current?.ownerDocument?.defaultView || window;
+      const ownerWindow = getOwnerWindow(elementRef.current);
       const reset = () => (focusState.current.clickTriggered = false);
       const handlePointerUp = () => (cleanup = requestIdleCallback(ownerWindow, reset));
       ownerWindow.addEventListener('pointerup', handlePointerUp);
