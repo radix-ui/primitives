@@ -36,6 +36,120 @@ describe('given an Avatar with fallback and no image', () => {
   });
 });
 
+describe('given an Avatar with lazy auto-sized sources', () => {
+  afterEach(cleanup);
+
+  const renderAvatar = (srcSet: string, onLoad = vi.fn()) => {
+    const ref = React.createRef<HTMLImageElement>();
+    const onLoadingStatusChange = vi.fn();
+    const rendered = render(
+      <Avatar.Root>
+        <Avatar.Fallback>{FALLBACK_TEXT}</Avatar.Fallback>
+        <Avatar.Image
+          ref={ref}
+          alt={IMAGE_ALT_TEXT}
+          loading="lazy"
+          sizes="auto, 100vw"
+          srcSet={srcSet}
+          style={{ width: 48 }}
+          onLoad={onLoad}
+          onLoadingStatusChange={onLoadingStatusChange}
+        />
+      </Avatar.Root>,
+    );
+    return { ...rendered, ref, onLoad, onLoadingStatusChange };
+  };
+
+  it('allows the mounted image to select a source while keeping the fallback visible', () => {
+    const { ref, onLoad, onLoadingStatusChange } = renderAvatar(
+      '/small.png 256w, /large.png 1024w',
+    );
+    const img = ref.current;
+    if (!img) throw new Error('Expected a mounted lazy image');
+    expect(img).toBeInTheDocument();
+    expect(img).toHaveStyle({ width: '48px', visibility: 'hidden' });
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByText(FALLBACK_TEXT)).toBeInTheDocument();
+
+    Object.defineProperties(img, { complete: { value: true }, naturalWidth: { value: 256 } });
+    fireEvent.load(img);
+
+    expect(screen.getByRole('img')).toBe(img);
+    expect(img).toHaveStyle({ width: '48px' });
+    expect(img.style.visibility).toBe('');
+    expect(screen.queryByText(FALLBACK_TEXT)).toBeNull();
+    expect(onLoad).toHaveBeenCalledOnce();
+    expect(onLoadingStatusChange).toHaveBeenCalledWith('loaded');
+  });
+
+  it('retains the fallback when the chosen source fails', () => {
+    const { ref, onLoadingStatusChange } = renderAvatar('/broken.png 256w');
+    expect(ref.current).toBeInTheDocument();
+
+    const img = ref.current;
+    if (!img) throw new Error('Expected a mounted lazy image');
+    fireEvent.error(img);
+
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(img).not.toBeInTheDocument();
+    expect(ref.current).toBeNull();
+    expect(screen.getByText(FALLBACK_TEXT)).toBeInTheDocument();
+    expect(onLoadingStatusChange).toHaveBeenCalledWith('error');
+  });
+
+  it('removes a failed slotted image even when its child overrides hiding props', () => {
+    const rendered = render(
+      <Avatar.Root>
+        <Avatar.Fallback>{FALLBACK_TEXT}</Avatar.Fallback>
+        <Avatar.Image asChild loading="lazy" sizes="auto" srcSet="/broken.png 256w">
+          <img alt={IMAGE_ALT_TEXT} style={{ visibility: 'visible' }} aria-hidden={false} />
+        </Avatar.Image>
+      </Avatar.Root>,
+    );
+    const img = rendered.container.querySelector('img');
+    if (!img) throw new Error('Expected mounted image');
+    fireEvent.error(img);
+    expect(img).not.toBeInTheDocument();
+    expect(screen.getByText(FALLBACK_TEXT)).toBeInTheDocument();
+  });
+
+  it('tries a new source after failure, including returning to a previous source', () => {
+    const ref = React.createRef<HTMLImageElement>();
+    const ui = (srcSet: string) => (
+      <Avatar.Root>
+        <Avatar.Fallback>{FALLBACK_TEXT}</Avatar.Fallback>
+        <Avatar.Image ref={ref} alt={IMAGE_ALT_TEXT} loading="lazy" sizes="auto" srcSet={srcSet} />
+      </Avatar.Root>
+    );
+    const rendered = render(ui('/broken.png 256w'));
+    const failed = ref.current;
+    if (!failed) throw new Error('Expected mounted image');
+    fireEvent.error(failed);
+    expect(ref.current).toBeNull();
+
+    rendered.rerender(ui('/good.png 256w'));
+    let image = ref.current;
+    if (!image) throw new Error('Expected new image');
+    fireEvent.load(image);
+    expect(screen.getByRole('img')).toBe(image);
+    expect(screen.queryByText(FALLBACK_TEXT)).toBeNull();
+
+    rendered.rerender(ui('/broken.png 256w'));
+    image = ref.current;
+    if (!image) throw new Error('Expected retried image');
+    fireEvent.error(image);
+    expect(image).not.toBeInTheDocument();
+    expect(screen.getByText(FALLBACK_TEXT)).toBeInTheDocument();
+  });
+
+  it('reports an empty lazy srcSet as an error rather than remaining in loading', () => {
+    const { ref, onLoadingStatusChange } = renderAvatar(' , , ');
+    expect(ref.current).toBeNull();
+    expect(screen.getByText(FALLBACK_TEXT)).toBeInTheDocument();
+    expect(onLoadingStatusChange).toHaveBeenCalledWith('error');
+  });
+});
+
 describe('given an Avatar with fallback and an image', () => {
   let rendered: RenderResult;
   let image: HTMLElement | null = null;
@@ -110,6 +224,22 @@ describe('given an Avatar with fallback and an image', () => {
     rendered = render(ui('/test.png'));
     image = rendered.queryByRole('img');
     expect(image).toBeInTheDocument();
+  });
+
+  it('should render an image whose source is provided only by srcSet', async () => {
+    rendered.rerender(
+      <Avatar.Root>
+        <Avatar.Fallback>{FALLBACK_TEXT}</Avatar.Fallback>
+        <Avatar.Image srcSet="/responsive.png 128w" sizes="32px" alt={IMAGE_ALT_TEXT} />
+      </Avatar.Root>,
+    );
+    expect(rendered.queryByText(FALLBACK_TEXT)).toBeInTheDocument();
+
+    const responsiveImage = await rendered.findByRole('img');
+    expect(responsiveImage).not.toHaveAttribute('src');
+    expect(responsiveImage).toHaveAttribute('srcset', '/responsive.png 128w');
+    expect(responsiveImage).toHaveAttribute('sizes', '32px');
+    expect(rendered.queryByText(FALLBACK_TEXT)).not.toBeInTheDocument();
   });
 
   it('should not render image with no src', async () => {
@@ -293,7 +423,7 @@ describe('given an Avatar with an image that only works when referrerPolicy=no-r
         setTimeout(() => {
           if (this.referrerPolicy === 'no-referrer') {
             // Mirror real browsers: mark the image complete before `load` fires.
-            cache.add(this.src);
+            cache.add(this.source);
             this.dispatchEvent(new Event('load'));
           } else {
             this.dispatchEvent(new Event('error'));
@@ -404,6 +534,22 @@ describe('given an Avatar with multiple images (development)', () => {
 
 class MockImage extends EventTarget {
   _src: string = '';
+  _srcset: string = '';
+
+  get srcset() {
+    return this._srcset;
+  }
+
+  set srcset(srcset: string) {
+    this._srcset = srcset;
+    if (srcset) {
+      this.onSrcChange();
+    }
+  }
+
+  get source() {
+    return this.srcset || this.src;
+  }
 
   constructor() {
     super();
@@ -423,7 +569,7 @@ class MockImage extends EventTarget {
   }
 
   get complete() {
-    return !this.src || cache.has(this.src);
+    return !this.source || cache.has(this.source);
   }
 
   get naturalWidth() {
@@ -434,7 +580,7 @@ class MockImage extends EventTarget {
     setTimeout(() => {
       // Mirror real browsers: the image is `complete` (and `naturalWidth` is
       // populated) before the `load` event fires.
-      cache.add(this.src);
+      cache.add(this.source);
       this.dispatchEvent(new Event('load'));
     }, DELAY);
   }
