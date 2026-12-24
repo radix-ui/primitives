@@ -266,7 +266,7 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
       altBoundary: hasExplicitBoundaries,
     };
 
-    const { refs, floatingStyles, placement, isPositioned, middlewareData } = useFloating({
+    const { refs, floatingStyles, placement, isPositioned, middlewareData, update } = useFloating({
       // default to `fixed` strategy so users don't have to pick and we also avoid focus scroll issues
       strategy: 'fixed',
       placement: desiredPlacement,
@@ -335,6 +335,14 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
         setPlacementState(undefined);
       };
     }, [placement, setPlacementState]);
+
+    const prevDirRef = React.useRef(props.dir);
+    useLayoutEffect(() => {
+      if (prevDirRef.current !== props.dir) {
+        prevDirRef.current = props.dir;
+        update();
+      }
+    }, [props.dir, update]);
 
     const [placedSide, placedAlign] = getSideAndAlignFromPlacement(placement);
 

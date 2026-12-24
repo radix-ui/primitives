@@ -195,6 +195,42 @@ test.describe('Popper', () => {
       await expect(content).toHaveAttribute('data-align', 'end');
       await expect(content).toHaveCSS('transform-origin', '0px 0px');
     });
+
+    test('updates placement and origin when only dir changes on a mounted popper', async ({
+      page,
+    }) => {
+      await visitPopperStory(page, 'transform-origin');
+      await page.getByRole('combobox', { name: 'Side', exact: true }).selectOption('bottom');
+      await page.getByTestId('anchor').evaluate((element) => {
+        element.style.left = '500px';
+        element.style.top = '300px';
+      });
+
+      const content = page.getByTestId('content');
+      await expect(content).toHaveAttribute('data-side', 'bottom');
+      await expect(content).toHaveAttribute('data-align', 'start');
+      await expect(content).toHaveCSS('transform-origin', '0px 0px');
+
+      await page.getByRole('combobox', { name: 'Direction', exact: true }).selectOption('rtl');
+      await expect(content).toHaveCSS('transform-origin', '200px 0px');
+      await expect
+        .poll(async () => {
+          const anchor = await page.getByTestId('anchor').boundingBox();
+          const rect = await content.boundingBox();
+          return Math.abs(rect!.x + rect!.width - (anchor!.x + anchor!.width));
+        })
+        .toBeLessThan(1);
+
+      await page.getByRole('combobox', { name: 'Direction', exact: true }).selectOption('ltr');
+      await expect(content).toHaveCSS('transform-origin', '0px 0px');
+      await expect
+        .poll(async () => {
+          const anchor = await page.getByTestId('anchor').boundingBox();
+          const rect = await content.boundingBox();
+          return Math.abs(rect!.x - anchor!.x);
+        })
+        .toBeLessThan(1);
+    });
   });
 
   // Regression test for https://github.com/radix-ui/primitives/pull/3237
