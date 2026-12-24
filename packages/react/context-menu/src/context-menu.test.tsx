@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { axe } from 'vitest-axe';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as ContextMenu from './context-menu';
 import type { MockInstance } from 'vitest';
 import { afterEach, beforeEach, describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
@@ -537,6 +537,142 @@ describe('controlled `open` state', () => {
       await waitFor(() => expect(screen.getByText(ITEM_TEXT)).toBeVisible());
       expect(consoleWarnMock).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('focus moved while animating out', () => {
+  afterEach(cleanupModal);
+
+  // `forceMount` keeps the content mounted after it closes, as an exit animation does. The
+  // content mounts after the focus is set so that it restores focus there.
+  const AnimatingMenu = ({ contentMounted }: { contentMounted: boolean }) => (
+    <>
+      <input data-testid="focused-before-open" />
+      <ContextMenu.Root>
+        <ContextMenu.Trigger>{TRIGGER_TEXT}</ContextMenu.Trigger>
+        {contentMounted ? (
+          <ContextMenu.Portal forceMount>
+            <ContextMenu.Content forceMount>
+              <ContextMenu.Item>{ITEM_TEXT}</ContextMenu.Item>
+            </ContextMenu.Content>
+          </ContextMenu.Portal>
+        ) : null}
+      </ContextMenu.Root>
+      <input data-testid="input" />
+    </>
+  );
+
+  function renderWithFocus() {
+    const { rerender } = render(<AnimatingMenu contentMounted={false} />);
+    const focusedBeforeOpen = screen.getByTestId('focused-before-open');
+    focusedBeforeOpen.focus();
+    rerender(<AnimatingMenu contentMounted />);
+    return { rerender, focusedBeforeOpen };
+  }
+
+  async function openAndClose() {
+    fireEvent.contextMenu(screen.getByText(TRIGGER_TEXT));
+    const item = await waitFor(() => screen.getByText(ITEM_TEXT));
+    item.focus();
+    fireEvent.keyDown(item, { key: 'Escape' });
+    await waitFor(() =>
+      expect(screen.getByText(TRIGGER_TEXT)).toHaveAttribute('data-state', 'closed'),
+    );
+  }
+
+  async function endAnimation(rerender: (ui: React.ReactElement) => void) {
+    rerender(<AnimatingMenu contentMounted={false} />);
+    // `FocusScope` moves focus on unmount in a `setTimeout`.
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+  }
+
+  it('keeps the focus moved outside the modal menu while it animated out', async () => {
+    const { rerender } = renderWithFocus();
+    await openAndClose();
+    const input = screen.getByTestId('input');
+    input.focus();
+
+    await endAnimation(rerender);
+    expect(input).toHaveFocus();
+  });
+
+  it('restores focus when it stayed in the menu while it animated out', async () => {
+    const { rerender, focusedBeforeOpen } = renderWithFocus();
+    await openAndClose();
+
+    await endAnimation(rerender);
+    expect(focusedBeforeOpen).toHaveFocus();
+  });
+
+  it('restores focus when nothing focusable was pressed while the menu animated out', async () => {
+    const { rerender, focusedBeforeOpen } = renderWithFocus();
+    await openAndClose();
+    // `DismissableLayer` registers its `pointerdown` listener in a `setTimeout`.
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+    fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' });
+    // A press on nothing focusable moves focus to the body.
+    screen.getByText(ITEM_TEXT).blur();
+
+    await endAnimation(rerender);
+    expect(focusedBeforeOpen).toHaveFocus();
+  });
+
+  it('restores focus when the menu reopened after focus moved outside while it animated out', async () => {
+    const { rerender, focusedBeforeOpen } = renderWithFocus();
+    await openAndClose();
+    screen.getByTestId('input').focus();
+    await openAndClose();
+
+    await endAnimation(rerender);
+    expect(focusedBeforeOpen).toHaveFocus();
+  });
+});
+
+describe('given a ContextMenu with a sub menu rendered into another document', () => {
+  afterEach(cleanupModal);
+
+  it('restores focus when an item of the sub menu is selected', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+    render(
+      <>
+        <input data-testid="focused-before-open" />
+        <ContextMenu.Root>
+          <ContextMenu.Trigger>{TRIGGER_TEXT}</ContextMenu.Trigger>
+          <ContextMenu.Portal>
+            <ContextMenu.Content>
+              <ContextMenu.Sub open>
+                <ContextMenu.SubTrigger>Sub</ContextMenu.SubTrigger>
+                <ContextMenu.Portal container={iframeBody}>
+                  <ContextMenu.SubContent>
+                    <ContextMenu.Item>Sub Item</ContextMenu.Item>
+                  </ContextMenu.SubContent>
+                </ContextMenu.Portal>
+              </ContextMenu.Sub>
+            </ContextMenu.Content>
+          </ContextMenu.Portal>
+        </ContextMenu.Root>
+      </>,
+    );
+    const focusedBeforeOpen = screen.getByTestId('focused-before-open');
+    focusedBeforeOpen.focus();
+    fireEvent.contextMenu(screen.getByText(TRIGGER_TEXT));
+    const subItem = await waitFor(() => within(iframeBody).getByText('Sub Item'));
+    subItem.focus();
+
+    fireEvent.keyDown(subItem, { key: 'Enter' });
+    // `FocusScope` moves focus on unmount in a `setTimeout`.
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+    expect(focusedBeforeOpen).toHaveFocus();
+
+    iframe.remove();
   });
 });
 

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getActiveElement } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
@@ -200,7 +200,15 @@ const DropdownMenuContent = /* @__PURE__ */ React.forwardRef<
         {...contentProps}
         ref={forwardedRef}
         onCloseAutoFocus={composeEventHandlers(props.onCloseAutoFocus, (event) => {
-          if (!hasInteractedOutsideRef.current) context.triggerRef.current?.focus();
+          // A modal menu stops blocking the page once it closes, so the user may move focus
+          // elsewhere while it animates out. The content has unmounted by now: focus on
+          // anything but a body, also inside a same-origin frame, was moved outside and stays.
+          const activeElement = getActiveElement(event.target as Node | null);
+          const hasFocusMovedOutside =
+            activeElement !== null && activeElement !== activeElement.ownerDocument.body;
+          if (!hasInteractedOutsideRef.current && !hasFocusMovedOutside) {
+            context.triggerRef.current?.focus();
+          }
           hasInteractedOutsideRef.current = false;
           // Always prevent auto focus because we either focus manually or want user agent focus
           event.preventDefault();
