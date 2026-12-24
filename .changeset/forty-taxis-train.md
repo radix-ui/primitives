@@ -1,5 +1,6 @@
 ---
 '@radix-ui/react-one-time-password-field': patch
+'radix-ui': patch
 ---
 
-fix: focus 1st input when autoFocus is true
+Fixed `autoFocus` not moving focus to the first input.
