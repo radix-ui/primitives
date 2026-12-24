@@ -1,7 +1,7 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { wrapArray } from '@radix-ui/utils/array';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, isFormElement, isShadowRoot } from '@radix-ui/utils/dom';
 import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -229,7 +229,7 @@ function SelectProvider(props: ScopedProps<SelectProviderProps>) {
   const initialValueRef = React.useRef(value);
   React.useEffect(() => {
     const associatedForm = form ? trigger?.ownerDocument.getElementById(form) : trigger?.form;
-    if (associatedForm instanceof HTMLFormElement) {
+    if (isFormElement(associatedForm)) {
       const reset = () => setValue(initialValueRef.current);
       associatedForm.addEventListener('reset', reset);
       return () => associatedForm.removeEventListener('reset', reset);
@@ -2090,7 +2090,7 @@ function getCSSZoom(element: HTMLElement): number {
       current = current.parentElement;
     } else {
       const root = current.getRootNode();
-      current = root instanceof ShadowRoot && root.host instanceof HTMLElement ? root.host : null;
+      current = isShadowRoot(root) ? (root.host as HTMLElement) : null;
     }
   }
   return zoom;

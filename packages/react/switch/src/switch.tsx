@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, isFormElement } from '@radix-ui/utils/dom';
 import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -154,7 +154,7 @@ const SwitchTrigger = /* @__PURE__ */ React.forwardRef<HTMLButtonElement, Switch
     const initialCheckedStateRef = React.useRef(checked);
     React.useEffect(() => {
       const associatedForm = form ? control?.ownerDocument.getElementById(form) : control?.form;
-      if (associatedForm instanceof HTMLFormElement) {
+      if (isFormElement(associatedForm)) {
         const reset = () => setChecked(initialCheckedStateRef.current);
         associatedForm.addEventListener('reset', reset);
         return () => associatedForm.removeEventListener('reset', reset);

@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import * as ReactDOM from 'react-dom';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as Tooltip from './tooltip';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, it, expect, vi } from 'vitest';
@@ -437,6 +438,44 @@ describe('Tooltip behavior', () => {
     fireEvent.blur(trigger);
     fireEvent.blur(window);
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('closes when its trigger is scrolled in a document from another window', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+
+    const { unmount } = render(
+      ReactDOM.createPortal(
+        <>
+          <div data-testid="scroll-container">
+            <Tooltip.Provider>
+              <Tooltip.Root delayDuration={0}>
+                <Tooltip.Trigger>Trigger</Tooltip.Trigger>
+                <Tooltip.Content>Content</Tooltip.Content>
+              </Tooltip.Root>
+            </Tooltip.Provider>
+          </div>
+          <div data-testid="other-scroll-container" />
+        </>,
+        iframeBody,
+      ),
+    );
+    const scrollContainer = within(iframeBody).getByTestId('scroll-container');
+    // The iframe has its own globals, like a `window.open` popup
+    expect(scrollContainer).not.toBeInstanceOf(Node);
+
+    act(() => within(iframeBody).getByText('Trigger').focus());
+    expect(await within(iframeBody).findByRole('tooltip')).toHaveTextContent('Content');
+
+    fireEvent.scroll(within(iframeBody).getByTestId('other-scroll-container'));
+    expect(within(iframeBody).getByRole('tooltip')).toHaveTextContent('Content');
+
+    fireEvent.scroll(scrollContainer);
+    expect(within(iframeBody).queryByRole('tooltip')).toBeNull();
+
+    unmount();
+    iframe.remove();
   });
 
   // Regression test for https://github.com/radix-ui/primitives/issues/1944

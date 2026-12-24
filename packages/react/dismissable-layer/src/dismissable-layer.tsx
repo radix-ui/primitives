@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, isNode } from '@radix-ui/utils/dom';
 import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
@@ -747,15 +747,6 @@ function useFocusOutside(
     onFocusCapture: () => (isFocusInsideReactTreeRef.current = true),
     onBlurCapture: () => (isFocusInsideReactTreeRef.current = false),
   };
-}
-
-/**
- * `instanceof Node` only matches nodes created in this window, so it misses
- * targets in another window's document (eg, content portalled into a
- * `window.open` popup or an iframe).
- */
-function isNode(target: EventTarget | null): target is Node {
-  return target !== null && typeof (target as Partial<Node>).nodeType === 'number';
 }
 
 function dispatchUpdate() {

@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { concatAriaDescribedby } from '@radix-ui/utils/aria';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, isHTMLElement } from '@radix-ui/utils/dom';
+import { isPromiseLike } from '@radix-ui/utils/type-checking';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useId } from '@radix-ui/react-id';
@@ -694,10 +695,6 @@ function validityStateToObject(validity: ValidityState) {
   return object as Record<ValidityStateKey, boolean>;
 }
 
-function isHTMLElement(element: any): element is HTMLElement {
-  return element instanceof HTMLElement;
-}
-
 function isFormControl(element: any): element is { validity: ValidityState } {
   return 'validity' in element;
 }
@@ -727,7 +724,7 @@ function isSyncCustomMatcherEntry(entry: CustomMatcherEntry): entry is SyncCusto
 }
 
 function returnsPromise(func: Function, args: Array<unknown>) {
-  return func(...args) instanceof Promise;
+  return isPromiseLike(func(...args));
 }
 
 function hasBuiltInError(validity: ValidityState) {

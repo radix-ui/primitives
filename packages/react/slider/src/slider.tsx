@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, isFormElement } from '@radix-ui/utils/dom';
 import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -216,7 +216,7 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
       const associatedForm = form
         ? control?.ownerDocument.getElementById(form)
         : control?.closest('form');
-      if (associatedForm instanceof HTMLFormElement) {
+      if (isFormElement(associatedForm)) {
         const reset = () => {
           interactionRef.current = null;
           setValues(initialValuesRef.current);

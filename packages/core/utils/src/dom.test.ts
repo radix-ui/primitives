@@ -5,7 +5,10 @@ import {
   getRootActiveElement,
   getTabbableCandidates,
   getTabbableEdges,
+  isFormElement,
   isHidden,
+  isNode,
+  isShadowRoot,
   isTabbableCandidate,
 } from './dom';
 
@@ -284,6 +287,54 @@ describe('getNextTabbableCandidates', () => {
     });
 
     expect(getNextTabbableCandidates(candidates, radio).map((node) => node.id)).toEqual(['b']);
+  });
+});
+
+describe('type checks for nodes in a document from another window', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('checks for nodes', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+
+    expect(iframeDocument.body).not.toBeInstanceOf(Node);
+    expect(isNode(iframeDocument.body)).toBe(true);
+    expect(isNode(iframeDocument)).toBe(true);
+    expect(isNode(document.body)).toBe(true);
+    expect(isNode(iframe.contentWindow)).toBe(false);
+    expect(isNode(window)).toBe(false);
+    expect(isNode(null)).toBe(false);
+  });
+
+  it('checks for shadow roots', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    const shadowRoot = iframeDocument.createElement('div').attachShadow({ mode: 'open' });
+
+    expect(shadowRoot).not.toBeInstanceOf(ShadowRoot);
+    expect(isShadowRoot(shadowRoot)).toBe(true);
+    expect(isShadowRoot(document.createElement('div').attachShadow({ mode: 'open' }))).toBe(true);
+    expect(isShadowRoot(iframeDocument)).toBe(false);
+    expect(isShadowRoot(iframeDocument.createDocumentFragment())).toBe(false);
+    // Links also have a `host` property
+    expect(isShadowRoot(iframeDocument.createElement('a'))).toBe(false);
+  });
+
+  it('checks for form elements', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    const form = iframeDocument.createElement('form');
+
+    expect(form).not.toBeInstanceOf(HTMLFormElement);
+    expect(isFormElement(form)).toBe(true);
+    expect(isFormElement(document.createElement('form'))).toBe(true);
+    expect(isFormElement(iframeDocument.createElement('div'))).toBe(false);
+    expect(isFormElement(null)).toBe(false);
   });
 });
 

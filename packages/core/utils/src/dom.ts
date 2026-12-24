@@ -223,6 +223,14 @@ function getRadioGroup(radio: HTMLInputElement): HTMLInputElement[] {
   );
 }
 
+export function isNode(target: EventTarget | null | undefined): target is Node {
+  return target != null && typeof (target as Partial<Node>).nodeType === 'number';
+}
+
+export function isShadowRoot(node: Node): node is ShadowRoot {
+  return node.nodeType === Node.DOCUMENT_FRAGMENT_NODE && 'host' in node;
+}
+
 export function isDOMElement(node: Node): node is Element {
   return node.nodeType === Node.ELEMENT_NODE;
 }
@@ -235,8 +243,12 @@ export function isSVGElement(element: Element): element is SVGElement {
   return 'ownerSVGElement' in element;
 }
 
-export function isHTMLOrSVGElement(element: Element): element is HTMLElement | SVGElement {
+export function isHTMLOrSVGElement(element: Node): element is HTMLElement | SVGElement {
   return 'offsetParent' in element || 'ownerSVGElement' in element;
+}
+
+export function isFormElement(element: Element | null | undefined): element is HTMLFormElement {
+  return element?.tagName === 'FORM';
 }
 
 export function isInputElement(element: Element): element is HTMLInputElement {

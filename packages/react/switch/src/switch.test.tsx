@@ -1,6 +1,7 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import * as Switch from '.';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 
 const SWITCH_ROLE = 'switch';
@@ -141,6 +142,42 @@ describe('given a Switch with external form association', () => {
       act(() => fireEvent.click(screen.getByRole('button', { name: 'Reset' })));
       expect(switchControl).toHaveAttribute('aria-checked', 'true');
     });
+  });
+});
+
+describe('given a Switch rendered into a document from another window', () => {
+  afterEach(cleanup);
+
+  it('should restore its `defaultChecked` value when the external form is reset', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+
+    const { unmount } = render(
+      ReactDOM.createPortal(
+        <>
+          <form id="switch-reset-form">
+            <button type="reset">Reset</button>
+          </form>
+          <Switch.Root name="notifications" form="switch-reset-form" defaultChecked>
+            <Switch.Thumb />
+          </Switch.Root>
+        </>,
+        iframeBody,
+      ),
+    );
+    // The iframe has its own globals, like a `window.open` popup
+    expect(iframeBody.querySelector('form')).not.toBeInstanceOf(HTMLFormElement);
+
+    const switchControl = within(iframeBody).getByRole(SWITCH_ROLE);
+    act(() => fireEvent.click(switchControl));
+    expect(switchControl).toHaveAttribute('aria-checked', 'false');
+
+    act(() => fireEvent.click(within(iframeBody).getByRole('button', { name: 'Reset' })));
+    expect(switchControl).toHaveAttribute('aria-checked', 'true');
+
+    unmount();
+    iframe.remove();
   });
 });
 

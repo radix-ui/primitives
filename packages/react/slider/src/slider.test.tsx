@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import * as ReactDOM from 'react-dom';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
@@ -2198,6 +2199,48 @@ describe('Slider', () => {
 
       await user.click(screen.getByRole('button', { name: 'Reset' }));
       expect(getThumbValue()).toBe(20);
+    });
+
+    it('should restore its `defaultValue` when rendered into a document from another window', () => {
+      const iframe = document.createElement('iframe');
+      document.body.append(iframe);
+      const iframeBody = iframe.contentDocument!.body;
+
+      const { unmount } = render(
+        ReactDOM.createPortal(
+          <>
+            <form id="slider-reset-form">
+              <button type="reset">Reset</button>
+            </form>
+            <Slider.Root
+              name="volume"
+              form="slider-reset-form"
+              defaultValue={[20]}
+              min={0}
+              max={100}
+            >
+              <Slider.Track>
+                <Slider.Range />
+              </Slider.Track>
+              <Slider.Thumb />
+            </Slider.Root>
+          </>,
+          iframeBody,
+        ),
+      );
+      // The iframe has its own globals, like a `window.open` popup
+      expect(iframeBody.querySelector('form')).not.toBeInstanceOf(HTMLFormElement);
+
+      const thumb = within(iframeBody).getByRole('slider');
+      act(() => thumb.focus());
+      fireEvent.keyDown(thumb, { key: 'ArrowRight' });
+      expect(thumb).toHaveAttribute('aria-valuenow', '21');
+
+      fireEvent.click(within(iframeBody).getByRole('button', { name: 'Reset' }));
+      expect(thumb).toHaveAttribute('aria-valuenow', '20');
+
+      unmount();
+      iframe.remove();
     });
 
     it('should not move focus to the thumb when reset from an external form', async () => {
