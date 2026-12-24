@@ -86,6 +86,29 @@ test.describe('RemoveScroll', () => {
     });
   });
 
+  test.describe('shadow DOM', () => {
+    test('scrolls content inside a shadow root but not the container around it', async ({
+      page,
+    }) => {
+      await visitStoryById(page, 'lock--scroll-in-shadow-dom');
+      const inner = page.getByTestId('inner');
+      const outer = page.getByTestId('outer');
+      // `inner` is taller than `outer`, so hovering scrolls `outer` to bring it into view.
+      await inner.hover();
+      const outerScrollTop = await outer.evaluate((el) => el.scrollTop);
+
+      await page.mouse.wheel(0, 5000);
+      await expect
+        .poll(() => inner.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+        .toBeLessThan(1);
+
+      // `inner` is at its end, so without the lock this would chain to `outer`.
+      await page.mouse.wheel(0, 500);
+      await page.waitForTimeout(250);
+      expect(await outer.evaluate((el) => el.scrollTop)).toBe(outerScrollTop);
+    });
+  });
+
   test.describe('touch', () => {
     test('touch-swipe over the locked region scrolls the inner region only', async ({ page }) => {
       await visitStoryById(page, 'lock--scroll-isolation');

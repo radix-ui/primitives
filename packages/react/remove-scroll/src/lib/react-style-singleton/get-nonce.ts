@@ -1,4 +1,4 @@
-// Fork of https://github.com/theKashey/react-style-singleton
+// Fork of https://github.com/theKashey/get-nonce
 // MIT License, Copyright (c) Anton Korzunov
 let currentNonce: string | undefined;
 

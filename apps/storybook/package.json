@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@radix-ui/colors": "^3.0.0",
+    "@radix-ui/react-remove-scroll": "workspace:*",
     "@repo/test-data": "workspace:*",
     "form-serialize": "^0.7.2",
     "radix-ui": "workspace:*",

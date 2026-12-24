@@ -142,6 +142,9 @@ importers:
       '@radix-ui/colors':
         specifier: ^3.0.0
         version: 3.0.0
+      '@radix-ui/react-remove-scroll':
+        specifier: workspace:*
+        version: link:../../packages/react/remove-scroll
       '@repo/test-data':
         specifier: workspace:*
         version: link:../../internal/test-data
@@ -1933,9 +1936,6 @@ importers:
       '@radix-ui/react-radio-group':
         specifier: workspace:*
         version: link:../radio-group
-      '@radix-ui/react-remove-scroll':
-        specifier: workspace:*
-        version: link:../remove-scroll
       '@radix-ui/react-roving-focus':
         specifier: workspace:*
         version: link:../roving-focus
