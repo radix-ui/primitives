@@ -793,10 +793,10 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
 
     // prevent selecting items on `pointerup` in some cases after opening from `pointerdown`
     // and close on `pointerup` outside.
-    const { onOpenChange, triggerPointerDownPosRef } = context;
+    const { onOpenChange, trigger, triggerPointerDownPosRef } = context;
     React.useEffect(() => {
       if (content) {
-        const ownerDocument = getOwnerDocument(content);
+        const ownerDocuments = new Set([getOwnerDocument(content), getOwnerDocument(trigger)]);
         let pointerMoveDelta = { x: 0, y: 0 };
 
         const handlePointerMove = (event: PointerEvent) => {
@@ -818,24 +818,31 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
               onOpenChange(false);
             }
           }
-          ownerDocument.removeEventListener('pointermove', handlePointerMove);
+          for (const ownerDocument of ownerDocuments) {
+            ownerDocument.removeEventListener('pointermove', handlePointerMove);
+            ownerDocument.removeEventListener('pointerup', handlePointerUp, { capture: true });
+          }
           triggerPointerDownPosRef.current = null;
         };
 
         if (triggerPointerDownPosRef.current !== null) {
-          ownerDocument.addEventListener('pointermove', handlePointerMove);
-          ownerDocument.addEventListener('pointerup', handlePointerUp, {
-            capture: true,
-            once: true,
-          });
+          for (const ownerDocument of ownerDocuments) {
+            ownerDocument.addEventListener('pointermove', handlePointerMove);
+            ownerDocument.addEventListener('pointerup', handlePointerUp, {
+              capture: true,
+              once: true,
+            });
+          }
         }
 
         return () => {
-          ownerDocument.removeEventListener('pointermove', handlePointerMove);
-          ownerDocument.removeEventListener('pointerup', handlePointerUp, { capture: true });
+          for (const ownerDocument of ownerDocuments) {
+            ownerDocument.removeEventListener('pointermove', handlePointerMove);
+            ownerDocument.removeEventListener('pointerup', handlePointerUp, { capture: true });
+          }
         };
       }
-    }, [content, onOpenChange, triggerPointerDownPosRef]);
+    }, [content, trigger, onOpenChange, triggerPointerDownPosRef]);
 
     React.useEffect(() => {
       const ownerWindow = getOwnerWindow(content);
