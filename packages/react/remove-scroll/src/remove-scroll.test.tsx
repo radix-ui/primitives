@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { render, cleanup } from '@testing-library/react';
+import { setNonce } from 'get-nonce';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { RemoveScroll } from './remove-scroll';
 
@@ -176,6 +177,20 @@ describe('RemoveScroll', () => {
   describe('nonce prop (deferred: nonce becomes a prop, get-nonce/setNonce removed)', () => {
     it.todo('applies the nonce prop to the injected <style> tag(s)');
     it.todo('does not set a nonce attribute when the prop is omitted');
+  });
+
+  describe('global nonce', () => {
+    afterEach(() => setNonce(''));
+
+    it('applies the nonce set through `get-nonce` to the injected <style> tag', async () => {
+      setNonce('test-nonce');
+      render(<RemoveScroll>content</RemoveScroll>);
+      await tick();
+      const lockStyle = Array.from(document.querySelectorAll('style')).find((style) =>
+        style.textContent?.includes(REMOVED_BAR_VAR),
+      );
+      expect(lockStyle?.getAttribute('nonce')).toBe('test-nonce');
+    });
   });
 
   describe('scroll bar removal — gap compensation', () => {

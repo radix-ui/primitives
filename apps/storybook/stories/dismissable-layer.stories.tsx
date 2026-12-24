@@ -6,8 +6,8 @@ import {
   FocusGuards,
   FocusScope as FocusScopePrimitive,
   Popper,
+  RemoveScroll,
 } from 'radix-ui/internal';
-import { RemoveScroll } from 'react-remove-scroll';
 
 const DismissableLayer = DismissableLayerPrimitive.Root;
 const FocusScope = FocusScopePrimitive.Root;
@@ -506,7 +506,7 @@ function DummyDialog({ children, openLabel = 'Open', closeLabel = 'Close' }: Dum
             />
           </Portal.Root>
           <Portal.Root asChild>
-            <RemoveScroll as={Slot.Root}>
+            <RemoveScroll.Root as={Slot.Root}>
               <DismissableLayer
                 asChild
                 disableOutsidePointerEvents
@@ -539,7 +539,7 @@ function DummyDialog({ children, openLabel = 'Open', closeLabel = 'Close' }: Dum
                   <input type="text" defaultValue="hello world" />
                 </FocusScope>
               </DismissableLayer>
-            </RemoveScroll>
+            </RemoveScroll.Root>
           </Portal.Root>
         </FocusGuards.Root>
       ) : null}
@@ -574,7 +574,7 @@ function DummyPopover({
   const [skipUnmountAutoFocus, setSkipUnmountAutoFocus] = React.useState(false);
   const [open, setOpen] = React.useState(false);
   const openButtonRef = React.useRef(null);
-  const ScrollContainer = preventScroll ? RemoveScroll : React.Fragment;
+  const ScrollContainer = preventScroll ? RemoveScroll.Root : React.Fragment;
   const scrollLockWrapperProps = preventScroll ? { as: Slot.Root } : undefined;
 
   return (

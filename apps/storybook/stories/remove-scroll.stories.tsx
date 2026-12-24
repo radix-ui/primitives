@@ -1,6 +1,6 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
-import * as RemoveScroll from '@radix-ui/react-remove-scroll';
+import { RemoveScroll } from 'radix-ui/internal';
 import styles from './remove-scroll.stories.module.css';
 import cx from 'clsx';
 

@@ -27,7 +27,7 @@ import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 import { useFocusGuards } from '@radix-ui/react-focus-guards';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { RemoveScroll } from 'react-remove-scroll';
+import { RemoveScroll } from '@radix-ui/react-remove-scroll';
 import { hideOthers } from '@radix-ui/utils/aria-hidden';
 import { warning } from '@radix-ui/utils/warning';
 import { createSlot } from '@radix-ui/react-slot';
