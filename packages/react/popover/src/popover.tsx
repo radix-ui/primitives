@@ -8,6 +8,7 @@ import {
   getNextTabbableCandidates,
   getRootActiveElement,
   isFrame,
+  isNode,
   isRadioInputElement,
   isTabbableCandidate,
   isVisible,
@@ -923,15 +924,6 @@ const PopoverArrow = /* @__PURE__ */ React.forwardRef<PopoverArrowElement, Popov
 
 function getState(open: boolean) {
   return open ? 'open' : 'closed';
-}
-
-function isNode(value: EventTarget | null): value is Node {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'nodeType' in value &&
-    typeof value.nodeType === 'number'
-  );
 }
 
 /**

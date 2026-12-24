@@ -1,7 +1,7 @@
 import * as Primitive from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, isFormElement } from '@radix-ui/utils/dom';
 import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { unstable_createCollection as createCollection } from '@radix-ui/react-collection';
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
@@ -941,10 +941,6 @@ export type {
 };
 
 /* -----------------------------------------------------------------------------------------------*/
-
-function isFormElement(element: Element | null | undefined): element is HTMLFormElement {
-  return element?.tagName === 'FORM';
-}
 
 function removeWhitespace(value: string) {
   return value.replace(/\s/g, '');

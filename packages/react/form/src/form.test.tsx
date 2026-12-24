@@ -1,6 +1,7 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import { axe } from 'vitest-axe';
-import { cleanup, render, fireEvent, screen, act } from '@testing-library/react';
+import { cleanup, render, fireEvent, screen, act, within } from '@testing-library/react';
 import * as Form from '.';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 
@@ -239,6 +240,71 @@ describe('Form', () => {
         ),
       ).toThrow(/`FormValidityState` must be used within `FormField` or specify the `name` prop/);
     });
+  });
+});
+
+describe('given a Form used across windows', () => {
+  afterEach(cleanup);
+
+  it('should focus the first invalid control in a document from another window', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+
+    const { unmount } = render(
+      ReactDOM.createPortal(
+        <Form.Root>
+          <Form.Field name="email">
+            <Form.Control required />
+          </Form.Field>
+        </Form.Root>,
+        iframeDocument.body,
+      ),
+    );
+    const control = within(iframeDocument.body).getByRole('textbox');
+    // The iframe has its own globals, like a `window.open` popup
+    expect(control).not.toBeInstanceOf(HTMLElement);
+
+    await act(async () => {
+      fireEvent.invalid(control);
+    });
+    expect(iframeDocument.activeElement).toBe(control);
+
+    unmount();
+    iframe.remove();
+  });
+
+  it('should wait for a custom matcher that returns a promise from another window', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeWindow = iframe.contentWindow as Window & typeof globalThis;
+    expect(iframeWindow.Promise.resolve()).not.toBeInstanceOf(Promise);
+
+    render(
+      <Form.Root>
+        <Form.Field name="word">
+          <Form.Control />
+          <Form.Message match={(value) => iframeWindow.Promise.resolve(value === 'taken')}>
+            Choose another word
+          </Form.Message>
+        </Form.Field>
+      </Form.Root>,
+    );
+    const control = screen.getByRole('textbox');
+
+    await act(async () => {
+      fireEvent.input(control, { target: { value: 'free' } });
+      fireEvent.change(control);
+    });
+    expect(screen.queryByText('Choose another word')).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.input(control, { target: { value: 'taken' } });
+      fireEvent.change(control);
+    });
+    expect(await screen.findByText('Choose another word')).toBeInTheDocument();
+
+    iframe.remove();
   });
 });
 

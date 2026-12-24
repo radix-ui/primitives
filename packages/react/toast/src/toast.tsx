@@ -4,6 +4,7 @@ import {
   composeEventHandlers,
   getNextTabbableCandidates,
   getTabbableCandidates,
+  isHTMLOrSVGElement,
 } from '@radix-ui/utils/dom';
 import {
   notifyExcludedElementMounted,
@@ -911,14 +912,15 @@ const ToastAnnounceExclude = /* @__PURE__ */ React.forwardRef<
   );
 });
 
-function getAnnounceTextContent(container: HTMLElement) {
+function getAnnounceTextContent(container: HTMLElement | SVGElement) {
   const textContent: string[] = [];
   const childNodes = Array.from(container.childNodes);
 
   childNodes.forEach((node) => {
     if (node.nodeType === node.TEXT_NODE && node.textContent) textContent.push(node.textContent);
-    if (isHTMLElement(node)) {
-      const isHidden = node.ariaHidden || node.hidden || node.style.display === 'none';
+    if (isHTMLOrSVGElement(node)) {
+      const isHidden =
+        node.ariaHidden || (node as HTMLElement).hidden || node.style.display === 'none';
       const isExcluded = node.dataset.radixToastAnnounceExclude === '';
 
       if (!isHidden) {
@@ -985,10 +987,6 @@ function useNextFrame(callback = () => {}) {
       window.cancelAnimationFrame(raf2);
     };
   }, [fn]);
-}
-
-function isHTMLElement(node: any): node is HTMLElement {
-  return node.nodeType === node.ELEMENT_NODE;
 }
 
 function focusFirst(candidates: HTMLElement[]) {

@@ -1,7 +1,8 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import { axe } from 'vitest-axe';
 import type { RenderResult } from '@testing-library/react';
-import { cleanup, render, fireEvent, screen, act } from '@testing-library/react';
+import { cleanup, render, fireEvent, screen, act, within } from '@testing-library/react';
 import * as RadioGroup from './radio-group';
 import { afterEach, describe, it, beforeEach, vi, expect } from 'vitest';
 
@@ -1217,6 +1218,39 @@ describe('RadioGroup', () => {
         act(() => fireEvent.click(screen.getByRole('button', { name: 'Reset' })));
         expect(radios[0]).toHaveAttribute('aria-checked', 'true');
         expect(radios[1]).toHaveAttribute('aria-checked', 'false');
+      });
+    });
+
+    describe('rendered into a document from another window', () => {
+      it('should restore its `defaultValue` selection when the external form is reset', () => {
+        const iframe = document.createElement('iframe');
+        document.body.append(iframe);
+        const iframeBody = iframe.contentDocument!.body;
+
+        const { unmount } = render(
+          ReactDOM.createPortal(
+            <>
+              <form id="radio-group-reset-form">
+                <button type="reset">Reset</button>
+              </form>
+              <ClassicRadioGroup name="pet" form="radio-group-reset-form" defaultValue="1" />
+            </>,
+            iframeBody,
+          ),
+        );
+        // The iframe has its own globals, like a `window.open` popup
+        expect(iframeBody.querySelector('form')).not.toBeInstanceOf(HTMLFormElement);
+
+        const radios = within(iframeBody).getAllByRole(RADIO_ROLE);
+        act(() => fireEvent.click(radios[2]!));
+        expect(radios[2]).toHaveAttribute('aria-checked', 'true');
+
+        act(() => fireEvent.click(within(iframeBody).getByRole('button', { name: 'Reset' })));
+        expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+        expect(radios[2]).toHaveAttribute('aria-checked', 'false');
+
+        unmount();
+        iframe.remove();
       });
     });
   });

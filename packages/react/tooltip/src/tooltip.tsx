@@ -14,7 +14,12 @@ import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import * as VisuallyHiddenPrimitive from '@radix-ui/react-visually-hidden';
 import { concatAriaDescribedby } from '@radix-ui/utils/aria';
-import { composeEventHandlers, getRootActiveElement } from '@radix-ui/utils/dom';
+import {
+  composeEventHandlers,
+  getOwnerWindow,
+  getRootActiveElement,
+  isNode,
+} from '@radix-ui/utils/dom';
 import type { Scope } from '@radix-ui/react-context';
 
 type ScopedProps<P = {}> = P & { __scopeTooltip?: Scope | undefined };
@@ -719,15 +724,18 @@ const TooltipContentImpl = /* @__PURE__ */ React.forwardRef<
         const trigger = triggerRef.current;
         if (
           trigger &&
-          event.target instanceof Node &&
+          isNode(event.target) &&
           event.target.contains(trigger) &&
           hasIntersectedOnceRef.current
         ) {
           onClose();
         }
       };
-      window.addEventListener('scroll', handleScroll, { capture: true });
-      return () => window.removeEventListener('scroll', handleScroll, { capture: true });
+      // The trigger may be in another window's document, whose scroll events
+      // don't reach this window
+      const ownerWindow = getOwnerWindow(triggerRef.current);
+      ownerWindow.addEventListener('scroll', handleScroll, { capture: true });
+      return () => ownerWindow.removeEventListener('scroll', handleScroll, { capture: true });
     }, [open, triggerRef, onClose]);
 
     const { setContentId } = context;

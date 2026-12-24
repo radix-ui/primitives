@@ -781,6 +781,123 @@ describe('given a Select containing a nested Select rendered into another docume
   });
 });
 
+describe('given a Select rendered into a document from another window', () => {
+  afterEach(cleanupModal);
+
+  it('should restore its `defaultValue` when reset from an external form', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+    // jsdom does not implement `scrollIntoView` on the iframe's window either
+    const iframeWindow = iframe.contentWindow as Window & typeof globalThis;
+    iframeWindow.Element.prototype.scrollIntoView = () => {};
+
+    const { unmount } = render(
+      ReactDOM.createPortal(
+        <>
+          <form id="select-reset-form">
+            <button type="reset">Reset</button>
+          </form>
+          <Select.Root
+            name="fruit"
+            form="select-reset-form"
+            defaultValue="apple"
+            open
+            onOpenChange={() => {}}
+          >
+            <Select.Trigger aria-label="Choice">
+              <Select.Value />
+            </Select.Trigger>
+            <Select.Portal container={iframeBody}>
+              <Select.Content position="popper">
+                <Select.Viewport>
+                  <Select.Item value="apple">
+                    <Select.ItemText>Apple</Select.ItemText>
+                  </Select.Item>
+                  <Select.Item value="banana">
+                    <Select.ItemText>Banana</Select.ItemText>
+                  </Select.Item>
+                </Select.Viewport>
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+        </>,
+        iframeBody,
+      ),
+    );
+    await act(async () => {});
+    // The iframe has its own globals, like a `window.open` popup
+    expect(iframeBody.querySelector('form')).not.toBeInstanceOf(HTMLFormElement);
+
+    const listbox = within(iframeBody).getByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+    act(() => fireEvent.click(banana));
+    expect(banana).toHaveAttribute('data-state', 'checked');
+
+    act(() =>
+      fireEvent.click(within(iframeBody).getByRole('button', { name: 'Reset', hidden: true })),
+    );
+    expect(apple).toHaveAttribute('data-state', 'checked');
+    expect(banana).toHaveAttribute('data-state', 'unchecked');
+
+    unmount();
+    iframe.remove();
+  });
+
+  it('accounts for CSS zoom outside of the shadow root its content is in', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    // jsdom does not implement `scrollIntoView` on the iframe's window either
+    const iframeWindow = iframe.contentWindow as Window & typeof globalThis;
+    iframeWindow.Element.prototype.scrollIntoView = () => {};
+    const host = iframeDocument.createElement('div');
+    iframeDocument.body.append(host);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    expect(shadowRoot).not.toBeInstanceOf(ShadowRoot);
+    const container = iframeDocument.createElement('div');
+    shadowRoot.append(container);
+    // jsdom does not implement `zoom`
+    const originalGetComputedStyle = window.getComputedStyle;
+    const getComputedStyleMock = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockImplementation((element, pseudoElement) => {
+        const styles = originalGetComputedStyle(element, pseudoElement);
+        Object.defineProperty(styles, 'zoom', { value: element === host ? '2' : '1' });
+        return styles;
+      });
+
+    const { unmount } = render(
+      <Select.Root defaultOpen defaultValue="apple">
+        <Select.Trigger aria-label="Choice">
+          <Select.Value />
+        </Select.Trigger>
+        <Select.Portal container={container}>
+          <Select.Content position="item-aligned" data-testid="content">
+            <Select.Viewport>
+              <Select.Item value="apple">
+                <Select.ItemText>Apple</Select.ItemText>
+              </Select.Item>
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+    await act(async () => {});
+
+    const content = shadowRoot.querySelector('[data-testid="content"]')!;
+    const contentMargin = 10;
+    expect(content.parentElement!.style.maxHeight).toBe(
+      `${window.innerHeight / 2 - contentMargin * 2}px`,
+    );
+
+    unmount();
+    getComputedStyleMock.mockRestore();
+    iframe.remove();
+  });
+});
+
 describe('given a Select with a ref on its content', () => {
   afterEach(cleanupModal);
 

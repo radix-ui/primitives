@@ -4,10 +4,12 @@
 
 Added several DOM utility functions:
 - `isDOMElement`
+- `isFormElement`
 - `isHTMLElement`
-- `isSVGElement`
 - `isHTMLOrSVGElement`
 - `isInputElement`
+- `isNode`
 - `isRadioInputElement`
+- `isShadowRoot`
+- `isSVGElement`
 - `isTabbableCandidate`
-
