@@ -2162,6 +2162,29 @@ describe('elements kept after others are hidden', () => {
     expect(outerShadow.querySelector('[aria-hidden]')).toBe(null);
     expect(innerShadow.querySelector('[aria-hidden]')).toBe(null);
   });
+
+  it('does not hide controls inside a doubly nested shadow host contained by a kept element', () => {
+    const dialog = document.createElement('div');
+    const outerHost = document.createElement('div');
+    dialog.append(outerHost);
+    document.body.append(dialog);
+
+    const outerShadow = outerHost.attachShadow({ mode: 'open' });
+    const innerHost = document.createElement('div');
+    outerShadow.append(innerHost);
+
+    const innerShadow = innerHost.attachShadow({ mode: 'open' });
+    const control = document.createElement('button');
+    const portalTarget = document.createElement('div');
+    innerShadow.append(control, portalTarget);
+
+    const undo = hideOthers(new Set([dialog, portalTarget]), document.body);
+
+    expect(control.hasAttribute('aria-hidden')).toBe(false);
+    expect(portalTarget.hasAttribute('aria-hidden')).toBe(false);
+
+    undo();
+  });
 });
 
 export function getNearestAttribute(

@@ -341,7 +341,8 @@ function applyAttributeToOthers(
     visibleAncestors.add(correctedTarget);
     // Everything inside a kept element stays exposed, including shadow roots
     if (!isInsideKeptElement(correctedTarget)) {
-      for (const shadowRoot of getShadowRootsBetween(parentNode, target)) {
+      // Walk outermost first so we stop before entering any shadow root whose host is inside a kept element
+      for (const shadowRoot of getShadowRootsBetween(parentNode, target).reverse()) {
         if (isInsideKeptElement(shadowRoot.host)) {
           break;
         }
