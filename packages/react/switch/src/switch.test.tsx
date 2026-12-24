@@ -1,6 +1,7 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import * as Switch from '.';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 
 const SWITCH_ROLE = 'switch';
@@ -141,6 +142,42 @@ describe('given a Switch with external form association', () => {
       act(() => fireEvent.click(screen.getByRole('button', { name: 'Reset' })));
       expect(switchControl).toHaveAttribute('aria-checked', 'true');
     });
+  });
+});
+
+describe('given a Switch rendered into a document from another window', () => {
+  afterEach(cleanup);
+
+  it('should restore its `defaultChecked` value when the external form is reset', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+
+    const { unmount } = render(
+      ReactDOM.createPortal(
+        <>
+          <form id="switch-reset-form">
+            <button type="reset">Reset</button>
+          </form>
+          <Switch.Root name="notifications" form="switch-reset-form" defaultChecked>
+            <Switch.Thumb />
+          </Switch.Root>
+        </>,
+        iframeBody,
+      ),
+    );
+    // The iframe has its own globals, like a `window.open` popup
+    expect(iframeBody.querySelector('form')).not.toBeInstanceOf(HTMLFormElement);
+
+    const switchControl = within(iframeBody).getByRole(SWITCH_ROLE);
+    act(() => fireEvent.click(switchControl));
+    expect(switchControl).toHaveAttribute('aria-checked', 'false');
+
+    act(() => fireEvent.click(within(iframeBody).getByRole('button', { name: 'Reset' })));
+    expect(switchControl).toHaveAttribute('aria-checked', 'true');
+
+    unmount();
+    iframe.remove();
   });
 });
 
@@ -577,5 +614,39 @@ describe('Switch.unstable_BubbleInput', () => {
 
     fireEvent.click(input);
     expect(onClick).toHaveBeenCalled();
+  });
+});
+
+describe('given a Switch in a disabled fieldset', () => {
+  afterEach(cleanup);
+
+  it('should be disabled until the fieldset is enabled', () => {
+    const { rerender } = render(
+      <fieldset disabled>
+        <Switch.Root>
+          <Switch.Thumb data-testid="thumb" />
+        </Switch.Root>
+      </fieldset>,
+    );
+    const switchControl = screen.getByRole(SWITCH_ROLE);
+    const thumb = screen.getByTestId('thumb');
+    expect(switchControl).toBeDisabled();
+    expect(switchControl).toHaveAttribute('data-disabled');
+    expect(thumb).toHaveAttribute('data-disabled');
+    fireEvent.click(switchControl);
+    expect(switchControl).toHaveAttribute('aria-checked', 'false');
+
+    rerender(
+      <fieldset>
+        <Switch.Root>
+          <Switch.Thumb data-testid="thumb" />
+        </Switch.Root>
+      </fieldset>,
+    );
+    expect(switchControl).toBeEnabled();
+    expect(switchControl).not.toHaveAttribute('data-disabled');
+    expect(thumb).not.toHaveAttribute('data-disabled');
+    fireEvent.click(switchControl);
+    expect(switchControl).toHaveAttribute('aria-checked', 'true');
   });
 });

@@ -1,7 +1,13 @@
 import * as Primitive from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import {
+  composeEventHandlers,
+  getOwnerDocument,
+  getRootActiveElement,
+  isFormElement,
+} from '@radix-ui/utils/dom';
+import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { unstable_createCollection as createCollection } from '@radix-ui/react-collection';
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
 import { createRovingFocusGroupScope } from '@radix-ui/react-roving-focus';
@@ -227,7 +233,7 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
       children,
       onPaste,
       onAutoSubmit,
-      disabled = false,
+      disabled: disabledProp = false,
       readOnly = false,
       autoComplete = AutoComplete.OneTimeCode,
       autoFocus = false,
@@ -415,13 +421,16 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
 
     const userActionRef = React.useRef<KeyboardActionDetails | null>(null);
     const rootRef = React.useRef<HTMLDivElement | null>(null);
-    const composedRefs = useComposedRefs(forwardedRef, rootRef);
+    const [root, setRoot] = React.useState<HTMLDivElement | null>(null);
+    const composedRefs = useComposedRefs(forwardedRef, rootRef, setRoot);
+    const isFieldsetDisabled = useFieldsetDisabled(root);
+    const disabled = disabledProp || isFieldsetDisabled;
 
     const firstInput = collection.at(0)?.element;
     const locateForm = React.useCallback(() => {
       let formElement: HTMLFormElement | null | undefined;
       if (form) {
-        const associatedElement = (rootRef.current?.ownerDocument ?? document).getElementById(form);
+        const associatedElement = getOwnerDocument(rootRef.current).getElementById(form);
         if (isFormElement(associatedElement)) {
           formElement = associatedElement;
         }
@@ -438,6 +447,12 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
       const formElement = locateForm();
       formElement?.requestSubmit();
     }, [locateForm]);
+
+    React.useEffect(() => {
+      if (autoFocus && firstInput) {
+        firstInput.focus();
+      }
+    }, [autoFocus, firstInput]);
 
     React.useEffect(() => {
       const form = locateForm();
@@ -785,7 +800,7 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
                   const element = event.target;
                   onInvalidChange?.(element.value);
                   requestAnimationFrame(() => {
-                    if (element.ownerDocument.activeElement === element) {
+                    if (getRootActiveElement(element) === element) {
                       element.select();
                     }
                   });
@@ -938,17 +953,13 @@ export type {
 
 /* -----------------------------------------------------------------------------------------------*/
 
-function isFormElement(element: Element | null | undefined): element is HTMLFormElement {
-  return element?.tagName === 'FORM';
-}
-
 function removeWhitespace(value: string) {
   return value.replace(/\s/g, '');
 }
 
 function focusInput(element: HTMLInputElement | null | undefined) {
   if (!element) return;
-  if (element.ownerDocument.activeElement === element) {
+  if (getRootActiveElement(element) === element) {
     // if the element is already focused, select the value in the next
     // animation frame
     window.requestAnimationFrame(() => {

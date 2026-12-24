@@ -1,5 +1,7 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { concatAriaDescribedby } from '@radix-ui/utils/aria';
+import { composeEventHandlers, isHTMLElement } from '@radix-ui/utils/dom';
+import { isPromiseLike } from '@radix-ui/utils/type-checking';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useId } from '@radix-ui/react-id';
@@ -313,11 +315,18 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
     }
 
     const customMatcherEntries = validationContext.getFieldCustomMatcherEntries(name);
+    const hasPendingInput = React.useRef(false);
 
     const { onFieldValidityChange, onFieldCustomErrorsChange, onFieldValiditionClear } =
       validationContext;
+    const validationRunRef = React.useRef(0);
+    const validatedValueRef = React.useRef<string | null>(null);
     const updateControlValidity = React.useCallback(
       async (control: FormControlElement) => {
+        hasPendingInput.current = false;
+        const validationRun = ++validationRunRef.current;
+        validatedValueRef.current = control.value;
+
         //------------------------------------------------------------------------------------------
         // 1. first, if we have built-in errors we stop here
 
@@ -368,6 +377,9 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
             match(...matcherArgs).then((matches) => [id, matches] as const),
           );
           const asyncCustomErrors = await Promise.all(promisedCustomErrors);
+          if (validationRun !== validationRunRef.current || control.value !== matcherArgs[0]) {
+            return;
+          }
           const asyncCustomErrorsById = Object.fromEntries(asyncCustomErrors);
           const hasAsyncCustomErrors = Object.values(asyncCustomErrorsById).some(Boolean);
           const hasCustomError = hasAsyncCustomErrors;
@@ -391,20 +403,36 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
       }
     }, [updateControlValidity]);
 
-    const resetControlValidity = React.useCallback(() => {
-      const control = ref.current;
-      if (control) {
-        control.setCustomValidity('');
-        onFieldValiditionClear(name);
-      }
-    }, [name, onFieldValiditionClear]);
+    // invalidate pending async validations when the control unmounts
+    React.useEffect(() => {
+      const validationRun = validationRunRef;
+      return () => {
+        validationRun.current++;
+      };
+    }, []);
+
+    const resetControlValidity = React.useCallback(
+      (event: Event) => {
+        hasPendingInput.current = event.type === 'input';
+        const control = ref.current;
+        if (control) {
+          control.setCustomValidity('');
+          onFieldValiditionClear(name);
+        }
+      },
+      [name, onFieldValiditionClear],
+    );
 
     // reset validity and errors when the form is reset
     React.useEffect(() => {
       const form = ref.current?.form;
       if (form) {
-        form.addEventListener('reset', resetControlValidity);
-        return () => form.removeEventListener('reset', resetControlValidity);
+        const handleReset = (event: Event) => {
+          validationRunRef.current++;
+          resetControlValidity(event);
+        };
+        form.addEventListener('reset', handleReset);
+        return () => form.removeEventListener('reset', handleReset);
       }
     }, [resetControlValidity]);
 
@@ -445,9 +473,19 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
           const control = event.currentTarget;
           updateControlValidity(control);
         })}
-        onChange={composeEventHandlers(props.onChange, (_event) => {
-          // reset validity when user changes value
-          resetControlValidity();
+        onChange={composeEventHandlers(props.onChange, (event) => {
+          // invalidate pending async validations once the user edits away from the validated value,
+          // even if they later edit back to it without committing another change
+          if (event.currentTarget.value !== validatedValueRef.current) {
+            validationRunRef.current++;
+          }
+          resetControlValidity(event.nativeEvent);
+        })}
+        onBlur={composeEventHandlers(props.onBlur, (event) => {
+          // Editing back to the original value can skip native `change` after we cleared validity.
+          if (hasPendingInput.current) {
+            updateControlValidity(event.currentTarget);
+          }
         })}
       />
     );
@@ -681,10 +719,6 @@ function validityStateToObject(validity: ValidityState) {
   return object as Record<ValidityStateKey, boolean>;
 }
 
-function isHTMLElement(element: any): element is HTMLElement {
-  return element instanceof HTMLElement;
-}
-
 function isFormControl(element: any): element is { validity: ValidityState } {
   return 'validity' in element;
 }
@@ -714,7 +748,7 @@ function isSyncCustomMatcherEntry(entry: CustomMatcherEntry): entry is SyncCusto
 }
 
 function returnsPromise(func: Function, args: Array<unknown>) {
-  return func(...args) instanceof Promise;
+  return isPromiseLike(func(...args));
 }
 
 function hasBuiltInError(validity: ValidityState) {
@@ -737,19 +771,6 @@ function getValidAttribute(validity: ValidityState | undefined, serverInvalid: b
 function getInvalidAttribute(validity: ValidityState | undefined, serverInvalid: boolean) {
   if (validity?.valid === false || serverInvalid) return true;
   return undefined;
-}
-
-// TODO: Move to primitive once that package exposed individual sub-modules
-function concatAriaDescribedby(...values: unknown[]): string | undefined {
-  const ids = new Set<string>();
-  for (const value of values) {
-    if (typeof value !== 'string') continue;
-    for (const id of String(value).trim().split(/\s+/)) {
-      if (id) ids.add(id);
-    }
-  }
-
-  return ids.size > 0 ? Array.from(ids).join(' ') : undefined;
 }
 
 /* -----------------------------------------------------------------------------------------------*/

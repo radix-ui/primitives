@@ -1,8 +1,10 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToPipeableStream } from 'react-dom/server';
 import { PassThrough } from 'node:stream';
 import { act, render, cleanup, fireEvent, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { hideOthers } from '@radix-ui/utils/aria-hidden';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Toast from './toast';
@@ -113,6 +115,90 @@ describe('pause/resume with changing duration', () => {
   });
 });
 
+// Regression test for https://github.com/radix-ui/primitives/issues/3355
+describe('pause state when the last toast leaves', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  function ToastList() {
+    const [toastIds, setToastIds] = React.useState<number[]>([]);
+    const nextIdRef = React.useRef(1);
+    return (
+      <Toast.Provider duration={3000}>
+        <button
+          onClick={() => {
+            const id = nextIdRef.current++;
+            setToastIds((ids) => [...ids, id]);
+          }}
+        >
+          Raise toast
+        </button>
+        {toastIds.map((id) => (
+          <Toast.Root
+            key={id}
+            onOpenChange={(open) => {
+              if (!open) {
+                setToastIds((ids) => ids.filter((toastId) => toastId !== id));
+              }
+            }}
+          >
+            <Toast.Title>Toast {id}</Toast.Title>
+            <Toast.Close>Dismiss {id}</Toast.Close>
+          </Toast.Root>
+        ))}
+        <Toast.Viewport />
+      </Toast.Provider>
+    );
+  }
+
+  it('closes the next toast after the last toast was dismissed while the pointer was over it', () => {
+    render(<ToastList />);
+
+    fireEvent.click(screen.getByText('Raise toast'));
+    act(() => void vi.advanceTimersByTime(0));
+    expect(screen.getByText('Toast 1')).toBeInTheDocument();
+
+    // hovering the toast pauses it
+    fireEvent.pointerMove(screen.getByText('Toast 1'));
+    fireEvent.click(screen.getByText('Dismiss 1'));
+    act(() => void vi.advanceTimersByTime(0));
+    expect(screen.queryByText('Toast 1')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Raise toast'));
+    act(() => void vi.advanceTimersByTime(0));
+    expect(screen.getByText('Toast 2')).toBeInTheDocument();
+
+    act(() => void vi.advanceTimersByTime(3000));
+    expect(screen.queryByText('Toast 2')).not.toBeInTheDocument();
+  });
+
+  it('closes the next toast after the last toast was dismissed while focus was inside the viewport', () => {
+    render(<ToastList />);
+
+    fireEvent.click(screen.getByText('Raise toast'));
+    act(() => void vi.advanceTimersByTime(0));
+
+    // focusing a button in the toast pauses it
+    act(() => screen.getByText('Dismiss 1').focus());
+    fireEvent.click(screen.getByText('Dismiss 1'));
+    act(() => void vi.advanceTimersByTime(0));
+    expect(screen.queryByText('Toast 1')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Raise toast'));
+    act(() => void vi.advanceTimersByTime(0));
+    expect(screen.getByText('Toast 2')).toBeInTheDocument();
+
+    act(() => void vi.advanceTimersByTime(3000));
+    expect(screen.queryByText('Toast 2')).not.toBeInTheDocument();
+  });
+});
+
 // Regression test for https://github.com/radix-ui/primitives/pull/3703
 describe('timer cleanup', () => {
   let clearTimeoutSpy: Mock<(id: number | undefined) => void>;
@@ -168,8 +254,208 @@ describe('timer cleanup', () => {
   });
 });
 
+describe('native radio groups in a toast', () => {
+  afterEach(cleanup);
+
+  it('treats a group with a checked radio as one tab stop', async () => {
+    render(
+      <Toast.Provider>
+        <Toast.Root open duration={Infinity}>
+          <button type="button">First</button>
+          <input type="radio" name="size" aria-label="a" />
+          <input type="radio" name="size" aria-label="b" defaultChecked />
+          <input type="radio" name="size" aria-label="c" />
+          <button type="button">Last</button>
+        </Toast.Root>
+        <Toast.Viewport />
+      </Toast.Provider>,
+    );
+
+    screen.getByText('First').focus();
+    await userEvent.tab();
+    expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByText('Last')).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByText('First')).toHaveFocus();
+  });
+
+  it('leaves a group with nothing checked on tab', async () => {
+    render(
+      <Toast.Provider>
+        <Toast.Root open duration={Infinity}>
+          <button type="button">First</button>
+          <input type="radio" name="size" aria-label="a" />
+          <input type="radio" name="size" aria-label="b" />
+          <button type="button">Last</button>
+        </Toast.Root>
+        <Toast.Viewport />
+      </Toast.Provider>,
+    );
+
+    screen.getByRole('radio', { name: 'a' }).focus();
+    await userEvent.tab();
+    expect(screen.getByText('Last')).toHaveFocus();
+
+    screen.getByRole('radio', { name: 'b' }).focus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByText('First')).toHaveFocus();
+  });
+
+  it('moves on from a focused radio that is not the checked one', async () => {
+    render(
+      <Toast.Provider>
+        <Toast.Root open duration={Infinity}>
+          <button type="button">First</button>
+          <input type="radio" name="size" aria-label="a" defaultChecked />
+          <input type="radio" name="size" aria-label="b" />
+          <button type="button">Last</button>
+        </Toast.Root>
+        <Toast.Viewport />
+      </Toast.Provider>,
+    );
+
+    screen.getByRole('radio', { name: 'b' }).focus();
+    await userEvent.tab();
+    expect(screen.getByText('Last')).toHaveFocus();
+  });
+});
+
 describe('Toast.Root', () => {
   afterEach(cleanup);
+
+  it.each([
+    { expectedEvent: 'cancel', swipeDistance: 25 },
+    { expectedEvent: 'end', swipeDistance: 75 },
+  ] as const)(
+    'ends an active swipe with $expectedEvent when pointer capture is lost',
+    ({ expectedEvent, swipeDistance }) => {
+      const onSwipeStart = vi.fn();
+      const onSwipeCancel = vi.fn();
+      const onSwipeEnd = vi.fn();
+
+      render(
+        <Toast.Provider swipeThreshold={50}>
+          <Toast.Root
+            open
+            duration={Infinity}
+            data-testid="toast"
+            onSwipeStart={onSwipeStart}
+            onSwipeCancel={onSwipeCancel}
+            onSwipeEnd={onSwipeEnd}
+          >
+            <Toast.Title>Title</Toast.Title>
+          </Toast.Root>
+          <Toast.Viewport />
+        </Toast.Provider>,
+      );
+
+      const toast = screen.getByTestId('toast');
+      toast.setPointerCapture = vi.fn();
+
+      fireEvent.pointerDown(toast, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
+      fireEvent.pointerMove(toast, {
+        clientX: swipeDistance,
+        clientY: 0,
+        pointerId: 1,
+        pointerType: 'mouse',
+      });
+      fireEvent.lostPointerCapture(toast, { pointerId: 1 });
+
+      expect(onSwipeStart).toHaveBeenCalledOnce();
+      expect(onSwipeCancel).toHaveBeenCalledTimes(expectedEvent === 'cancel' ? 1 : 0);
+      expect(onSwipeEnd).toHaveBeenCalledTimes(expectedEvent === 'end' ? 1 : 0);
+      const endEvent = (expectedEvent === 'end' ? onSwipeEnd : onSwipeCancel).mock.calls[0]?.[0];
+      expect(endEvent).toMatchObject({ detail: { delta: { x: swipeDistance, y: 0 } } });
+      expect(toast).toHaveAttribute('data-swipe', expectedEvent);
+    },
+  );
+
+  it('finishes a swipe only once when releasing pointer capture', () => {
+    const onSwipeCancel = vi.fn();
+    const onSwipeEnd = vi.fn();
+
+    render(
+      <Toast.Provider swipeThreshold={50}>
+        <Toast.Root
+          open
+          duration={Infinity}
+          data-testid="toast"
+          onSwipeCancel={onSwipeCancel}
+          onSwipeEnd={onSwipeEnd}
+        >
+          <Toast.Title>Title</Toast.Title>
+        </Toast.Root>
+        <Toast.Viewport />
+      </Toast.Provider>,
+    );
+
+    const toast = screen.getByTestId('toast');
+    toast.setPointerCapture = vi.fn();
+    toast.hasPointerCapture = vi.fn(() => true);
+    toast.releasePointerCapture = vi.fn((pointerId: number) => {
+      fireEvent.lostPointerCapture(toast, { pointerId });
+    });
+    const onClick = vi.fn();
+    toast.addEventListener('click', onClick);
+
+    fireEvent.pointerDown(toast, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
+    fireEvent.pointerMove(toast, {
+      clientX: 75,
+      clientY: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+    fireEvent.pointerUp(toast, { pointerId: 1, pointerType: 'mouse' });
+    fireEvent.click(toast);
+
+    expect(toast.releasePointerCapture).toHaveBeenCalledWith(1);
+    expect(onSwipeEnd).toHaveBeenCalledOnce();
+    expect(onSwipeCancel).not.toHaveBeenCalled();
+    expect(onClick.mock.calls[0]?.[0]).toMatchObject({ defaultPrevented: true });
+  });
+
+  it('cancels an active swipe when the pointer is canceled', () => {
+    const onSwipeCancel = vi.fn();
+    const onSwipeEnd = vi.fn();
+
+    render(
+      <Toast.Provider swipeThreshold={50}>
+        <Toast.Root
+          open
+          duration={Infinity}
+          data-testid="toast"
+          onSwipeCancel={onSwipeCancel}
+          onSwipeEnd={onSwipeEnd}
+        >
+          <Toast.Title>Title</Toast.Title>
+        </Toast.Root>
+        <Toast.Viewport />
+      </Toast.Provider>,
+    );
+
+    const toast = screen.getByTestId('toast');
+    toast.setPointerCapture = vi.fn();
+
+    fireEvent.pointerDown(toast, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
+    fireEvent.pointerMove(toast, {
+      clientX: 75,
+      clientY: 0,
+      pointerId: 1,
+      pointerType: 'touch',
+    });
+    fireEvent.pointerCancel(toast, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.lostPointerCapture(toast, { pointerId: 1, pointerType: 'touch' });
+
+    expect(onSwipeCancel).toHaveBeenCalledOnce();
+    expect(onSwipeCancel.mock.calls[0]?.[0]).toMatchObject({
+      detail: { delta: { x: 75, y: 0 } },
+    });
+    expect(onSwipeEnd).not.toHaveBeenCalled();
+    expect(toast).toHaveAttribute('data-swipe', 'cancel');
+  });
 
   it('spreads props it does not consume onto the element it renders', () => {
     const ref = React.createRef<HTMLLIElement>();
@@ -854,6 +1140,43 @@ describe('hydration alongside a pending Suspense boundary', () => {
         Object.defineProperty(document, 'readyState', readyState);
       }
       root?.unmount();
+    }
+  });
+});
+
+describe('given a Toast rendered in another window', () => {
+  afterEach(cleanup);
+
+  it('focuses the viewport when the hotkey is pressed in the iframe document', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+
+    try {
+      const { unmount } = render(
+        ReactDOM.createPortal(
+          <Toast.Provider>
+            <Toast.Root open duration={Infinity}>
+              <Toast.Title>Iframe toast</Toast.Title>
+            </Toast.Root>
+            <Toast.Viewport data-testid="viewport" />
+          </Toast.Provider>,
+          iframeDocument.body,
+        ),
+      );
+
+      const viewport = iframeDocument.querySelector('[data-testid="viewport"]') as HTMLElement;
+      expect(iframeDocument.activeElement).not.toBe(viewport);
+
+      fireEvent.keyDown(document, { code: 'F8' });
+      expect(iframeDocument.activeElement).not.toBe(viewport);
+
+      fireEvent.keyDown(iframeDocument, { code: 'F8' });
+      expect(iframeDocument.activeElement).toBe(viewport);
+
+      unmount();
+    } finally {
+      iframe.remove();
     }
   });
 });

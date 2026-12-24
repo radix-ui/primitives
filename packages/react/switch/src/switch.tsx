@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getOwnerWindow, isFormElement } from '@radix-ui/utils/dom';
+import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
@@ -61,7 +62,7 @@ function SwitchProvider(props: ScopedProps<SwitchProviderProps>) {
     checked: checkedProp,
     children,
     defaultChecked,
-    disabled,
+    disabled: disabledProp,
     form,
     name,
     onCheckedChange,
@@ -78,6 +79,8 @@ function SwitchProvider(props: ScopedProps<SwitchProviderProps>) {
     caller: SWITCH_NAME,
   });
   const [control, setControl] = React.useState<HTMLButtonElement | null>(null);
+  const isFieldsetDisabled = useFieldsetDisabled(control);
+  const disabled = disabledProp || isFieldsetDisabled;
   const [bubbleInput, setBubbleInput] = React.useState<HTMLInputElement | null>(null);
   // The latest user click on the trigger. The bubble input dispatches the click
   // to the form once React has handled it, whether or not `checked` changes in
@@ -151,7 +154,7 @@ const SwitchTrigger = /* @__PURE__ */ React.forwardRef<HTMLButtonElement, Switch
     const initialCheckedStateRef = React.useRef(checked);
     React.useEffect(() => {
       const associatedForm = form ? control?.ownerDocument.getElementById(form) : control?.form;
-      if (associatedForm instanceof HTMLFormElement) {
+      if (isFormElement(associatedForm)) {
         const reset = () => setChecked(initialCheckedStateRef.current);
         associatedForm.addEventListener('reset', reset);
         return () => associatedForm.removeEventListener('reset', reset);
@@ -332,7 +335,7 @@ const SwitchBubbleInput = /* @__PURE__ */ React.forwardRef<
       const input = bubbleInput;
       if (!input) return;
 
-      const inputProto = window.HTMLInputElement.prototype;
+      const inputProto = getOwnerWindow(input).HTMLInputElement.prototype;
       const descriptor = Object.getOwnPropertyDescriptor(
         inputProto,
         'checked',

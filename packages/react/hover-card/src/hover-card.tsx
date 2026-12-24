@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getOwnerDocument } from '@radix-ui/utils/dom';
 import { createContextScope } from '@radix-ui/react-context';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -74,11 +74,13 @@ const HoverCard: React.FC<HoverCardProps> = (props: ScopedProps<HoverCardProps>)
 
   const handleOpen = React.useCallback(() => {
     clearTimeout(closeTimerRef.current);
+    clearTimeout(openTimerRef.current);
     openTimerRef.current = window.setTimeout(() => setOpen(true), openDelay);
   }, [openDelay, setOpen]);
 
   const handleClose = React.useCallback(() => {
     clearTimeout(openTimerRef.current);
+    clearTimeout(closeTimerRef.current);
     if (!hasSelectionRef.current && !isPointerDownOnContentRef.current) {
       closeTimerRef.current = window.setTimeout(() => setOpen(false), closeDelay);
     }
@@ -283,7 +285,7 @@ const HoverCardContentImpl = /* @__PURE__ */ React.forwardRef<
 
   React.useEffect(() => {
     if (containSelection) {
-      const body = document.body;
+      const body = getOwnerDocument(ref.current).body;
 
       // Safari requires prefix
       originalBodyUserSelect = body.style.userSelect || body.style.webkitUserSelect;
@@ -299,20 +301,21 @@ const HoverCardContentImpl = /* @__PURE__ */ React.forwardRef<
 
   React.useEffect(() => {
     if (ref.current) {
+      const ownerDocument = getOwnerDocument(ref.current);
       const handlePointerUp = () => {
         setContainSelection(false);
         context.isPointerDownOnContentRef.current = false;
 
         // Delay a frame to ensure we always access the latest selection
         setTimeout(() => {
-          const hasSelection = document.getSelection()?.toString() !== '';
+          const hasSelection = ownerDocument.getSelection()?.toString() !== '';
           if (hasSelection) context.hasSelectionRef.current = true;
         });
       };
 
-      document.addEventListener('pointerup', handlePointerUp);
+      ownerDocument.addEventListener('pointerup', handlePointerUp);
       return () => {
-        document.removeEventListener('pointerup', handlePointerUp);
+        ownerDocument.removeEventListener('pointerup', handlePointerUp);
         // oxlint-disable-next-line react-hooks/exhaustive-deps
         context.hasSelectionRef.current = false;
         // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -400,7 +403,7 @@ function excludeTouch<E>(eventHandler: () => void) {
  */
 function getTabbableNodes(container: HTMLElement) {
   const nodes: HTMLElement[] = [];
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
+  const walker = getOwnerDocument(container).createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
     acceptNode: (node: any) => {
       // `.tabIndex` is not the same as the `tabindex` attribute. It works on the
       // runtime's understanding of tabbability, so this automatically accounts

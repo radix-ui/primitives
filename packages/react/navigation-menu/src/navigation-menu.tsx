@@ -1,7 +1,14 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { createContextScope } from '@radix-ui/react-context';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import {
+  composeEventHandlers,
+  getNextTabbableCandidates,
+  getRootActiveElement,
+  getTabbableCandidates,
+  isTabbableCandidate,
+} from '@radix-ui/utils/dom';
+import { whenMouse } from '@radix-ui/utils/react';
 import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitive';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -484,10 +491,12 @@ type NavigationMenuItemContextValue = {
   contentRef: React.RefObject<NavigationMenuContentElement | null>;
   focusProxyRef: React.RefObject<FocusProxyElement | null>;
   wasEscapeCloseRef: React.MutableRefObject<boolean>;
+  hasTabbableContent: boolean;
   onEntryKeyDown(): void;
   onFocusProxyEnter(side: 'start' | 'end'): void;
   onRootContentClose(): void;
   onContentFocusOutside(): void;
+  onContentChange(): void;
 };
 
 const [NavigationMenuItemContextProvider, useNavigationMenuItemContext] =
@@ -513,12 +522,14 @@ const NavigationMenuItem = /* @__PURE__ */ React.forwardRef<
     const contentRef = React.useRef<NavigationMenuContentElement>(null);
     const triggerRef = React.useRef<NavigationMenuTriggerElement>(null);
     const focusProxyRef = React.useRef<FocusProxyElement>(null);
-    const restoreContentTabOrderRef = React.useRef(() => {});
+    const restoreContentTabOrderRef = React.useRef<(() => void) | null>(null);
     const wasEscapeCloseRef = React.useRef(false);
+    const [hasTabbableContent, setHasTabbableContent] = React.useState(true);
 
     const handleContentEntry = React.useCallback((side = 'start') => {
       if (contentRef.current) {
-        restoreContentTabOrderRef.current();
+        restoreContentTabOrderRef.current?.();
+        restoreContentTabOrderRef.current = null;
         const candidates = getTabbableCandidates(contentRef.current);
         if (candidates.length) focusFirst(side === 'start' ? candidates : candidates.reverse());
       }
@@ -526,8 +537,25 @@ const NavigationMenuItem = /* @__PURE__ */ React.forwardRef<
 
     const handleContentExit = React.useCallback(() => {
       if (contentRef.current) {
-        const candidates = getTabbableCandidates(contentRef.current);
+        const candidates = getTabbableCandidates(contentRef.current, {
+          acceptNode: (node) => {
+            // We accept any tabbable candidate, including unchecked radios in a
+            // group. The browser moves on to the unchecked radios in a group
+            // when the checked one is taken out of the tab order.
+            return isTabbableCandidate(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+          },
+        });
         if (candidates.length) restoreContentTabOrderRef.current = removeFromTabOrder(candidates);
+      }
+    }, []);
+
+    const handleContentChange = React.useCallback(() => {
+      if (contentRef.current) {
+        // Candidates removed from the tab order on exit are restored on entry,
+        // so they still count as tabbable content
+        const isRemovedFromTabOrder = restoreContentTabOrderRef.current !== null;
+        const candidates = getTabbableCandidates(contentRef.current);
+        setHasTabbableContent(isRemovedFromTabOrder || candidates.length > 0);
       }
     }, []);
 
@@ -539,10 +567,12 @@ const NavigationMenuItem = /* @__PURE__ */ React.forwardRef<
         contentRef={contentRef}
         focusProxyRef={focusProxyRef}
         wasEscapeCloseRef={wasEscapeCloseRef}
+        hasTabbableContent={hasTabbableContent}
         onEntryKeyDown={handleContentEntry}
         onFocusProxyEnter={handleContentEntry}
         onRootContentClose={handleContentExit}
         onContentFocusOutside={handleContentExit}
+        onContentChange={handleContentChange}
       >
         <Primitive.li {...itemProps} ref={forwardedRef} />
       </NavigationMenuItemContextProvider>
@@ -638,7 +668,8 @@ const NavigationMenuTrigger = /* @__PURE__ */ React.forwardRef<
         <>
           <VisuallyHiddenPrimitive.Root
             aria-hidden
-            tabIndex={0}
+            // Only a tab stop when there is content to move focus into
+            tabIndex={itemContext.hasTabbableContent ? 0 : -1}
             ref={itemContext.focusProxyRef}
             onFocus={(event) => {
               const content = itemContext.contentRef.current;
@@ -773,19 +804,17 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
     if (triggerNode) setActiveTrigger(triggerNode);
   }, [getItems, context.value]);
 
-  /**
-   * Update position when the indicator or parent track size changes
-   */
   const handlePositionChange = () => {
     if (activeTrigger) {
-      setPosition({
-        size: isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight,
-        offset: isHorizontal ? activeTrigger.offsetLeft : activeTrigger.offsetTop,
-      });
+      const size = isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight;
+      const offset = isHorizontal ? activeTrigger.offsetLeft : activeTrigger.offsetTop;
+      setPosition((prev) =>
+        prev?.size === size && prev.offset === offset ? prev : { size, offset },
+      );
     }
   };
   useResizeObserver(activeTrigger, handlePositionChange);
-  useResizeObserver(context.indicatorTrack, handlePositionChange);
+  useResizeObserver(context.indicatorTrack, handlePositionChange, { observeItems: true });
 
   // We need to wait for the indicator position to be available before rendering to
   // snap immediately into position rather than transitioning from initial
@@ -853,6 +882,7 @@ const NavigationMenuContent = /* @__PURE__ */ React.forwardRef<
     wasEscapeCloseRef: itemContext.wasEscapeCloseRef,
     onContentFocusOutside: itemContext.onContentFocusOutside,
     onRootContentClose: itemContext.onRootContentClose,
+    onContentChange: itemContext.onContentChange,
     ...contentProps,
   };
 
@@ -932,6 +962,7 @@ interface NavigationMenuContentImplPrivateProps {
   wasEscapeCloseRef: React.MutableRefObject<boolean>;
   onContentFocusOutside(): void;
   onRootContentClose(): void;
+  onContentChange(): void;
 }
 interface NavigationMenuContentImplProps
   extends
@@ -953,11 +984,14 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
     wasEscapeCloseRef,
     onRootContentClose,
     onContentFocusOutside,
+    onContentChange,
     ...contentProps
   } = props;
   const context = useNavigationMenuContext(CONTENT_NAME, __scopeNavigationMenu);
   const ref = React.useRef<NavigationMenuContentImplElement>(null);
-  const composedRefs = useComposedRefs(ref, forwardedRef);
+  // Tracked in state too so the observer below follows an element replaced via `asChild`
+  const [content, setContent] = React.useState<NavigationMenuContentImplElement | null>(null);
+  const composedRefs = useComposedRefs(ref, forwardedRef, setContent);
   const triggerId = makeTriggerId(context.baseId, value);
   const contentId = makeContentId(context.baseId, value);
   const getItems = useCollection(__scopeNavigationMenu);
@@ -973,12 +1007,22 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
       const handleClose = () => {
         onItemDismiss();
         onRootContentClose();
-        if (content.contains(document.activeElement)) triggerRef.current?.focus();
+        if (content.contains(getRootActiveElement(content))) triggerRef.current?.focus();
       };
       content.addEventListener(ROOT_CONTENT_DISMISS, handleClose);
       return () => content.removeEventListener(ROOT_CONTENT_DISMISS, handleClose);
     }
   }, [context.isRootMenu, props.value, triggerRef, onItemDismiss, onRootContentClose]);
+
+  // Keep the item informed as tabbable elements are added to or removed from the content
+  React.useEffect(() => {
+    if (content) {
+      const observer = new MutationObserver(onContentChange);
+      observer.observe(content, { attributes: true, childList: true, subtree: true });
+      onContentChange();
+      return () => observer.disconnect();
+    }
+  }, [content, onContentChange]);
 
   const motionAttribute = React.useMemo(() => {
     const items = getItems();
@@ -1052,13 +1096,15 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
           const isMetaKey = event.altKey || event.ctrlKey || event.metaKey;
           const isTabKey = event.key === 'Tab' && !isMetaKey;
           if (isTabKey) {
-            const candidates = getTabbableCandidates(event.currentTarget);
-            const focusedElement = document.activeElement;
-            const index = candidates.findIndex((candidate) => candidate === focusedElement);
+            const focusedElement = getRootActiveElement(event.currentTarget);
+            const candidates = getTabbableCandidates(event.currentTarget, {
+              position: focusedElement,
+            });
             const isMovingBackwards = event.shiftKey;
-            const nextCandidates = isMovingBackwards
-              ? candidates.slice(0, index).reverse()
-              : candidates.slice(index + 1, candidates.length);
+            const nextCandidates = getNextTabbableCandidates(
+              isMovingBackwards ? candidates.reverse() : candidates,
+              focusedElement,
+            );
 
             if (focusFirst(nextCandidates)) {
               // prevent browser tab keydown because we've handled focus
@@ -1290,41 +1336,13 @@ const FocusGroupItem = /* @__PURE__ */ React.forwardRef<FocusGroupItemElement, F
   },
 );
 
-/**
- * Returns a list of potential tabbable candidates.
- *
- * NOTE: This is only a close approximation. For example it doesn't take into account cases like when
- * elements are not visible. This cannot be worked out easily by just reading a property, but rather
- * necessitate runtime knowledge (computed styles, etc). We deal with these cases separately.
- *
- * See: https://developer.mozilla.org/en-US/docs/Web/API/TreeWalker
- * Credit: https://github.com/discord/focus-layers/blob/master/src/util/wrapFocus.tsx#L1
- */
-function getTabbableCandidates(container: HTMLElement) {
-  const nodes: HTMLElement[] = [];
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
-    acceptNode: (node: any) => {
-      const isHiddenInput = node.tagName === 'INPUT' && node.type === 'hidden';
-      if (node.disabled || node.hidden || isHiddenInput) return NodeFilter.FILTER_SKIP;
-      // `.tabIndex` is not the same as the `tabindex` attribute. It works on the
-      // runtime's understanding of tabbability, so this automatically accounts
-      // for any kind of element that could be tabbed to.
-      return node.tabIndex >= 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
-    },
-  });
-  while (walker.nextNode()) nodes.push(walker.currentNode as HTMLElement);
-  // we do not take into account the order of nodes with positive `tabIndex` as it
-  // hinders accessibility to have tab order different from visual order.
-  return nodes;
-}
-
 function focusFirst(candidates: HTMLElement[]) {
-  const previouslyFocusedElement = document.activeElement;
   return candidates.some((candidate) => {
+    const previouslyFocusedElement = getRootActiveElement(candidate);
     // if focus is already where we want to go, we don't want to keep going through the candidates
     if (candidate === previouslyFocusedElement) return true;
     candidate.focus();
-    return document.activeElement !== previouslyFocusedElement;
+    return getRootActiveElement(candidate) !== previouslyFocusedElement;
   });
 }
 
@@ -1341,7 +1359,11 @@ function removeFromTabOrder(candidates: HTMLElement[]) {
   };
 }
 
-function useResizeObserver(element: HTMLElement | null, onResize: () => void) {
+function useResizeObserver(
+  element: HTMLElement | null,
+  onResize: () => void,
+  { observeItems = false } = {},
+) {
   const handleResize = useCallbackRef(onResize);
   useLayoutEffect(() => {
     let rAF = 0;
@@ -1357,13 +1379,32 @@ function useResizeObserver(element: HTMLElement | null, onResize: () => void) {
         cancelAnimationFrame(rAF);
         rAF = window.requestAnimationFrame(handleResize);
       });
-      resizeObserver.observe(element);
+      // The track wraps the list. A sibling can move the trigger without resizing either.
+      const list = observeItems ? element.firstElementChild : null;
+      const observe = () => {
+        resizeObserver.observe(element);
+        for (const item of list?.children ?? []) {
+          resizeObserver.observe(item, { box: 'border-box' });
+        }
+      };
+      observe();
+
+      let mutations: MutationObserver | undefined;
+      if (list) {
+        mutations = new MutationObserver(() => {
+          resizeObserver.disconnect();
+          observe();
+        });
+        mutations.observe(list, { childList: true });
+      }
+
       return () => {
         window.cancelAnimationFrame(rAF);
-        resizeObserver.unobserve(element);
+        mutations?.disconnect();
+        resizeObserver.disconnect();
       };
     }
-  }, [element, handleResize]);
+  }, [element, handleResize, observeItems]);
 }
 
 function getOpenState(open: boolean) {
@@ -1376,10 +1417,6 @@ function makeTriggerId(baseId: string, value: string) {
 
 function makeContentId(baseId: string, value: string) {
   return `${baseId}-content-${value}`;
-}
-
-function whenMouse<E>(handler: React.PointerEventHandler<E>): React.PointerEventHandler<E> {
-  return (event) => (event.pointerType === 'mouse' ? handler(event) : undefined);
 }
 
 /* -----------------------------------------------------------------------------------------------*/

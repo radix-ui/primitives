@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getOwnerWindow, isFormElement } from '@radix-ui/utils/dom';
+import { useFieldsetDisabled } from '@radix-ui/utils/react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
@@ -145,7 +146,7 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
       max = 100,
       step = 1,
       orientation = Orientation.Horizontal,
-      disabled = false,
+      disabled: disabledProp = false,
       minStepsBetweenThumbs = 0,
       preserveThumbOrder = false,
       defaultValue = [min],
@@ -182,6 +183,8 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
     }, []);
 
     const [control, setControl] = React.useState<HTMLSpanElement | null>(null);
+    const isFieldsetDisabled = useFieldsetDisabled(control);
+    const disabled = disabledProp || isFieldsetDisabled;
     const composedRefs = useComposedRefs(forwardedRef, setControl);
 
     // Whether the pending value change should be committed once `onValueChange`
@@ -213,7 +216,7 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
       const associatedForm = form
         ? control?.ownerDocument.getElementById(form)
         : control?.closest('form');
-      if (associatedForm instanceof HTMLFormElement) {
+      if (isFormElement(associatedForm)) {
         const reset = () => {
           interactionRef.current = null;
           setValues(initialValuesRef.current);
@@ -975,7 +978,7 @@ const SliderBubbleInput = /* @__PURE__ */ React.forwardRef<
         return;
       }
 
-      const inputProto = window.HTMLInputElement.prototype;
+      const inputProto = getOwnerWindow(input).HTMLInputElement.prototype;
       const descriptor = Object.getOwnPropertyDescriptor(inputProto, 'value') as PropertyDescriptor;
       const setValue = descriptor.set;
 
@@ -1368,8 +1371,14 @@ function getNextStepValue(
   const decimalCount = Math.max(getDecimalCount(min), getDecimalCount(step));
   const stepsFromMin = (value - min) / step;
   const nearestSteps = Math.round(stepsFromMin);
+  const nearestValue = roundValue(nearestSteps * step + min, decimalCount);
+  // Rounding the input to the step's precision can hide a real gap, e.g. 3.2 with step 1.
+  // Only ignore floating-point error around an aligned value.
+  const magnitude = Math.max(Math.abs(value), Math.abs(min), step);
+  const tolerance = magnitude * Number.EPSILON * 4;
   const isAligned =
-    roundValue(nearestSteps * step + min, decimalCount) === roundValue(value, decimalCount);
+    Math.abs(nearestValue - value) <= tolerance &&
+    roundToOperandPrecision(value, decimalCount, magnitude) === nearestValue;
 
   let nextSteps: number;
   if (isAligned) {

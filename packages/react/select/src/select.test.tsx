@@ -782,6 +782,126 @@ describe('given a Select containing a nested Select rendered into another docume
   });
 });
 
+describe('given a Select rendered into a document from another window', () => {
+  afterEach(cleanupModal);
+
+  it('should restore its `defaultValue` when reset from an external form', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+    // jsdom does not implement `scrollIntoView` on the iframe's window either
+    const iframeWindow = iframe.contentWindow as Window & typeof globalThis;
+    iframeWindow.Element.prototype.scrollIntoView = () => {};
+
+    const { unmount } = render(
+      ReactDOM.createPortal(
+        <>
+          <form id="select-reset-form">
+            <button type="reset">Reset</button>
+          </form>
+          <Select.Root
+            name="fruit"
+            form="select-reset-form"
+            defaultValue="apple"
+            open
+            onOpenChange={() => {}}
+          >
+            <Select.Trigger aria-label="Choice">
+              <Select.Value />
+            </Select.Trigger>
+            <Select.Portal container={iframeBody}>
+              <Select.Content position="popper">
+                <Select.Viewport>
+                  <Select.Item value="apple">
+                    <Select.ItemText>Apple</Select.ItemText>
+                  </Select.Item>
+                  <Select.Item value="banana">
+                    <Select.ItemText>Banana</Select.ItemText>
+                  </Select.Item>
+                </Select.Viewport>
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+        </>,
+        iframeBody,
+      ),
+    );
+    await act(async () => {});
+    // The iframe has its own globals, like a `window.open` popup
+    expect(iframeBody.querySelector('form')).not.toBeInstanceOf(HTMLFormElement);
+
+    const listbox = within(iframeBody).getByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+    act(() => fireEvent.click(banana));
+    expect(banana).toHaveAttribute('data-state', 'checked');
+
+    act(() =>
+      fireEvent.click(within(iframeBody).getByRole('button', { name: 'Reset', hidden: true })),
+    );
+    expect(apple).toHaveAttribute('data-state', 'checked');
+    expect(banana).toHaveAttribute('data-state', 'unchecked');
+
+    unmount();
+    iframe.remove();
+  });
+
+  it('accounts for CSS zoom outside of the shadow root its content is in', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    // jsdom does not implement `scrollIntoView` on the iframe's window either
+    const iframeWindow = iframe.contentWindow as Window & typeof globalThis;
+    iframeWindow.Element.prototype.scrollIntoView = () => {};
+    const host = iframeDocument.createElement('div');
+    iframeDocument.body.append(host);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    expect(shadowRoot).not.toBeInstanceOf(ShadowRoot);
+    const container = iframeDocument.createElement('div');
+    shadowRoot.append(container);
+    // jsdom does not implement `zoom`
+    const originalGetComputedStyle = iframeWindow.getComputedStyle;
+    const getComputedStyleMock = vi
+      .spyOn(iframeWindow, 'getComputedStyle')
+      .mockImplementation((element, pseudoElement) => {
+        const styles = originalGetComputedStyle.call(iframeWindow, element, pseudoElement);
+        Object.defineProperty(styles, 'zoom', { value: element === host ? '2' : '1' });
+        return styles;
+      });
+
+    try {
+      const { unmount } = render(
+        <Select.Root defaultOpen defaultValue="apple">
+          <Select.Trigger aria-label="Choice">
+            <Select.Value />
+          </Select.Trigger>
+          <Select.Portal container={container}>
+            <Select.Content position="item-aligned" data-testid="content">
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+      );
+      await act(async () => {});
+
+      const content = shadowRoot.querySelector('[data-testid="content"]')!;
+      const contentMargin = 10;
+      expect(content.parentElement!.style.maxHeight).toBe(
+        `${iframeWindow.innerHeight / 2 - contentMargin * 2}px`,
+      );
+
+      unmount();
+    } finally {
+      getComputedStyleMock.mockRestore();
+      iframe.remove();
+    }
+  });
+});
+
 describe('given a Select with a ref on its content', () => {
   afterEach(cleanupModal);
 
@@ -2465,5 +2585,134 @@ describe('disabling an open select', () => {
     fireEvent.pointerDown(banana, { pointerType: 'mouse' });
     fireEvent.pointerUp(banana, { pointerType: 'mouse' });
     expect(onValueChange).toHaveBeenCalledWith('banana');
+  });
+});
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/2417
+describe('given a Select in a disabled fieldset', () => {
+  afterEach(cleanupModal);
+
+  it('does not open', () => {
+    const onOpenChange = vi.fn();
+    render(
+      <fieldset disabled>
+        <SelectTest onOpenChange={onOpenChange} />
+      </fieldset>,
+    );
+    const trigger = screen.getByRole('combobox', { name: 'Choice' });
+    trigger.hasPointerCapture = () => false;
+
+    expect(trigger).toBeDisabled();
+    expect(trigger).toHaveAttribute('data-disabled');
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('opens once the fieldset is enabled', () => {
+    const { rerender } = render(
+      <fieldset disabled>
+        <SelectTest />
+      </fieldset>,
+    );
+    const trigger = screen.getByRole('combobox', { name: 'Choice' });
+    trigger.hasPointerCapture = () => false;
+
+    rerender(
+      <fieldset>
+        <SelectTest />
+      </fieldset>,
+    );
+    expect(trigger).toBeEnabled();
+    expect(trigger).not.toHaveAttribute('data-disabled');
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('disables the options when the fieldset is disabled while open', () => {
+    const onValueChange = vi.fn();
+    const { rerender } = render(
+      <fieldset>
+        <SelectTest defaultOpen onValueChange={onValueChange} />
+      </fieldset>,
+    );
+
+    rerender(
+      <fieldset disabled>
+        <SelectTest defaultOpen onValueChange={onValueChange} />
+      </fieldset>,
+    );
+    const banana = screen.getByRole('option', { name: 'Banana' });
+    expect(banana).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.keyDown(banana, { key: 'Enter' });
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('Select inside Shadow DOM', () => {
+  afterEach(cleanupModal);
+
+  it('navigates items with ArrowDown, ArrowUp, and typeahead inside a shadow root', async () => {
+    const shadowHost = document.createElement('div');
+    document.body.append(shadowHost);
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const appRoot = document.createElement('div');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(appRoot, portalContainer);
+
+    try {
+      const rendered = render(
+        <Select.Root defaultOpen>
+          <Select.Trigger>
+            <Select.Value placeholder="Pick a fruit" />
+          </Select.Trigger>
+          <Select.Portal container={portalContainer}>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+                <Select.Item value="apricot">
+                  <Select.ItemText>Apricot</Select.ItemText>
+                </Select.Item>
+                <Select.Item value="banana">
+                  <Select.ItemText>Banana</Select.ItemText>
+                </Select.Item>
+                <Select.Item value="cherry">
+                  <Select.ItemText>Cherry</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+        { container: appRoot },
+      );
+
+      const listbox = shadowRoot.querySelector('[role="listbox"]') as HTMLElement;
+      expect(listbox).not.toBeNull();
+      const options = Array.from(shadowRoot.querySelectorAll('[role="option"]')) as HTMLElement[];
+      expect(options).toHaveLength(4);
+
+      // ArrowDown from content should focus the first option, not jump to the last
+      fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(options[0]));
+
+      // Subsequent ArrowDown moves one item forward
+      fireEvent.keyDown(options[0]!, { key: 'ArrowDown' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(options[1]));
+
+      // ArrowUp moves one item back
+      fireEvent.keyDown(options[1]!, { key: 'ArrowUp' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(options[0]));
+
+      // Repeating typeahead character cycles through matching items inside the shadow root
+      fireEvent.keyDown(options[0]!, { key: 'a' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(options[1]));
+
+      rendered.unmount();
+    } finally {
+      shadowHost.remove();
+    }
   });
 });

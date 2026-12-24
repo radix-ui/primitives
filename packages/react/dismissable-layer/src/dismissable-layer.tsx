@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { canUseDOM } from '@radix-ui/utils/can-use-dom';
+import { composeEventHandlers, getOwnerDocument, isNode } from '@radix-ui/utils/dom';
 import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
@@ -103,7 +104,7 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
     const parentLayerRef = React.useContext(ParentLayerContext);
     const [node, setNode] = React.useState<DismissableLayerElement | null>(null);
     const nodeRef = React.useRef<DismissableLayerElement>(null);
-    const ownerDocument = node?.ownerDocument ?? globalThis?.document;
+    const ownerDocument = canUseDOM ? getOwnerDocument(node) : undefined;
     const [, force] = React.useState({});
     const composedRefs = useComposedRefs(forwardedRef, setNode, nodeRef);
     const layers = Array.from(context.layers);
@@ -135,13 +136,14 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
         isDeferredPointerDownOutsideRef,
         dismissableSurfaces: context.dismissableSurfaces,
         shouldHandlePointerDownOutside: React.useCallback(
-          (target: EventTarget | null) => {
-            if (!(target instanceof Node)) {
+          (event: PointerEvent) => {
+            const target = event.composedPath()[0] ?? event.target;
+            if (!isNode(target)) {
               return false;
             }
 
             const isPointerDownOnBranch = [...context.branches].some((branch) =>
-              branch.contains(target),
+              isEventWithinElement(event, branch),
             );
             return isPointerEventsEnabled && !isPointerDownOnBranch;
           },
@@ -183,8 +185,6 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
       if (!event.defaultPrevented) onDismiss?.();
     }, ownerDocument);
 
-    const isHighestLayer = node ? index === layers.length - 1 : false;
-
     // Stabilize via `useCallbackRef` rather than `useEffectEvent`: React's
     // native `useEffectEvent` returns a stale closure inside `forwardRef`
     // components on React 19.2.x, which caused escape handlers to observe
@@ -208,6 +208,17 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
         return;
       }
 
+      // Decide "highest" from the live layer set at event time, not from the
+      // index captured at render. The top layer's last render can predate its
+      // own registration, leaving the render-time index stale (-1), so an
+      // Escape in that window would otherwise be ignored entirely.
+      // See https://github.com/radix-ui/primitives/issues/4253
+      const activeLayers = Array.from(context.layers);
+      const isHighestLayer = node != null && activeLayers[activeLayers.length - 1] === node;
+      if (!isHighestLayer) {
+        return;
+      }
+
       onEscapeKeyDown?.(event);
       if (!event.defaultPrevented && onDismiss) {
         event.preventDefault();
@@ -215,17 +226,22 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
       }
     });
 
+    // Attach the listener whenever the layer is mounted and let the handler
+    // decide at event time whether this layer is on top. Gating the
+    // attachment on the render-time index misses the case where the layer
+    // registered after its last render.
+    // See https://github.com/radix-ui/primitives/issues/4253
     React.useEffect(() => {
-      if (!isHighestLayer) {
+      if (!node || !ownerDocument) {
         return;
       }
 
       ownerDocument.addEventListener('keydown', handleKeyDown, { capture: true });
       return () => ownerDocument.removeEventListener('keydown', handleKeyDown, { capture: true });
-    }, [ownerDocument, isHighestLayer, handleKeyDown]);
+    }, [ownerDocument, node, handleKeyDown]);
 
     React.useEffect(() => {
-      if (!node) return;
+      if (!node || !ownerDocument) return;
       if (disableOutsidePointerEvents) {
         if (context.layersWithOutsidePointerEventsDisabled.size === 0) {
           originalBodyPointerEvents = ownerDocument.body.style.pointerEvents;
@@ -269,7 +285,9 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
 
     React.useEffect(() => {
       const handleUpdate = () => force({});
+      // oxlint-disable-next-line radix/no-global-dom -- Shared cross-layer event bus across all DismissableLayer instances.
       document.addEventListener(CONTEXT_UPDATE, handleUpdate);
+      // oxlint-disable-next-line radix/no-global-dom -- Shared cross-layer event bus across all DismissableLayer instances.
       return () => document.removeEventListener(CONTEXT_UPDATE, handleUpdate);
     }, []);
 
@@ -432,12 +450,12 @@ function usePointerDownOutside(
     isDeferredPointerDownOutsideRef: React.RefObject<boolean>;
     dismissableSurfaces: Set<DismissableLayerBranchElement>;
     shouldHandlePointerDownOutside?:
-      | { bivarianceHack(target: EventTarget | null): boolean }['bivarianceHack']
+      | { bivarianceHack(event: PointerEvent): boolean }['bivarianceHack']
       | undefined;
   },
 ) {
   const {
-    ownerDocument = globalThis?.document,
+    ownerDocument: ownerDocumentProp,
     deferPointerDownOutside = false,
     isDeferredPointerDownOutsideRef,
     dismissableSurfaces,
@@ -450,9 +468,12 @@ function usePointerDownOutside(
   const handleClickRef = React.useRef((_event: Event) => {});
 
   React.useEffect(() => {
+    const ownerDocument = ownerDocumentProp ?? getOwnerDocument(null);
     let isListening = true;
+    let outsidePointerId: number | null = null;
     const timers = new Set<number>();
     function resetOutsideInteraction() {
+      outsidePointerId = null;
       isPointerDownOutsideRef.current = false;
       isDeferredPointerDownOutsideRef.current = false;
       interceptedOutsideInteractionEventsRef.current.clear();
@@ -467,10 +488,9 @@ function usePointerDownOutside(
         return;
       }
 
-      const target = event.target;
-      const isDismissableSurface =
-        target instanceof Node &&
-        [...dismissableSurfaces].some((surface) => surface.contains(target as Node));
+      const isDismissableSurface = [...dismissableSurfaces].some((surface) =>
+        isEventWithinElement(event, surface),
+      );
 
       if (!isDismissableSurface) {
         interceptedOutsideInteractionEventsRef.current.set(event.type, true);
@@ -494,8 +514,9 @@ function usePointerDownOutside(
     }
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (event.target && !isPointerInsideReactTreeRef.current) {
-        if (!shouldHandlePointerDownOutside(event.target)) {
+      const target = event.composedPath()[0] ?? event.target;
+      if (target && !isPointerInsideReactTreeRef.current) {
+        if (!shouldHandlePointerDownOutside(event)) {
           ownerDocument.removeEventListener('click', handleClickRef.current);
           resetOutsideInteraction();
           isPointerInsideReactTreeRef.current = false;
@@ -503,6 +524,7 @@ function usePointerDownOutside(
         }
 
         const eventDetail = { originalEvent: event };
+        outsidePointerId = event.pointerId;
         isPointerDownOutsideRef.current = true;
         isDeferredPointerDownOutsideRef.current = deferPointerDownOutside && event.button === 0;
         interceptedOutsideInteractionEventsRef.current.clear();
@@ -578,6 +600,22 @@ function usePointerDownOutside(
       isPointerInsideReactTreeRef.current = false;
     };
 
+    // A canceled pointer never raises a `click`, so stop waiting for one.
+    // Otherwise the interaction would stay pending and focus moving outside
+    // would be ignored.
+    const handlePointerCancel = (event: PointerEvent) => {
+      if (!isPointerDownOutsideRef.current || event.pointerId !== outsidePointerId) {
+        return;
+      }
+
+      ownerDocument.removeEventListener('click', handleClickRef.current);
+      resetOutsideInteraction();
+    };
+
+    // Listen during capture so that the pending state is cleared even if the
+    // event's propagation is stopped
+    ownerDocument.addEventListener('pointercancel', handlePointerCancel, true);
+
     const outsideInteractionEvents = [
       'pointerup',
       'mousedown',
@@ -617,6 +655,7 @@ function usePointerDownOutside(
         window.clearTimeout(timerId);
       }
       ownerDocument.removeEventListener('pointerdown', handlePointerDown);
+      ownerDocument.removeEventListener('pointercancel', handlePointerCancel, true);
       ownerDocument.removeEventListener('click', handleClickRef.current);
       for (const eventName of outsideInteractionEvents) {
         ownerDocument.removeEventListener(eventName, handleInteractionCapture, true);
@@ -624,7 +663,7 @@ function usePointerDownOutside(
       }
     };
   }, [
-    ownerDocument,
+    ownerDocumentProp,
     handlePointerDownOutside,
     deferPointerDownOutside,
     isDeferredPointerDownOutsideRef,
@@ -644,13 +683,14 @@ function usePointerDownOutside(
  */
 function useFocusOutside(
   onFocusOutside?: (event: FocusOutsideEvent) => void,
-  ownerDocument: Document = globalThis?.document,
+  ownerDocumentProp?: Document,
 ) {
   const handleFocusOutside = useCallbackRef(onFocusOutside) as EventListener;
   const isFocusInsideReactTreeRef = React.useRef(false);
   const lastFocusedBeforeWindowBlurRef = React.useRef<Element | null>(null);
 
   React.useEffect(() => {
+    const ownerDocument = ownerDocumentProp ?? getOwnerDocument(null);
     const ownerWindow = ownerDocument.defaultView;
     let clearLastFocusedTimer: number | undefined;
 
@@ -708,7 +748,7 @@ function useFocusOutside(
       }
       lastFocusedBeforeWindowBlurRef.current = null;
     };
-  }, [ownerDocument, handleFocusOutside]);
+  }, [ownerDocumentProp, handleFocusOutside]);
 
   return {
     onFocusCapture: () => (isFocusInsideReactTreeRef.current = true),
@@ -716,8 +756,17 @@ function useFocusOutside(
   };
 }
 
+function isEventWithinElement(event: Event, element: Element): boolean {
+  const path = event.composedPath();
+  if (path.length > 0) {
+    return path.includes(element);
+  }
+  return isNode(event.target) && element.contains(event.target);
+}
+
 function dispatchUpdate() {
   const event = new CustomEvent(CONTEXT_UPDATE);
+  // oxlint-disable-next-line radix/no-global-dom -- Shared cross-layer event bus across all DismissableLayer instances.
   document.dispatchEvent(event);
 }
 

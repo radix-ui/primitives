@@ -3,6 +3,7 @@ import * as ReactDOM from 'react-dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { Primitive } from '@radix-ui/react-primitive';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
+import { getOwnerDocument } from '@radix-ui/utils/dom';
 
 const RegionType = {
   Polite: 'polite',
@@ -107,16 +108,9 @@ const Announce = /* @__PURE__ */ React.forwardRef<AnnounceElement, AnnounceProps
     const ariaAtomic = ['true', true].includes(regionProps['aria-atomic'] as any);
 
     // The region is appended to the root document node, which is usually the global `document` but in
-    // some contexts may be another node. After the Announce element ref is attached, we set the
-    // ownerDocumentRef to make sure we have the right root node. We should only need to do this once.
-    const ownerDocumentRef = React.useRef(document);
-    const setOwnerDocumentFromRef = React.useCallback((node: HTMLDivElement) => {
-      if (node) {
-        ownerDocumentRef.current = node.ownerDocument;
-      }
-    }, []);
+    // some contexts may be another node.
     const ownRef = React.useRef<HTMLDivElement | null>(null);
-    const ref = useComposedRefs(forwardedRef, ownRef, setOwnerDocumentFromRef);
+    const ref = useComposedRefs(forwardedRef, ownRef);
 
     const [region, setRegion] = React.useState<HTMLElement>();
     const relevant = ariaRelevant
@@ -126,7 +120,7 @@ const Announce = /* @__PURE__ */ React.forwardRef<AnnounceElement, AnnounceProps
       : undefined;
 
     const getLiveRegionElement = React.useCallback(() => {
-      const ownerDocument = ownerDocumentRef.current;
+      const ownerDocument = getOwnerDocument(ownRef.current);
       const regionConfig = { type, role, relevant, id: regionIdentifier, atomic: ariaAtomic };
       const regionSelector = buildSelector(regionConfig);
       const element = ownerDocument.querySelector(regionSelector);
@@ -144,7 +138,7 @@ const Announce = /* @__PURE__ */ React.forwardRef<AnnounceElement, AnnounceProps
     // our region element to prevent that.
     // https://inclusive-components.design/notifications/#restrictingmessagestocontexts
     React.useEffect(() => {
-      const ownerDocument = ownerDocumentRef.current;
+      const ownerDocument = getOwnerDocument(ownRef.current);
       function updateAttributesOnVisibilityChange() {
         regionElement.setAttribute('role', ownerDocument.hidden ? RegionRole.None : role);
         regionElement.setAttribute('aria-live', ownerDocument.hidden ? 'off' : type);

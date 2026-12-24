@@ -327,6 +327,67 @@ describe('DismissableLayer', () => {
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
+  // Regression test for https://github.com/radix-ui/primitives/pull/4126#issuecomment-7982636012
+  it('dismisses on focus outside after a deferred outside touch is canceled', async () => {
+    const onPointerDownOutside = vi.fn();
+    const onFocusOutside = vi.fn();
+    const onInteractOutside = vi.fn();
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer({
+      deferPointerDownOutside: true,
+      onPointerDownOutside,
+      onFocusOutside,
+      onInteractOutside,
+      onDismiss,
+    });
+    await waitForDocumentPointerDownListener();
+
+    const outside = screen.getByText('outside');
+    fireEvent.pointerDown(outside, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerCancel(outside, { pointerId: 1, pointerType: 'touch' });
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    fireEvent.focusIn(outside);
+
+    expect(onPointerDownOutside).not.toHaveBeenCalled();
+    expect(onFocusOutside).toHaveBeenCalledTimes(1);
+    expect(onInteractOutside).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not dismiss on a click that follows a canceled deferred outside touch', async () => {
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer({ deferPointerDownOutside: true, onDismiss });
+    await waitForDocumentPointerDownListener();
+
+    const outside = screen.getByText('outside');
+    fireEvent.pointerDown(outside, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerCancel(outside, { pointerId: 1, pointerType: 'touch' });
+    await act(async () => {
+      outside.click();
+    });
+
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it('keeps a deferred outside touch pending when a different pointer is canceled', async () => {
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer({ deferPointerDownOutside: true, onDismiss });
+    await waitForDocumentPointerDownListener();
+
+    const outside = screen.getByText('outside');
+    fireEvent.pointerDown(outside, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerCancel(screen.getByText('inside'), { pointerId: 2, pointerType: 'touch' });
+    await act(async () => {
+      fireEvent.click(outside);
+    });
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
   it('treats a shadow tree inside the layer as inside', async () => {
     const onDismiss = vi.fn();
 
@@ -348,6 +409,76 @@ describe('DismissableLayer', () => {
     dispatchComposedPointerDown(shadowButton!);
 
     expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it('dismisses on pointer down outside when rendered into a document from another window', async () => {
+    const onDismiss = vi.fn();
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    // The iframe has its own globals, like a `window.open` popup
+    expect(iframeDocument.body).not.toBeInstanceOf(Node);
+
+    const { unmount } = render(
+      ReactDOM.createPortal(
+        <>
+          <DismissableLayer.Root onDismiss={onDismiss}>
+            <button type="button">inside</button>
+          </DismissableLayer.Root>
+          <button type="button">outside</button>
+        </>,
+        iframeDocument.body,
+      ),
+    );
+    await waitForDocumentPointerDownListener();
+
+    const outside = [...iframeDocument.querySelectorAll('button')].find(
+      (button) => button.textContent === 'outside',
+    )!;
+    fireEvent.pointerDown(outside);
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    unmount();
+    iframe.remove();
+  });
+
+  it('dismisses when a registered dismiss surface in a document from another window stops propagation', async () => {
+    const onDismiss = vi.fn();
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+
+    function Surface() {
+      const registerSurface = DismissableLayer.useDismissableLayerSurface();
+      return (
+        <div ref={registerSurface} onClick={(event) => event.stopPropagation()}>
+          surface
+        </div>
+      );
+    }
+
+    const { unmount } = render(
+      ReactDOM.createPortal(
+        <>
+          <DismissableLayer.Root deferPointerDownOutside onDismiss={onDismiss}>
+            <button type="button">inside</button>
+          </DismissableLayer.Root>
+          <Surface />
+        </>,
+        iframeDocument.body,
+      ),
+    );
+    await waitForDocumentPointerDownListener();
+
+    const surface = [...iframeDocument.querySelectorAll('div')].find(
+      (element) => element.textContent === 'surface',
+    )!;
+    firePointerMouseClick(surface);
+    await waitForDocumentPointerDownListener();
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    unmount();
+    iframe.remove();
   });
 
   it('dismisses when a later outside interaction event is stopped by default', async () => {
@@ -695,6 +826,59 @@ describe('DismissableLayer', () => {
 
     expect(onEscapeKeyDown).toHaveBeenCalledTimes(1);
     expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4253
+  it('dismisses the top layer on Escape even when it has not re-rendered since registering', () => {
+    const onParentDismiss = vi.fn();
+    const onChildDismiss = vi.fn();
+
+    function Test() {
+      const [childOpen, setChildOpen] = React.useState(false);
+      return (
+        <>
+          <DismissableLayer.Root onDismiss={onParentDismiss}>
+            <button type="button">parent</button>
+          </DismissableLayer.Root>
+          {childOpen && (
+            <DismissableLayer.Root
+              onDismiss={() => {
+                onChildDismiss();
+                setChildOpen(false);
+              }}
+            >
+              <button type="button">child</button>
+            </DismissableLayer.Root>
+          )}
+          <button type="button" onClick={() => setChildOpen(true)}>
+            open child
+          </button>
+        </>
+      );
+    }
+
+    render(<Test />);
+
+    // Escape must arrive during registration, before the update re-renders the child.
+    // Use a native event to avoid nesting act() inside the click.
+    const pressEscape = () => {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+    };
+    document.addEventListener('dismissableLayer.update', pressEscape, { once: true });
+    try {
+      fireEvent.click(screen.getByText('open child'));
+    } finally {
+      document.removeEventListener('dismissableLayer.update', pressEscape);
+    }
+
+    expect(onChildDismiss).toHaveBeenCalledTimes(1);
+    expect(onParentDismiss).not.toHaveBeenCalled();
+
+    // With the child gone, the next Escape dismisses the parent.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onParentDismiss).toHaveBeenCalledTimes(1);
   });
 });
 

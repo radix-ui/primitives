@@ -237,6 +237,31 @@ test.describe('Dialog', () => {
   });
 });
 
+test('force-mounted Dialog hides the page only while open and preserves its content', async ({
+  page,
+}) => {
+  await visitStory(page, 'dialog--forced-mount');
+
+  await expect(page.getByRole('main')).toHaveText('Page content');
+  const content = page.getByRole('dialog', { includeHidden: true });
+  await expect(content).toBeAttached();
+  await expect(content).toBeHidden();
+
+  await page.getByRole('button', { name: 'open', exact: true }).click();
+  await expect(page.getByRole('main')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Name' }).fill('Ada');
+
+  await page.getByRole('button', { name: 'close', exact: true }).click();
+  await expect(page.getByRole('main')).toHaveText('Page content');
+  await expect(content).toBeAttached();
+  await expect(content).toBeHidden();
+
+  await page.getByRole('button', { name: 'open', exact: true }).click();
+  await expect(page.getByRole('main')).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Ada');
+});
+
 test.describe('Dialog with a nested DropdownMenu', () => {
   test.beforeEach(async ({ page }) => {
     await visitStory(page, 'dialog--with-dropdown-menu');
@@ -669,4 +694,40 @@ test.describe('given a modal dialog that opens along with a nested layer', () =>
       });
     }
   }
+});
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/3353
+test.describe('given a modal dialog inside a shadow root', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'dialog--in-shadow-root');
+    await page.getByText('open dialog', { exact: true }).click();
+    await expect(page.getByTestId('dialog-content')).toBeVisible();
+  });
+
+  test('focuses the first field when the dialog opens', async ({ page }) => {
+    await expect(page.getByLabel('Name')).toBeFocused();
+  });
+
+  test('wraps focus to the first field on tab from the last element', async ({ page }) => {
+    await page.getByText('close dialog', { exact: true }).focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByLabel('Name')).toBeFocused();
+  });
+
+  test('wraps focus to the last element on shift+tab from the first field', async ({ page }) => {
+    await expect(page.getByLabel('Name')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByText('close dialog', { exact: true })).toBeFocused();
+  });
+
+  test('moves focus back into the dialog when it moves to an outside element', async ({ page }) => {
+    await page.getByText('open dialog', { exact: true }).focus();
+    await expect(page.getByLabel('Name')).toBeFocused();
+  });
+
+  test('returns focus to the trigger when the dialog closes', async ({ page }) => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('dialog-content')).toHaveCount(0);
+    await expect(page.getByText('open dialog', { exact: true })).toBeFocused();
+  });
 });

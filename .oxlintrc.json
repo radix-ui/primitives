@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "jsx-a11y"],
-  "jsPlugins": ["./internal/oxlint/require-js-extension.js"],
+  "jsPlugins": ["./internal/oxlint/index.js"],
   "categories": {
     "correctness": "off"
   },
@@ -240,13 +240,33 @@
       }
     },
     {
+      "files": ["packages/**/src/**/*.{ts,tsx}"],
+      "rules": {
+        "radix/no-global-dom": [
+          "error",
+          {
+            "allowWindowProperties": [
+              "setTimeout",
+              "clearTimeout",
+              "setInterval",
+              "clearInterval",
+              "requestAnimationFrame",
+              "cancelAnimationFrame",
+              "queueMicrotask"
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": [
         "**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs}",
         "**/*.stories.{ts,tsx,js,jsx}",
         "apps/storybook/**"
       ],
       "rules": {
-        "radix/require-js-extension": "off"
+        "radix/require-js-extension": "off",
+        "radix/no-global-dom": "off"
       }
     }
   ]

@@ -2,7 +2,7 @@ import * as React from 'react';
 import { flushSync } from 'react-dom';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { warning } from '@radix-ui/utils/warning';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getOwnerWindow, getRootActiveElement } from '@radix-ui/utils/dom';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { Primitive, type PrimitivePropsWithRef } from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -58,11 +58,13 @@ interface PasswordToggleFieldProps {
   children?: React.ReactNode | undefined;
 }
 
-const INITIAL_FOCUS_STATE: InternalFocusState = {
-  clickTriggered: false,
-  selectionStart: null,
-  selectionEnd: null,
-};
+function createInitialFocusState(): InternalFocusState {
+  return {
+    clickTriggered: false,
+    selectionStart: null,
+    selectionEnd: null,
+  };
+}
 
 const PasswordToggleField: React.FC<PasswordToggleFieldProps> = ({
   __scopePasswordToggleField,
@@ -111,7 +113,7 @@ const PasswordToggleField: React.FC<PasswordToggleFieldProps> = ({
   });
 
   const inputRef = React.useRef<HTMLInputElement | null>(null);
-  const focusState = React.useRef<InternalFocusState>(INITIAL_FOCUS_STATE);
+  const focusState = React.useRef<InternalFocusState>(createInitialFocusState());
 
   return (
     <PasswordToggleFieldProvider
@@ -320,7 +322,7 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
 
     React.useEffect(() => {
       let cleanup = () => {};
-      const ownerWindow = elementRef.current?.ownerDocument?.defaultView || window;
+      const ownerWindow = getOwnerWindow(elementRef.current);
       const reset = () => (focusState.current.clickTriggered = false);
       const handlePointerUp = () => (cleanup = requestIdleCallback(ownerWindow, reset));
       ownerWindow.addEventListener('pointerup', handlePointerUp);
@@ -345,7 +347,7 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
           // reset the ref on cancellation, regardless of whether the user has
           // called preventDefault on the event
           onPointerCancel?.(event);
-          focusState.current = INITIAL_FOCUS_STATE;
+          focusState.current = createInitialFocusState();
         }}
         // do not use `composeEventHandlers` here because we always want to
         // reset the ref after click, regardless of whether the user has
@@ -353,7 +355,7 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
         onClick={(event) => {
           onClick?.(event);
           if (event.defaultPrevented) {
-            focusState.current = INITIAL_FOCUS_STATE;
+            focusState.current = createInitialFocusState();
             return;
           }
 
@@ -370,7 +372,7 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
                 requestAnimationFrame(() => {
                   // make sure the input still has focus (developer may have
                   // programmatically moved focus elsewhere)
-                  if (input.ownerDocument.activeElement === input) {
+                  if (getRootActiveElement(input) === input) {
                     input.selectionStart = selectionStart;
                     input.selectionEnd = selectionEnd;
                   }
@@ -378,7 +380,7 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
               }
             }
           }
-          focusState.current = INITIAL_FOCUS_STATE;
+          focusState.current = createInitialFocusState();
         }}
         onPointerUp={(event) => {
           onPointerUp?.(event);
@@ -386,7 +388,7 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
           // intercepted, in which case we still want to reset our internal
           // state
           setTimeout(() => {
-            focusState.current = INITIAL_FOCUS_STATE;
+            focusState.current = createInitialFocusState();
           }, 50);
         }}
         type="button"

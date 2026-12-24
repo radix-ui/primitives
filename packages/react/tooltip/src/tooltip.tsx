@@ -13,7 +13,14 @@ import { createSlottable } from '@radix-ui/react-slot';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import * as VisuallyHiddenPrimitive from '@radix-ui/react-visually-hidden';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { concatAriaDescribedby } from '@radix-ui/utils/aria';
+import {
+  composeEventHandlers,
+  getOwnerDocument,
+  getOwnerWindow,
+  getRootActiveElement,
+  isNode,
+} from '@radix-ui/utils/dom';
 import type { Scope } from '@radix-ui/react-context';
 
 type ScopedProps<P = {}> = P & { __scopeTooltip?: Scope | undefined };
@@ -77,8 +84,7 @@ const TooltipProvider: React.FC<TooltipProviderProps> = (
   const skipDelayTimerRef = React.useRef(0);
 
   React.useEffect(() => {
-    const skipDelayTimer = skipDelayTimerRef.current;
-    return () => window.clearTimeout(skipDelayTimer);
+    return () => window.clearTimeout(skipDelayTimerRef.current);
   }, []);
 
   return (
@@ -197,6 +203,7 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
     disableHoverableContentProp ?? providerContext.disableHoverableContent;
   const delayDuration = delayDurationProp ?? providerContext.delayDuration;
   const wasOpenDelayedRef = React.useRef(false);
+  const contentId = contentIdState ?? generatedContentId;
   const [open, setOpen] = useControllableState({
     prop: openProp,
     defaultProp: defaultOpen ?? false,
@@ -206,7 +213,8 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
 
         // as `onChange` is called within a lifecycle method we
         // avoid dispatching via `dispatchDiscreteCustomEvent`.
-        document.dispatchEvent(new CustomEvent(TOOLTIP_OPEN));
+        // oxlint-disable-next-line radix/no-global-dom -- Shared cross-tooltip event bus across all Tooltip instances.
+        document.dispatchEvent(new CustomEvent(TOOLTIP_OPEN, { detail: contentId }));
       } else {
         providerContext.onClose();
       }
@@ -248,8 +256,6 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
       }
     };
   }, []);
-
-  const contentId = contentIdState ?? generatedContentId;
 
   return (
     <PopperPrimitive.Root {...popperScope}>
@@ -302,8 +308,10 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
     const providerContext = useTooltipProviderContext(TRIGGER_NAME, __scopeTooltip);
     const popperScope = usePopperScope(__scopeTooltip);
     const onTriggerChange = context.onTriggerChange;
+    const triggerElementRef = React.useRef<TooltipTriggerElement>(null);
     const triggerRef = React.useCallback(
       (node: TooltipTriggerElement | null) => {
+        triggerElementRef.current = node;
         // A replaced trigger calls this with null before the next node.
         // Publishing only the next node keeps the previous trigger until then.
         if (node) {
@@ -315,17 +323,19 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
     const composedRefs = useComposedRefs(forwardedRef, triggerRef);
     const isPointerDownRef = React.useRef(false);
     const hasPointerMoveOpenedRef = React.useRef(false);
+    const isWindowBlurredRef = React.useRef(false);
     const handlePointerUp = React.useCallback(() => (isPointerDownRef.current = false), []);
 
     React.useEffect(() => {
-      return () => document.removeEventListener('pointerup', handlePointerUp);
+      const ownerDocument = getOwnerDocument(triggerElementRef.current);
+      return () => ownerDocument.removeEventListener('pointerup', handlePointerUp);
     }, [handlePointerUp]);
 
     const { open, onClose } = context;
     const handleBlur = React.useCallback(
       function handleBlur() {
         // The trigger may blur just before the window does.
-        window.removeEventListener('blur', handleBlur);
+        getOwnerWindow(triggerElementRef.current).removeEventListener('blur', handleBlur);
         hasPointerMoveOpenedRef.current = false;
         onClose();
       },
@@ -333,11 +343,45 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
     );
 
     React.useEffect(() => {
+      const ownerWindow = getOwnerWindow(triggerElementRef.current);
       if (open && hasPointerMoveOpenedRef.current) {
-        window.addEventListener('blur', handleBlur);
+        ownerWindow.addEventListener('blur', handleBlur);
       }
-      return () => window.removeEventListener('blur', handleBlur);
+      return () => ownerWindow.removeEventListener('blur', handleBlur);
     }, [open, handleBlur]);
+
+    // Ignore browser refocus on the trigger that held focus when the window blurred. See #1800.
+    React.useEffect(() => {
+      const ownerWindow = getOwnerWindow(triggerElementRef.current);
+      let resetFrame: number | undefined;
+      const cancelReset = () => {
+        if (resetFrame !== undefined) {
+          ownerWindow.cancelAnimationFrame(resetFrame);
+          resetFrame = undefined;
+        }
+      };
+      const handleWindowBlur = () => {
+        cancelReset();
+        const trigger = triggerElementRef.current;
+        isWindowBlurredRef.current = trigger !== null && getRootActiveElement(trigger) === trigger;
+      };
+      const handleWindowFocus = () => {
+        cancelReset();
+        if (isWindowBlurredRef.current) {
+          resetFrame = ownerWindow.requestAnimationFrame(() => {
+            isWindowBlurredRef.current = false;
+            resetFrame = undefined;
+          });
+        }
+      };
+      ownerWindow.addEventListener('blur', handleWindowBlur);
+      ownerWindow.addEventListener('focus', handleWindowFocus);
+      return () => {
+        ownerWindow.removeEventListener('blur', handleWindowBlur);
+        ownerWindow.removeEventListener('focus', handleWindowFocus);
+        cancelReset();
+      };
+    }, []);
 
     return (
       <PopperPrimitive.Anchor asChild {...popperScope}>
@@ -361,14 +405,14 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
               context.onTriggerEnter();
               hasPointerMoveOpenedRef.current = true;
               // Switching windows can skip pointerleave, even during the open delay.
-              window.addEventListener('blur', handleBlur);
+              getOwnerWindow(triggerElementRef.current).addEventListener('blur', handleBlur);
             }
           })}
           onPointerLeave={composeEventHandlers(props.onPointerLeave, () => {
             context.onTriggerLeave();
             hasPointerMoveOpenedRef.current = false;
             if (!open) {
-              window.removeEventListener('blur', handleBlur);
+              getOwnerWindow(triggerElementRef.current).removeEventListener('blur', handleBlur);
             }
           })}
           onPointerDown={composeEventHandlers(props.onPointerDown, () => {
@@ -376,9 +420,19 @@ const TooltipTrigger = /* @__PURE__ */ React.forwardRef<TooltipTriggerElement, T
               context.onClose();
             }
             isPointerDownRef.current = true;
-            document.addEventListener('pointerup', handlePointerUp, { once: true });
+            getOwnerDocument(triggerElementRef.current).addEventListener(
+              'pointerup',
+              handlePointerUp,
+              { once: true },
+            );
           })}
           onFocus={composeEventHandlers(props.onFocus, () => {
+            // Ignore focus caused by the tab/window regaining focus, which would
+            // otherwise reopen the tooltip on the previously-focused trigger. See #1800.
+            if (isWindowBlurredRef.current) {
+              isWindowBlurredRef.current = false;
+              return;
+            }
             if (!isPointerDownRef.current) context.onOpen();
           })}
           onBlur={composeEventHandlers(props.onBlur, handleBlur)}
@@ -498,10 +552,18 @@ const TooltipContentHoverable = /* @__PURE__ */ React.forwardRef<
   const handleCreateGraceArea = React.useCallback(
     (event: PointerEvent, hoverTarget: HTMLElement) => {
       const currentTarget = event.currentTarget as HTMLElement;
-      const exitPoint = { x: event.clientX, y: event.clientY };
-      const exitSide = getExitSideFromRect(exitPoint, currentTarget.getBoundingClientRect());
+      const isCrossDocument = getOwnerDocument(currentTarget) !== getOwnerDocument(hoverTarget);
+      const currentOffset = isCrossDocument ? getFrameOffset(currentTarget) : { x: 0, y: 0 };
+      const targetOffset = isCrossDocument ? getFrameOffset(hoverTarget) : { x: 0, y: 0 };
+      const exitPoint = {
+        x: event.clientX + currentOffset.x,
+        y: event.clientY + currentOffset.y,
+      };
+      const currentRect = offsetRect(currentTarget.getBoundingClientRect(), currentOffset);
+      const exitSide = getExitSideFromRect(exitPoint, currentRect);
       const paddedExitPoints = getPaddedExitPoints(exitPoint, exitSide);
-      const hoverTargetPoints = getPointsFromRect(hoverTarget.getBoundingClientRect());
+      const hoverTargetRect = offsetRect(hoverTarget.getBoundingClientRect(), targetOffset);
+      const hoverTargetPoints = getPointsFromRect(hoverTargetRect);
       const graceArea = getHull([...paddedExitPoints, ...hoverTargetPoints]);
       setPointerGraceArea(graceArea);
       onPointerInTransitChange(true);
@@ -529,9 +591,15 @@ const TooltipContentHoverable = /* @__PURE__ */ React.forwardRef<
 
   React.useEffect(() => {
     if (pointerGraceArea) {
+      const ownerDocuments = new Set([
+        getOwnerDocument(content),
+        getOwnerDocument(triggerRef.current),
+      ]);
+      const isCrossDocument = ownerDocuments.size > 1;
       const handleTrackPointerGrace = (event: PointerEvent) => {
         const target = event.target as HTMLElement;
-        const pointerPosition = { x: event.clientX, y: event.clientY };
+        const offset = isCrossDocument ? getFrameOffset(target) : { x: 0, y: 0 };
+        const pointerPosition = { x: event.clientX + offset.x, y: event.clientY + offset.y };
         const hasEnteredTarget = triggerRef.current?.contains(target) || content?.contains(target);
         const isPointerOutsideGraceArea = !isPointInPolygon(pointerPosition, pointerGraceArea);
 
@@ -542,8 +610,14 @@ const TooltipContentHoverable = /* @__PURE__ */ React.forwardRef<
           onClose();
         }
       };
-      document.addEventListener('pointermove', handleTrackPointerGrace);
-      return () => document.removeEventListener('pointermove', handleTrackPointerGrace);
+      for (const ownerDocument of ownerDocuments) {
+        ownerDocument.addEventListener('pointermove', handleTrackPointerGrace);
+      }
+      return () => {
+        for (const ownerDocument of ownerDocuments) {
+          ownerDocument.removeEventListener('pointermove', handleTrackPointerGrace);
+        }
+      };
     }
   }, [triggerRef, content, pointerGraceArea, onClose, handleRemoveGraceArea]);
 
@@ -590,7 +664,8 @@ const TooltipContentImpl = /* @__PURE__ */ React.forwardRef<
     } = props;
     const context = useTooltipContext(CONTENT_NAME, __scopeTooltip);
     const popperScope = usePopperScope(__scopeTooltip);
-    const { onClose } = context;
+    const hasIntersectedOnceRef = React.useRef(false);
+    const { onClose, triggerRef, subscribeToTriggerChange, open } = context;
 
     // When this `Tooltip` is nested inside a modal layer (eg. a `Dialog`) but
     // portalled outside of it, register its content with the ancestor layer so
@@ -601,24 +676,97 @@ const TooltipContentImpl = /* @__PURE__ */ React.forwardRef<
     const composedRefs = useComposedRefs(forwardedRef, setContentNode);
     useFocusScopeBranch(contentNode);
 
-    // Close this tooltip if another one opens
+    // Track whether the trigger has intersected the viewport during this open
+    // cycle. Focusing a trigger that is outside the viewport causes the browser
+    // to scroll it into view, which would otherwise close the tooltip
+    // immediately. `forceMount` keeps this content mounted while closed, so the
+    // flag has to reset on every open rather than only on mount.
+    //
+    // See: https://github.com/radix-ui/primitives/issues/1944
     React.useEffect(() => {
-      document.addEventListener(TOOLTIP_OPEN, onClose);
-      return () => document.removeEventListener(TOOLTIP_OPEN, onClose);
-    }, [onClose]);
+      hasIntersectedOnceRef.current = false;
+      if (!open) {
+        return;
+      }
 
-    // Close the tooltip if the trigger is scrolled
-    const { triggerRef } = context;
+      if (typeof IntersectionObserver === 'undefined') {
+        hasIntersectedOnceRef.current = true;
+        return;
+      }
+
+      let observer: IntersectionObserver | undefined;
+
+      const observeTrigger = (trigger: TooltipTriggerElement | null) => {
+        observer?.disconnect();
+        hasIntersectedOnceRef.current = false;
+        if (!trigger) {
+          return;
+        }
+
+        observer = new IntersectionObserver(
+          ([entry]) => {
+            if (entry?.isIntersecting) {
+              hasIntersectedOnceRef.current = true;
+              observer?.disconnect();
+            }
+          },
+          {
+            root: null,
+            rootMargin: '0px',
+            threshold: 0.1,
+          },
+        );
+        observer.observe(trigger);
+      };
+
+      observeTrigger(triggerRef.current);
+      const unsubscribe = subscribeToTriggerChange(observeTrigger);
+      return () => {
+        unsubscribe();
+        observer?.disconnect();
+      };
+    }, [open, triggerRef, subscribeToTriggerChange]);
+
+    // Close this tooltip if another one opens. `forceMount` keeps this content
+    // mounted while closed, so ignore the open event dispatched by this
+    // tooltip.
     React.useEffect(() => {
+      const handleTooltipOpen = (event: Event) => {
+        if ((event as CustomEvent).detail === context.contentId) {
+          return;
+        }
+        onClose();
+      };
+      // oxlint-disable-next-line radix/no-global-dom -- Shared cross-tooltip event bus across all Tooltip instances.
+      document.addEventListener(TOOLTIP_OPEN, handleTooltipOpen);
+      // oxlint-disable-next-line radix/no-global-dom -- Shared cross-tooltip event bus across all Tooltip instances.
+      return () => document.removeEventListener(TOOLTIP_OPEN, handleTooltipOpen);
+    }, [context.contentId, onClose]);
+
+    // Close the tooltip if the trigger is scrolled after it has already
+    // intersected with the viewport during this open cycle
+    React.useEffect(() => {
+      if (!open) {
+        return;
+      }
+
       const handleScroll = (event: Event) => {
         const trigger = triggerRef.current;
-        if (trigger && event.target instanceof Node && event.target.contains(trigger)) {
+        if (
+          trigger &&
+          isNode(event.target) &&
+          event.target.contains(trigger) &&
+          hasIntersectedOnceRef.current
+        ) {
           onClose();
         }
       };
-      window.addEventListener('scroll', handleScroll, { capture: true });
-      return () => window.removeEventListener('scroll', handleScroll, { capture: true });
-    }, [triggerRef, onClose]);
+      // The trigger may be in another window's document, whose scroll events
+      // don't reach this window
+      const ownerWindow = getOwnerWindow(triggerRef.current);
+      ownerWindow.addEventListener('scroll', handleScroll, { capture: true });
+      return () => ownerWindow.removeEventListener('scroll', handleScroll, { capture: true });
+    }, [open, triggerRef, onClose]);
 
     const { setContentId } = context;
     useLayoutEffect(() => {
@@ -692,8 +840,35 @@ const TooltipArrow = /* @__PURE__ */ React.forwardRef<TooltipArrowElement, Toolt
 /* -----------------------------------------------------------------------------------------------*/
 
 type Side = NonNullable<TooltipContentProps['side']>;
+type RectBounds = Pick<DOMRect, 'top' | 'right' | 'bottom' | 'left'>;
 
-function getExitSideFromRect(point: Point, rect: DOMRect): Side {
+function getFrameOffset(node: Node | null | undefined): Point {
+  let x = 0;
+  let y = 0;
+  let currentWindow: Window | null = getOwnerWindow(node);
+  while (currentWindow && currentWindow.frameElement) {
+    try {
+      const frameRect = currentWindow.frameElement.getBoundingClientRect();
+      x += frameRect.left;
+      y += frameRect.top;
+      currentWindow = currentWindow.parent;
+    } catch {
+      break;
+    }
+  }
+  return { x, y };
+}
+
+function offsetRect(rect: DOMRect, offset: Point): RectBounds {
+  return {
+    top: rect.top + offset.y,
+    right: rect.right + offset.x,
+    bottom: rect.bottom + offset.y,
+    left: rect.left + offset.x,
+  };
+}
+
+function getExitSideFromRect(point: Point, rect: RectBounds): Side {
   const top = Math.abs(rect.top - point.y);
   const bottom = Math.abs(rect.bottom - point.y);
   const right = Math.abs(rect.right - point.x);
@@ -744,7 +919,7 @@ function getPaddedExitPoints(exitPoint: Point, exitSide: Side, padding = 5) {
   return paddedExitPoints;
 }
 
-function getPointsFromRect(rect: DOMRect) {
+function getPointsFromRect(rect: RectBounds) {
   const { top, right, bottom, left } = rect;
   return [
     { x: left, y: top },
@@ -829,19 +1004,6 @@ function getHullPresorted<P extends Point>(points: Readonly<Array<P>>): Array<P>
   } else {
     return upperHull.concat(lowerHull);
   }
-}
-
-// TODO: Move to primitive once that package exposed individual sub-modules
-function concatAriaDescribedby(...values: unknown[]): string | undefined {
-  const ids = new Set<string>();
-  for (const value of values) {
-    if (typeof value !== 'string') continue;
-    for (const id of String(value).trim().split(/\s+/)) {
-      if (id) ids.add(id);
-    }
-  }
-
-  return ids.size > 0 ? Array.from(ids).join(' ') : undefined;
 }
 
 export {

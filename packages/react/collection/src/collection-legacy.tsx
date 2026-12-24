@@ -11,7 +11,7 @@ interface CollectionProps extends SlotProps {
 
 // We have resorted to returning slots directly rather than exposing primitives that can then
 // be slotted like `<CollectionItem as={Slot}>…</CollectionItem>`.
-// This is because we encountered issues with generic types that cannot be statically analysed
+// This is because we encountered issues with generic types that cannot be statically analyzed
 // due to creating them dynamically via createCollection.
 
 /* @__NO_SIDE_EFFECTS__ */ function createCollection<
@@ -25,13 +25,13 @@ interface CollectionProps extends SlotProps {
   const PROVIDER_NAME = name + 'CollectionProvider';
   const [createCollectionContext, createCollectionScope] = createContextScope(PROVIDER_NAME);
 
-  type ContextValue = {
+  interface ContextValue {
     collectionRef: React.RefObject<CollectionElement | null>;
     itemMap: Map<
       React.RefObject<ItemElement | null>,
       { ref: React.RefObject<ItemElement | null> } & ItemData
     >;
-  };
+  }
 
   const [CollectionProviderImpl, useCollectionContext] = createCollectionContext<ContextValue>(
     PROVIDER_NAME,
@@ -115,7 +115,10 @@ interface CollectionProps extends SlotProps {
 
     const getItems = React.useCallback(() => {
       const collectionNode = context.collectionRef.current;
-      if (!collectionNode) return [];
+      if (!collectionNode) {
+        return [];
+      }
+
       const orderedNodes = Array.from(collectionNode.querySelectorAll(`[${ITEM_DATA_ATTR}]`));
       const items = Array.from(context.itemMap.values());
       const orderedItems = items.sort(

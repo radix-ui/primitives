@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Dialog, DropdownMenu, HoverCard, Popover, Select } from 'radix-ui';
+import { createPortal } from 'react-dom';
+import { AlertDialog, Dialog, DropdownMenu, HoverCard, Popover, Select } from 'radix-ui';
 import styles from './dialog.stories.module.css';
 import { ExternalOverlayTrigger } from './external-overlay';
 
@@ -92,6 +93,74 @@ export const FocusTrap = () => (
     <input type="text" placeholder="Another focusable element" />
   </>
 );
+
+export const Suspense = () => {
+  const [pending, setPending] = React.useState<{
+    promise: Promise<void>;
+    resolve: () => void;
+  } | null>(null);
+
+  function suspend() {
+    let resolvePromise: () => void;
+    const promise = new Promise<void>((resolve) => {
+      resolvePromise = resolve;
+    });
+    setPending({
+      promise,
+      resolve: () => {
+        setPending(null);
+        resolvePromise();
+      },
+    });
+  }
+
+  return (
+    <React.Suspense
+      fallback={
+        <button type="button" style={{ pointerEvents: 'auto' }} onClick={() => pending?.resolve()}>
+          Resume dialogs
+        </button>
+      }
+    >
+      <Dialog.Root open>
+        <Dialog.Portal>
+          <Dialog.Overlay className={styles.overlay} />
+          <Dialog.Content className={styles.contentDefault}>
+            <Dialog.Title>Edit profile</Dialog.Title>
+            <Dialog.Description>Reveal this dialog, then open a confirmation.</Dialog.Description>
+            <label>
+              Name <input aria-label="Name" />
+            </label>
+            <button type="button" onClick={suspend}>
+              Suspend dialog
+            </button>
+            <AlertDialog.Root>
+              <AlertDialog.Trigger>Open confirmation</AlertDialog.Trigger>
+              <AlertDialog.Portal>
+                <AlertDialog.Overlay className={styles.overlay} />
+                <AlertDialog.Content className={styles.contentDefault}>
+                  <AlertDialog.Title>Discard changes?</AlertDialog.Title>
+                  <AlertDialog.Description>
+                    Focus should stay in this confirmation.
+                  </AlertDialog.Description>
+                  <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+                  <button type="button" onClick={suspend}>
+                    Suspend dialogs
+                  </button>
+                </AlertDialog.Content>
+              </AlertDialog.Portal>
+            </AlertDialog.Root>
+            {pending && <SuspendDialog promise={pending.promise} />}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </React.Suspense>
+  );
+};
+
+function SuspendDialog({ promise }: { promise: Promise<void> }): never {
+  throw promise;
+}
 
 export const CustomFocus = () => {
   const firstNameRef = React.useRef<HTMLInputElement>(null);
@@ -259,19 +328,32 @@ export const Animated = () => (
   </Dialog.Root>
 );
 
-export const ForcedMount = () => (
-  <Dialog.Root>
-    <Dialog.Trigger>open</Dialog.Trigger>
-    <Dialog.Portal forceMount>
-      <Dialog.Overlay className={styles.overlay} />
-      <Dialog.Content className={styles.contentDefault}>
-        <Dialog.Title>Title</Dialog.Title>
-        <Dialog.Description>Description</Dialog.Description>
-        <Dialog.Close>close</Dialog.Close>
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>
-);
+export const ForcedMount = () => {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <>
+      <main>Page content</main>
+      <Dialog.Root open={open} onOpenChange={setOpen}>
+        <Dialog.Trigger>open</Dialog.Trigger>
+        <Dialog.Portal forceMount>
+          <Dialog.Overlay className={styles.overlay} hidden={!open} />
+          <Dialog.Content
+            className={styles.contentDefault}
+            hidden={!open}
+            onInteractOutside={(event) => event.preventDefault()}
+          >
+            <Dialog.Title>Title</Dialog.Title>
+            <Dialog.Description>Description</Dialog.Description>
+            <label>
+              Name <input />
+            </label>
+            <Dialog.Close>close</Dialog.Close>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
+  );
+};
 
 export const InnerScrollable = () => (
   <Dialog.Root>
@@ -1099,6 +1181,50 @@ export const NestedLayerInShadowRootContainer = () => {
 };
 
 // Verification for https://github.com/radix-ui/primitives/issues/4385
+// Verification for https://github.com/radix-ui/primitives/issues/3353
+export const InShadowRoot = () => {
+  const [shadowContainer, setShadowContainer] = React.useState<HTMLElement | null>(null);
+
+  const attachShadowRoot = React.useCallback((shadowHost: HTMLDivElement | null) => {
+    if (!shadowHost) {
+      return;
+    }
+    if (!shadowHost.shadowRoot) {
+      shadowHost.attachShadow({ mode: 'open' }).innerHTML =
+        '<div data-testid="shadow-container"></div>';
+    }
+    setShadowContainer(
+      shadowHost.shadowRoot!.querySelector<HTMLElement>('[data-testid="shadow-container"]'),
+    );
+  }, []);
+
+  return (
+    <div ref={attachShadowRoot} data-testid="shadow-host">
+      {shadowContainer
+        ? createPortal(
+            <Dialog.Root>
+              <Dialog.Trigger>open dialog</Dialog.Trigger>
+              <Dialog.Portal container={shadowContainer}>
+                <Dialog.Content data-testid="dialog-content" style={nestedContentStyle}>
+                  <Dialog.Title>Booking info</Dialog.Title>
+                  <Dialog.Description>A dialog rendered inside a shadow root.</Dialog.Description>
+                  <label>
+                    Name <input type="text" />
+                  </label>
+                  <label>
+                    Email <input type="email" />
+                  </label>
+                  <Dialog.Close>close dialog</Dialog.Close>
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>,
+            shadowContainer,
+          )
+        : null}
+    </div>
+  );
+};
+
 export const InsideFormWithShadowingControls = () => (
   <>
     <form>

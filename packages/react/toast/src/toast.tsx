@@ -1,6 +1,14 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import {
+  composeEventHandlers,
+  getNextTabbableCandidates,
+  getOwnerDocument,
+  getOwnerWindow,
+  getRootActiveElement,
+  getTabbableCandidates,
+  isHTMLOrSVGElement,
+} from '@radix-ui/utils/dom';
 import {
   notifyExcludedElementMounted,
   notifyExcludedElementUnmounting,
@@ -228,13 +236,23 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
           hotkey.length !== 0 && hotkey.every((key) => (event as any)[key] || event.code === key);
         if (isHotkeyPressed) ref.current?.focus();
       };
-      document.addEventListener('keydown', handleKeyDown);
-      return () => document.removeEventListener('keydown', handleKeyDown);
+      const ownerDocument = getOwnerDocument(ref.current);
+      ownerDocument.addEventListener('keydown', handleKeyDown);
+      return () => ownerDocument.removeEventListener('keydown', handleKeyDown);
     }, [hotkey]);
 
     React.useEffect(() => {
       const wrapper = wrapperRef.current;
       const viewport = ref.current;
+
+      // The resume listeners below are only bound while there are toasts. If the last
+      // toast leaves while paused (e.g. it was dismissed while hovered or focused),
+      // nothing is left to resume, so the flag would stay set and stop the timer of
+      // every toast that comes after it.
+      if (!hasToasts) {
+        context.isClosePausedRef.current = false;
+      }
+
       if (hasToasts && wrapper && viewport) {
         const handlePause = () => {
           if (!context.isClosePausedRef.current) {
@@ -257,8 +275,9 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
           if (isFocusMovingOutside) handleResume();
         };
 
+        const ownerWindow = getOwnerWindow(wrapper);
         const handlePointerLeaveResume = () => {
-          const isFocusInside = wrapper.contains(document.activeElement);
+          const isFocusInside = wrapper.contains(getRootActiveElement(wrapper));
           if (!isFocusInside) handleResume();
         };
 
@@ -267,35 +286,18 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
         wrapper.addEventListener('focusout', handleFocusOutResume);
         wrapper.addEventListener('pointermove', handlePause);
         wrapper.addEventListener('pointerleave', handlePointerLeaveResume);
-        window.addEventListener('blur', handlePause);
-        window.addEventListener('focus', handleResume);
+        ownerWindow.addEventListener('blur', handlePause);
+        ownerWindow.addEventListener('focus', handleResume);
         return () => {
           wrapper.removeEventListener('focusin', handlePause);
           wrapper.removeEventListener('focusout', handleFocusOutResume);
           wrapper.removeEventListener('pointermove', handlePause);
           wrapper.removeEventListener('pointerleave', handlePointerLeaveResume);
-          window.removeEventListener('blur', handlePause);
-          window.removeEventListener('focus', handleResume);
+          ownerWindow.removeEventListener('blur', handlePause);
+          ownerWindow.removeEventListener('focus', handleResume);
         };
       }
     }, [hasToasts, context.isClosePausedRef]);
-
-    const getSortedTabbableCandidates = React.useCallback(
-      ({ tabbingDirection }: { tabbingDirection: 'forwards' | 'backwards' }) => {
-        const toastItems = getItems();
-        const tabbableCandidates = toastItems.map((toastItem) => {
-          const toastNode = toastItem.ref.current!;
-          const toastTabbableCandidates = [toastNode, ...getTabbableCandidates(toastNode)];
-          return tabbingDirection === 'forwards'
-            ? toastTabbableCandidates
-            : toastTabbableCandidates.reverse();
-        });
-        return (
-          tabbingDirection === 'forwards' ? tabbableCandidates.reverse() : tabbableCandidates
-        ).flat();
-      },
-      [getItems],
-    );
 
     React.useEffect(() => {
       const viewport = ref.current;
@@ -308,7 +310,7 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
           const isTabKey = event.key === 'Tab' && !isMetaKey;
 
           if (isTabKey) {
-            const focusedElement = document.activeElement;
+            const focusedElement = getRootActiveElement(viewport);
             const isTabbingBackwards = event.shiftKey;
             const targetIsViewport = event.target === viewport;
 
@@ -320,9 +322,12 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
             }
 
             const tabbingDirection = isTabbingBackwards ? 'backwards' : 'forwards';
-            const sortedCandidates = getSortedTabbableCandidates({ tabbingDirection });
-            const index = sortedCandidates.findIndex((candidate) => candidate === focusedElement);
-            if (focusFirst(sortedCandidates.slice(index + 1))) {
+            const elements = getItems().map((item) => item.ref.current!);
+            const sortedCandidates = getSortedTabbableCandidates(elements, {
+              tabbingDirection,
+              position: focusedElement,
+            });
+            if (focusFirst(getNextTabbableCandidates(sortedCandidates, focusedElement))) {
               event.preventDefault();
             } else {
               // If we can't focus that means we're at the edges so we
@@ -339,7 +344,7 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
         viewport.addEventListener('keydown', handleKeyDown);
         return () => viewport.removeEventListener('keydown', handleKeyDown);
       }
-    }, [getItems, getSortedTabbableCandidates]);
+    }, [getItems]);
 
     return (
       <DismissableLayer.Branch
@@ -357,7 +362,8 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
           <FocusProxy
             ref={headFocusProxyRef}
             onFocusFromOutsideViewport={() => {
-              const tabbableCandidates = getSortedTabbableCandidates({
+              const elements = getItems().map((item) => item.ref.current!);
+              const tabbableCandidates = getSortedTabbableCandidates(elements, {
                 tabbingDirection: 'forwards',
               });
               focusFirst(tabbableCandidates);
@@ -375,7 +381,8 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
           <FocusProxy
             ref={tailFocusProxyRef}
             onFocusFromOutsideViewport={() => {
-              const tabbableCandidates = getSortedTabbableCandidates({
+              const elements = getItems().map((item) => item.ref.current!);
+              const tabbableCandidates = getSortedTabbableCandidates(elements, {
                 tabbingDirection: 'backwards',
               });
               focusFirst(tabbableCandidates);
@@ -557,7 +564,7 @@ const ToastImpl = /* @__PURE__ */ React.forwardRef<ToastImplElement, ToastImplPr
     const handleClose = useCallbackRef(() => {
       // focus viewport if focus is within toast to read the remaining toast
       // count to SR users and ensure focus isn't lost
-      const isFocusInToast = node?.contains(document.activeElement);
+      const isFocusInToast = node ? node.contains(getRootActiveElement(node)) : false;
       if (isFocusInToast) context.viewport?.focus();
       onClose();
     });
@@ -625,6 +632,36 @@ const ToastImpl = /* @__PURE__ */ React.forwardRef<ToastImplElement, ToastImplPr
     const announceTextContent = React.useMemo(() => {
       return node ? getAnnounceTextContent(node) : null;
     }, [node]);
+
+    const handleSwipeCancel = (
+      event: React.PointerEvent<ToastImplElement>,
+      delta: { x: number; y: number } | null,
+    ) => {
+      if (!delta) {
+        return;
+      }
+      const eventDetail = { originalEvent: event, delta };
+      handleAndDispatchCustomEvent(TOAST_SWIPE_CANCEL, onSwipeCancel, eventDetail, {
+        discrete: true,
+      });
+    };
+
+    const handleSwipeEnd = (
+      event: React.PointerEvent<ToastImplElement>,
+      delta: { x: number; y: number } | null,
+    ) => {
+      if (!delta) {
+        return;
+      }
+      const eventDetail = { originalEvent: event, delta };
+      if (isDeltaInDirection(delta, context.swipeDirection, context.swipeThreshold)) {
+        handleAndDispatchCustomEvent(TOAST_SWIPE_END, onSwipeEnd, eventDetail, {
+          discrete: true,
+        });
+      } else {
+        handleSwipeCancel(event, delta);
+      }
+    };
 
     if (!context.viewport) return null;
 
@@ -712,38 +749,38 @@ const ToastImpl = /* @__PURE__ */ React.forwardRef<ToastImplElement, ToastImplPr
                   })}
                   onPointerUp={composeEventHandlers(props.onPointerUp, (event) => {
                     const delta = swipeDeltaRef.current;
+                    swipeDeltaRef.current = null;
+                    pointerStartRef.current = null;
                     const target = event.target as HTMLElement;
                     if (target.hasPointerCapture(event.pointerId)) {
                       target.releasePointerCapture(event.pointerId);
                     }
-                    swipeDeltaRef.current = null;
-                    pointerStartRef.current = null;
                     if (delta) {
-                      const toast = event.currentTarget;
-                      const eventDetail = { originalEvent: event, delta };
-                      if (
-                        isDeltaInDirection(delta, context.swipeDirection, context.swipeThreshold)
-                      ) {
-                        handleAndDispatchCustomEvent(TOAST_SWIPE_END, onSwipeEnd, eventDetail, {
-                          discrete: true,
-                        });
-                      } else {
-                        handleAndDispatchCustomEvent(
-                          TOAST_SWIPE_CANCEL,
-                          onSwipeCancel,
-                          eventDetail,
-                          {
-                            discrete: true,
-                          },
-                        );
-                      }
+                      handleSwipeEnd(event, delta);
                       // Prevent click event from triggering on items within the toast when
                       // pointer up is part of a swipe gesture
-                      toast.addEventListener('click', (event) => event.preventDefault(), {
-                        once: true,
-                      });
+                      event.currentTarget.addEventListener(
+                        'click',
+                        (event) => event.preventDefault(),
+                        { once: true },
+                      );
                     }
                   })}
+                  onPointerCancel={composeEventHandlers(props.onPointerCancel, (event) => {
+                    const delta = swipeDeltaRef.current;
+                    swipeDeltaRef.current = null;
+                    pointerStartRef.current = null;
+                    handleSwipeCancel(event, delta);
+                  })}
+                  onLostPointerCapture={composeEventHandlers(
+                    props.onLostPointerCapture,
+                    (event) => {
+                      const delta = swipeDeltaRef.current;
+                      swipeDeltaRef.current = null;
+                      pointerStartRef.current = null;
+                      handleSwipeEnd(event, delta);
+                    },
+                  )}
                 />
               </DismissableLayer.Root>
             </Collection.ItemSlot>,
@@ -910,14 +947,15 @@ const ToastAnnounceExclude = /* @__PURE__ */ React.forwardRef<
   );
 });
 
-function getAnnounceTextContent(container: HTMLElement) {
+function getAnnounceTextContent(container: HTMLElement | SVGElement) {
   const textContent: string[] = [];
   const childNodes = Array.from(container.childNodes);
 
   childNodes.forEach((node) => {
     if (node.nodeType === node.TEXT_NODE && node.textContent) textContent.push(node.textContent);
-    if (isHTMLElement(node)) {
-      const isHidden = node.ariaHidden || node.hidden || node.style.display === 'none';
+    if (isHTMLOrSVGElement(node)) {
+      const isHidden =
+        node.ariaHidden || (node as HTMLElement).hidden || node.style.display === 'none';
       const isExcluded = node.dataset.radixToastAnnounceExclude === '';
 
       if (!isHidden) {
@@ -986,46 +1024,35 @@ function useNextFrame(callback = () => {}) {
   }, [fn]);
 }
 
-function isHTMLElement(node: any): node is HTMLElement {
-  return node.nodeType === node.ELEMENT_NODE;
-}
-
-/**
- * Returns a list of potential tabbable candidates.
- *
- * NOTE: This is only a close approximation. For example it doesn't take into account cases like when
- * elements are not visible. This cannot be worked out easily by just reading a property, but rather
- * necessitate runtime knowledge (computed styles, etc). We deal with these cases separately.
- *
- * See: https://developer.mozilla.org/en-US/docs/Web/API/TreeWalker
- * Credit: https://github.com/discord/focus-layers/blob/master/src/util/wrapFocus.tsx#L1
- */
-function getTabbableCandidates(container: HTMLElement) {
-  const nodes: HTMLElement[] = [];
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
-    acceptNode: (node: any) => {
-      const isHiddenInput = node.tagName === 'INPUT' && node.type === 'hidden';
-      if (node.disabled || node.hidden || isHiddenInput) return NodeFilter.FILTER_SKIP;
-      // `.tabIndex` is not the same as the `tabindex` attribute. It works on the
-      // runtime's understanding of tabbability, so this automatically accounts
-      // for any kind of element that could be tabbed to.
-      return node.tabIndex >= 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
-    },
-  });
-  while (walker.nextNode()) nodes.push(walker.currentNode as HTMLElement);
-  // we do not take into account the order of nodes with positive `tabIndex` as it
-  // hinders accessibility to have tab order different from visual order.
-  return nodes;
-}
-
 function focusFirst(candidates: HTMLElement[]) {
-  const previouslyFocusedElement = document.activeElement;
   return candidates.some((candidate) => {
+    const previouslyFocusedElement = getRootActiveElement(candidate);
     // if focus is already where we want to go, we don't want to keep going through the candidates
     if (candidate === previouslyFocusedElement) return true;
     candidate.focus();
-    return document.activeElement !== previouslyFocusedElement;
+    return getRootActiveElement(candidate) !== previouslyFocusedElement;
   });
+}
+
+function getSortedTabbableCandidates(
+  elements: HTMLLIElement[],
+  {
+    tabbingDirection,
+    position,
+  }: {
+    tabbingDirection: 'forwards' | 'backwards';
+    position?: Element | null | undefined;
+  },
+) {
+  const tabbableCandidates = elements.map((toastNode) => {
+    const toastTabbableCandidates = [toastNode, ...getTabbableCandidates(toastNode, { position })];
+    return tabbingDirection === 'forwards'
+      ? toastTabbableCandidates
+      : toastTabbableCandidates.reverse();
+  });
+  return (
+    tabbingDirection === 'forwards' ? tabbableCandidates.reverse() : tabbableCandidates
+  ).flat();
 }
 
 export {

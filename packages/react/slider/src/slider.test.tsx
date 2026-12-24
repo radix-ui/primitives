@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import * as ReactDOM from 'react-dom';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
@@ -154,6 +155,55 @@ describe('Slider', () => {
 
   // https://github.com/radix-ui/primitives/issues/3041
   describe('when the value is off the step grid', () => {
+    it('steps down to the previous whole number from a fractional value', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root defaultValue={[3.2]} step={1}>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{ArrowLeft}');
+      expect(getThumbValue()).toBe(3);
+      await user.keyboard('{ArrowLeft}');
+      expect(getThumbValue()).toBe(2);
+    });
+
+    it('steps up to the next tenth from a value given in hundredths', async () => {
+      const user = userEvent.setup();
+      render(
+        <Slider.Root defaultValue={[0.28]} step={0.1}>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+
+      await user.tab();
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValue()).toBe(0.3);
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValue()).toBe(0.4);
+    });
+
+    it.each([
+      { value: 0.4 - 0.3, expected: 0 },
+      { value: 0.3 - 0.2 - 0.1, expected: -0.1 },
+    ])(
+      'ignores floating-point error in an aligned value of $value',
+      async ({ value, expected }) => {
+        const user = userEvent.setup();
+        render(
+          <Slider.Root defaultValue={[value]} min={-1} step={0.1}>
+            <Slider.Thumb />
+          </Slider.Root>,
+        );
+
+        await user.tab();
+        await user.keyboard('{ArrowLeft}');
+        expect(getThumbValue()).toBe(expected);
+      },
+    );
+
     it('snaps to the next aligned value on arrow up without skipping a step', async () => {
       const user = userEvent.setup();
       render(
@@ -2151,6 +2201,48 @@ describe('Slider', () => {
       expect(getThumbValue()).toBe(20);
     });
 
+    it('should restore its `defaultValue` when rendered into a document from another window', () => {
+      const iframe = document.createElement('iframe');
+      document.body.append(iframe);
+      const iframeBody = iframe.contentDocument!.body;
+
+      const { unmount } = render(
+        ReactDOM.createPortal(
+          <>
+            <form id="slider-reset-form">
+              <button type="reset">Reset</button>
+            </form>
+            <Slider.Root
+              name="volume"
+              form="slider-reset-form"
+              defaultValue={[20]}
+              min={0}
+              max={100}
+            >
+              <Slider.Track>
+                <Slider.Range />
+              </Slider.Track>
+              <Slider.Thumb />
+            </Slider.Root>
+          </>,
+          iframeBody,
+        ),
+      );
+      // The iframe has its own globals, like a `window.open` popup
+      expect(iframeBody.querySelector('form')).not.toBeInstanceOf(HTMLFormElement);
+
+      const thumb = within(iframeBody).getByRole('slider');
+      act(() => thumb.focus());
+      fireEvent.keyDown(thumb, { key: 'ArrowRight' });
+      expect(thumb).toHaveAttribute('aria-valuenow', '21');
+
+      fireEvent.click(within(iframeBody).getByRole('button', { name: 'Reset' }));
+      expect(thumb).toHaveAttribute('aria-valuenow', '20');
+
+      unmount();
+      iframe.remove();
+    });
+
     it('should not move focus to the thumb when reset from an external form', async () => {
       const user = userEvent.setup();
       render(
@@ -3156,6 +3248,55 @@ describe('Slider.BubbleInput', () => {
  *
  * See https://github.com/jsdom/jsdom/pull/2666
  */
+describe('given a Slider in a disabled fieldset', () => {
+  afterEach(cleanup);
+
+  it('should be disabled until the fieldset is enabled', () => {
+    const { rerender } = render(
+      <fieldset disabled>
+        <Slider.Root data-testid="root" defaultValue={[50]}>
+          <Slider.Track data-testid="track">
+            <Slider.Range data-testid="range" />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>
+      </fieldset>,
+    );
+    const root = screen.getByTestId('root');
+    const thumb = screen.getByRole('slider');
+    shimBoundingClientRect(root, { width: 100, height: 10, right: 100, bottom: 10 });
+    shimPointerCapture(root);
+
+    expect(root).toHaveAttribute('aria-disabled', 'true');
+    expect(root).toHaveAttribute('data-disabled');
+    expect(screen.getByTestId('track')).toHaveAttribute('data-disabled');
+    expect(screen.getByTestId('range')).toHaveAttribute('data-disabled');
+    expect(thumb).toHaveAttribute('data-disabled');
+    expect(thumb).not.toHaveAttribute('tabindex');
+    fireEvent.pointerDown(root, { pointerId: 1, clientX: 10 });
+    fireEvent.pointerUp(root, { pointerId: 1, clientX: 10 });
+    fireEvent.keyDown(thumb, { key: 'ArrowRight' });
+    expect(getThumbValue()).toBe(50);
+
+    rerender(
+      <fieldset>
+        <Slider.Root data-testid="root" defaultValue={[50]}>
+          <Slider.Track data-testid="track">
+            <Slider.Range data-testid="range" />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>
+      </fieldset>,
+    );
+    expect(root).not.toHaveAttribute('aria-disabled');
+    expect(root).not.toHaveAttribute('data-disabled');
+    expect(thumb).toHaveAttribute('tabindex', '0');
+    fireEvent.pointerDown(root, { pointerId: 1, clientX: 10 });
+    fireEvent.pointerUp(root, { pointerId: 1, clientX: 10 });
+    expect(getThumbValue()).toBe(10);
+  });
+});
+
 function shimPointerCapture(element: HTMLElement) {
   element.setPointerCapture = () => {};
   element.releasePointerCapture = () => {};

@@ -1,5 +1,12 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { wrapArray } from '@radix-ui/utils/array';
+import {
+  composeEventHandlers,
+  getOwnerDocument,
+  getOwnerWindow,
+  getRootActiveElement,
+} from '@radix-ui/utils/dom';
+import { whenMouse } from '@radix-ui/utils/react';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -77,6 +84,7 @@ type MenuContextValue = {
   onOpenChange(open: boolean): void;
   content: MenuContentElement | null;
   onContentChange(content: MenuContentElement | null): void;
+  onAnchorChange?: ((anchor: MenuAnchorElement | null) => void) | undefined;
 };
 
 const [MenuProvider, useMenuContext] = createMenuContext<MenuContextValue>(MENU_NAME);
@@ -102,26 +110,48 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
   const { __scopeMenu, open = false, children, dir, onOpenChange, modal = true } = props;
   const popperScope = usePopperScope(__scopeMenu);
   const [content, setContent] = React.useState<MenuContentElement | null>(null);
+  const [anchor, setAnchor] = React.useState<MenuAnchorElement | null>(null);
   const isUsingKeyboardRef = React.useRef(false);
   const handleOpenChange = useCallbackRef(onOpenChange);
   const direction = useDirection(dir);
 
+  const lastOwnerDocumentRef = React.useRef<Document | null>(null);
+
   React.useEffect(() => {
+    const ownerNode = content ?? anchor;
+    const ownerDocument = ownerNode
+      ? getOwnerDocument(ownerNode)
+      : (lastOwnerDocumentRef.current ?? getOwnerDocument(null));
+    lastOwnerDocumentRef.current = ownerDocument;
+    const ownerDocuments = new Set([ownerDocument]);
+    if (anchor) {
+      ownerDocuments.add(getOwnerDocument(anchor));
+    }
     // Capture phase ensures we set the boolean before any side effects execute
     // in response to the key or pointer event as they might depend on this value.
+    const handlePointer = () => (isUsingKeyboardRef.current = false);
     const handleKeyDown = () => {
       isUsingKeyboardRef.current = true;
-      document.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
-      document.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+      for (const doc of ownerDocuments) {
+        doc.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
+        doc.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+      }
     };
-    const handlePointer = () => (isUsingKeyboardRef.current = false);
-    document.addEventListener('keydown', handleKeyDown, { capture: true });
+    for (const doc of ownerDocuments) {
+      doc.addEventListener('keydown', handleKeyDown, { capture: true });
+      if (isUsingKeyboardRef.current) {
+        doc.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
+        doc.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+      }
+    }
     return () => {
-      document.removeEventListener('keydown', handleKeyDown, { capture: true });
-      document.removeEventListener('pointerdown', handlePointer, { capture: true });
-      document.removeEventListener('pointermove', handlePointer, { capture: true });
+      for (const doc of ownerDocuments) {
+        doc.removeEventListener('keydown', handleKeyDown, { capture: true });
+        doc.removeEventListener('pointerdown', handlePointer, { capture: true });
+        doc.removeEventListener('pointermove', handlePointer, { capture: true });
+      }
     };
-  }, []);
+  }, [content, anchor]);
 
   // Close the menu (and any open submenus) when the window loses focus, e.g. when
   // switching to another browser tab or application. Without this, submenus would
@@ -131,10 +161,11 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
     if (!open) {
       return;
     }
+    const ownerWindow = getOwnerWindow(content);
     const handleBlur = () => handleOpenChange(false);
-    window.addEventListener('blur', handleBlur);
-    return () => window.removeEventListener('blur', handleBlur);
-  }, [open, handleOpenChange]);
+    ownerWindow.addEventListener('blur', handleBlur);
+    return () => ownerWindow.removeEventListener('blur', handleBlur);
+  }, [open, handleOpenChange, content]);
 
   return (
     <PopperPrimitive.Root {...popperScope}>
@@ -144,6 +175,7 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
         onOpenChange={handleOpenChange}
         content={content}
         onContentChange={setContent}
+        onAnchorChange={setAnchor}
       >
         <MenuRootProvider
           scope={__scopeMenu}
@@ -170,8 +202,10 @@ interface MenuAnchorProps extends PopperAnchorProps {}
 const MenuAnchor = /* @__PURE__ */ React.forwardRef<MenuAnchorElement, MenuAnchorProps>(
   function MenuAnchor(props: ScopedProps<MenuAnchorProps>, forwardedRef) {
     const { __scopeMenu, ...anchorProps } = props;
+    const context = useMenuContext(MENU_NAME, __scopeMenu);
     const popperScope = usePopperScope(__scopeMenu);
-    return <PopperPrimitive.Anchor {...popperScope} {...anchorProps} ref={forwardedRef} />;
+    const composedRefs = useComposedRefs(forwardedRef, context.onAnchorChange);
+    return <PopperPrimitive.Anchor {...popperScope} {...anchorProps} ref={composedRefs} />;
   },
 );
 
@@ -473,7 +507,9 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
     const handleTypeaheadSearch = (key: string) => {
       const search = searchRef.current + key;
       const items = getItems().filter((item) => !item.disabled);
-      const currentItem = document.activeElement;
+      const currentItem = contentRef.current
+        ? getRootActiveElement(contentRef.current)
+        : getOwnerDocument(null).activeElement;
       const currentMatch = items.find((item) => item.ref.current === currentItem)?.textValue;
       const values = items.map((item) => item.textValue);
       const nextMatch = getNextMatch(values, search, currentMatch);
@@ -500,9 +536,65 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
       return () => window.clearTimeout(timerRef.current);
     }, []);
 
+    const handleOpenAutoFocus = useCallbackRef(
+      composeEventHandlers(onOpenAutoFocus, (event) => {
+        // when opening, explicitly focus the content area only and leave
+        // `onEntryFocus` in  control of focusing first item
+        event.preventDefault();
+        contentRef.current?.focus({ preventScroll: true });
+      }),
+    );
+
+    // Reopening while the content is still mounted (eg. during an exit
+    // animation, or with `forceMount`) does not remount it, so the mount
+    // autofocus above never runs again and the previous opening's state
+    // survives. Treat it as a fresh opening: reset that state and run the
+    // open autofocus again. See:
+    // https://github.com/radix-ui/primitives/issues/4371
+    const wasOpenRef = React.useRef(context.open);
+    React.useEffect(() => {
+      const wasOpen = wasOpenRef.current;
+      wasOpenRef.current = context.open;
+      if (!context.open || wasOpen) {
+        return;
+      }
+      setCurrentItemId(null);
+      window.clearTimeout(timerRef.current);
+      searchRef.current = '';
+      pointerGraceIntentRef.current = null;
+      // Wait a tick so the reset above has rendered before entry focus
+      // reads the current tab stop, otherwise it would focus the item
+      // highlighted by the previous opening.
+      const timeoutId = window.setTimeout(() => {
+        if (!wasOpenRef.current) {
+          return;
+        }
+        // Dispatch on the content like `FocusScope` does on mount, so the
+        // event carries the content as its target. `FocusScope` only
+        // listens when it auto-focused on mount, so fall back to calling
+        // the handler directly when nothing handled the event.
+        const content = contentRef.current;
+        const event = new CustomEvent('focusScope.autoFocusOnMount', {
+          bubbles: false,
+          cancelable: true,
+        });
+        if (!content) {
+          handleOpenAutoFocus(event);
+          return;
+        }
+        content.dispatchEvent(event);
+        // The handler always prevents default, whether the consumer did or
+        // we did, so an unprevented event means nothing handled it.
+        if (!event.defaultPrevented) {
+          handleOpenAutoFocus(event);
+        }
+      }, 0);
+      return () => window.clearTimeout(timeoutId);
+    }, [context.open, handleOpenAutoFocus]);
+
     // Make sure the whole tree has focus guards as our `MenuContent` may be
     // the last element in the DOM (because of the `Portal`)
-    useFocusGuards();
+    useFocusGuards(context.content ? getOwnerDocument(context.content) : null);
 
     const isPointerMovingToSubmenu = React.useCallback((event: React.PointerEvent) => {
       // A pointerleave can be the first event after a coalesced move, so use its coordinates
@@ -551,12 +643,7 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
               asChild
               trapped={trapFocus}
               branches={branchNodes}
-              onMountAutoFocus={composeEventHandlers(onOpenAutoFocus, (event) => {
-                // when opening, explicitly focus the content area only and leave
-                // `onEntryFocus` in  control of focusing first item
-                event.preventDefault();
-                contentRef.current?.focus({ preventScroll: true });
-              })}
+              onMountAutoFocus={handleOpenAutoFocus}
               onUnmountAutoFocus={onCloseAutoFocus}
             >
               <DismissableLayer
@@ -566,7 +653,15 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
                 onPointerDownOutside={onPointerDownOutside}
                 onFocusOutside={onFocusOutside}
                 onInteractOutside={onInteractOutside}
-                onDismiss={onDismiss}
+                onDismiss={() => {
+                  // The content stays mounted while animating out. A
+                  // pointerdown that reopens the menu in that window is
+                  // outside this layer, and dismissing for it would close
+                  // the menu that just reopened.
+                  if (context.open) {
+                    onDismiss?.();
+                  }
+                }}
               >
                 <RovingFocusGroup.Root
                   asChild
@@ -1115,9 +1210,8 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
     React.useEffect(() => clearOpenTimer, [clearOpenTimer]);
 
     React.useEffect(() => {
-      const pointerGraceTimer = pointerGraceTimerRef.current;
       return () => {
-        window.clearTimeout(pointerGraceTimer);
+        window.clearTimeout(pointerGraceTimerRef.current);
         onPointerGraceIntentChange(null);
       };
     }, [pointerGraceTimerRef, onPointerGraceIntentChange]);
@@ -1333,21 +1427,13 @@ function getCheckedState(checked: CheckedState) {
 }
 
 function focusFirst(candidates: HTMLElement[]) {
-  const PREVIOUSLY_FOCUSED_ELEMENT = document.activeElement;
   for (const candidate of candidates) {
+    const PREVIOUSLY_FOCUSED_ELEMENT = getRootActiveElement(candidate);
     // if focus is already where we want to go, we don't want to keep going through the candidates
     if (candidate === PREVIOUSLY_FOCUSED_ELEMENT) return;
     candidate.focus();
-    if (document.activeElement !== PREVIOUSLY_FOCUSED_ELEMENT) return;
+    if (getRootActiveElement(candidate) !== PREVIOUSLY_FOCUSED_ELEMENT) return;
   }
-}
-
-/**
- * Wraps an array around itself at a given start index
- * Example: `wrapArray(['a', 'b', 'c', 'd'], 2) === ['c', 'd', 'a', 'b']`
- */
-function wrapArray<T>(array: T[], startIndex: number) {
-  return array.map<T>((_, index) => array[(startIndex + index) % array.length]!);
 }
 
 /**
@@ -1410,10 +1496,6 @@ function isPointerInGraceArea(event: React.PointerEvent, area?: Polygon) {
   if (!area) return false;
   const cursorPos = { x: event.clientX, y: event.clientY };
   return isPointInPolygon(cursorPos, area);
-}
-
-function whenMouse<E>(handler: React.PointerEventHandler<E>): React.PointerEventHandler<E> {
-  return (event) => (event.pointerType === 'mouse' ? handler(event) : undefined);
 }
 
 export {

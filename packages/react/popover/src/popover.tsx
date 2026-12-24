@@ -1,15 +1,29 @@
 import * as React from 'react';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { concatAriaDescribedby } from '@radix-ui/utils/aria';
+import {
+  composeEventHandlers,
+  createUntabbableRadioCheck,
+  findVisible,
+  getNextTabbableCandidates,
+  getOwnerDocument,
+  getRootActiveElement,
+  isFrame,
+  isNode,
+  isRadioInputElement,
+  isTabbableCandidate,
+  isVisible,
+} from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
-import { DismissableLayer } from '@radix-ui/react-dismissable-layer';
+import { DismissableLayer, DismissableLayerBranch } from '@radix-ui/react-dismissable-layer';
 import { useFocusGuards } from '@radix-ui/react-focus-guards';
 import {
   FocusScope,
   FocusScopeBranchProvider,
   useFocusScopeBranch,
   useFocusScopeBranchRegistry,
+  useFocusScopeTabBoundary,
 } from '@radix-ui/react-focus-scope';
 import type { FocusScopeBranchRegistry } from '@radix-ui/react-focus-scope';
 import { useId } from '@radix-ui/react-id';
@@ -24,6 +38,7 @@ import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 import { createSlot } from '@radix-ui/react-slot';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
+import * as VisuallyHiddenPrimitive from '@radix-ui/react-visually-hidden';
 import { hideOthers } from '@radix-ui/utils/aria-hidden';
 import { RemoveScroll } from 'react-remove-scroll';
 
@@ -43,6 +58,10 @@ const usePopperScope = createPopperScope();
 
 interface PopoverContextValue {
   triggerRef: React.RefObject<HTMLButtonElement | null>;
+  contentRef: React.RefObject<HTMLDivElement | null>;
+  focusProxyRef: React.RefObject<HTMLSpanElement | null>;
+  beforeGuardRef: React.RefObject<HTMLSpanElement | null>;
+  afterGuardRef: React.RefObject<HTMLSpanElement | null>;
   contentId: string;
   titleId: string;
   descriptionId: string;
@@ -56,6 +75,11 @@ interface PopoverContextValue {
   hasCustomAnchor: boolean;
   onCustomAnchorAdd(): void;
   onCustomAnchorRemove(): void;
+  hasFocusProxy: boolean;
+  onFocusProxyAdd(): void;
+  onFocusProxyRemove(): void;
+  onContentTabOrderRemove(): void;
+  onContentTabOrderRestore(): void;
   modal: boolean;
 }
 
@@ -81,7 +105,13 @@ const Popover: React.FC<PopoverProps> = (props: ScopedProps<PopoverProps>) => {
   } = props;
   const popperScope = usePopperScope(__scopePopover);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const contentRef = React.useRef<HTMLDivElement>(null);
+  const focusProxyRef = React.useRef<HTMLSpanElement>(null);
+  const beforeGuardRef = React.useRef<HTMLSpanElement>(null);
+  const afterGuardRef = React.useRef<HTMLSpanElement>(null);
+  const restoreContentTabOrderRef = React.useRef(() => {});
   const [hasCustomAnchor, setHasCustomAnchor] = React.useState(false);
+  const [hasFocusProxy, setHasFocusProxy] = React.useState(false);
   const [titleCount, setTitleCount] = React.useState(0);
   const [descriptionCount, setDescriptionCount] = React.useState(0);
   const [open, setOpen] = useControllableState({
@@ -103,12 +133,38 @@ const Popover: React.FC<PopoverProps> = (props: ScopedProps<PopoverProps>) => {
         setTitleCount={setTitleCount}
         setDescriptionCount={setDescriptionCount}
         triggerRef={triggerRef}
+        contentRef={contentRef}
+        focusProxyRef={focusProxyRef}
+        beforeGuardRef={beforeGuardRef}
+        afterGuardRef={afterGuardRef}
         open={open}
         onOpenChange={setOpen}
         onOpenToggle={React.useCallback(() => setOpen((prevOpen) => !prevOpen), [setOpen])}
         hasCustomAnchor={hasCustomAnchor}
         onCustomAnchorAdd={React.useCallback(() => setHasCustomAnchor(true), [])}
         onCustomAnchorRemove={React.useCallback(() => setHasCustomAnchor(false), [])}
+        hasFocusProxy={hasFocusProxy}
+        onFocusProxyAdd={React.useCallback(() => setHasFocusProxy(true), [])}
+        onFocusProxyRemove={React.useCallback(() => setHasFocusProxy(false), [])}
+        onContentTabOrderRemove={React.useCallback(() => {
+          const content = contentRef.current;
+          if (content) {
+            restoreContentTabOrderRef.current();
+            const guards = [beforeGuardRef.current, afterGuardRef.current].filter(
+              (guard): guard is HTMLSpanElement => guard !== null,
+            );
+            restoreContentTabOrderRef.current = removeFromTabOrder([
+              // The browser moves on to the unchecked radios in a group when the
+              // checked one is taken out of the tab order
+              ...getTabbableCandidates(content, { includeUncheckedRadios: true }),
+              ...guards,
+            ]);
+          }
+        }, [])}
+        onContentTabOrderRestore={React.useCallback(() => {
+          restoreContentTabOrderRef.current();
+          restoreContentTabOrderRef.current = () => {};
+        }, [])}
         modal={modal}
       >
         {children}
@@ -159,6 +215,7 @@ const PopoverTrigger = /* @__PURE__ */ React.forwardRef<PopoverTriggerElement, P
     const context = usePopoverContext(TRIGGER_NAME, __scopePopover);
     const popperScope = usePopperScope(__scopePopover);
     const composedTriggerRef = useComposedRefs(forwardedRef, context.triggerRef);
+    const tabBoundary = useFocusScopeTabBoundary();
 
     const trigger = (
       <Primitive.button
@@ -170,15 +227,68 @@ const PopoverTrigger = /* @__PURE__ */ React.forwardRef<PopoverTriggerElement, P
         {...triggerProps}
         ref={composedTriggerRef}
         onClick={composeEventHandlers(props.onClick, context.onOpenToggle)}
+        onKeyDown={composeEventHandlers(props.onKeyDown, (event) => {
+          // A scope around the trigger (eg. a modal `Dialog`) is paused while the
+          // popover is open, so it doesn't wrap focus when shift-tabbing back
+          // from its first item. Wrap it here so that focus doesn't escape.
+          const isShiftTab =
+            event.key === 'Tab' &&
+            event.shiftKey &&
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey;
+          if (!isShiftTab || !context.open || !context.hasFocusProxy || !tabBoundary) {
+            return;
+          }
+          const candidates = getTabbableCandidates(tabBoundary).filter(
+            (candidate) => !candidate.hasAttribute('data-radix-popover-focus-sentinel'),
+          );
+          if (findVisible(candidates, tabBoundary) === event.currentTarget) {
+            event.preventDefault();
+            focusCandidates(candidates, 'backward');
+          }
+        })}
       />
     );
 
-    return context.hasCustomAnchor ? (
-      trigger
-    ) : (
-      <PopperPrimitive.Anchor asChild {...popperScope}>
-        {trigger}
-      </PopperPrimitive.Anchor>
+    return (
+      <>
+        {context.hasCustomAnchor ? (
+          trigger
+        ) : (
+          <PopperPrimitive.Anchor asChild {...popperScope}>
+            {trigger}
+          </PopperPrimitive.Anchor>
+        )}
+
+        {/* Proxy tab order between the trigger and content that is portalled away from it. As a
+            dismissable layer branch, focusing it doesn't dismiss the popover. */}
+        {context.open && context.hasFocusProxy && (
+          <DismissableLayerBranch asChild>
+            <VisuallyHiddenPrimitive.Root
+              aria-hidden
+              tabIndex={0}
+              data-radix-popover-focus-sentinel="trigger"
+              ref={context.focusProxyRef}
+              onFocus={(event) => {
+                const content = context.contentRef.current;
+                const previouslyFocusedElement = event.relatedTarget as HTMLElement | null;
+                // Focus handed over by the content keeps moving from here in
+                // the trigger's tab order
+                if (!content || content.contains(previouslyFocusedElement)) {
+                  return;
+                }
+                const wasTriggerFocused = previouslyFocusedElement === context.triggerRef.current;
+                context.onContentTabOrderRestore();
+                const candidates = getTabbableCandidates(content);
+                if (!focusCandidates(candidates, wasTriggerFocused ? 'forward' : 'backward')) {
+                  content.focus();
+                }
+              }}
+            />
+          </DismissableLayerBranch>
+        )}
+      </>
     );
   },
 );
@@ -275,12 +385,13 @@ const PopoverContentModal = /* @__PURE__ */ React.forwardRef<
   function PopoverContentModal(props: ScopedProps<PopoverContentTypeProps>, forwardedRef) {
     const context = usePopoverContext(CONTENT_NAME, props.__scopePopover);
     const contentRef = React.useRef<HTMLDivElement>(null);
-    const composedRefs = useComposedRefs(forwardedRef, contentRef);
+    const [content, setContent] = React.useState<HTMLDivElement | null>(null);
+    const composedRefs = useComposedRefs(forwardedRef, contentRef, setContent);
     const isRightClickOutsideRef = React.useRef(false);
 
     // Make sure the whole tree has focus guards as our `Popover` may be
     // the last element in the DOM (because of the `Portal`)
-    useFocusGuards();
+    useFocusGuards(content ? getOwnerDocument(content) : null);
 
     // Allows nested portalled layers to register themselves as branches of this
     // modal `Popover` so focus isn't reclaimed and scroll isn't locked for
@@ -371,50 +482,230 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
     const hasInteractedOutsideRef = React.useRef(false);
     const hasPointerDownOutsideRef = React.useRef(false);
 
+    // Reopening while animating out keeps this content mounted, so forget the outside
+    // interaction that closed it. Otherwise the next close does not focus the trigger.
+    React.useEffect(() => {
+      if (context.open) {
+        hasInteractedOutsideRef.current = false;
+        hasPointerDownOutsideRef.current = false;
+      }
+    }, [context.open]);
+
+    const followsTriggerTabOrder = props.loopFocus === false && context.open;
+    const tabBoundary = useFocusScopeTabBoundary();
+    const blurTimerRef = React.useRef(0);
+    const {
+      onFocusProxyAdd,
+      onFocusProxyRemove,
+      onContentTabOrderRemove,
+      onContentTabOrderRestore,
+    } = context;
+
+    React.useEffect(() => {
+      if (followsTriggerTabOrder) {
+        onFocusProxyAdd();
+        return () => onFocusProxyRemove();
+      }
+    }, [followsTriggerTabOrder, onFocusProxyAdd, onFocusProxyRemove]);
+
+    // Content that stays mounted once closed goes back into the tab order
+    React.useEffect(() => {
+      if (followsTriggerTabOrder && context.open) {
+        return () => {
+          window.clearTimeout(blurTimerRef.current);
+          onContentTabOrderRestore();
+        };
+      }
+    }, [followsTriggerTabOrder, context.open, onContentTabOrderRestore]);
+
+    function isTabOrderNode(node: EventTarget | null) {
+      return (
+        node === context.focusProxyRef.current ||
+        node === context.beforeGuardRef.current ||
+        node === context.afterGuardRef.current ||
+        (isNode(node) && !!context.contentRef.current?.contains(node))
+      );
+    }
+
     return (
-      <PopoverContentImpl
-        {...props}
-        ref={forwardedRef}
-        trapFocus={false}
-        disableOutsidePointerEvents={false}
-        onCloseAutoFocus={(event) => {
-          props.onCloseAutoFocus?.(event);
-
-          if (!event.defaultPrevented) {
-            if (!hasInteractedOutsideRef.current) context.triggerRef.current?.focus();
-            // Always prevent auto focus because we either focus manually or want user agent focus
-            event.preventDefault();
-          }
-
-          hasInteractedOutsideRef.current = false;
-          hasPointerDownOutsideRef.current = false;
-        }}
-        onInteractOutside={(event) => {
-          props.onInteractOutside?.(event);
-
-          if (!event.defaultPrevented) {
-            hasInteractedOutsideRef.current = true;
-            if (event.detail.originalEvent.type === 'pointerdown') {
-              hasPointerDownOutsideRef.current = true;
+      <>
+        {followsTriggerTabOrder && context.open && (
+          <DismissableLayerBranch asChild>
+            <VisuallyHiddenPrimitive.Root
+              aria-hidden
+              tabIndex={0}
+              data-radix-popover-focus-sentinel="before"
+              ref={context.beforeGuardRef}
+              onFocus={(event) => {
+                if (isInTabOrder(event.currentTarget)) {
+                  context.triggerRef.current?.focus();
+                  onContentTabOrderRemove();
+                }
+              }}
+            />
+          </DismissableLayerBranch>
+        )}
+        <PopoverContentImpl
+          {...props}
+          ref={forwardedRef}
+          trapFocus={false}
+          disableOutsidePointerEvents={false}
+          // While focus is outside the content, it's taken out of the tab order so that it's only
+          // reachable through the focus proxy after the trigger, rather than from wherever it's
+          // portalled to
+          onOpenAutoFocus={composeEventHandlers(
+            props.onOpenAutoFocus,
+            (event) => {
+              const content = event.currentTarget as HTMLElement;
+              const isFocusOutside = !content.contains(getRootActiveElement(content));
+              if (followsTriggerTabOrder && event.defaultPrevented && isFocusOutside) {
+                onContentTabOrderRemove();
+              }
+            },
+            { checkForDefaultPrevented: false },
+          )}
+          onFocusCapture={composeEventHandlers(props.onFocusCapture, () => {
+            // Also runs for nested layers portalled out of the content. Their
+            // triggers are in the content, so it has to stay in the tab order
+            // for focus to move on from them.
+            if (followsTriggerTabOrder) {
+              window.clearTimeout(blurTimerRef.current);
+              onContentTabOrderRestore();
             }
-          }
+          })}
+          onBlurCapture={composeEventHandlers(props.onBlurCapture, (event) => {
+            if (!followsTriggerTabOrder || isTabOrderNode(event.relatedTarget)) {
+              return;
+            }
+            if (event.relatedTarget) {
+              onContentTabOrderRemove();
+              return;
+            }
+            // There's no related target when focus moves into a frame, which may
+            // be in the content. The frame only becomes the active element after
+            // this event, so wait for that to find out.
+            const content = event.currentTarget;
+            window.clearTimeout(blurTimerRef.current);
+            blurTimerRef.current = window.setTimeout(() => {
+              if (!content.contains(getRootActiveElement(content))) {
+                onContentTabOrderRemove();
+              }
+            }, 0);
+          })}
+          onKeyDown={composeEventHandlers(props.onKeyDown, (event) => {
+            const content = context.contentRef.current;
+            const focusProxy = context.focusProxyRef.current;
+            const isTab =
+              event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.metaKey;
+            if (!isTab || !followsTriggerTabOrder || !content || !focusProxy) {
+              return;
+            }
+            // The controls in a cross-origin frame can't be focused from here,
+            // but the browser can tab to them. When one follows the trigger, let
+            // it do so by moving focus next to the frame before it handles the key.
+            // The browser doesn't wrap, so this leaves out frames before the trigger.
+            const target = event.target as HTMLElement;
+            let isLast = getTabbableCandidates(content).reverse().find(isVisible) === target;
+            // Tab leaves a native radio group from any of its radios
+            if (!isLast && isRadioInputElement(target)) {
+              const candidates = getTabbableCandidates(content, { position: target });
+              isLast =
+                candidates.includes(target) &&
+                !getNextTabbableCandidates(candidates, target).some(isVisible);
+            }
+            if (!isLast || isFrame(target)) {
+              return;
+            }
+            const next = getCandidatesAfter(focusProxy, content, tabBoundary, {
+              wrap: false,
+            }).find((candidate) => isVisible(candidate) && !candidate.closest('[inert]'));
+            if (next && isFrame(next) && !next.contentDocument) {
+              focusProxy.focus();
+              onContentTabOrderRemove();
+            }
+          })}
+          onCloseAutoFocus={(event) => {
+            props.onCloseAutoFocus?.(event);
 
-          // Prevent dismissing when clicking the trigger.
-          // As the trigger is already setup to close, without doing so would
-          // cause it to close and immediately open.
-          const target = event.target as HTMLElement;
-          const targetIsTrigger = context.triggerRef.current?.contains(target);
-          if (targetIsTrigger) event.preventDefault();
+            if (!event.defaultPrevented) {
+              if (!hasInteractedOutsideRef.current) context.triggerRef.current?.focus();
+              // Always prevent auto focus because we either focus manually or want user agent focus
+              event.preventDefault();
+            }
 
-          // On Safari if the trigger is inside a container with tabIndex={0}, when clicked
-          // we will get the pointer down outside event on the trigger, but then a subsequent
-          // focus outside event on the container, we ignore any focus outside event when we've
-          // already had a pointer down outside event.
-          if (event.detail.originalEvent.type === 'focusin' && hasPointerDownOutsideRef.current) {
-            event.preventDefault();
-          }
-        }}
-      />
+            hasInteractedOutsideRef.current = false;
+            hasPointerDownOutsideRef.current = false;
+          }}
+          onInteractOutside={(event) => {
+            props.onInteractOutside?.(event);
+
+            const target = event.target as HTMLElement;
+            const targetIsTrigger = context.triggerRef.current?.contains(target);
+            // When following the trigger's tab order, focus moving onto the
+            // trigger (eg. shift+tab from the first item) stays within the
+            // popover's tab sequence, so closing after tabbing back into the
+            // content still returns focus to the trigger
+            const isTabOrderFocusOnTrigger =
+              followsTriggerTabOrder &&
+              targetIsTrigger &&
+              event.detail.originalEvent.type === 'focusin';
+            // A press can reopen the content while it animates out and be
+            // reported after the refs are reset on open.
+            const isTriggerPress =
+              targetIsTrigger && event.detail.originalEvent.type === 'pointerdown';
+
+            if (!event.defaultPrevented && !isTabOrderFocusOnTrigger && !isTriggerPress) {
+              hasInteractedOutsideRef.current = true;
+              if (event.detail.originalEvent.type === 'pointerdown') {
+                hasPointerDownOutsideRef.current = true;
+              }
+            }
+
+            // Focus leaving a frame in the content doesn't blur the content
+            if (followsTriggerTabOrder && event.detail.originalEvent.type === 'focusin') {
+              onContentTabOrderRemove();
+            }
+
+            // Prevent dismissing when clicking the trigger.
+            // As the trigger is already setup to close, without doing so would
+            // cause it to close and immediately open.
+            if (targetIsTrigger) {
+              event.preventDefault();
+            }
+
+            // On Safari if the trigger is inside a container with tabIndex={0},
+            // when clicked we will get the pointer down outside event on the
+            // trigger, but then a subsequent focus outside event on the
+            // container, we ignore any focus outside event when we've already had
+            // a pointer down outside event.
+            if (event.detail.originalEvent.type === 'focusin' && hasPointerDownOutsideRef.current) {
+              event.preventDefault();
+            }
+          }}
+        />
+        {followsTriggerTabOrder && context.open && (
+          <DismissableLayerBranch asChild>
+            <VisuallyHiddenPrimitive.Root
+              aria-hidden
+              tabIndex={0}
+              data-radix-popover-focus-sentinel="after"
+              ref={context.afterGuardRef}
+              onFocus={(event) => {
+                const content = context.contentRef.current;
+                const element = context.focusProxyRef.current ?? context.triggerRef.current;
+                if (!content || !element || !isInTabOrder(event.currentTarget)) {
+                  return;
+                }
+                const candidates = getCandidatesAfter(element, content, tabBoundary);
+                if (!focusCandidates(candidates, 'forward')) {
+                  event.currentTarget.blur();
+                }
+                onContentTabOrderRemove();
+              }}
+            />
+          </DismissableLayerBranch>
+        )}
+      </>
     );
   },
 );
@@ -446,6 +737,17 @@ interface PopoverContentImplProps
   onCloseAutoFocus?: FocusScopeProps['onUnmountAutoFocus'] | undefined;
 
   /**
+   * When `true`, tabbing from the last item will focus the first tabbable and
+   * shift+tab from the first item will focus the last tabbable. When `false`,
+   * tabbing out of the content follows the trigger's place in the tab order:
+   * tab from the last item focuses the next tabbable after the trigger, and
+   * shift+tab from the first item focuses the trigger. Only applies to
+   * non-modal popovers, modal popovers always loop focus.
+   * @defaultValue true
+   */
+  loopFocus?: FocusScopeProps['loop'] | undefined;
+
+  /**
    * Branch nodes registered by nested, portalled layers. Passed to the trapped
    * `FocusScope` so focus isn't reclaimed from them. Only provided by the modal
    * variant.
@@ -470,6 +772,7 @@ const PopoverContentImpl = /* @__PURE__ */ React.forwardRef<
     const {
       __scopePopover,
       trapFocus,
+      loopFocus = true,
       onOpenAutoFocus,
       onCloseAutoFocus,
       disableOutsidePointerEvents,
@@ -491,14 +794,14 @@ const PopoverContentImpl = /* @__PURE__ */ React.forwardRef<
     // is no ancestor layer. See:
     // https://github.com/radix-ui/primitives/issues/3423
     const [contentNode, setContentNode] = React.useState<PopoverContentImplElement | null>(null);
-    const composedRefs = useComposedRefs(forwardedRef, setContentNode);
+    const composedRefs = useComposedRefs(forwardedRef, setContentNode, context.contentRef);
     useFocusScopeBranch(contentNode);
 
     return (
       <FocusScopeBranchProvider registry={branchRegistry}>
         <FocusScope
           asChild
-          loop
+          loop={trapFocus || loopFocus}
           trapped={trapFocus}
           branches={branchNodes}
           onMountAutoFocus={onOpenAutoFocus}
@@ -639,17 +942,187 @@ function getState(open: boolean) {
   return open ? 'open' : 'closed';
 }
 
-// TODO: Move to primitive once that package exposed individual sub-modules
-function concatAriaDescribedby(...values: unknown[]): string | undefined {
-  const ids = new Set<string>();
-  for (const value of values) {
-    if (typeof value !== 'string') continue;
-    for (const id of String(value).trim().split(/\s+/)) {
-      if (id) ids.add(id);
+/**
+ * Takes elements out of the tab order, returning a function that puts them
+ * back.
+ */
+function removeFromTabOrder(elements: HTMLElement[]) {
+  const tabIndexAttributes = new Map(
+    elements.map((element) => [element, element.getAttribute('tabindex')]),
+  );
+  for (const element of elements) {
+    element.setAttribute('tabindex', '-1');
+  }
+  return () => {
+    for (const [element, tabIndex] of tabIndexAttributes) {
+      if (tabIndex === null) {
+        element.removeAttribute('tabindex');
+      } else {
+        element.setAttribute('tabindex', tabIndex);
+      }
+    }
+  };
+}
+
+/**
+ * Whether a guard is in the tab order. It's taken out of it along with the
+ * content while focus is elsewhere.
+ */
+function isInTabOrder(guard: HTMLElement) {
+  return guard.tabIndex >= 0;
+}
+
+/**
+ * Returns tabbable candidates in the order they are rendered, including those
+ * in open shadow roots. `position` is included even if it isn't tabbable, and
+ * everything inside of `skippedElements` is left out.
+ *
+ * This is separate from the shared `getTabbableCandidates` because a non-modal
+ * popover hands focus over to whatever follows its trigger in the page, which
+ * may be in a shadow root. The shared version uses a `TreeWalker`, which
+ * doesn't enter shadow roots or follow slots and can't include an element while
+ * leaving out what's inside of it.
+ */
+function getTabbableCandidates(
+  container: Element | ShadowRoot,
+  {
+    position,
+    skippedElements = [],
+    includeUncheckedRadios = false,
+  }: {
+    position?: Element;
+    skippedElements?: Element[];
+    includeUncheckedRadios?: boolean;
+  } = {},
+) {
+  const candidates: HTMLElement[] = [];
+  const isUntabbableRadio = createUntabbableRadioCheck();
+  function addCandidatesInside(parent: Element | ShadowRoot) {
+    for (const element of getRenderedChildren(parent)) {
+      const isTabStop =
+        isTabbableCandidate(element) && (includeUncheckedRadios || !isUntabbableRadio(element));
+      if (isTabStop || element === position) {
+        candidates.push(element as HTMLElement);
+      }
+      // A negative `tabindex` on a shadow host applies to everything inside of it
+      const isTabbableHost = !element.shadowRoot || Number(element.getAttribute('tabindex')) >= 0;
+      if (isTabbableHost && !skippedElements.includes(element)) {
+        addCandidatesInside(element);
+      }
     }
   }
+  addCandidatesInside(container);
+  return candidates;
+}
 
-  return ids.size > 0 ? Array.from(ids).join(' ') : undefined;
+/**
+ * Returns the children rendered inside of a node, which come from its shadow
+ * root for a shadow host, and from the host for a slot.
+ */
+function getRenderedChildren(parent: Element | ShadowRoot): Element[] {
+  if ('assignedElements' in parent) {
+    const assignedElements = (parent as HTMLSlotElement).assignedElements();
+    if (assignedElements.length > 0) {
+      return assignedElements;
+    }
+  }
+  return Array.from((('shadowRoot' in parent && parent.shadowRoot) || parent).children);
+}
+
+/**
+ * Returns the host of the shadow root `node` is in, if any.
+ */
+function getShadowHost(node: Node): Element | null {
+  const rootNode = node.getRootNode();
+  return 'host' in rootNode ? (rootNode as ShadowRoot).host : null;
+}
+
+/**
+ * Like `parent.contains(node)`, but also finds nodes in shadow roots.
+ */
+function containsNode(parent: Element, node: Node) {
+  let current: Node | null = node;
+  while (current && !parent.contains(current)) {
+    current = getShadowHost(current);
+  }
+  return current !== null;
+}
+
+/**
+ * Focuses the first candidate in the given direction that accepts focus.
+ * Returns whether focus moved.
+ */
+function focusCandidates(candidates: HTMLElement[], direction: 'forward' | 'backward'): boolean {
+  const orderedCandidates = direction === 'forward' ? candidates : [...candidates].reverse();
+  return orderedCandidates.some((candidate) => {
+    if (!isVisible(candidate)) {
+      return false;
+    }
+
+    // Visible candidates can still refuse focus (eg. when they are inert), and
+    // others hand it over to another element (eg. a roving focus group), so
+    // check that focus moved rather than where it ended up
+    const previouslyFocusedElement = getRootActiveElement(candidate);
+    candidate.focus();
+    if (getRootActiveElement(candidate) === previouslyFocusedElement) {
+      return false;
+    }
+
+    // Tabbing to a frame moves focus to the controls inside of it. Those are
+    // out of reach in a cross-origin frame, so the frame itself stays focused.
+    // They can be focused even if the frame is inert, so it has to go first.
+    const frameBody = isFrame(candidate) ? candidate.contentDocument?.body : null;
+    if (frameBody) {
+      focusCandidates(getTabbableCandidates(frameBody), direction);
+    }
+    return true;
+  });
+}
+
+/**
+ * Returns the tabbable candidates that follow `element`, leaving out `content`.
+ * Stays inside of `tabBoundary` when `element` is in it, wrapping around unless
+ * `wrap` is `false`.
+ */
+function getCandidatesAfter(
+  element: HTMLElement,
+  content: HTMLElement,
+  tabBoundary: HTMLElement | null,
+  { wrap = true }: { wrap?: boolean } = {},
+) {
+  const candidatesAfter: HTMLElement[] = [];
+  const skippedElements: Element[] = [content];
+  let position: Element = element;
+  while (true) {
+    const host = getShadowHost(position);
+    const boundary = tabBoundary?.contains(position) ? tabBoundary : null;
+    const container = host ? (position.getRootNode() as ShadowRoot) : element.ownerDocument.body;
+    const candidates = getTabbableCandidates(boundary ?? container, { position, skippedElements });
+    candidatesAfter.push(...candidates.slice(candidates.indexOf(position as HTMLElement) + 1));
+    if (boundary) {
+      if (wrap) {
+        candidatesAfter.push(...getTabbableCandidates(boundary, { skippedElements: [content] }));
+      }
+      break;
+    }
+    if (!host) {
+      break;
+    }
+    // Continue after the shadow root in the tree its host is in
+    position = host;
+    skippedElements.push(host);
+  }
+
+  return candidatesAfter.filter((candidate) => {
+    const sentinel = candidate.getAttribute('data-radix-popover-focus-sentinel');
+    if (sentinel === null) {
+      return candidate !== content;
+    }
+    // The end of a popover that `element` is nested in. Focusing it moves on from
+    // that popover's own trigger. Other sentinels aren't tab stops of their own.
+    const guardedElement = candidate.previousElementSibling;
+    return sentinel === 'after' && !!guardedElement && containsNode(guardedElement, element);
+  });
 }
 
 export {

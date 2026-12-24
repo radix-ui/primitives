@@ -17,6 +17,7 @@ import { Primitive } from '@radix-ui/react-primitive';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import { useSize } from '@radix-ui/react-use-size';
+import { getOwnerWindow } from '@radix-ui/utils/dom';
 
 import type { Placement, Middleware } from '@floating-ui/react-dom';
 import type { Scope } from '@radix-ui/react-context';
@@ -350,7 +351,7 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
 
     const [contentZIndex, setContentZIndex] = React.useState<string>();
     useLayoutEffect(() => {
-      if (content) setContentZIndex(window.getComputedStyle(content).zIndex);
+      if (content) setContentZIndex(getOwnerWindow(content).getComputedStyle(content).zIndex);
     }, [content]);
 
     return (
@@ -493,7 +494,15 @@ const transformOrigin = (options: { arrowWidth: number; arrowHeight: number }): 
     const arrowHeight = isArrowHidden ? 0 : options.arrowHeight;
 
     const [placedSide, placedAlign] = getSideAndAlignFromPlacement(placement);
-    const noArrowAlign = { start: '0%', center: '50%', end: '100%' }[placedAlign];
+    const alignPercentage = { start: '0%', center: '50%', end: '100%' }[placedAlign];
+    // Without an arrow, keep the origin attached to the unshifted alignment point.
+    // Preserve the existing fallback when an arrow cannot be centered.
+    const alignmentShift = middlewareData.arrow
+      ? 0
+      : (middlewareData.shift?.[placedSide === 'top' || placedSide === 'bottom' ? 'x' : 'y'] ?? 0);
+    const noArrowAlign = alignmentShift
+      ? `calc(${alignPercentage} - ${alignmentShift}px)`
+      : alignPercentage;
 
     const arrowXCenter = (middlewareData.arrow?.x ?? 0) + arrowWidth / 2;
     const arrowYCenter = (middlewareData.arrow?.y ?? 0) + arrowHeight / 2;

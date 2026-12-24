@@ -529,6 +529,99 @@ describe('given a Dialog with `asChild` on the Content', () => {
   });
 });
 
+describe('given a force-mounted Dialog', () => {
+  const ForceMountedDialog = ({ open, modal = true }: { open: boolean; modal?: boolean }) => (
+    <>
+      <main>Page content</main>
+      <Dialog.Root open={open} modal={modal}>
+        <Dialog.Trigger>{OPEN_TEXT}</Dialog.Trigger>
+        <Dialog.Portal forceMount>
+          <Dialog.Content hidden={!open}>
+            <Dialog.Title>{TITLE_TEXT}</Dialog.Title>
+            <Dialog.Description>Description</Dialog.Description>
+            <Dialog.Close>{CLOSE_TEXT}</Dialog.Close>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
+  );
+
+  afterEach(cleanupModal);
+
+  it.each([false, true])(
+    'should hide the page only while open (initialOpen: %s)',
+    (initialOpen) => {
+      const rendered = render(<ForceMountedDialog open={initialOpen} />);
+      const page = screen.getByText('Page content');
+      const content = screen.getByText(TITLE_TEXT).closest('[role="dialog"]');
+
+      expect(page.closest('[aria-hidden="true"]') !== null).toBe(initialOpen);
+
+      rendered.rerender(<ForceMountedDialog open={false} />);
+      expect(screen.getByRole('main')).toBe(page);
+      expect(content).toBeInTheDocument();
+
+      rendered.rerender(<ForceMountedDialog open={true} />);
+      expect(screen.queryByRole('main')).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBe(content);
+
+      rendered.rerender(<ForceMountedDialog open={false} />);
+      expect(screen.getByRole('main')).toBe(page);
+      expect(content).toBeInTheDocument();
+    },
+  );
+
+  it('should not hide the page for a non-modal dialog', () => {
+    const rendered = render(<ForceMountedDialog open={false} modal={false} />);
+    const page = screen.getByRole('main');
+
+    rendered.rerender(<ForceMountedDialog open={true} modal={false} />);
+    expect(screen.getByRole('main')).toBe(page);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    rendered.rerender(<ForceMountedDialog open={false} modal={false} />);
+    expect(screen.getByRole('main')).toBe(page);
+  });
+
+  it('should keep the page hidden after a nested dialog closes until the parent closes', () => {
+    const Test = ({ open, nestedOpen }: { open: boolean; nestedOpen: boolean }) => (
+      <>
+        <main>Page content</main>
+        <Dialog.Root open={open}>
+          <Dialog.Portal forceMount>
+            <Dialog.Content hidden={!open}>
+              <Dialog.Title>Parent</Dialog.Title>
+              <Dialog.Description>Parent description</Dialog.Description>
+              <Dialog.Root open={nestedOpen}>
+                <Dialog.Trigger>Open nested dialog</Dialog.Trigger>
+                <Dialog.Portal>
+                  <Dialog.Content>
+                    <Dialog.Title>Nested</Dialog.Title>
+                    <Dialog.Description>Nested description</Dialog.Description>
+                  </Dialog.Content>
+                </Dialog.Portal>
+              </Dialog.Root>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </>
+    );
+    const rendered = render(<Test open={true} nestedOpen={false} />);
+    expect(screen.queryByRole('main')).not.toBeInTheDocument();
+
+    rendered.rerender(<Test open={true} nestedOpen={true} />);
+    expect(screen.getByRole('dialog', { name: 'Nested' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Parent' })).not.toBeInTheDocument();
+
+    rendered.rerender(<Test open={true} nestedOpen={false} />);
+    expect(screen.getByRole('dialog', { name: 'Parent' })).toBeInTheDocument();
+    expect(screen.queryByRole('main')).not.toBeInTheDocument();
+
+    rendered.rerender(<Test open={false} nestedOpen={false} />);
+    expect(screen.getByRole('main')).toBeInTheDocument();
+  });
+});
+
 describe('given two overlapping modal Dialogs (forceMount)', () => {
   // Forcing mount keeps the content (and its `DismissableLayer`) mounted while
   // `open` toggles, which mirrors what happens during exit animations or when
@@ -1632,6 +1725,301 @@ describe('Dialog.Close', () => {
 
     fireEvent.click(close);
     expect(onClick).toHaveBeenCalled();
+  });
+});
+
+describe('given a Dialog rendered in another window', () => {
+  afterEach(cleanupModal);
+
+  it('inserts focus guards into the iframe document instead of the main document', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+
+    try {
+      const { unmount } = render(
+        <Dialog.Root defaultOpen>
+          <Dialog.Portal container={iframeDocument.body}>
+            <Dialog.Content>
+              <Dialog.Title>Title</Dialog.Title>
+              <button type="button">Action</button>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>,
+      );
+
+      expect(iframeDocument.querySelectorAll('[data-radix-focus-guard]')).toHaveLength(2);
+      expect(document.querySelectorAll('[data-radix-focus-guard]')).toHaveLength(0);
+
+      unmount();
+      expect(iframeDocument.querySelectorAll('[data-radix-focus-guard]')).toHaveLength(0);
+    } finally {
+      iframe.remove();
+    }
+  });
+});
+
+describe('given a modal Dialog rendered inside a Shadow DOM', () => {
+  afterEach(cleanupModal);
+
+  it('allows scrolling inside sibling Dialog.Content while keeping background scroll locked', async () => {
+    const shadowHost = document.createElement('div');
+    const outsideContent = document.createElement('div');
+    document.body.append(outsideContent, shadowHost);
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const appRoot = document.createElement('div');
+    const shadowSibling = document.createElement('div');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(shadowSibling, appRoot, portalContainer);
+
+    try {
+      const rendered = render(
+        <Dialog.Root defaultOpen>
+          <Dialog.Trigger>Open</Dialog.Trigger>
+          <Dialog.Portal container={portalContainer}>
+            <Dialog.Overlay data-testid="overlay" />
+            <Dialog.Content data-testid="content" style={{ overflowY: 'auto' }}>
+              <Dialog.Title>Shadow Dialog</Dialog.Title>
+              <div data-testid="scrollable-inner">Scrollable body</div>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>,
+        { container: appRoot },
+      );
+
+      const content = shadowRoot.querySelector('[data-testid="content"]') as HTMLElement;
+      const inner = shadowRoot.querySelector('[data-testid="scrollable-inner"]') as HTMLElement;
+      expect(content).not.toBeNull();
+
+      // Accessibility hiding applies both outside the host and to siblings inside the shadow root
+      expect(outsideContent).toHaveAttribute('aria-hidden', 'true');
+      expect(shadowSibling).toHaveAttribute('aria-hidden', 'true');
+      expect(shadowHost).not.toHaveAttribute('aria-hidden');
+      expect(content).not.toHaveAttribute('aria-hidden');
+
+      // Wait for RemoveScroll's asynchronous sidecar to attach its document wheel listener
+      await vi.waitFor(() => {
+        const bodyWheelAllowed = fireEvent.wheel(document.body, { deltaY: 10 });
+        expect(bodyWheelAllowed).toBe(false);
+      });
+
+      // Mock scrollable dimensions on Dialog.Content
+      Object.defineProperty(content, 'scrollHeight', { value: 600, configurable: true });
+      Object.defineProperty(content, 'clientHeight', { value: 200, configurable: true });
+      content.scrollTop = 100;
+
+      // Wheel down inside scrollable Dialog.Content should NOT be prevented
+      const wheelDownAllowed = fireEvent.wheel(inner, { deltaY: 50 });
+      expect(wheelDownAllowed).toBe(true);
+
+      // Wheel up when scrolled down should NOT be prevented
+      const wheelUpAllowed = fireEvent.wheel(inner, { deltaY: -50 });
+      expect(wheelUpAllowed).toBe(true);
+
+      // Wheel down at the bottom boundary SHOULD be prevented so background doesn't overscroll
+      content.scrollTop = 400;
+      const wheelAtBottomAllowed = fireEvent.wheel(inner, { deltaY: 50 });
+      expect(wheelAtBottomAllowed).toBe(false);
+
+      rendered.unmount();
+
+      expect(outsideContent).not.toHaveAttribute('aria-hidden');
+      expect(shadowSibling).not.toHaveAttribute('aria-hidden');
+    } finally {
+      outsideContent.remove();
+      shadowHost.remove();
+    }
+  });
+
+  it('keeps newer shadow-root Dialog scrollable when an older Dialog branch list changes', async () => {
+    const outerHost = document.createElement('div');
+    const innerHost = document.createElement('div');
+    document.body.append(outerHost, innerHost);
+    const outerShadow = outerHost.attachShadow({ mode: 'open' });
+    const innerShadow = innerHost.attachShadow({ mode: 'open' });
+    const outerPortal = document.createElement('div');
+    const innerPortal = document.createElement('div');
+    const appRoot = document.createElement('div');
+    outerShadow.append(appRoot, outerPortal);
+    innerShadow.append(innerPortal);
+
+    function OuterBranch() {
+      const [node, setNode] = React.useState<HTMLElement | null>(null);
+      useFocusScopeBranch(node);
+      return <div ref={setNode}>Outer branch</div>;
+    }
+
+    function StackedShadowDialogs() {
+      const [showOuterBranch, setShowOuterBranch] = React.useState(false);
+      return (
+        <>
+          <Dialog.Root defaultOpen>
+            <Dialog.Portal container={outerPortal}>
+              <Dialog.Overlay />
+              <Dialog.Content data-testid="outer-content" style={{ overflowY: 'auto' }}>
+                <Dialog.Title>Outer</Dialog.Title>
+                <button type="button" onClick={() => setShowOuterBranch((prev) => !prev)}>
+                  Toggle branch
+                </button>
+                {showOuterBranch ? <OuterBranch /> : null}
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+          <Dialog.Root defaultOpen>
+            <Dialog.Portal container={innerPortal}>
+              <Dialog.Overlay />
+              <Dialog.Content data-testid="inner-content" style={{ overflowY: 'auto' }}>
+                <Dialog.Title>Inner</Dialog.Title>
+                <div data-testid="inner-scrollable">Inner body</div>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+        </>
+      );
+    }
+
+    try {
+      const rendered = render(<StackedShadowDialogs />, { container: appRoot });
+      const innerContent = innerShadow.querySelector(
+        '[data-testid="inner-content"]',
+      ) as HTMLElement;
+      const innerScrollable = innerShadow.querySelector(
+        '[data-testid="inner-scrollable"]',
+      ) as HTMLElement;
+
+      await vi.waitFor(() => {
+        expect(fireEvent.wheel(document.body, { deltaY: 10 })).toBe(false);
+      });
+
+      Object.defineProperty(innerContent, 'scrollHeight', { value: 600, configurable: true });
+      Object.defineProperty(innerContent, 'clientHeight', { value: 200, configurable: true });
+      innerContent.scrollTop = 100;
+
+      // Newer dialog scrolls before older dialog updates its branch list
+      expect(fireEvent.wheel(innerScrollable, { deltaY: 50 })).toBe(true);
+
+      // Registering and unregistering a branch in the older dialog must not promote it above the newer dialog
+      const toggleButton = outerShadow.querySelector('button') as HTMLButtonElement;
+      fireEvent.click(toggleButton);
+      expect(fireEvent.wheel(innerScrollable, { deltaY: 50 })).toBe(true);
+
+      fireEvent.click(toggleButton);
+      expect(fireEvent.wheel(innerScrollable, { deltaY: 50 })).toBe(true);
+
+      rendered.unmount();
+    } finally {
+      outerHost.remove();
+      innerHost.remove();
+    }
+  });
+
+  it('allows scrolling when sibling Dialog.Content mounts after Dialog.Overlay in a Shadow DOM', async () => {
+    const shadowHost = document.createElement('div');
+    document.body.append(shadowHost);
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const appRoot = document.createElement('div');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(appRoot, portalContainer);
+
+    function LateMountedContentDialog() {
+      const [showContent, setShowContent] = React.useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setShowContent(true)}>
+            Mount content
+          </button>
+          <Dialog.Root defaultOpen>
+            <Dialog.Portal container={portalContainer}>
+              <Dialog.Overlay />
+              {showContent ? (
+                <Dialog.Content data-testid="late-content" style={{ overflowY: 'auto' }}>
+                  <Dialog.Title>Late Content</Dialog.Title>
+                  <div data-testid="late-inner">Scrollable</div>
+                </Dialog.Content>
+              ) : null}
+            </Dialog.Portal>
+          </Dialog.Root>
+        </>
+      );
+    }
+
+    try {
+      const rendered = render(<LateMountedContentDialog />, { container: appRoot });
+
+      await vi.waitFor(() => {
+        expect(fireEvent.wheel(document.body, { deltaY: 10 })).toBe(false);
+      });
+
+      fireEvent.click(shadowRoot.querySelector('button') as HTMLButtonElement);
+
+      const content = shadowRoot.querySelector('[data-testid="late-content"]') as HTMLElement;
+      const inner = shadowRoot.querySelector('[data-testid="late-inner"]') as HTMLElement;
+      Object.defineProperty(content, 'scrollHeight', { value: 600, configurable: true });
+      Object.defineProperty(content, 'clientHeight', { value: 200, configurable: true });
+      content.scrollTop = 100;
+
+      expect(fireEvent.wheel(inner, { deltaY: 50 })).toBe(true);
+
+      rendered.unmount();
+    } finally {
+      shadowHost.remove();
+    }
+  });
+
+  it('allows RTL horizontal wheel scrolling inside a Shadow DOM Dialog.Content', async () => {
+    const shadowHost = document.createElement('div');
+    document.body.append(shadowHost);
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const appRoot = document.createElement('div');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(appRoot, portalContainer);
+
+    try {
+      const rendered = render(
+        <Dialog.Root defaultOpen>
+          <Dialog.Portal container={portalContainer}>
+            <Dialog.Overlay />
+            <Dialog.Content
+              data-testid="rtl-content"
+              style={{ direction: 'rtl', overflowX: 'auto' }}
+            >
+              <Dialog.Title>RTL Shadow Dialog</Dialog.Title>
+              <div data-testid="rtl-inner">Wide RTL content</div>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>,
+        { container: appRoot },
+      );
+
+      const content = shadowRoot.querySelector('[data-testid="rtl-content"]') as HTMLElement;
+      const inner = shadowRoot.querySelector('[data-testid="rtl-inner"]') as HTMLElement;
+
+      await vi.waitFor(() => {
+        expect(fireEvent.wheel(document.body, { deltaX: -10 })).toBe(false);
+      });
+
+      Object.defineProperty(content, 'scrollWidth', { value: 600, configurable: true });
+      Object.defineProperty(content, 'clientWidth', { value: 200, configurable: true });
+
+      // At right edge (scrollLeft = 0): scrolling left (deltaX < 0) is allowed, right (deltaX > 0) is blocked
+      content.scrollLeft = 0;
+      expect(fireEvent.wheel(inner, { deltaX: -50 })).toBe(true);
+      expect(fireEvent.wheel(inner, { deltaX: 50 })).toBe(false);
+
+      // In the middle (scrollLeft = -100): both directions are allowed
+      content.scrollLeft = -100;
+      expect(fireEvent.wheel(inner, { deltaX: -50 })).toBe(true);
+      expect(fireEvent.wheel(inner, { deltaX: 50 })).toBe(true);
+
+      // At left edge (scrollLeft = -400): scrolling left is blocked, right is allowed
+      content.scrollLeft = -400;
+      expect(fireEvent.wheel(inner, { deltaX: -50 })).toBe(false);
+      expect(fireEvent.wheel(inner, { deltaX: 50 })).toBe(true);
+
+      rendered.unmount();
+    } finally {
+      shadowHost.remove();
+    }
   });
 });
 
