@@ -103,10 +103,9 @@ export function useRenderSlot<
     return children;
   }
 
-  const mergedProps = mergePropsProp(
-    slotProps,
-    (slottableElement.props ?? {}) as Record<string, unknown>,
-  );
+  const mergedProps = {
+    ...mergePropsProp(slotProps, (slottableElement.props ?? {}) as Record<string, unknown>),
+  };
 
   // do not pass ref to React.Fragment for React 19 compatibility
   if (slottableElement.type !== React.Fragment) {

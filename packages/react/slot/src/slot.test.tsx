@@ -791,6 +791,41 @@ describe('Slot with a custom mergeProps', () => {
     expect(slotRef).toHaveBeenCalledWith(button);
     expect(childRef).toHaveBeenCalledWith(button);
   });
+
+  it('supports a custom mergeProps that returns the child props as-is', () => {
+    // React freezes element props in development, so writing to them throws
+    const childWins: unstable_MergePropsFunction = (_slotProps, childProps) => childProps;
+    const slotRef = vi.fn();
+    const childRef = vi.fn();
+    render(
+      <Slot.Root className="slot" unstableMergeProps={childWins} ref={slotRef}>
+        <button className="child" ref={childRef} type="button">
+          hi
+        </button>
+      </Slot.Root>,
+    );
+
+    const button = screen.getByRole('button');
+    expect(button.getAttribute('class')).toBe('child');
+    expect(slotRef).toHaveBeenCalledWith(button);
+    expect(childRef).toHaveBeenCalledWith(button);
+  });
+
+  it('does not mutate the object returned by a custom mergeProps', () => {
+    const sharedProps = { className: 'shared' };
+    const returnSharedProps: unstable_MergePropsFunction = () => sharedProps;
+    const slotRef = vi.fn();
+    render(
+      <Slot.Root unstableMergeProps={returnSharedProps} ref={slotRef}>
+        <button type="button">hi</button>
+      </Slot.Root>,
+    );
+
+    const button = screen.getByRole('button');
+    expect(button.getAttribute('class')).toBe('shared');
+    expect(slotRef).toHaveBeenCalledWith(button);
+    expect(sharedProps).toEqual({ className: 'shared' });
+  });
 });
 
 type TriggerProps = React.ComponentProps<'button'> & { as: React.ElementType };
