@@ -52,9 +52,7 @@ function useSize(element: HTMLElement | null): Size | undefined {
          * See https://github.com/WICG/resize-observer/issues/38
          *     https://github.com/radix-ui/primitives/issues/2313
          */
-        // oxlint-disable-next-line no-restricted-globals -- Global animation frame scheduling.
         window.cancelAnimationFrame(rAF);
-        // oxlint-disable-next-line no-restricted-globals -- Global animation frame scheduling.
         rAF = window.requestAnimationFrame(() => {
           let width: number;
           let height: number;
@@ -86,7 +84,6 @@ function useSize(element: HTMLElement | null): Size | undefined {
       resizeObserver.observe(element, { box: 'border-box' });
 
       return () => {
-        // oxlint-disable-next-line no-restricted-globals -- Global animation frame scheduling.
         window.cancelAnimationFrame(rAF);
         resizeObserver.unobserve(element);
       };

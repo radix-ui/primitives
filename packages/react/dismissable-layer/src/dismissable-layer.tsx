@@ -158,11 +158,9 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
     const isMountingRef = React.useRef(true);
     React.useEffect(() => {
       isMountingRef.current = true;
-      // oxlint-disable-next-line no-restricted-globals -- Global timer.
       const timerId = window.setTimeout(() => {
         isMountingRef.current = false;
       }, 0);
-      // oxlint-disable-next-line no-restricted-globals -- Global timer.
       return () => window.clearTimeout(timerId);
     }, []);
 
@@ -285,9 +283,9 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
 
     React.useEffect(() => {
       const handleUpdate = () => force({});
-      // oxlint-disable-next-line no-restricted-globals -- Shared cross-layer event bus across all DismissableLayer instances.
+      // oxlint-disable-next-line radix/no-global-dom -- Shared cross-layer event bus across all DismissableLayer instances.
       document.addEventListener(CONTEXT_UPDATE, handleUpdate);
-      // oxlint-disable-next-line no-restricted-globals -- Shared cross-layer event bus across all DismissableLayer instances.
+      // oxlint-disable-next-line radix/no-global-dom -- Shared cross-layer event bus across all DismissableLayer instances.
       return () => document.removeEventListener(CONTEXT_UPDATE, handleUpdate);
     }, []);
 
@@ -496,7 +494,6 @@ function usePointerDownOutside(
       }
 
       if (event.type === 'click') {
-        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         const timerId = window.setTimeout(() => {
           timers.delete(timerId);
           if (isPointerDownOutsideRef.current) {
@@ -642,7 +639,6 @@ function usePointerDownOutside(
      *   })
      * });
      */
-    // oxlint-disable-next-line no-restricted-globals -- Global timer.
     const timerId = window.setTimeout(() => {
       timers.delete(timerId);
       ownerDocument.addEventListener('pointerdown', handlePointerDown);
@@ -652,7 +648,6 @@ function usePointerDownOutside(
       isListening = false;
       resetOutsideInteraction();
       for (const timerId of timers) {
-        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(timerId);
       }
       ownerDocument.removeEventListener('pointerdown', handlePointerDown);
@@ -758,7 +753,7 @@ function useFocusOutside(
 
 function dispatchUpdate() {
   const event = new CustomEvent(CONTEXT_UPDATE);
-  // oxlint-disable-next-line no-restricted-globals -- Global timer.
+  // oxlint-disable-next-line radix/no-global-dom -- Shared cross-layer event bus across all DismissableLayer instances.
   document.dispatchEvent(event);
 }
 

@@ -47,9 +47,9 @@ interface PrimitiveForwardRefComponent<
     const { asChild, ...primitiveProps } = props;
     const Comp: any = asChild ? Slot : node;
 
-    // oxlint-disable-next-line no-restricted-globals -- Global runtime marker flag for Radix UI detection.
+    // oxlint-disable-next-line radix/no-global-dom -- Global runtime marker flag for Radix UI detection.
     if (typeof window !== 'undefined') {
-      // oxlint-disable-next-line no-restricted-globals -- Global runtime marker flag for Radix UI detection.
+      // oxlint-disable-next-line radix/no-global-dom -- Global runtime marker flag for Radix UI detection.
       (window as any)[Symbol.for('radix-ui')] = true;
     }
 

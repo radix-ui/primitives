@@ -511,9 +511,7 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
       // Reset `searchRef` 1 second after it was last updated
       function updateSearch(value: string) {
         searchRef.current = value;
-        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(timerRef.current);
-        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         if (value !== '') timerRef.current = window.setTimeout(() => updateSearch(''), 1000);
       }
       updateSearch(search);
@@ -528,7 +526,6 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
     };
 
     React.useEffect(() => {
-      // oxlint-disable-next-line no-restricted-globals -- Global timer.
       return () => window.clearTimeout(timerRef.current);
     }, []);
 
@@ -555,14 +552,12 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
         return;
       }
       setCurrentItemId(null);
-      // oxlint-disable-next-line no-restricted-globals -- Global timer.
       window.clearTimeout(timerRef.current);
       searchRef.current = '';
       pointerGraceIntentRef.current = null;
       // Wait a tick so the reset above has rendered before entry focus
       // reads the current tab stop, otherwise it would focus the item
       // highlighted by the previous opening.
-      // oxlint-disable-next-line no-restricted-globals -- Global timer.
       const timeoutId = window.setTimeout(() => {
         if (!wasOpenRef.current) {
           return;
@@ -587,7 +582,6 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
           handleOpenAutoFocus(event);
         }
       }, 0);
-      // oxlint-disable-next-line no-restricted-globals -- Global timer.
       return () => window.clearTimeout(timeoutId);
     }, [context.open, handleOpenAutoFocus]);
 
@@ -713,7 +707,6 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
                     onBlur={composeEventHandlers(props.onBlur, (event) => {
                       // clear search buffer when leaving the menu
                       if (!event.currentTarget.contains(event.target)) {
-                        // oxlint-disable-next-line no-restricted-globals -- Global timer.
                         window.clearTimeout(timerRef.current);
                         searchRef.current = '';
                       }
@@ -1203,7 +1196,6 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
     const scope = { __scopeMenu: props.__scopeMenu };
 
     const clearOpenTimer = React.useCallback(() => {
-      // oxlint-disable-next-line no-restricted-globals -- Global timer.
       if (openTimerRef.current) window.clearTimeout(openTimerRef.current);
       openTimerRef.current = null;
     }, []);
@@ -1212,7 +1204,6 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
 
     React.useEffect(() => {
       return () => {
-        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(pointerGraceTimerRef.current);
         onPointerGraceIntentChange(null);
       };
@@ -1250,7 +1241,6 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
               if (event.defaultPrevented) return;
               if (!props.disabled && !context.open && !openTimerRef.current) {
                 contentContext.onPointerGraceIntentChange(null);
-                // oxlint-disable-next-line no-restricted-globals -- Global timer.
                 openTimerRef.current = window.setTimeout(() => {
                   context.onOpenChange(true);
                   clearOpenTimer();
@@ -1285,9 +1275,7 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
                   side,
                 });
 
-                // oxlint-disable-next-line no-restricted-globals -- Global timer.
                 window.clearTimeout(pointerGraceTimerRef.current);
-                // oxlint-disable-next-line no-restricted-globals -- Global timer.
                 pointerGraceTimerRef.current = window.setTimeout(
                   () => contentContext.onPointerGraceIntentChange(null),
                   300,

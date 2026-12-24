@@ -162,15 +162,12 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
         const hasSkipDelayDuration = skipDelayDuration > 0;
 
         if (isOpen) {
-          // oxlint-disable-next-line no-restricted-globals -- Global timer.
           window.clearTimeout(skipDelayTimerRef.current);
           if (hasSkipDelayDuration) {
             isOpenDelayedRef.current = false;
           }
         } else {
-          // oxlint-disable-next-line no-restricted-globals -- Global timer.
           window.clearTimeout(skipDelayTimerRef.current);
-          // oxlint-disable-next-line no-restricted-globals -- Global timer.
           skipDelayTimerRef.current = window.setTimeout(
             () => (isOpenDelayedRef.current = true),
             skipDelayDuration,
@@ -184,15 +181,12 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
     });
 
     const startCloseTimer = React.useCallback(() => {
-      // oxlint-disable-next-line no-restricted-globals -- Global timer.
       window.clearTimeout(closeTimerRef.current);
-      // oxlint-disable-next-line no-restricted-globals -- Global timer.
       closeTimerRef.current = window.setTimeout(() => setValue(''), 150);
     }, [setValue]);
 
     const handleOpen = React.useCallback(
       (itemValue: string) => {
-        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(closeTimerRef.current);
         setValue(itemValue);
       },
@@ -205,12 +199,9 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
         if (isOpenItem) {
           // If the item is already open (e.g. we're transitioning from the content to the trigger)
           // then we want to clear the close timer immediately.
-          // oxlint-disable-next-line no-restricted-globals -- Global timer.
           window.clearTimeout(closeTimerRef.current);
         } else {
-          // oxlint-disable-next-line no-restricted-globals -- Global timer.
           openTimerRef.current = window.setTimeout(() => {
-            // oxlint-disable-next-line no-restricted-globals -- Global timer.
             window.clearTimeout(closeTimerRef.current);
             setValue(itemValue);
           }, delayDuration);
@@ -221,11 +212,8 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
 
     React.useEffect(() => {
       return () => {
-        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(openTimerRef.current);
-        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(closeTimerRef.current);
-        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(skipDelayTimerRef.current);
       };
     }, []);
@@ -241,7 +229,6 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
         rootNavigationMenu={navigationMenu}
         onTriggerEnter={(itemValue) => {
           if (activationMode === ActivationMode.Automatic) {
-            // oxlint-disable-next-line no-restricted-globals -- Global timer.
             window.clearTimeout(openTimerRef.current);
             if (isOpenDelayedRef.current) {
               handleDelayedOpen(itemValue);
@@ -252,14 +239,12 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
         }}
         onTriggerLeave={() => {
           if (activationMode === ActivationMode.Automatic) {
-            // oxlint-disable-next-line no-restricted-globals -- Global timer.
             window.clearTimeout(openTimerRef.current);
             startCloseTimer();
           }
         }}
         onContentEnter={() => {
           if (activationMode === ActivationMode.Automatic) {
-            // oxlint-disable-next-line no-restricted-globals -- Global timer.
             window.clearTimeout(closeTimerRef.current);
           }
         }}
@@ -1361,7 +1346,6 @@ function useResizeObserver(
        */
       const resizeObserver = new ResizeObserver(() => {
         cancelAnimationFrame(rAF);
-        // oxlint-disable-next-line no-restricted-globals -- Global animation frame scheduling.
         rAF = window.requestAnimationFrame(handleResize);
       });
       // The track wraps the list. A sibling can move the trigger without resizing either.
@@ -1384,7 +1368,6 @@ function useResizeObserver(
       }
 
       return () => {
-        // oxlint-disable-next-line no-restricted-globals -- Global animation frame scheduling.
         window.cancelAnimationFrame(rAF);
         mutations?.disconnect();
         resizeObserver.disconnect();

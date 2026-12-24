@@ -139,7 +139,6 @@ const ContextMenuTrigger = /* @__PURE__ */ React.forwardRef<
     );
     const longPressTimerRef = React.useRef(0);
     const clearLongPress = React.useCallback(
-      // oxlint-disable-next-line no-restricted-globals -- Global timer.
       () => window.clearTimeout(longPressTimerRef.current),
       [],
     );
@@ -189,7 +188,6 @@ const ContextMenuTrigger = /* @__PURE__ */ React.forwardRef<
                       return;
                     }
                     claimedLongPressEvents.add(event.nativeEvent);
-                    // oxlint-disable-next-line no-restricted-globals -- Global timer.
                     longPressTimerRef.current = window.setTimeout(() => handleOpen(event), 700);
                   }),
                 )

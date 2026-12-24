@@ -502,7 +502,6 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
     React.useEffect(() => {
       if (followsTriggerTabOrder && context.open) {
         return () => {
-          // oxlint-disable-next-line no-restricted-globals -- Global timer.
           window.clearTimeout(blurTimerRef.current);
           onContentTabOrderRestore();
         };
@@ -560,7 +559,6 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
             // triggers are in the content, so it has to stay in the tab order
             // for focus to move on from them.
             if (followsTriggerTabOrder) {
-              // oxlint-disable-next-line no-restricted-globals -- Global timer.
               window.clearTimeout(blurTimerRef.current);
               onContentTabOrderRestore();
             }
@@ -577,9 +575,7 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
             // be in the content. The frame only becomes the active element after
             // this event, so wait for that to find out.
             const content = event.currentTarget;
-            // oxlint-disable-next-line no-restricted-globals -- Global timer.
             window.clearTimeout(blurTimerRef.current);
-            // oxlint-disable-next-line no-restricted-globals -- Global timer.
             blurTimerRef.current = window.setTimeout(() => {
               if (!content.contains(getRootActiveElement(content))) {
                 onContentTabOrderRemove();
