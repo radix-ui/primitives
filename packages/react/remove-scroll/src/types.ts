@@ -22,7 +22,7 @@ export interface ChildrenNode {
    * and it would be wrapper with a div
    * @see {@link IRemoveScrollSelfProps.as}
    */
-  forwardProps?: false;
+  forwardProps?: false | undefined;
   children: React.ReactNode;
 }
 
@@ -38,58 +38,58 @@ export interface ChildrenForward {
 }
 
 export interface IRemoveScrollSelfProps {
-  ref?: Ref<HTMLElement>;
+  ref?: Ref<HTMLElement> | undefined;
   /**
    * prevents 'position="relative"' being set on body
    * @default false
    */
-  noRelative?: boolean;
+  noRelative?: boolean | undefined;
   /**
    * disables "event isolation" (suppressing of events happening outside of the Lock)
    * @default false
    */
-  noIsolation?: boolean;
+  noIsolation?: boolean | undefined;
   /**
    * enabled complete Lock isolation using `pointer-events:none` for anything outside the Lock
    * you probably don't need it, except you do
    * @default false
    * @see {IRemoveScrollSelfProps.noIsolation}
    */
-  inert?: boolean;
+  inert?: boolean | undefined;
   /**
    * allows pinch-zoom, however might work not perfectly for normal scroll
    */
-  allowPinchZoom?: boolean;
+  allowPinchZoom?: boolean | undefined;
 
   /**
    * switches on/off the behavior of the component
    */
-  enabled?: boolean;
+  enabled?: boolean | undefined;
 
   /**
    * Controls the body scroll bar removal
    * @default false
    */
-  removeScrollBar?: boolean;
+  removeScrollBar?: boolean | undefined;
 
-  className?: string;
-  style?: React.CSSProperties;
+  className?: string | undefined;
+  style?: React.CSSProperties | undefined;
 
   /**
    * array of refs to other Elements, which should be considered as a part of the Lock
    */
-  shards?: Array<React.RefObject<any> | HTMLElement>;
+  shards?: Array<React.RefObject<any> | HTMLElement> | undefined;
   /**
    * Control host node used for the lock.
    * @default 'div'
    */
-  as?: string | React.ElementType;
+  as?: string | React.ElementType | undefined;
 
   /**
    * controls the way "gap" is filled
    * @default "margin"
    */
-  gapMode?: GapMode;
+  gapMode?: GapMode | undefined;
 }
 
 export type IRemoveScrollProps = IRemoveScrollSelfProps & (ChildrenForward | ChildrenNode);
@@ -99,16 +99,16 @@ export type IRemoveScrollUIProps = IRemoveScrollProps & {
 };
 
 export interface IRemoveScrollEffectProps {
-  noRelative?: boolean;
-  noIsolation?: boolean;
-  removeScrollBar?: boolean;
+  noRelative?: boolean | undefined;
+  noIsolation?: boolean | undefined;
+  removeScrollBar?: boolean | undefined;
   allowPinchZoom: boolean;
-  inert?: boolean;
+  inert?: boolean | undefined;
 
-  shards?: Array<React.RefObject<any> | HTMLElement>;
+  shards?: Array<React.RefObject<any> | HTMLElement> | undefined;
 
   lockRef: RefObject<HTMLElement | null>;
-  gapMode?: GapMode;
+  gapMode?: GapMode | undefined;
 
   setCallbacks(cb: RemoveScrollEffectCallbacks): void;
 }

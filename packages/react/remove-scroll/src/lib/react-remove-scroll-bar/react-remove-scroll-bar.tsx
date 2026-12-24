@@ -12,9 +12,9 @@ import type { GapMode, GapOffset } from './utils.js';
 import { getGapWidth } from './utils.js';
 
 export interface BodyScroll {
-  noRelative?: boolean;
-  noImportant?: boolean;
-  gapMode?: GapMode;
+  noRelative?: boolean | undefined;
+  noImportant?: boolean | undefined;
+  gapMode?: GapMode | undefined;
 }
 
 const Style = styleSingleton();

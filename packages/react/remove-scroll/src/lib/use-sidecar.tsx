@@ -1,7 +1,7 @@
 // Fork of https://github.com/theKashey/use-sidecar
 // MIT License, Copyright (c) Anton Korzunov
 import * as React from 'react';
-import { canUseDOM } from '@radix-ui/primitive';
+import { canUseDOM } from '@radix-ui/utils/can-use-dom';
 
 export const env = {
   forceCache: false,
