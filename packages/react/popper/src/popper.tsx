@@ -485,8 +485,8 @@ function isNotNull<T>(value: T | null): value is T {
 const transformOrigin = (options: { arrowWidth: number; arrowHeight: number }): Middleware => ({
   name: 'transformOrigin',
   options,
-  fn(data) {
-    const { placement, rects, middlewareData } = data;
+  async fn(data) {
+    const { placement, rects, middlewareData, elements, platform } = data;
 
     const cannotCenterArrow = middlewareData.arrow?.centerOffset !== 0;
     const isArrowHidden = cannotCenterArrow;
@@ -494,12 +494,18 @@ const transformOrigin = (options: { arrowWidth: number; arrowHeight: number }): 
     const arrowHeight = isArrowHidden ? 0 : options.arrowHeight;
 
     const [placedSide, placedAlign] = getSideAndAlignFromPlacement(placement);
-    const alignPercentage = { start: '0%', center: '50%', end: '100%' }[placedAlign];
+    const isVertical = placedSide === 'top' || placedSide === 'bottom';
+    const isRtl = Boolean(await platform.isRTL?.(elements.floating));
+    const alignPercentage = (
+      isRtl && isVertical
+        ? { start: '100%', center: '50%', end: '0%' }
+        : { start: '0%', center: '50%', end: '100%' }
+    )[placedAlign];
     // Without an arrow, keep the origin attached to the unshifted alignment point.
     // Preserve the existing fallback when an arrow cannot be centered.
     const alignmentShift = middlewareData.arrow
       ? 0
-      : (middlewareData.shift?.[placedSide === 'top' || placedSide === 'bottom' ? 'x' : 'y'] ?? 0);
+      : (middlewareData.shift?.[isVertical ? 'x' : 'y'] ?? 0);
     const noArrowAlign = alignmentShift
       ? `calc(${alignPercentage} - ${alignmentShift}px)`
       : alignPercentage;
