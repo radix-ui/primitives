@@ -136,26 +136,15 @@ const AvatarImageImpl = /* @__PURE__ */ React.forwardRef<
   const context = useAvatarContext(IMAGE_NAME, __scopeAvatar);
   useUpdateImageCount(context.setImageCount);
 
-  const imageLoadingStatus = useImageLoadingStatus(src, {
+  const [imageLoadingStatus, setImageLoadingStatus] = useImageLoadingStatusState(
+    context.setImageLoadingStatus,
+    onLoadingStatusChange,
+  );
+  useImageLoader(src, {
     referrerPolicy: imageProps.referrerPolicy,
     crossOrigin: imageProps.crossOrigin,
-    loadingStatus: context.imageLoadingStatus,
-    setLoadingStatus: context.setImageLoadingStatus,
+    setLoadingStatus: setImageLoadingStatus,
   });
-  const handleLoadingStatusChange = useCallbackRef((status: ImageLoadingStatus) => {
-    onLoadingStatusChange?.(status);
-  });
-
-  const loadingStatusRef = React.useRef<ImageLoadingStatus>(imageLoadingStatus);
-
-  useLayoutEffect(() => {
-    const previousLoadingStatus = loadingStatusRef.current;
-    loadingStatusRef.current = imageLoadingStatus;
-
-    if (imageLoadingStatus !== previousLoadingStatus) {
-      handleLoadingStatusChange(imageLoadingStatus);
-    }
-  }, [imageLoadingStatus, handleLoadingStatusChange]);
 
   return imageLoadingStatus === ImageLoadingStatus.Loaded ? (
     <Primitive.img {...imageProps} ref={forwardedRef} src={src} />
@@ -173,20 +162,10 @@ const AvatarImageNative = /* @__PURE__ */ React.forwardRef<
   const context = useAvatarContext(IMAGE_NAME, __scopeAvatar);
   useUpdateImageCount(context.setImageCount);
 
-  const { imageLoadingStatus, setImageLoadingStatus } = context;
-  const loadingStatusRef = React.useRef<ImageLoadingStatus>(imageLoadingStatus);
-
-  const handleLoadingStatusChange = useCallbackRef((status: ImageLoadingStatus) => {
-    onLoadingStatusChange?.(status);
-  });
-
-  useLayoutEffect(() => {
-    const previousLoadingStatus = loadingStatusRef.current;
-    loadingStatusRef.current = imageLoadingStatus;
-    if (imageLoadingStatus !== previousLoadingStatus) {
-      handleLoadingStatusChange(imageLoadingStatus);
-    }
-  }, [imageLoadingStatus, handleLoadingStatusChange]);
+  const [imageLoadingStatus, setImageLoadingStatus] = useImageLoadingStatusState(
+    context.setImageLoadingStatus,
+    onLoadingStatusChange,
+  );
 
   return (
     <Primitive.img
@@ -196,21 +175,9 @@ const AvatarImageNative = /* @__PURE__ */ React.forwardRef<
         forwardedRef,
         React.useCallback(
           (node: HTMLImageElement | null) => {
-            if (!src) {
-              // an image without an src will never update its loading status from `error`
-              return;
-            }
-
             if (node) {
-              setImageLoadingStatus(getImageLoadingStatus(node));
-            }
-
-            if (Number.parseInt(React.version, 10) >= 19) {
-              return () => {
-                setImageLoadingStatus(ImageLoadingStatus.Idle);
-              };
-            } else if (!node) {
-              setImageLoadingStatus(ImageLoadingStatus.Idle);
+              // an image without an src has nothing to load
+              setImageLoadingStatus(src ? getImageLoadingStatus(node) : ImageLoadingStatus.Idle);
             }
           },
           [setImageLoadingStatus, src],
@@ -219,7 +186,7 @@ const AvatarImageNative = /* @__PURE__ */ React.forwardRef<
       src={src}
       onError={(event) => {
         imageProps.onError?.(event);
-        context.setImageLoadingStatus(ImageLoadingStatus.Error);
+        setImageLoadingStatus(ImageLoadingStatus.Error);
       }}
       onLoad={(event) => {
         imageProps.onLoad?.(event);
@@ -228,7 +195,7 @@ const AvatarImageNative = /* @__PURE__ */ React.forwardRef<
           return;
         }
 
-        return context.setImageLoadingStatus(getImageLoadingStatus(event.currentTarget));
+        setImageLoadingStatus(getImageLoadingStatus(event.currentTarget));
       }}
     />
   );
@@ -245,20 +212,10 @@ const AvatarImageCustom = /* @__PURE__ */ React.forwardRef<
   const context = useAvatarContext(IMAGE_NAME, __scopeAvatar);
   useUpdateImageCount(context.setImageCount);
 
-  const handleLoadingStatusChange = useCallbackRef((status: ImageLoadingStatus) => {
-    onLoadingStatusChange?.(status);
-  });
-
-  const { imageLoadingStatus, setImageLoadingStatus } = context;
-  const loadingStatusRef = React.useRef<ImageLoadingStatus>(imageLoadingStatus);
-
-  useLayoutEffect(() => {
-    const previousLoadingStatus = loadingStatusRef.current;
-    loadingStatusRef.current = imageLoadingStatus;
-    if (imageLoadingStatus !== previousLoadingStatus) {
-      handleLoadingStatusChange(imageLoadingStatus);
-    }
-  }, [imageLoadingStatus, handleLoadingStatusChange]);
+  const [imageLoadingStatus, setImageLoadingStatus] = useImageLoadingStatusState(
+    context.setImageLoadingStatus,
+    onLoadingStatusChange,
+  );
 
   return render({
     context: {
@@ -302,18 +259,80 @@ const AvatarFallback = /* @__PURE__ */ React.forwardRef<AvatarFallbackElement, A
 
 /* -----------------------------------------------------------------------------------------------*/
 
-function useImageLoadingStatus(
+/**
+ * The image owns its loading status and only shares it with the root while it is
+ * mounted. Without a mounted image the root has nothing to show, so its status is
+ * `error`.
+ *
+ * `<Activity>` cleans up effects but preserves state and DOM when it hides an
+ * image. Keeping the status here lets us restore it when the image is shown again,
+ * since the preserved `img` element will not dispatch another `load` event.
+ */
+function useImageLoadingStatusState(
+  setRootLoadingStatus: React.Dispatch<React.SetStateAction<ImageLoadingStatus>>,
+  onLoadingStatusChange: AvatarImageCommonProps['onLoadingStatusChange'],
+) {
+  const [loadingStatus, setLoadingStatusState] = React.useState<ImageLoadingStatus>(
+    ImageLoadingStatus.Idle,
+  );
+  const latestLoadingStatusRef = React.useRef<ImageLoadingStatus>(loadingStatus);
+  const isMountedRef = React.useRef(false);
+
+  // Update the root together with the image instead of syncing it in an effect, which
+  // would need an extra render for every change.
+  const setLoadingStatus = React.useCallback(
+    (status: ImageLoadingStatus) => {
+      if (status === latestLoadingStatusRef.current) {
+        return;
+      }
+      latestLoadingStatusRef.current = status;
+      setLoadingStatusState(status);
+      if (isMountedRef.current) {
+        setRootLoadingStatus(status);
+      }
+    },
+    [setRootLoadingStatus],
+  );
+
+  // Only runs when the image is mounted/unmounted or shown/hidden, never in response
+  // to a status change.
+  useLayoutEffect(() => {
+    isMountedRef.current = true;
+    setRootLoadingStatus(latestLoadingStatusRef.current);
+    return () => {
+      isMountedRef.current = false;
+      setRootLoadingStatus(ImageLoadingStatus.Error);
+    };
+  }, [setRootLoadingStatus]);
+
+  const handleLoadingStatusChange = useCallbackRef((status: ImageLoadingStatus) => {
+    onLoadingStatusChange?.(status);
+  });
+
+  const loadingStatusRef = React.useRef<ImageLoadingStatus>(loadingStatus);
+
+  useLayoutEffect(() => {
+    const previousLoadingStatus = loadingStatusRef.current;
+    loadingStatusRef.current = loadingStatus;
+
+    if (loadingStatus !== previousLoadingStatus) {
+      handleLoadingStatusChange(loadingStatus);
+    }
+  }, [loadingStatus, handleLoadingStatusChange]);
+
+  return [loadingStatus, setLoadingStatus] as const;
+}
+
+function useImageLoader(
   src: string | undefined,
   {
-    loadingStatus,
     setLoadingStatus,
     referrerPolicy,
     crossOrigin,
   }: {
     referrerPolicy: React.HTMLAttributeReferrerPolicy | undefined;
     crossOrigin: string | undefined;
-    loadingStatus: ImageLoadingStatus;
-    setLoadingStatus: React.Dispatch<React.SetStateAction<ImageLoadingStatus>>;
+    setLoadingStatus: (status: ImageLoadingStatus) => void;
   },
 ) {
   useLayoutEffect(() => {
@@ -340,11 +359,8 @@ function useImageLoadingStatus(
     return () => {
       image.removeEventListener('load', handleLoad);
       image.removeEventListener('error', handleError);
-      setLoadingStatus(ImageLoadingStatus.Idle);
     };
   }, [src, crossOrigin, referrerPolicy, setLoadingStatus]);
-
-  return loadingStatus;
 }
 
 function getImageLoadingStatus(image: HTMLImageElement) {

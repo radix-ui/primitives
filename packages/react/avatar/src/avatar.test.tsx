@@ -479,6 +479,192 @@ describe('given an Avatar with a native image', () => {
   });
 });
 
+describe('given an Avatar with a custom image', () => {
+  afterEach(cleanup);
+
+  const ui = (showImage: boolean) => (
+    <Avatar.Root data-testid={ROOT_TEST_ID}>
+      <Avatar.Fallback>{FALLBACK_TEXT}</Avatar.Fallback>
+      {showImage ? <CustomImage /> : null}
+    </Avatar.Root>
+  );
+
+  it('should render the fallback again after a loaded image unmounts', () => {
+    const rendered = render(ui(true));
+    expect(rendered.queryByText(FALLBACK_TEXT)).toBeInTheDocument();
+
+    fireEvent.load(rendered.getByRole('img'));
+    expect(rendered.queryByText(FALLBACK_TEXT)).not.toBeInTheDocument();
+
+    rendered.rerender(ui(false));
+    expect(rendered.queryByRole('img')).not.toBeInTheDocument();
+    expect(rendered.queryByText(FALLBACK_TEXT)).toBeInTheDocument();
+  });
+
+  it('should not reuse the status of a previous image', () => {
+    const keyedUi = (key: string) => (
+      <Avatar.Root data-testid={ROOT_TEST_ID}>
+        <Avatar.Fallback>{FALLBACK_TEXT}</Avatar.Fallback>
+        <CustomImage key={key} />
+      </Avatar.Root>
+    );
+    const rendered = render(keyedUi('a'));
+    fireEvent.load(rendered.getByRole('img'));
+    expect(rendered.queryByText(FALLBACK_TEXT)).not.toBeInTheDocument();
+
+    rendered.rerender(keyedUi('b'));
+    expect(rendered.getByRole('img')).toHaveAttribute('data-loading-status', 'idle');
+    expect(rendered.queryByText(FALLBACK_TEXT)).toBeInTheDocument();
+  });
+});
+
+describe('given an Avatar with an image inside an <Activity>', () => {
+  const originalGlobalImage = window.Image;
+
+  beforeEach(() => {
+    (window.Image as any) = CachedImage;
+    vi.spyOn(window.HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+    vi.spyOn(window.HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(300);
+  });
+
+  afterEach(() => {
+    cleanup();
+    window.Image = originalGlobalImage;
+    vi.restoreAllMocks();
+  });
+
+  describe.each([
+    { mode: 'default', Image: DefaultImage },
+    { mode: 'native', Image: NativeImage },
+    { mode: 'custom', Image: CustomImage },
+  ])('with mode=$mode', ({ Image }) => {
+    const ui = (
+      activityMode: 'visible' | 'hidden',
+      onLoadingStatusChange?: Avatar.AvatarImageProps['onLoadingStatusChange'],
+    ) => (
+      <Avatar.Root data-testid={ROOT_TEST_ID}>
+        <Avatar.Fallback>{FALLBACK_TEXT}</Avatar.Fallback>
+        <React.Activity mode={activityMode}>
+          <Image onLoadingStatusChange={onLoadingStatusChange} />
+        </React.Activity>
+      </Avatar.Root>
+    );
+
+    it('should render the fallback while the image is hidden', () => {
+      const rendered = render(ui('visible'));
+      fireEvent.load(rendered.getByRole('img'));
+      expect(rendered.queryByText(FALLBACK_TEXT)).not.toBeInTheDocument();
+
+      rendered.rerender(ui('hidden'));
+      expect(rendered.queryByRole('img')).not.toBeInTheDocument();
+      expect(rendered.queryByText(FALLBACK_TEXT)).toBeInTheDocument();
+
+      // A preserved `img` element does not dispatch another `load` event when it is shown again
+      rendered.rerender(ui('visible'));
+      expect(rendered.queryByRole('img')).toBeInTheDocument();
+      expect(rendered.queryByText(FALLBACK_TEXT)).not.toBeInTheDocument();
+    });
+
+    it('should keep the fallback if the image loads while hidden', () => {
+      const rendered = render(ui('hidden'));
+      const hiddenImage = rendered.queryByRole('img', { hidden: true });
+      // `default` mode does not render an `img` element until it is visible
+      if (hiddenImage) {
+        fireEvent.load(hiddenImage);
+      }
+      expect(rendered.queryByText(FALLBACK_TEXT)).toBeInTheDocument();
+
+      rendered.rerender(ui('visible'));
+      expect(rendered.queryByRole('img')).toBeInTheDocument();
+      expect(rendered.queryByText(FALLBACK_TEXT)).not.toBeInTheDocument();
+    });
+
+    it('should not call `onLoadingStatusChange` when a loaded image is hidden and shown', () => {
+      const onLoadingStatusChange = vi.fn();
+      const rendered = render(ui('visible', onLoadingStatusChange));
+      fireEvent.load(rendered.getByRole('img'));
+      expect(onLoadingStatusChange).toHaveBeenLastCalledWith('loaded');
+      onLoadingStatusChange.mockClear();
+
+      rendered.rerender(ui('hidden', onLoadingStatusChange));
+      rendered.rerender(ui('visible', onLoadingStatusChange));
+      expect(onLoadingStatusChange).not.toHaveBeenCalled();
+    });
+
+    it('should settle when the ref and status callback change on every render', () => {
+      function StatefulAvatar({ activityMode }: { activityMode: 'visible' | 'hidden' }) {
+        const [statuses, setStatuses] = React.useState<string[]>([]);
+        return (
+          <Avatar.Root data-testid={ROOT_TEST_ID} data-statuses={statuses.join(' ')}>
+            <Avatar.Fallback>{FALLBACK_TEXT}</Avatar.Fallback>
+            <React.Activity mode={activityMode}>
+              <Image
+                ref={() => {}}
+                onLoadingStatusChange={(status) => setStatuses((prev) => [...prev, status])}
+              />
+            </React.Activity>
+          </Avatar.Root>
+        );
+      }
+      const strictUi = (activityMode: 'visible' | 'hidden') => (
+        <React.StrictMode>
+          <StatefulAvatar activityMode={activityMode} />
+        </React.StrictMode>
+      );
+
+      const rendered = render(strictUi('visible'));
+      fireEvent.load(rendered.getByRole('img'));
+      rendered.rerender(strictUi('hidden'));
+      rendered.rerender(strictUi('visible'));
+
+      expect(rendered.getByTestId(ROOT_TEST_ID)).toHaveAttribute('data-statuses', 'loaded');
+      expect(rendered.queryByText(FALLBACK_TEXT)).not.toBeInTheDocument();
+    });
+  });
+});
+
+type TestImageProps = Pick<Avatar.AvatarImageProps, 'onLoadingStatusChange'> & {
+  ref?: React.Ref<HTMLImageElement>;
+};
+
+function DefaultImage(props: TestImageProps) {
+  return <Avatar.Image {...props} src="/test.png" alt={IMAGE_ALT_TEXT} />;
+}
+
+function NativeImage(props: TestImageProps) {
+  return <Avatar.Image {...props} mode="native" src="/test.png" alt={IMAGE_ALT_TEXT} />;
+}
+
+function CustomImage(props: TestImageProps) {
+  return (
+    <Avatar.Image
+      {...props}
+      mode="custom"
+      src="/test.png"
+      alt={IMAGE_ALT_TEXT}
+      render={({ props, ref, context }) => (
+        <img
+          {...props}
+          ref={ref}
+          alt={props.alt}
+          data-loading-status={context.loadingStatus}
+          onLoad={() => context.onLoadingStatusChange('loaded')}
+          onError={() => context.onLoadingStatusChange('error')}
+        />
+      )}
+    />
+  );
+}
+
+// jsdom never loads images, so `Avatar.Image` would stay unmounted without a stand-in.
+class CachedImage extends EventTarget {
+  src = '';
+  crossOrigin: string | null = null;
+  referrerPolicy = '';
+  complete = true;
+  naturalWidth = 300;
+}
+
 class MockImage extends EventTarget {
   _src: string = '';
 
@@ -580,14 +766,6 @@ describe('Avatar.Root', () => {
 describe('Avatar.Image', () => {
   afterEach(cleanup);
 
-  // jsdom never loads images, so Avatar.Image would stay unmounted without a stand-in.
-  class CachedImage extends EventTarget {
-    src = '';
-    crossOrigin: string | null = null;
-    referrerPolicy = '';
-    complete = true;
-    naturalWidth = 300;
-  }
   const originalImage = window.Image;
   beforeAll(() => {
     (window.Image as any) = CachedImage;
