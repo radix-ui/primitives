@@ -12,6 +12,7 @@ import { unstable_createCollection as createCollection } from '@radix-ui/react-c
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
 import { createRovingFocusGroupScope } from '@radix-ui/react-roving-focus';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
+import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import * as React from 'react';
 import { flushSync } from 'react-dom';
 import type { Scope } from '@radix-ui/react-context';
@@ -681,27 +682,36 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
   // the first render. That is only possible when the consumer provides `index`.
   const autoFocus = context.autoFocus === true && indexProp === 0;
 
-  const onRefSet = React.useCallback(
-    (element: HTMLInputElement | null) => {
-      setElement(element);
+  const composedInputRef = useComposedRefs(forwardedRef, inputRef, setElement);
+  const hasAttemptedAutoFocusRef = React.useRef(false);
 
-      if (!element || !context.autoFocus || indexProp != null) {
-        return;
-      }
+  // Keep mount-time autofocus out of the composed ref. An inline consumer
+  // callback ref changes identity every render, which makes React detach and
+  // reattach the composed ref; focusing there would steal focus after mount.
+  useLayoutEffect(() => {
+    if (!context.autoFocus || indexProp != null) {
+      return;
+    }
 
-      // Without `index`, the first render cannot tell which input is first.
-      // Resolve that from the DOM once the ref is attached and focus directly;
-      // setting the `autoFocus` prop after mount would be ignored by React.
-      const rootElement = closestRadixElement(element, 'root');
-      const firstInput = queryRadixElement<HTMLInputElement>(rootElement, 'input');
-      if (firstInput === element) {
-        element.focus();
-      }
-    },
-    [context.autoFocus, indexProp],
-  );
+    if (hasAttemptedAutoFocusRef.current) {
+      return;
+    }
+    hasAttemptedAutoFocusRef.current = true;
 
-  const composedInputRef = useComposedRefs(forwardedRef, inputRef, onRefSet);
+    // Without `index`, the first render cannot tell which input is first.
+    // Resolve that from the DOM once the input is mounted and focus directly;
+    // setting the `autoFocus` prop after mount would be ignored by React.
+    const element = inputRef.current;
+    if (!element) {
+      return;
+    }
+
+    const rootElement = closestRadixElement(element, 'root');
+    const firstInput = queryRadixElement<HTMLInputElement>(rootElement, 'input');
+    if (firstInput === element) {
+      element.focus();
+    }
+  }, [context.autoFocus, indexProp]);
   const char = context.value[index] ?? '';
 
   const keyboardActionTimeoutRef = React.useRef<number | null>(null);

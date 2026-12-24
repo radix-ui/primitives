@@ -111,6 +111,36 @@ describe('given a default OneTimePasswordField', () => {
     expect(document.activeElement).toBe(firstInput);
   });
 
+  it('should not steal focus on parent re-render when an unindexed input uses an inline callback ref', async () => {
+    cleanup();
+
+    function Test() {
+      const [count, setCount] = React.useState(0);
+      return (
+        <div>
+          <button type="button" onClick={() => setCount((currentCount) => currentCount + 1)}>
+            Rerender
+          </button>
+          <OneTimePasswordField.Root autoFocus>
+            <OneTimePasswordField.Input ref={() => undefined} />
+            <OneTimePasswordField.Input ref={() => undefined} />
+            <OneTimePasswordField.Input ref={() => undefined} />
+          </OneTimePasswordField.Root>
+          <span>{count}</span>
+        </div>
+      );
+    }
+
+    render(<Test />);
+
+    const firstInput = screen.getAllByRole('textbox')[0];
+    expect(document.activeElement).toBe(firstInput);
+
+    const rerenderButton = screen.getByRole('button', { name: 'Rerender' });
+    await user.click(rerenderButton);
+    expect(document.activeElement).toBe(rerenderButton);
+  });
+
   it('should focus on first input when autoFocus is true and indices are provided', () => {
     cleanup();
     rendered = render(
