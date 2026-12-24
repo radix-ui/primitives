@@ -1028,24 +1028,65 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
   const { viewport, selectedItem, selectedItemText, focusSelectedItem } = contentContext;
   const position = React.useCallback(() => {
     if (context.trigger && context.valueNode && contentWrapper && content && viewport) {
-      if (!selectedItem || !selectedItemText) {
-        // When the list has no items, item-aligned geometry cannot run, but we still
-        // notify placement so focus and `hideOthers` settle as they do for populated lists.
-        if (getItems().length === 0) {
-          onPlaced?.();
-        }
-        return;
-      }
       // Client rects include CSS zoom, but offsets and styles on the fixed wrapper
       // are in its local CSS pixels. The trigger may live outside the portal.
       const zoom = getCSSZoom(contentWrapper);
       const viewportWidth = window.innerWidth / zoom;
       const triggerRect = context.trigger.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+
+      const applyHorizontalPosition = (leftOrRight: number, minContentWidth: number) => {
+        const contentWidth = Math.max(minContentWidth, contentRect.width / zoom);
+        const maxEdge = viewportWidth - CONTENT_MARGIN;
+        const clamped = clamp(leftOrRight, [
+          CONTENT_MARGIN,
+          // Prevents the content from going off the starting edge of the
+          // viewport. It may still go off the ending edge, but this can be
+          // controlled by the user since they may want to manage overflow in a
+          // specific way.
+          // https://github.com/radix-ui/primitives/issues/2049
+          Math.max(CONTENT_MARGIN, maxEdge - contentWidth),
+        ]);
+        contentWrapper.style.minWidth = minContentWidth + 'px';
+        if (context.dir !== Direction.RTL) {
+          contentWrapper.style.left = clamped + 'px';
+        } else {
+          contentWrapper.style.right = clamped + 'px';
+        }
+      };
+
+      if (!selectedItem || !selectedItemText) {
+        // When the list has no items, item-aligned geometry cannot run, but we still
+        // position the empty wrapper within the viewport and notify placement so focus
+        // and `hideOthers` settle as they do for populated lists.
+        if (getItems().length === 0) {
+          const minContentWidth = triggerRect.width / zoom;
+          const horizontalPos =
+            context.dir !== Direction.RTL
+              ? triggerRect.left / zoom
+              : viewportWidth - triggerRect.right / zoom;
+          applyHorizontalPosition(horizontalPos, minContentWidth);
+
+          const availableHeight = window.innerHeight / zoom - CONTENT_MARGIN * 2;
+          const top = clamp(triggerRect.top / zoom - CONTENT_MARGIN, [
+            0,
+            Math.max(0, availableHeight - contentRect.height / zoom),
+          ]);
+          contentWrapper.style.bottom = '';
+          contentWrapper.style.top = top + 'px';
+          contentWrapper.style.height = '';
+          contentWrapper.style.minHeight = '';
+          contentWrapper.style.margin = `${CONTENT_MARGIN}px 0`;
+          contentWrapper.style.maxHeight = availableHeight + 'px';
+
+          onPlaced?.();
+        }
+        return;
+      }
 
       // -----------------------------------------------------------------------------------------
       //  Horizontal positioning
       // -----------------------------------------------------------------------------------------
-      const contentRect = content.getBoundingClientRect();
       const valueNodeRect = context.valueNode.getBoundingClientRect();
       const itemTextRect = selectedItemText.getBoundingClientRect();
 
@@ -1054,34 +1095,13 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
         const left = (valueNodeRect.left - itemTextOffset) / zoom;
         const leftDelta = triggerRect.left / zoom - left;
         const minContentWidth = triggerRect.width / zoom + leftDelta;
-        const contentWidth = Math.max(minContentWidth, contentRect.width / zoom);
-        const rightEdge = viewportWidth - CONTENT_MARGIN;
-        const clampedLeft = clamp(left, [
-          CONTENT_MARGIN,
-          // Prevents the content from going off the starting edge of the
-          // viewport. It may still go off the ending edge, but this can be
-          // controlled by the user since they may want to manage overflow in a
-          // specific way.
-          // https://github.com/radix-ui/primitives/issues/2049
-          Math.max(CONTENT_MARGIN, rightEdge - contentWidth),
-        ]);
-
-        contentWrapper.style.minWidth = minContentWidth + 'px';
-        contentWrapper.style.left = clampedLeft + 'px';
+        applyHorizontalPosition(left, minContentWidth);
       } else {
         const itemTextOffset = contentRect.right - itemTextRect.right;
         const right = viewportWidth - (valueNodeRect.right + itemTextOffset) / zoom;
         const rightDelta = viewportWidth - triggerRect.right / zoom - right;
         const minContentWidth = triggerRect.width / zoom + rightDelta;
-        const contentWidth = Math.max(minContentWidth, contentRect.width / zoom);
-        const leftEdge = viewportWidth - CONTENT_MARGIN;
-        const clampedRight = clamp(right, [
-          CONTENT_MARGIN,
-          Math.max(CONTENT_MARGIN, leftEdge - contentWidth),
-        ]);
-
-        contentWrapper.style.minWidth = minContentWidth + 'px';
-        contentWrapper.style.right = clampedRight + 'px';
+        applyHorizontalPosition(right, minContentWidth);
       }
 
       // -----------------------------------------------------------------------------------------
@@ -1122,6 +1142,7 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
       if (willAlignWithoutTopOverflow) {
         const isLastItem =
           items.length > 0 && selectedItem === items[items.length - 1]!.ref.current;
+        contentWrapper.style.top = '';
         contentWrapper.style.bottom = 0 + 'px';
         const viewportOffsetBottom =
           content.clientHeight - viewport.offsetTop - viewport.offsetHeight;
@@ -1137,6 +1158,7 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
         contentWrapper.style.height = height + 'px';
       } else {
         const isFirstItem = items.length > 0 && selectedItem === items[0]!.ref.current;
+        contentWrapper.style.bottom = '';
         contentWrapper.style.top = 0 + 'px';
         const clampedTopEdgeToTriggerMiddle = Math.max(
           topEdgeToTriggerMiddle,

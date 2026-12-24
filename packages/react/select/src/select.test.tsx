@@ -2287,6 +2287,54 @@ describe('bubble input change events', () => {
         expect(screen.getByTestId('container').closest('[aria-hidden="true"]')).not.toBeNull();
       });
       expect(document.activeElement).toBe(listbox);
+      expect(listbox.parentElement?.style.top).not.toBe('');
+      expect(listbox.parentElement?.style.left).not.toBe('');
+      expect(listbox.parentElement?.style.maxHeight).not.toBe('');
+    });
+
+    it('clamps empty item-aligned select wrapper inside the viewport on long pages', async () => {
+      const user = userEvent.setup();
+
+      render(
+        <section data-testid="container">
+          <Select.Root>
+            <Select.Trigger aria-label="Choice">
+              <Select.Value placeholder={PLACEHOLDER_TEXT} />
+            </Select.Trigger>
+            <Select.Portal>
+              <Select.Content position="item-aligned">
+                <Select.Viewport />
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+        </section>,
+      );
+
+      const trigger = screen.getByRole('combobox', { name: 'Choice' });
+      vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+        top: 2000,
+        bottom: 2030,
+        left: 50,
+        right: 150,
+        width: 100,
+        height: 30,
+        x: 50,
+        y: 2000,
+        toJSON: () => ({}),
+      });
+
+      trigger.focus();
+      await user.keyboard('{Enter}');
+      const listbox = await screen.findByRole('listbox');
+      const wrapper = listbox.parentElement!;
+
+      await waitFor(() => {
+        expect(screen.getByTestId('container').closest('[aria-hidden="true"]')).not.toBeNull();
+      });
+      const expectedMaxTop = window.innerHeight - 20;
+      expect(parseFloat(wrapper.style.top)).toBeLessThanOrEqual(expectedMaxTop);
+      expect(wrapper.style.left).toBe('50px');
+      expect(wrapper.style.maxHeight).toBe(`${expectedMaxTop}px`);
     });
 
     it('focuses newly added items when items are added to an open empty item-aligned select', async () => {
