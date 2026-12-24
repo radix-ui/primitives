@@ -235,7 +235,8 @@ function SelectProvider(props: ScopedProps<SelectProviderProps>) {
 
   const initialValueRef = React.useRef(value);
   React.useEffect(() => {
-    const associatedForm = form ? trigger?.ownerDocument.getElementById(form) : trigger?.form;
+    const associatedForm =
+      form && trigger ? getOwnerDocument(trigger).getElementById(form) : trigger?.form;
     if (isFormElement(associatedForm)) {
       const reset = () => setValue(initialValueRef.current);
       associatedForm.addEventListener('reset', reset);
@@ -734,16 +735,16 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
     // it (better supported equivalent to setting aria-modal)
     React.useEffect(() => {
       if (content) {
-        const ownerDocument = content.ownerDocument;
+        const ownerDocument = getOwnerDocument(content);
         const portalledElements = [...portalRegistry.elements].filter(
-          (element) => element.ownerDocument === ownerDocument,
+          (element) => getOwnerDocument(element) === ownerDocument,
         );
         const hiddenOthers = hideOthers(
           new Set([content, ...portalledElements]),
           ownerDocument.body,
         );
         const unsubscribe = portalRegistry.subscribe((element) => {
-          if (element.ownerDocument === ownerDocument) {
+          if (getOwnerDocument(element) === ownerDocument) {
             return hiddenOthers.keep(element);
           }
         });

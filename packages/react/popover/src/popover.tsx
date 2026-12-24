@@ -404,16 +404,16 @@ const PopoverContentModal = /* @__PURE__ */ React.forwardRef<
     React.useEffect(() => {
       const content = contentRef.current;
       if (content) {
-        const ownerDocument = content.ownerDocument;
+        const ownerDocument = getOwnerDocument(content);
         const portalledElements = [...portalRegistry.elements].filter(
-          (element) => element.ownerDocument === ownerDocument,
+          (element) => getOwnerDocument(element) === ownerDocument,
         );
         const hiddenOthers = hideOthers(
           new Set([content, ...portalledElements]),
           ownerDocument.body,
         );
         const unsubscribe = portalRegistry.subscribe((element) => {
-          if (element.ownerDocument === ownerDocument) {
+          if (getOwnerDocument(element) === ownerDocument) {
             return hiddenOthers.keep(element);
           }
         });
@@ -1096,7 +1096,9 @@ function getCandidatesAfter(
   while (true) {
     const host = getShadowHost(position);
     const boundary = tabBoundary?.contains(position) ? tabBoundary : null;
-    const container = host ? (position.getRootNode() as ShadowRoot) : element.ownerDocument.body;
+    const container = host
+      ? (position.getRootNode() as ShadowRoot)
+      : getOwnerDocument(element).body;
     const candidates = getTabbableCandidates(boundary ?? container, { position, skippedElements });
     candidatesAfter.push(...candidates.slice(candidates.indexOf(position as HTMLElement) + 1));
     if (boundary) {

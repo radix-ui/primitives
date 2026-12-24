@@ -491,16 +491,16 @@ const DialogContentModal = /* @__PURE__ */ React.forwardRef<
       }
       const content = contentRef.current;
       if (content) {
-        const ownerDocument = content.ownerDocument;
+        const ownerDocument = getOwnerDocument(content);
         const portalledElements = [...portalRegistry.elements].filter(
-          (element) => element.ownerDocument === ownerDocument,
+          (element) => getOwnerDocument(element) === ownerDocument,
         );
         const hiddenOthers = hideOthers(
           new Set([content, ...portalledElements]),
           ownerDocument.body,
         );
         const unsubscribe = portalRegistry.subscribe((element) => {
-          if (element.ownerDocument === ownerDocument) {
+          if (getOwnerDocument(element) === ownerDocument) {
             return hiddenOthers.keep(element);
           }
         });
