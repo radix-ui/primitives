@@ -378,15 +378,18 @@ const ScrollAreaScrollbarHover = /* @__PURE__ */ React.forwardRef<
     let hideTimer = 0;
     if (scrollArea) {
       const handlePointerEnter = () => {
+        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(hideTimer);
         setVisible(true);
       };
       const handlePointerLeave = () => {
+        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         hideTimer = window.setTimeout(() => setVisible(false), context.scrollHideDelay);
       };
       scrollArea.addEventListener('pointerenter', handlePointerEnter);
       scrollArea.addEventListener('pointerleave', handlePointerLeave);
       return () => {
+        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(hideTimer);
         scrollArea.removeEventListener('pointerenter', handlePointerEnter);
         scrollArea.removeEventListener('pointerleave', handlePointerLeave);
@@ -442,7 +445,9 @@ const ScrollAreaScrollbarScroll = /* @__PURE__ */ React.forwardRef<
 
   React.useEffect(() => {
     if (state === 'idle') {
+      // oxlint-disable-next-line no-restricted-globals -- Global timer.
       const hideTimer = window.setTimeout(() => send('HIDE'), context.scrollHideDelay);
+      // oxlint-disable-next-line no-restricted-globals -- Global timer.
       return () => window.clearTimeout(hideTimer);
     }
   }, [state, context.scrollHideDelay, send]);
@@ -1125,18 +1130,23 @@ const addUnlinkedScrollListener = (node: HTMLElement, handler = () => {}) => {
     const isVerticalScroll = prevPosition.top !== position.top;
     if (isHorizontalScroll || isVerticalScroll) handler();
     prevPosition = position;
+    // oxlint-disable-next-line no-restricted-globals -- Global animation frame scheduling.
     rAF = window.requestAnimationFrame(loop);
   }
   loop();
+  // oxlint-disable-next-line no-restricted-globals -- Global animation frame scheduling.
   return () => window.cancelAnimationFrame(rAF);
 };
 
 function useDebounceCallback(callback: () => void, delay: number) {
   const handleCallback = useCallbackRef(callback);
   const debounceTimerRef = React.useRef(0);
+  // oxlint-disable-next-line no-restricted-globals -- Global timer.
   React.useEffect(() => () => window.clearTimeout(debounceTimerRef.current), []);
   return React.useCallback(() => {
+    // oxlint-disable-next-line no-restricted-globals -- Global timer.
     window.clearTimeout(debounceTimerRef.current);
+    // oxlint-disable-next-line no-restricted-globals -- Global timer.
     debounceTimerRef.current = window.setTimeout(handleCallback, delay);
   }, [handleCallback, delay]);
 }
@@ -1155,10 +1165,12 @@ function useResizeObserver(element: HTMLElement | null, onResize: () => void) {
        */
       const resizeObserver = new ResizeObserver(() => {
         cancelAnimationFrame(rAF);
+        // oxlint-disable-next-line no-restricted-globals -- Global animation frame scheduling.
         rAF = window.requestAnimationFrame(handleResize);
       });
       resizeObserver.observe(element);
       return () => {
+        // oxlint-disable-next-line no-restricted-globals -- Global animation frame scheduling.
         window.cancelAnimationFrame(rAF);
         resizeObserver.unobserve(element);
       };

@@ -1809,6 +1809,7 @@ const SelectScrollButtonImpl = /* @__PURE__ */ React.forwardRef<
 
   const clearAutoScrollTimer = React.useCallback(() => {
     if (autoScrollTimerRef.current !== null) {
+      // oxlint-disable-next-line no-restricted-globals -- Global interval timer.
       window.clearInterval(autoScrollTimerRef.current);
       autoScrollTimerRef.current = null;
     }
@@ -1826,12 +1827,14 @@ const SelectScrollButtonImpl = /* @__PURE__ */ React.forwardRef<
       style={{ flexShrink: 0, ...scrollIndicatorProps.style }}
       onPointerDown={composeEventHandlers(scrollIndicatorProps.onPointerDown, () => {
         if (autoScrollTimerRef.current === null) {
+          // oxlint-disable-next-line no-restricted-globals -- Global interval timer.
           autoScrollTimerRef.current = window.setInterval(onAutoScroll, 50);
         }
       })}
       onPointerMove={composeEventHandlers(scrollIndicatorProps.onPointerMove, () => {
         contentContext.onItemLeave?.();
         if (autoScrollTimerRef.current === null) {
+          // oxlint-disable-next-line no-restricted-globals -- Global interval timer.
           autoScrollTimerRef.current = window.setInterval(onAutoScroll, 50);
         }
       })}
@@ -2042,8 +2045,10 @@ function useTypeaheadSearch(onSearchChange: (search: string) => void) {
 
       function updateSearch(value: string) {
         searchRef.current = value;
+        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(timerRef.current);
         // Reset `searchRef` 1 second after it was last updated
+        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         if (value !== '') timerRef.current = window.setTimeout(() => updateSearch(''), 1000);
       }
       updateSearch(search);
@@ -2053,10 +2058,12 @@ function useTypeaheadSearch(onSearchChange: (search: string) => void) {
 
   const resetTypeahead = React.useCallback(() => {
     searchRef.current = '';
+    // oxlint-disable-next-line no-restricted-globals -- Global timer.
     window.clearTimeout(timerRef.current);
   }, []);
 
   React.useEffect(() => {
+    // oxlint-disable-next-line no-restricted-globals -- Global timer.
     return () => window.clearTimeout(timerRef.current);
   }, []);
 

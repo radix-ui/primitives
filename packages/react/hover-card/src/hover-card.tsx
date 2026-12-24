@@ -74,12 +74,14 @@ const HoverCard: React.FC<HoverCardProps> = (props: ScopedProps<HoverCardProps>)
 
   const handleOpen = React.useCallback(() => {
     clearTimeout(closeTimerRef.current);
+    // oxlint-disable-next-line no-restricted-globals -- Global timer.
     openTimerRef.current = window.setTimeout(() => setOpen(true), openDelay);
   }, [openDelay, setOpen]);
 
   const handleClose = React.useCallback(() => {
     clearTimeout(openTimerRef.current);
     if (!hasSelectionRef.current && !isPointerDownOnContentRef.current) {
+      // oxlint-disable-next-line no-restricted-globals -- Global timer.
       closeTimerRef.current = window.setTimeout(() => setOpen(false), closeDelay);
     }
   }, [closeDelay, setOpen]);

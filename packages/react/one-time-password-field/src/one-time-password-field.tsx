@@ -650,6 +650,7 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
   React.useEffect(() => {
     return () => {
       if (keyboardActionTimeoutRef.current) {
+        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(keyboardActionTimeoutRef.current);
       }
     };
@@ -708,6 +709,7 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
                   userActionRef.current = { type: 'cut' };
                   // Set a short timeout to clear the action tracker after the change
                   // handler has had time to complete.
+                  // oxlint-disable-next-line no-restricted-globals -- Global timer.
                   keyboardActionTimeoutRef.current = window.setTimeout(() => {
                     userActionRef.current = null;
                   }, 10);
@@ -723,6 +725,7 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
                   event.preventDefault();
                   userActionRef.current = { type: 'autocomplete-paste' };
                   dispatch({ type: 'PASTE', value });
+                  // oxlint-disable-next-line no-restricted-globals -- Global timer.
                   keyboardActionTimeoutRef.current = window.setTimeout(() => {
                     userActionRef.current = null;
                   }, 10);
@@ -830,6 +833,7 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
                       };
                       // Set a short timeout to clear the action tracker after the change
                       // handler has had time to complete.
+                      // oxlint-disable-next-line no-restricted-globals -- Global timer.
                       keyboardActionTimeoutRef.current = window.setTimeout(() => {
                         userActionRef.current = null;
                       }, 10);
@@ -901,6 +905,7 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
                             metaKey: event.metaKey,
                             ctrlKey: event.ctrlKey,
                           };
+                          // oxlint-disable-next-line no-restricted-globals -- Global timer.
                           keyboardActionTimeoutRef.current = window.setTimeout(() => {
                             userActionRef.current = null;
                           }, 10);
@@ -951,6 +956,7 @@ function focusInput(element: HTMLInputElement | null | undefined) {
   if (element.ownerDocument.activeElement === element) {
     // if the element is already focused, select the value in the next
     // animation frame
+    // oxlint-disable-next-line no-restricted-globals -- Global animation frame scheduling.
     window.requestAnimationFrame(() => {
       element.select?.();
     });

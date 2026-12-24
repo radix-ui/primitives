@@ -572,8 +572,10 @@ const ToastImpl = /* @__PURE__ */ React.forwardRef<ToastImplElement, ToastImplPr
     const startTimer = React.useCallback(
       (duration: number) => {
         if (!duration || duration === Infinity) return;
+        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(closeTimerRef.current);
         closeTimerStartTimeRef.current = new Date().getTime();
+        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         closeTimerRef.current = window.setTimeout(handleClose, duration);
       },
       [handleClose],
@@ -589,6 +591,7 @@ const ToastImpl = /* @__PURE__ */ React.forwardRef<ToastImplElement, ToastImplPr
         const handlePause = () => {
           const elapsedTime = new Date().getTime() - closeTimerStartTimeRef.current;
           closeTimerRemainingTimeRef.current = closeTimerRemainingTimeRef.current - elapsedTime;
+          // oxlint-disable-next-line no-restricted-globals -- Global timer.
           window.clearTimeout(closeTimerRef.current);
           onPause?.();
         };
@@ -620,6 +623,7 @@ const ToastImpl = /* @__PURE__ */ React.forwardRef<ToastImplElement, ToastImplPr
     // Clear close timer on unmount to prevent memory leaks and errors in test environments
     React.useEffect(() => {
       return () => {
+        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(closeTimerRef.current);
       };
     }, []);
@@ -780,7 +784,9 @@ const ToastAnnounce: React.FC<ToastAnnounceProps> = (props: ScopedProps<ToastAnn
 
   // cleanup after announcing
   React.useEffect(() => {
+    // oxlint-disable-next-line no-restricted-globals -- Global timer.
     const timer = window.setTimeout(() => setIsAnnounced(true), 1000);
+    // oxlint-disable-next-line no-restricted-globals -- Global timer.
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -986,9 +992,12 @@ function useNextFrame(callback = () => {}) {
   useLayoutEffect(() => {
     let raf1 = 0;
     let raf2 = 0;
+    // oxlint-disable-next-line no-restricted-globals -- Global animation frame scheduling.
     raf1 = window.requestAnimationFrame(() => (raf2 = window.requestAnimationFrame(fn)));
     return () => {
+      // oxlint-disable-next-line no-restricted-globals -- Global animation frame scheduling.
       window.cancelAnimationFrame(raf1);
+      // oxlint-disable-next-line no-restricted-globals -- Global animation frame scheduling.
       window.cancelAnimationFrame(raf2);
     };
   }, [fn]);

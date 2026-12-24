@@ -22,7 +22,7 @@ export function getOwnerWindow(element: Node | null | undefined) {
   if (!canUseDOM) {
     throw new Error('Cannot access window outside of the DOM');
   }
-  // oxlint-disable-next-line no-restricted-globals
+  // oxlint-disable-next-line no-restricted-globals -- Global fallback when the document has no defaultView.
   return getOwnerDocument(element).defaultView ?? window;
 }
 
@@ -33,7 +33,7 @@ export function getOwnerDocument(element: Node | null | undefined) {
   if (element && isDocument(element)) {
     return element;
   }
-  // oxlint-disable-next-line no-restricted-globals
+  // oxlint-disable-next-line no-restricted-globals -- Global fallback when no element is provided.
   return element?.ownerDocument ?? document;
 }
 

@@ -84,6 +84,7 @@ const TooltipProvider: React.FC<TooltipProviderProps> = (
   const skipDelayTimerRef = React.useRef(0);
 
   React.useEffect(() => {
+    // oxlint-disable-next-line no-restricted-globals -- Global timer.
     return () => window.clearTimeout(skipDelayTimerRef.current);
   }, []);
 
@@ -94,12 +95,15 @@ const TooltipProvider: React.FC<TooltipProviderProps> = (
       delayDuration={delayDuration}
       onOpen={React.useCallback(() => {
         if (skipDelayDuration <= 0) return;
+        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(skipDelayTimerRef.current);
         isOpenDelayedRef.current = false;
       }, [skipDelayDuration])}
       onClose={React.useCallback(() => {
         if (skipDelayDuration <= 0) return;
+        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(skipDelayTimerRef.current);
+        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         skipDelayTimerRef.current = window.setTimeout(
           () => (isOpenDelayedRef.current = true),
           skipDelayDuration,
@@ -213,6 +217,7 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
 
         // as `onChange` is called within a lifecycle method we
         // avoid dispatching via `dispatchDiscreteCustomEvent`.
+        // oxlint-disable-next-line no-restricted-globals -- Shared cross-tooltip event bus across all Tooltip instances.
         document.dispatchEvent(new CustomEvent(TOOLTIP_OPEN, { detail: contentId }));
       } else {
         providerContext.onClose();
@@ -226,6 +231,7 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
   }, [open]);
 
   const handleOpen = React.useCallback(() => {
+    // oxlint-disable-next-line no-restricted-globals -- Global timer.
     window.clearTimeout(openTimerRef.current);
     openTimerRef.current = 0;
     wasOpenDelayedRef.current = false;
@@ -233,13 +239,16 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
   }, [setOpen]);
 
   const handleClose = React.useCallback(() => {
+    // oxlint-disable-next-line no-restricted-globals -- Global timer.
     window.clearTimeout(openTimerRef.current);
     openTimerRef.current = 0;
     setOpen(false);
   }, [setOpen]);
 
   const handleDelayedOpen = React.useCallback(() => {
+    // oxlint-disable-next-line no-restricted-globals -- Global timer.
     window.clearTimeout(openTimerRef.current);
+    // oxlint-disable-next-line no-restricted-globals -- Global timer.
     openTimerRef.current = window.setTimeout(() => {
       wasOpenDelayedRef.current = true;
       setOpen(true);
@@ -250,6 +259,7 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
   React.useEffect(() => {
     return () => {
       if (openTimerRef.current) {
+        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         window.clearTimeout(openTimerRef.current);
         openTimerRef.current = 0;
       }
@@ -276,6 +286,7 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
             handleClose();
           } else {
             // Clear the timer in case the pointer leaves the trigger before the tooltip is opened.
+            // oxlint-disable-next-line no-restricted-globals -- Global timer.
             window.clearTimeout(openTimerRef.current);
             openTimerRef.current = 0;
           }
@@ -736,7 +747,9 @@ const TooltipContentImpl = /* @__PURE__ */ React.forwardRef<
         }
         onClose();
       };
+      // oxlint-disable-next-line no-restricted-globals -- Shared cross-tooltip event bus across all Tooltip instances.
       document.addEventListener(TOOLTIP_OPEN, handleTooltipOpen);
+      // oxlint-disable-next-line no-restricted-globals -- Shared cross-tooltip event bus across all Tooltip instances.
       return () => document.removeEventListener(TOOLTIP_OPEN, handleTooltipOpen);
     }, [context.contentId, onClose]);
 

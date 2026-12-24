@@ -133,7 +133,9 @@ const AvatarFallback = /* @__PURE__ */ React.forwardRef<AvatarFallbackElement, A
 
     React.useEffect(() => {
       if (delayMs !== undefined) {
+        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         const timerId = window.setTimeout(() => setCanRender(true), delayMs);
+        // oxlint-disable-next-line no-restricted-globals -- Global timer.
         return () => window.clearTimeout(timerId);
       }
     }, [delayMs]);
@@ -166,6 +168,7 @@ function useImageLoadingStatus(
       return;
     }
 
+    // oxlint-disable-next-line no-restricted-globals -- Offscreen image preloader without a mounted DOM node.
     const image = new window.Image();
     const handleLoad = (event: Event) => {
       const image = event.currentTarget as HTMLImageElement;
