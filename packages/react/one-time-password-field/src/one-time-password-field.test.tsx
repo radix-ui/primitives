@@ -93,6 +93,23 @@ describe('given a default OneTimePasswordField', () => {
     expect(document.activeElement).toBe(inputs[1]);
   });
 
+  it('should focus on first input when autoFocus is true', () => {
+    rendered.rerender(
+      <OneTimePasswordField.Root autoFocus>
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.HiddenInput name="code" />
+      </OneTimePasswordField.Root>,
+    );
+
+    const firstInput = rendered.container.querySelector('input:not([type="hidden"])');
+    expect(document.activeElement).toBe(firstInput);
+  });
+
   it('pastes the code into the input', async () => {
     const inputs = screen.getAllByRole<HTMLInputElement>('textbox', {
       hidden: false,
