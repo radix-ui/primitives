@@ -1,6 +1,8 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
+import { canUseDOM } from '@radix-ui/utils/can-use-dom';
+import { getOwnerDocument } from '@radix-ui/utils/dom';
 import { Primitive } from '@radix-ui/react-primitive';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 
@@ -57,8 +59,8 @@ const Portal = /* @__PURE__ */ React.forwardRef<PortalElement, PortalProps>(
       return null;
     }
 
-    // oxlint-disable-next-line radix/no-global-dom -- Default portal target when no container prop or context container is provided.
-    const container = containerProp || contextContainer || globalThis?.document?.body || null;
+    const container =
+      containerProp || contextContainer || (canUseDOM ? getOwnerDocument(null).body : null);
     return container
       ? ReactDOM.createPortal(<Primitive.div {...portalProps} ref={composedRefs} />, container)
       : null;

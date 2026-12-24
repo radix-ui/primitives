@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { canUseDOM } from '@radix-ui/utils/can-use-dom';
 
 /**
  * On the server, React emits a warning when calling `useLayoutEffect`.
@@ -7,7 +8,6 @@ import * as React from 'react';
  *
  * See: https://reactjs.org/docs/hooks-reference.html#uselayouteffect
  */
-// oxlint-disable-next-line radix/no-global-dom -- SSR feature-detection for DOM availability before any node exists.
-const useLayoutEffect = globalThis?.document ? React.useLayoutEffect : () => {};
+const useLayoutEffect = canUseDOM ? React.useLayoutEffect : () => {};
 
 export { useLayoutEffect };

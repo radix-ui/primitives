@@ -41,7 +41,8 @@
   "dependencies": {
     "@radix-ui/react-compose-refs": "workspace:*",
     "@radix-ui/react-primitive": "workspace:*",
-    "@radix-ui/react-use-layout-effect": "workspace:*"
+    "@radix-ui/react-use-layout-effect": "workspace:*",
+    "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {
     "@repo/builder": "workspace:*",

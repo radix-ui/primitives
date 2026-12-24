@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
+import { getOwnerDocument } from '@radix-ui/utils/dom';
 
 /**
  * Listens for when the escape key is down
@@ -9,12 +10,12 @@ import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
  */
 function useEscapeKeydown(
   onEscapeKeyDownProp?: (event: KeyboardEvent) => void,
-  // oxlint-disable-next-line radix/no-global-dom -- Public hook default when caller does not pass ownerDocument.
-  ownerDocument: Document = globalThis?.document,
+  ownerDocumentProp?: Document,
 ) {
   const onEscapeKeyDown = useCallbackRef(onEscapeKeyDownProp);
 
   React.useEffect(() => {
+    const ownerDocument = ownerDocumentProp ?? getOwnerDocument(null);
     const handleKeyDown = (event: KeyboardEvent) => {
       // An Escape during an IME composition belongs to the input method (see DismissableLayer).
       if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) {
@@ -23,7 +24,7 @@ function useEscapeKeydown(
     };
     ownerDocument.addEventListener('keydown', handleKeyDown, { capture: true });
     return () => ownerDocument.removeEventListener('keydown', handleKeyDown, { capture: true });
-  }, [onEscapeKeyDown, ownerDocument]);
+  }, [onEscapeKeyDown, ownerDocumentProp]);
 }
 
 export { useEscapeKeydown };
