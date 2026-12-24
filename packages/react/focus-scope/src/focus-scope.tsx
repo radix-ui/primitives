@@ -102,7 +102,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
     const onMountAutoFocus = useCallbackRef(onMountAutoFocusProp);
     const onUnmountAutoFocus = useCallbackRef(onUnmountAutoFocusProp);
     const lastFocusedElementRef = React.useRef<HTMLElement | null>(null);
-    const unmountTimerRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const unmountTimerRef = React.useRef<number | undefined>(undefined);
     const composedRefs = useComposedRefs(forwardedRef, setContainer);
 
     // Keep the latest branches in a ref so the trap effect below doesn't need
@@ -311,7 +311,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
         isMountingWithParent: boolean,
       ) {
         // Suspense can reconnect this scope before its previous cleanup timer has run.
-        clearTimeout(unmountTimerRef.current);
+        window.clearTimeout(unmountTimerRef.current);
         unmountTimerRef.current = undefined;
         focusScopesStack.add(focusScope);
         const focusedElement = getRootActiveElement(container) as HTMLElement | null;
@@ -379,7 +379,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
           // We hit a react bug (fixed in v17) with focusing in unmount.
           // We need to delay the focus a little to get around it for now.
           // See: https://github.com/facebook/react/issues/17894
-          unmountTimerRef.current = setTimeout(() => {
+          unmountTimerRef.current = window.setTimeout(() => {
             unmountTimerRef.current = undefined;
             const unmountEvent = new UnmountEvent(AUTOFOCUS_ON_UNMOUNT, EVENT_OPTIONS);
             container.addEventListener(AUTOFOCUS_ON_UNMOUNT, onUnmountAutoFocus);
