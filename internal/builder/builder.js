@@ -34,7 +34,11 @@ export async function build(relativePath) {
   const pkg = packageJson.name;
   const files = ['index.ts'];
 
-  const PACKAGES_WITH_SUBPATH_EXPORTS = new Set(['radix-ui', '@radix-ui/utils']);
+  const PACKAGES_WITH_SUBPATH_EXPORTS = new Set([
+    'radix-ui',
+    '@radix-ui/react-slot',
+    '@radix-ui/utils',
+  ]);
   const bundle = !PACKAGES_WITH_SUBPATH_EXPORTS.has(pkg);
 
   if (pkg === '@radix-ui/env-check') {
@@ -45,8 +49,8 @@ export async function build(relativePath) {
       'internal/is-development.true.ts',
     );
   } else if (PACKAGES_WITH_SUBPATH_EXPORTS.has(pkg)) {
-    // These packages expose every module in `src` as its own subpath entry
-    // point, so build all of them
+    // These packages expose modules in `src` as their own subpath entry points,
+    // so emit every module as its own output file
     files.push(...listAdditionalSourceEntryFiles(relativePath));
   }
 

@@ -6,6 +6,7 @@ import {
   RadioGroup,
   Select,
   Slider,
+  Slot,
   Switch,
   unstable_OneTimePasswordField as OneTimePasswordField,
 } from 'radix-ui';
@@ -15,6 +16,7 @@ import radioGroupStyles from './radio-group.stories.module.css';
 import selectStyles from './select.stories.module.css';
 import sliderStyles from './slider.stories.module.css';
 import switchStyles from './switch.stories.module.css';
+import { customMergeProps } from './custom-merge-props';
 
 export default { title: 'Components/Form' };
 
@@ -87,6 +89,23 @@ export const Basic = () => {
     </>
   );
 };
+
+export const WithCustomMergeProps = () => (
+  <Slot.Provider unstableMergeProps={customMergeProps}>
+    <Form.Root className={styles.form}>
+      <Form.Field name="email">
+        <Form.Label>Email</Form.Label>
+        <Form.Control type="email" required asChild>
+          <input data-custom-merge />
+        </Form.Control>
+        <Form.Message match="valueMissing">Email is required</Form.Message>
+      </Form.Field>
+      <Form.Submit asChild>
+        <button data-custom-merge>Submit (asChild)</button>
+      </Form.Submit>
+    </Form.Root>
+  </Slot.Provider>
+);
 
 export const Cypress = () => {
   const [data, setData] = React.useState({});

@@ -1,9 +1,15 @@
-import * as React from 'react';
-import { useComposedRefs } from '@radix-ui/react-compose-refs';
-import { concatAriaDescribedby } from '@radix-ui/utils/aria';
-import { isLazyComponent, useUnwrappedLazy } from '@radix-ui/utils/react';
+// This module intentionally has no `use client` directive. `Slottable` accepts
+// a render function, which can't be passed from a Server Component to a client
+// component, so both `Slottable` and the part of `Slot` that reads it must be
+// able to run on the server. Anything that needs context is in `slot-client`.
 
-const use: typeof React.use | undefined = (React as any)[' use '.trim().toString()];
+import * as React from 'react';
+import type { unstable_MergePropsFunction } from './merge-props.js';
+import { useRenderSlottable, useSlottableElement } from './render-slot.js';
+import { ClientSlot, SlotProvider } from './slot-client.js';
+import type { SlotProviderProps } from './slot-client.js';
+import { IS_CLIENT_BUILD } from './slot-context.js';
+import { createSlottableError, getSlottableIdentifier } from './slot-utils.js';
 
 /* -------------------------------------------------------------------------------------------------
  * Slot
@@ -13,90 +19,36 @@ export type Usable<T> = PromiseLike<T> | React.Context<T>;
 
 type SlotProps<Elem extends Element = HTMLElement, Props = React.HTMLAttributes<Elem>> = Props & {
   children?: React.ReactNode | undefined;
+  unstableMergeProps?: unstable_MergePropsFunction | undefined;
 };
 
-/* @__NO_SIDE_EFFECTS__ */ export function createSlot<
-  Elem extends Element = HTMLElement,
-  Props = React.HTMLAttributes<Elem>,
->(ownerName: string) {
-  const Slot = React.forwardRef<Elem, SlotProps<Elem, Props>>((props, forwardedRef) => {
-    let { children, ...slotProps } = props;
-    let slottableElement: React.ReactElement | null = null;
-    let hasSlottable = false;
-    const newChildren: React.ReactNode[] = [];
-
-    children = useUnwrappedLazy(children);
-
-    React.Children.forEach(children, (maybeSlottable) => {
-      if (isSlottable(maybeSlottable)) {
-        hasSlottable = true;
-        const slottable = maybeSlottable;
-        let child = 'child' in slottable.props ? slottable.props.child : slottable.props.children;
-
-        // Unwrap to completion — a reference can resolve to another reference
-        // (see `useUnwrappedLazy`). Inlined rather than delegated because this
-        // callback is neither a component nor a hook, which rules-of-hooks rejects.
-        while (isLazyComponent(child) && typeof use === 'function') {
-          child = use(child._payload);
-        }
-
-        slottableElement = getSlottableElementFromSlottable(slottable, child);
-        newChildren.push((slottableElement?.props as any)?.children);
-      } else {
-        newChildren.push(maybeSlottable);
-      }
-    });
-
-    if (slottableElement) {
-      slottableElement = React.cloneElement(slottableElement, undefined, newChildren);
-    } else if (
-      // A `Slottable` was found but it didn't resolve to a single element (e.g.
-      // it wrapped multiple elements, text, or a render-prop `child` that
-      // wasn't an element). Don't fall back to treating the `Slottable` wrapper
-      // itself as the slot target — throw a descriptive error below instead.
-      !hasSlottable &&
-      React.Children.count(children) === 1 &&
-      React.isValidElement(children)
-    ) {
-      slottableElement = children;
+/**
+ * Resolves any `Slottable` on the server, then leaves merging props to the
+ * client so that `Slot.Provider` is still honored. Children passed to a client
+ * component are rendered first, so `ClientSlot` would only receive the output
+ * of a `Slottable` and couldn't tell which element to slot onto.
+ */
+const ServerSlot: typeof ClientSlot = /* @__PURE__ */ React.forwardRef(
+  function Slot(props, forwardedRef) {
+    const { children, ...slotProps } = props;
+    const { hasSlottable, slottableElement } = useSlottableElement(children);
+    if (hasSlottable && !slottableElement) {
+      throw new Error(createSlottableError('Slot'));
     }
 
-    const slottableElementRef = slottableElement ? getElementRef(slottableElement) : undefined;
-    const composedRef = useComposedRefs(forwardedRef, slottableElementRef);
+    return (
+      <ClientSlot {...slotProps} ref={forwardedRef}>
+        {hasSlottable ? slottableElement : children}
+      </ClientSlot>
+    );
+  },
+);
 
-    if (!slottableElement) {
-      // Empty/falsy children (`null`, `undefined`, `false`, no children, etc.) are valid and
-      // render nothing. Anything else is content we couldn't slot onto a single element, which
-      // is a usage error, so we fail loudly with a clear message.
-      if (children || children === 0) {
-        throw new Error(
-          hasSlottable ? createSlottableError(ownerName) : createSlotError(ownerName),
-        );
-      }
-      return children;
-    }
-
-    const mergedProps = mergeProps(slotProps, slottableElement.props ?? {});
-
-    // do not pass ref to React.Fragment for React 19 compatibility
-    if (slottableElement.type !== React.Fragment) {
-      mergedProps.ref = forwardedRef ? composedRef : slottableElementRef;
-    }
-
-    return React.cloneElement(slottableElement, mergedProps);
-  });
-
-  Slot.displayName = `${ownerName}.Slot`;
-  return Slot;
-}
-
-const Slot = createSlot('Slot');
+const Slot = IS_CLIENT_BUILD ? ClientSlot : ServerSlot;
 
 /* -------------------------------------------------------------------------------------------------
  * Slottable
  * -----------------------------------------------------------------------------------------------*/
-
-const SLOTTABLE_IDENTIFIER = Symbol.for('radix.slottable');
 
 type SlottableChildrenProps = { children: React.ReactNode };
 type SlottableRenderFnProps = {
@@ -109,127 +61,17 @@ interface SlottableComponent extends React.FC<SlottableProps> {
   __radixId: symbol;
 }
 
-/* @__NO_SIDE_EFFECTS__ */ export function createSlottable(ownerName: string) {
-  const Slottable: SlottableComponent = (props) =>
-    'child' in props ? props.children(props.child) : props.children;
-
-  Slottable.displayName = `${ownerName}.Slottable`;
-  Slottable.__radixId = SLOTTABLE_IDENTIFIER;
-  return Slottable;
-}
-
-const Slottable = createSlottable('Slottable');
-
-/* -------------------------------------------------------------------------------------------------
- * getSlottableElementFromSlottable
- * -----------------------------------------------------------------------------------------------*/
-
-const getSlottableElementFromSlottable = (slottable: SlottableElement, child: React.ReactNode) => {
-  if ('child' in slottable.props) {
-    if (!React.isValidElement<React.PropsWithChildren>(child)) return null;
-    return React.cloneElement(child, undefined, slottable.props.children(child.props.children));
-  }
-
-  return React.isValidElement(child) ? child : null;
+const Slottable: SlottableComponent = /* @__PURE__ */ function Slottable(props) {
+  return useRenderSlottable({ props });
 };
-
-/* -------------------------------------------------------------------------------------------------
- * mergeProps
- * -----------------------------------------------------------------------------------------------*/
-
-type AnyProps = Record<string, any>;
-
-function mergeProps(slotProps: AnyProps, childProps: AnyProps) {
-  // all child props should override
-  const overrideProps = { ...childProps };
-
-  for (const propName in childProps) {
-    const slotPropValue = slotProps[propName];
-    const childPropValue = childProps[propName];
-
-    const isHandler = /^on[A-Z]/.test(propName);
-    if (isHandler) {
-      // if the handler exists on both, we compose them
-      if (slotPropValue && childPropValue) {
-        overrideProps[propName] = (...args: unknown[]) => {
-          const result = childPropValue(...args);
-          slotPropValue(...args);
-          return result;
-        };
-      }
-      // but if it exists only on the slot, we use only this one
-      else if (slotPropValue) {
-        overrideProps[propName] = slotPropValue;
-      }
-    }
-    // if it's `style`, we merge them
-    else if (propName === 'style') {
-      overrideProps[propName] = { ...slotPropValue, ...childPropValue };
-    } else if (propName === 'className') {
-      overrideProps[propName] = [slotPropValue, childPropValue].filter(Boolean).join(' ');
-    } else if (propName === 'aria-describedby') {
-      overrideProps[propName] = concatAriaDescribedby(childPropValue, slotPropValue);
-    }
-  }
-
-  return { ...slotProps, ...overrideProps };
-}
-
-/* -------------------------------------------------------------------------------------------------
- * getElementRef
- * -----------------------------------------------------------------------------------------------*/
-
-// Before React 19 accessing `element.props.ref` will throw a warning and suggest using `element.ref`
-// After React 19 accessing `element.ref` does the opposite.
-// https://github.com/facebook/react/pull/28348
-//
-// Access the ref using the method that doesn't yield a warning.
-function getElementRef(element: React.ReactElement) {
-  // React <=18 in DEV
-  let getter = Object.getOwnPropertyDescriptor(element.props, 'ref')?.get;
-  let mayWarn = getter && 'isReactWarning' in getter && getter.isReactWarning;
-  if (mayWarn) {
-    return (element as any).ref;
-  }
-
-  // React 19 in DEV
-  getter = Object.getOwnPropertyDescriptor(element, 'ref')?.get;
-  mayWarn = getter && 'isReactWarning' in getter && getter.isReactWarning;
-  if (mayWarn) {
-    return (element.props as { ref?: React.Ref<unknown> | undefined }).ref;
-  }
-
-  // Not DEV
-  return (element.props as { ref?: React.Ref<unknown> | undefined }).ref || (element as any).ref;
-}
-
-/* ---------------------------------------------------------------------------------------------- */
-
-type SlottableElement = React.ReactElement<SlottableProps, SlottableComponent>;
-
-function isSlottable(
-  child: React.ReactNode,
-): child is React.ReactElement<SlottableProps, typeof Slottable> {
-  return (
-    React.isValidElement(child) &&
-    typeof child.type === 'function' &&
-    '__radixId' in child.type &&
-    child.type.__radixId === SLOTTABLE_IDENTIFIER
-  );
-}
-
-const createSlotError = (ownerName: string) => {
-  return `${ownerName} failed to slot onto its children. Expected a single React element child or \`Slottable\`.`;
-};
-
-const createSlottableError = (ownerName: string) => {
-  return `${ownerName} failed to slot onto its \`Slottable\`. Expected \`Slottable\` to receive a single React element child.`;
-};
+Slottable.__radixId = getSlottableIdentifier();
 
 export {
   Slot,
   Slottable,
+  SlotProvider,
   //
   Slot as Root,
+  SlotProvider as Provider,
 };
-export type { SlotProps };
+export type { SlotProviderProps, SlotProps, SlottableProps };
