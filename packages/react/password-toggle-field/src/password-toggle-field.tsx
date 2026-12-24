@@ -2,7 +2,7 @@ import * as React from 'react';
 import { flushSync } from 'react-dom';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { warning } from '@radix-ui/utils/warning';
-import { composeEventHandlers, getOwnerWindow } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getOwnerWindow, getRootActiveElement } from '@radix-ui/utils/dom';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { Primitive, type PrimitivePropsWithRef } from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -372,7 +372,7 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
                 requestAnimationFrame(() => {
                   // make sure the input still has focus (developer may have
                   // programmatically moved focus elsewhere)
-                  if (input.ownerDocument.activeElement === input) {
+                  if (getRootActiveElement(input) === input) {
                     input.selectionStart = selectionStart;
                     input.selectionEnd = selectionEnd;
                   }

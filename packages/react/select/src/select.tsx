@@ -5,6 +5,7 @@ import {
   composeEventHandlers,
   getOwnerDocument,
   getOwnerWindow,
+  getRootActiveElement,
   isFormElement,
   isShadowRoot,
 } from '@radix-ui/utils/dom';
@@ -762,20 +763,20 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
         const [firstItem, ...restItems] = getItems().map((item) => item.ref.current);
         const [lastItem] = restItems.slice(-1);
 
-        const ownerDocument = getOwnerDocument(content);
-        const PREVIOUSLY_FOCUSED_ELEMENT = ownerDocument.activeElement;
         for (const candidate of candidates) {
+          if (!candidate) continue;
+          const PREVIOUSLY_FOCUSED_ELEMENT = getRootActiveElement(candidate);
           // if focus is already where we want to go, we don't want to keep going through the candidates
           if (candidate === PREVIOUSLY_FOCUSED_ELEMENT) return;
-          candidate?.scrollIntoView({ block: 'nearest' });
+          candidate.scrollIntoView({ block: 'nearest' });
           // viewport might have padding so scroll to its edges when focusing first/last items.
           if (candidate === firstItem && viewport) viewport.scrollTop = 0;
           if (candidate === lastItem && viewport) viewport.scrollTop = viewport.scrollHeight;
-          candidate?.focus();
-          if (ownerDocument.activeElement !== PREVIOUSLY_FOCUSED_ELEMENT) return;
+          candidate.focus();
+          if (getRootActiveElement(candidate) !== PREVIOUSLY_FOCUSED_ELEMENT) return;
         }
       },
-      [getItems, viewport, content],
+      [getItems, viewport],
     );
 
     const focusSelectedItem = React.useCallback(
@@ -857,9 +858,8 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
 
     const [searchRef, handleTypeaheadSearch] = useTypeaheadSearch((search) => {
       const enabledItems = getItems().filter((item) => !item.disabled);
-      const currentItem = enabledItems.find(
-        (item) => item.ref.current === getOwnerDocument(content).activeElement,
-      );
+      const activeElement = content ? getRootActiveElement(content) : null;
+      const currentItem = enabledItems.find((item) => item.ref.current === activeElement);
       const nextItem = findNextItem(enabledItems, search, currentItem);
       if (nextItem) {
         /**
@@ -1558,7 +1558,7 @@ const SelectItem = /* @__PURE__ */ React.forwardRef<SelectItemElement, SelectIte
               }
             })}
             onPointerLeave={composeEventHandlers(itemProps.onPointerLeave, (event) => {
-              if (event.currentTarget === getOwnerDocument(event.currentTarget).activeElement) {
+              if (event.currentTarget === getRootActiveElement(event.currentTarget)) {
                 contentContext.onItemLeave?.();
               }
             })}
@@ -1775,9 +1775,8 @@ function useScrollButton(
   // only if it was in view before the button appeared, so manual scrolling stays put.
   useLayoutEffect(() => {
     if (canScroll && viewport) {
-      const activeItem = getItems().find(
-        (item) => item.ref.current === getOwnerDocument(viewport).activeElement,
-      );
+      const activeElement = getRootActiveElement(viewport);
+      const activeItem = getItems().find((item) => item.ref.current === activeElement);
       const item = activeItem?.ref.current;
       if (item) {
         const itemBottom = item.getBoundingClientRect().bottom;

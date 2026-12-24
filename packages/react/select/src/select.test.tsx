@@ -2432,3 +2432,70 @@ describe('given a Select in a disabled fieldset', () => {
     expect(onValueChange).not.toHaveBeenCalled();
   });
 });
+
+describe('Select inside Shadow DOM', () => {
+  afterEach(cleanupModal);
+
+  it('navigates items with ArrowDown, ArrowUp, and typeahead inside a shadow root', async () => {
+    const shadowHost = document.createElement('div');
+    document.body.append(shadowHost);
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const appRoot = document.createElement('div');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(appRoot, portalContainer);
+
+    try {
+      const rendered = render(
+        <Select.Root defaultOpen>
+          <Select.Trigger>
+            <Select.Value placeholder="Pick a fruit" />
+          </Select.Trigger>
+          <Select.Portal container={portalContainer}>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+                <Select.Item value="apricot">
+                  <Select.ItemText>Apricot</Select.ItemText>
+                </Select.Item>
+                <Select.Item value="banana">
+                  <Select.ItemText>Banana</Select.ItemText>
+                </Select.Item>
+                <Select.Item value="cherry">
+                  <Select.ItemText>Cherry</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+        { container: appRoot },
+      );
+
+      const listbox = shadowRoot.querySelector('[role="listbox"]') as HTMLElement;
+      expect(listbox).not.toBeNull();
+      const options = Array.from(shadowRoot.querySelectorAll('[role="option"]')) as HTMLElement[];
+      expect(options).toHaveLength(4);
+
+      // ArrowDown from content should focus the first option, not jump to the last
+      fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(options[0]));
+
+      // Subsequent ArrowDown moves one item forward
+      fireEvent.keyDown(options[0]!, { key: 'ArrowDown' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(options[1]));
+
+      // ArrowUp moves one item back
+      fireEvent.keyDown(options[1]!, { key: 'ArrowUp' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(options[0]));
+
+      // Repeating typeahead character cycles through matching items inside the shadow root
+      fireEvent.keyDown(options[0]!, { key: 'a' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(options[1]));
+
+      rendered.unmount();
+    } finally {
+      shadowHost.remove();
+    }
+  });
+});

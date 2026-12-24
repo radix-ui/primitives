@@ -136,13 +136,14 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
         isDeferredPointerDownOutsideRef,
         dismissableSurfaces: context.dismissableSurfaces,
         shouldHandlePointerDownOutside: React.useCallback(
-          (target: EventTarget | null) => {
+          (event: PointerEvent) => {
+            const target = event.composedPath()[0] ?? event.target;
             if (!isNode(target)) {
               return false;
             }
 
             const isPointerDownOnBranch = [...context.branches].some((branch) =>
-              branch.contains(target),
+              isEventWithinElement(event, branch),
             );
             return isPointerEventsEnabled && !isPointerDownOnBranch;
           },
@@ -449,7 +450,7 @@ function usePointerDownOutside(
     isDeferredPointerDownOutsideRef: React.RefObject<boolean>;
     dismissableSurfaces: Set<DismissableLayerBranchElement>;
     shouldHandlePointerDownOutside?:
-      | { bivarianceHack(target: EventTarget | null): boolean }['bivarianceHack']
+      | { bivarianceHack(event: PointerEvent): boolean }['bivarianceHack']
       | undefined;
   },
 ) {
@@ -487,9 +488,9 @@ function usePointerDownOutside(
         return;
       }
 
-      const target = event.target;
-      const isDismissableSurface =
-        isNode(target) && [...dismissableSurfaces].some((surface) => surface.contains(target));
+      const isDismissableSurface = [...dismissableSurfaces].some((surface) =>
+        isEventWithinElement(event, surface),
+      );
 
       if (!isDismissableSurface) {
         interceptedOutsideInteractionEventsRef.current.set(event.type, true);
@@ -513,8 +514,9 @@ function usePointerDownOutside(
     }
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (event.target && !isPointerInsideReactTreeRef.current) {
-        if (!shouldHandlePointerDownOutside(event.target)) {
+      const target = event.composedPath()[0] ?? event.target;
+      if (target && !isPointerInsideReactTreeRef.current) {
+        if (!shouldHandlePointerDownOutside(event)) {
           ownerDocument.removeEventListener('click', handleClickRef.current);
           resetOutsideInteraction();
           isPointerInsideReactTreeRef.current = false;
@@ -752,6 +754,14 @@ function useFocusOutside(
     onFocusCapture: () => (isFocusInsideReactTreeRef.current = true),
     onBlurCapture: () => (isFocusInsideReactTreeRef.current = false),
   };
+}
+
+function isEventWithinElement(event: Event, element: Element): boolean {
+  const path = event.composedPath();
+  if (path.length > 0) {
+    return path.includes(element);
+  }
+  return isNode(event.target) && element.contains(event.target);
 }
 
 function dispatchUpdate() {

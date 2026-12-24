@@ -5,6 +5,7 @@ import {
   getNextTabbableCandidates,
   getOwnerDocument,
   getOwnerWindow,
+  getRootActiveElement,
   getTabbableCandidates,
   isHTMLOrSVGElement,
 } from '@radix-ui/utils/dom';
@@ -274,10 +275,9 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
           if (isFocusMovingOutside) handleResume();
         };
 
-        const ownerDocument = getOwnerDocument(wrapper);
         const ownerWindow = getOwnerWindow(wrapper);
         const handlePointerLeaveResume = () => {
-          const isFocusInside = wrapper.contains(ownerDocument.activeElement);
+          const isFocusInside = wrapper.contains(getRootActiveElement(wrapper));
           if (!isFocusInside) handleResume();
         };
 
@@ -310,7 +310,7 @@ const ToastViewport = /* @__PURE__ */ React.forwardRef<ToastViewportElement, Toa
           const isTabKey = event.key === 'Tab' && !isMetaKey;
 
           if (isTabKey) {
-            const focusedElement = getOwnerDocument(viewport).activeElement;
+            const focusedElement = getRootActiveElement(viewport);
             const isTabbingBackwards = event.shiftKey;
             const targetIsViewport = event.target === viewport;
 
@@ -564,7 +564,7 @@ const ToastImpl = /* @__PURE__ */ React.forwardRef<ToastImplElement, ToastImplPr
     const handleClose = useCallbackRef(() => {
       // focus viewport if focus is within toast to read the remaining toast
       // count to SR users and ensure focus isn't lost
-      const isFocusInToast = node ? node.contains(getOwnerDocument(node).activeElement) : false;
+      const isFocusInToast = node ? node.contains(getRootActiveElement(node)) : false;
       if (isFocusInToast) context.viewport?.focus();
       onClose();
     });
@@ -1025,13 +1025,12 @@ function useNextFrame(callback = () => {}) {
 }
 
 function focusFirst(candidates: HTMLElement[]) {
-  const ownerDocument = getOwnerDocument(candidates[0]);
-  const previouslyFocusedElement = ownerDocument.activeElement;
   return candidates.some((candidate) => {
+    const previouslyFocusedElement = getRootActiveElement(candidate);
     // if focus is already where we want to go, we don't want to keep going through the candidates
     if (candidate === previouslyFocusedElement) return true;
     candidate.focus();
-    return ownerDocument.activeElement !== previouslyFocusedElement;
+    return getRootActiveElement(candidate) !== previouslyFocusedElement;
   });
 }
 

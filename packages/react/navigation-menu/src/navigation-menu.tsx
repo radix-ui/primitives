@@ -4,7 +4,7 @@ import { createContextScope } from '@radix-ui/react-context';
 import {
   composeEventHandlers,
   getNextTabbableCandidates,
-  getOwnerDocument,
+  getRootActiveElement,
   getTabbableCandidates,
   isTabbableCandidate,
 } from '@radix-ui/utils/dom';
@@ -985,7 +985,7 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
       const handleClose = () => {
         onItemDismiss();
         onRootContentClose();
-        if (content.contains(getOwnerDocument(content).activeElement)) triggerRef.current?.focus();
+        if (content.contains(getRootActiveElement(content))) triggerRef.current?.focus();
       };
       content.addEventListener(ROOT_CONTENT_DISMISS, handleClose);
       return () => content.removeEventListener(ROOT_CONTENT_DISMISS, handleClose);
@@ -1064,7 +1064,7 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
           const isMetaKey = event.altKey || event.ctrlKey || event.metaKey;
           const isTabKey = event.key === 'Tab' && !isMetaKey;
           if (isTabKey) {
-            const focusedElement = getOwnerDocument(event.currentTarget).activeElement;
+            const focusedElement = getRootActiveElement(event.currentTarget);
             const candidates = getTabbableCandidates(event.currentTarget, {
               position: focusedElement,
             });
@@ -1305,13 +1305,12 @@ const FocusGroupItem = /* @__PURE__ */ React.forwardRef<FocusGroupItemElement, F
 );
 
 function focusFirst(candidates: HTMLElement[]) {
-  const ownerDocument = getOwnerDocument(candidates[0]);
-  const previouslyFocusedElement = ownerDocument.activeElement;
   return candidates.some((candidate) => {
+    const previouslyFocusedElement = getRootActiveElement(candidate);
     // if focus is already where we want to go, we don't want to keep going through the candidates
     if (candidate === previouslyFocusedElement) return true;
     candidate.focus();
-    return ownerDocument.activeElement !== previouslyFocusedElement;
+    return getRootActiveElement(candidate) !== previouslyFocusedElement;
   });
 }
 
