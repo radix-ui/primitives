@@ -13,30 +13,23 @@ import type { SlotContextValue } from './slot-context.js';
 
 const use: typeof React.use | undefined = (React as any)[' use '.trim().toString()];
 
-export function useRenderSlot<
-  Elem extends Element = HTMLElement,
-  Props = React.HTMLAttributes<Elem>,
->(args: {
-  //
-  ownerName: string;
-  ref: React.Ref<Elem>;
-  context: SlotContextValue;
-  props: React.PropsWithoutRef<SlotProps<Elem, Props>>;
-}) {
-  const { context, ownerName, props, ref: forwardedRef } = args;
-  let {
-    //
-    unstableMergeProps: mergePropsProp = context,
-    children,
-    ...slotProps
-  } = props;
+/**
+ * Finds the element that a slot should render as. When `children` includes a
+ * `Slottable`, that is the element it wraps, with the slot's other children
+ * placed around the element's own children.
+ */
+export function useSlottableElement(children: React.ReactNode): {
+  children: React.ReactNode;
+  hasSlottable: boolean;
+  slottableElement: React.ReactElement | null;
+} {
   let slottableElement: React.ReactElement | null = null;
   let hasSlottable = false;
   const newChildren: React.ReactNode[] = [];
 
-  children = useUnwrappedLazy(children);
+  const unwrappedChildren = useUnwrappedLazy(children);
 
-  React.Children.forEach(children, (maybeSlottable) => {
+  React.Children.forEach(unwrappedChildren, (maybeSlottable) => {
     if (isSlottable(maybeSlottable)) {
       hasSlottable = true;
       const slottable = maybeSlottable;
@@ -62,13 +55,39 @@ export function useRenderSlot<
     // A `Slottable` was found but it didn't resolve to a single element (e.g.
     // it wrapped multiple elements, text, or a render-prop `child` that
     // wasn't an element). Don't fall back to treating the `Slottable` wrapper
-    // itself as the slot target — throw a descriptive error below instead.
+    // itself as the slot target — callers throw a descriptive error instead.
     !hasSlottable &&
-    React.Children.count(children) === 1 &&
-    React.isValidElement(children)
+    React.Children.count(unwrappedChildren) === 1 &&
+    React.isValidElement(unwrappedChildren)
   ) {
-    slottableElement = children;
+    slottableElement = unwrappedChildren;
   }
+
+  return {
+    children: unwrappedChildren,
+    hasSlottable,
+    slottableElement,
+  };
+}
+
+export function useRenderSlot<
+  Elem extends Element = HTMLElement,
+  Props = React.HTMLAttributes<Elem>,
+>(args: {
+  //
+  ownerName: string;
+  ref: React.Ref<Elem>;
+  context: SlotContextValue;
+  props: React.PropsWithoutRef<SlotProps<Elem, Props>>;
+}) {
+  const { context, ownerName, props, ref: forwardedRef } = args;
+  const {
+    //
+    unstableMergeProps: mergePropsProp = context,
+    children: childrenProp,
+    ...slotProps
+  } = props;
+  const { children, hasSlottable, slottableElement } = useSlottableElement(childrenProp);
 
   const slottableElementRef = slottableElement ? getElementRef(slottableElement) : undefined;
   const composedRef = useComposedRefs(forwardedRef, slottableElementRef);

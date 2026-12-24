@@ -1,25 +1,15 @@
-'use client';
+// This module intentionally has no `use client` directive. `Slottable` accepts
+// a render function, which can't be passed from a Server Component to a client
+// component, so both `Slottable` and the part of `Slot` that reads it must be
+// able to run on the server. Anything that needs context is in `slot-client`.
+
 import * as React from 'react';
 import type { unstable_MergePropsFunction } from './merge-props.js';
-import { useRenderSlot, useRenderSlottable } from './render-slot.js';
-import { getSlottableIdentifier } from './slot-utils.js';
-import { getSlotContext, useSlotContext } from './slot-context.js';
-
-type AnyProps = Record<string, any>;
-
-/* -------------------------------------------------------------------------------------------------
- * SlotProvider
- * -----------------------------------------------------------------------------------------------*/
-
-interface SlotProviderProps {
-  children: React.ReactNode;
-  unstableMergeProps: unstable_MergePropsFunction<AnyProps, AnyProps, AnyProps>;
-}
-
-const SlotProvider: React.FC<SlotProviderProps> = ({ children, unstableMergeProps }) => {
-  const SlotContext = getSlotContext();
-  return <SlotContext.Provider value={unstableMergeProps}>{children}</SlotContext.Provider>;
-};
+import { useRenderSlottable, useSlottableElement } from './render-slot.js';
+import { ClientSlot, SlotProvider } from './slot-client.js';
+import type { SlotProviderProps } from './slot-client.js';
+import { IS_CLIENT_BUILD } from './slot-context.js';
+import { createSlottableError, getSlottableIdentifier } from './slot-utils.js';
 
 /* -------------------------------------------------------------------------------------------------
  * Slot
@@ -32,18 +22,29 @@ type SlotProps<Elem extends Element = HTMLElement, Props = React.HTMLAttributes<
   unstableMergeProps?: unstable_MergePropsFunction | undefined;
 };
 
-const Slot = /* @__PURE__ */ React.forwardRef<
-  HTMLElement,
-  SlotProps<HTMLElement, React.HTMLAttributes<HTMLElement>>
->(function Slot(props, forwardedRef) {
-  const context = useSlotContext();
-  return useRenderSlot({
-    context,
-    ownerName: 'Slot',
-    props,
-    ref: forwardedRef,
-  });
-});
+/**
+ * Resolves any `Slottable` on the server, then leaves merging props to the
+ * client so that `Slot.Provider` is still honored. Children passed to a client
+ * component are rendered first, so `ClientSlot` would only receive the output
+ * of a `Slottable` and couldn't tell which element to slot onto.
+ */
+const ServerSlot: typeof ClientSlot = /* @__PURE__ */ React.forwardRef(
+  function Slot(props, forwardedRef) {
+    const { children, ...slotProps } = props;
+    const { hasSlottable, slottableElement } = useSlottableElement(children);
+    if (hasSlottable && !slottableElement) {
+      throw new Error(createSlottableError('Slot'));
+    }
+
+    return (
+      <ClientSlot {...slotProps} ref={forwardedRef}>
+        {hasSlottable ? slottableElement : children}
+      </ClientSlot>
+    );
+  },
+);
+
+const Slot = IS_CLIENT_BUILD ? ClientSlot : ServerSlot;
 
 /* -------------------------------------------------------------------------------------------------
  * Slottable

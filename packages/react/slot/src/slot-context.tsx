@@ -39,5 +39,5 @@ function useSlotContext(): SlotContextValue {
   return React.useContext(getSlotContext());
 }
 
-export { getSlotContext, useSlotContext };
+export { getSlotContext, IS_CLIENT_BUILD, useSlotContext };
 export type { SlotContextValue };
