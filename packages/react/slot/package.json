@@ -45,6 +45,16 @@
           "default": "./dist/merge-props.js"
         }
       }
+    },
+    "typesVersions": {
+      "*": {
+        "create-slot": [
+          "./dist/create-slot.d.ts"
+        ],
+        "merge-props": [
+          "./dist/merge-props.d.ts"
+        ]
+      }
     }
   },
   "files": [
