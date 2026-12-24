@@ -595,9 +595,18 @@ const TooltipContentHoverable = /* @__PURE__ */ React.forwardRef<
           onClose();
         }
       };
-      const ownerDocument = getOwnerDocument(content ?? triggerRef.current);
-      ownerDocument.addEventListener('pointermove', handleTrackPointerGrace);
-      return () => ownerDocument.removeEventListener('pointermove', handleTrackPointerGrace);
+      const ownerDocuments = new Set([
+        getOwnerDocument(content),
+        getOwnerDocument(triggerRef.current),
+      ]);
+      for (const ownerDocument of ownerDocuments) {
+        ownerDocument.addEventListener('pointermove', handleTrackPointerGrace);
+      }
+      return () => {
+        for (const ownerDocument of ownerDocuments) {
+          ownerDocument.removeEventListener('pointermove', handleTrackPointerGrace);
+        }
+      };
     }
   }, [triggerRef, content, pointerGraceArea, onClose, handleRemoveGraceArea]);
 
