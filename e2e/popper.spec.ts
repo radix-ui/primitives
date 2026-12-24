@@ -128,6 +128,109 @@ test.describe('Popper', () => {
       await page.evaluate(() => window.scrollTo(0, 200));
       await expect(content).toHaveCSS('transform-origin', '0px 0px');
     });
+
+    for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+      for (const align of ['start', 'center', 'end'] as const) {
+        test(`keeps the origin attached to the anchor in RTL for ${side}-${align} without an arrow`, async ({
+          page,
+        }) => {
+          await visitPopperStory(page, 'transform-origin');
+          await page.getByRole('combobox', { name: 'Side', exact: true }).selectOption(side);
+          await page.getByRole('combobox', { name: 'Align', exact: true }).selectOption(align);
+          await page.getByRole('combobox', { name: 'Direction', exact: true }).selectOption('rtl');
+          const vertical = side === 'top' || side === 'bottom';
+          const viewport = page.viewportSize()!;
+          await page.getByTestId('anchor').evaluate(
+            (element, { vertical, align, viewport }) => {
+              element.style.left = `${vertical ? (align === 'end' ? viewport.width - 40 : 10) : 400}px`;
+              element.style.top = `${vertical ? 300 : align === 'end' ? 10 : viewport.height - 40}px`;
+            },
+            { vertical, align, viewport },
+          );
+
+          const content = page.getByTestId('content');
+          await expect(content).toHaveAttribute('data-side', side);
+          await expect(content).toHaveAttribute('data-align', align);
+          await expect
+            .poll(async () => {
+              const anchor = await page.getByTestId('anchor').boundingBox();
+              return content.evaluate(
+                (element, { anchor, vertical, align }) => {
+                  const rect = element.getBoundingClientRect();
+                  const origin = getComputedStyle(element)
+                    .transformOrigin.split(' ')
+                    .map(parseFloat);
+                  const fraction = vertical
+                    ? { start: 1, center: 0.5, end: 0 }[align]
+                    : { start: 0, center: 0.5, end: 1 }[align];
+                  return Math.abs(
+                    vertical
+                      ? rect.left + origin[0]! - (anchor!.x + anchor!.width * fraction)
+                      : rect.top + origin[1]! - (anchor!.y + anchor!.height * fraction),
+                  );
+                },
+                { anchor, vertical, align },
+              );
+            })
+            .toBeLessThan(1);
+        });
+      }
+    }
+
+    test('uses logical horizontal origin in RTL when unshifted', async ({ page }) => {
+      await visitPopperStory(page, 'transform-origin');
+      await page.getByRole('combobox', { name: 'Side', exact: true }).selectOption('bottom');
+      await page.getByRole('combobox', { name: 'Direction', exact: true }).selectOption('rtl');
+      await page.getByTestId('anchor').evaluate((element) => {
+        element.style.left = '500px';
+        element.style.top = '300px';
+      });
+
+      const content = page.getByTestId('content');
+      await expect(content).toHaveAttribute('data-side', 'bottom');
+      await expect(content).toHaveAttribute('data-align', 'start');
+      await expect(content).toHaveCSS('transform-origin', '200px 0px');
+
+      await page.getByRole('combobox', { name: 'Align', exact: true }).selectOption('end');
+      await expect(content).toHaveAttribute('data-align', 'end');
+      await expect(content).toHaveCSS('transform-origin', '0px 0px');
+    });
+
+    test('updates placement and origin when only dir changes on a mounted popper', async ({
+      page,
+    }) => {
+      await visitPopperStory(page, 'transform-origin');
+      await page.getByRole('combobox', { name: 'Side', exact: true }).selectOption('bottom');
+      await page.getByTestId('anchor').evaluate((element) => {
+        element.style.left = '500px';
+        element.style.top = '300px';
+      });
+
+      const content = page.getByTestId('content');
+      await expect(content).toHaveAttribute('data-side', 'bottom');
+      await expect(content).toHaveAttribute('data-align', 'start');
+      await expect(content).toHaveCSS('transform-origin', '0px 0px');
+
+      await page.getByRole('combobox', { name: 'Direction', exact: true }).selectOption('rtl');
+      await expect(content).toHaveCSS('transform-origin', '200px 0px');
+      await expect
+        .poll(async () => {
+          const anchor = await page.getByTestId('anchor').boundingBox();
+          const rect = await content.boundingBox();
+          return Math.abs(rect!.x + rect!.width - (anchor!.x + anchor!.width));
+        })
+        .toBeLessThan(1);
+
+      await page.getByRole('combobox', { name: 'Direction', exact: true }).selectOption('ltr');
+      await expect(content).toHaveCSS('transform-origin', '0px 0px');
+      await expect
+        .poll(async () => {
+          const anchor = await page.getByTestId('anchor').boundingBox();
+          const rect = await content.boundingBox();
+          return Math.abs(rect!.x - anchor!.x);
+        })
+        .toBeLessThan(1);
+    });
   });
 
   // Regression test for https://github.com/radix-ui/primitives/pull/3237

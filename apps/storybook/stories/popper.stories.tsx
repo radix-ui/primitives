@@ -100,6 +100,7 @@ export const WithPortal = () => {
 export const TransformOrigin = () => {
   const [side, setSide] = React.useState<'top' | 'right' | 'bottom' | 'left'>('right');
   const [align, setAlign] = React.useState<'start' | 'center' | 'end'>('start');
+  const [dir, setDir] = React.useState<'ltr' | 'rtl'>('ltr');
   const [withArrow, setWithArrow] = React.useState(false);
   const [arrowPadding, setArrowPadding] = React.useState(0);
 
@@ -119,6 +120,13 @@ export const TransformOrigin = () => {
           {Popper.ALIGN_OPTIONS.map((align) => (
             <option key={align}>{align}</option>
           ))}
+        </select>
+      </label>
+      <label>
+        Direction
+        <select value={dir} onChange={(event) => setDir(event.target.value as typeof dir)}>
+          <option value="ltr">ltr</option>
+          <option value="rtl">rtl</option>
         </select>
       </label>
       <label>
@@ -150,6 +158,7 @@ export const TransformOrigin = () => {
             className={styles.content}
             side={side}
             align={align}
+            dir={dir}
             arrowPadding={arrowPadding}
             style={{ width: 200, height: 160, boxSizing: 'border-box' }}
           >
