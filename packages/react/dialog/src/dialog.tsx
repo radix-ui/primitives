@@ -245,6 +245,7 @@ type PrimitiveDivProps = React.ComponentPropsWithoutRef<typeof Primitive.div>;
 interface DialogOverlayImplProps extends PrimitiveDivProps {}
 
 const Slot = createSlot('DialogOverlay.RemoveScroll');
+const activeShadowDialogOverlays: symbol[] = [];
 
 const DialogOverlayImpl = /* @__PURE__ */ React.forwardRef<
   DialogOverlayImplElement,
@@ -269,6 +270,15 @@ const DialogOverlayImpl = /* @__PURE__ */ React.forwardRef<
     // scroll in the gesture direction lets the shard scroll while keeping background scroll locked.
     // See: https://github.com/radix-ui/primitives/issues/3353
     React.useEffect(() => {
+      const overlayToken = Symbol();
+      activeShadowDialogOverlays.push(overlayToken);
+      const removeOverlayToken = () => {
+        const index = activeShadowDialogOverlays.lastIndexOf(overlayToken);
+        if (index !== -1) {
+          activeShadowDialogOverlays.splice(index, 1);
+        }
+      };
+
       const overlay = overlayRef.current;
       const candidateShards = [context.contentRef.current, ...context.branchNodes].filter(
         (node): node is HTMLElement => node !== null && !overlay?.contains(node),
@@ -283,20 +293,31 @@ const DialogOverlayImpl = /* @__PURE__ */ React.forwardRef<
         }
       }
       if (shardsByShadowRoot.size === 0) {
-        return;
+        return removeOverlayToken;
       }
 
-      const cleanups: Array<() => void> = [];
+      const cleanups: Array<() => void> = [removeOverlayToken];
       for (const [shadowRoot, rootShards] of shardsByShadowRoot) {
         let lastTouch: { x: number; y: number } | null = null;
 
+        const findMatchingShard = (event: Event, target: Node) => {
+          const path = event.composedPath();
+          return rootShards.find((node) => path.includes(node) || node.contains(target));
+        };
+
+        const isTopmostOverlay = () =>
+          activeShadowDialogOverlays[activeShadowDialogOverlays.length - 1] === overlayToken;
+
         const handleWheel = (event: Event) => {
+          if (!isTopmostOverlay()) {
+            return;
+          }
           const wheelEvent = event as WheelEvent;
-          const target = wheelEvent.target;
+          const target = wheelEvent.composedPath()[0] ?? wheelEvent.target;
           if (!isNode(target)) {
             return;
           }
-          const shard = rootShards.find((node) => node.contains(target));
+          const shard = findMatchingShard(wheelEvent, target);
           if (!shard) {
             return;
           }
@@ -315,12 +336,15 @@ const DialogOverlayImpl = /* @__PURE__ */ React.forwardRef<
         };
 
         const handleTouchMove = (event: Event) => {
+          if (!isTopmostOverlay()) {
+            return;
+          }
           const touchEvent = event as TouchEvent;
-          const target = touchEvent.target;
+          const target = touchEvent.composedPath()[0] ?? touchEvent.target;
           if (!isNode(target)) {
             return;
           }
-          const shard = rootShards.find((node) => node.contains(target));
+          const shard = findMatchingShard(touchEvent, target);
           if (!shard) {
             return;
           }
@@ -766,13 +790,21 @@ function isScrollableOverflow(overflow: string) {
   return overflow === 'auto' || overflow === 'scroll' || overflow === 'overlay';
 }
 
+function getComposedParentElement(node: Node): Element | null {
+  if (node.parentElement) {
+    return node.parentElement;
+  }
+  const parent = node.parentNode;
+  return parent && isShadowRoot(parent) ? parent.host : null;
+}
+
 function canScrollInDirection(
   target: Node,
   boundary: HTMLElement,
   deltaX: number,
   deltaY: number,
 ): boolean {
-  let current: Element | null = isDOMElement(target) ? target : target.parentElement;
+  let current: Element | null = isDOMElement(target) ? target : getComposedParentElement(target);
   while (current) {
     const ownerWindow = getOwnerWindow(current);
     const styles = ownerWindow.getComputedStyle(current);
@@ -805,7 +837,7 @@ function canScrollInDirection(
     if (current === boundary) {
       break;
     }
-    current = current.parentElement;
+    current = getComposedParentElement(current);
   }
   return false;
 }
