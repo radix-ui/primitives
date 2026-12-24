@@ -3096,7 +3096,7 @@ describe('NavigationMenu.Indicator', () => {
     expect(indicator.style.pointerEvents).toBe('');
   });
 
-  it('preserves visibility and pointerEvents set while clipped on a custom asChild component that forwards style', async () => {
+  it('preserves visibility and pointerEvents updates while clipped on a custom asChild component that forwards style', async () => {
     let setChildStyle!: React.Dispatch<React.SetStateAction<React.CSSProperties | undefined>>;
 
     const ForwardingAsChildIndicator = React.forwardRef<
@@ -3151,7 +3151,7 @@ describe('NavigationMenu.Indicator', () => {
     expect(indicator.style.visibility).toBe('');
     expect(indicator.style.pointerEvents).toBe('');
 
-    // Clip, then update indicator style prop to visibility: 'hidden' and pointerEvents: 'none'.
+    // Clip, then update indicator style prop to visibility: 'visible' and pointerEvents: 'auto'.
     scroller.scrollLeft = 143;
     fireEvent.scroll(scroller);
     await waitFor(() => {
@@ -3159,32 +3159,65 @@ describe('NavigationMenu.Indicator', () => {
       expect(indicator.style.pointerEvents).toBe('none');
     });
 
-    rerender(<Harness indicatorStyle={{ visibility: 'hidden', pointerEvents: 'none' }} />);
+    rerender(<Harness indicatorStyle={{ visibility: 'visible', pointerEvents: 'auto' }} />);
+    expect(indicator.style.visibility).toBe('hidden');
+    expect(indicator.style.pointerEvents).toBe('none');
 
     scroller.scrollLeft = 0;
     fireEvent.scroll(scroller);
     await waitFor(() => {
       expect(indicator.style.width).toBe('132px');
     });
-    expect(indicator.style.visibility).toBe('hidden');
-    expect(indicator.style.pointerEvents).toBe('none');
+    expect(indicator.style.visibility).toBe('visible');
+    expect(indicator.style.pointerEvents).toBe('auto');
     expect(indicator.style.getPropertyPriority('visibility')).toBe('');
     expect(indicator.style.getPropertyPriority('pointer-events')).toBe('');
 
-    // Clear indicator style, clip again, then set visibility/pointerEvents via child-only internal state.
+    // Clear indicator style, set child-only hidden/none before clipping, then clear child style
+    // while clipped: unclipping must restore '' rather than stale 'hidden'/'none'.
     rerender(<Harness indicatorStyle={undefined} />);
-    expect(indicator.style.visibility).toBe('');
-    expect(indicator.style.pointerEvents).toBe('');
+    act(() => {
+      setChildStyle({ visibility: 'hidden', pointerEvents: 'none' });
+    });
+    expect(indicator.style.visibility).toBe('hidden');
+    expect(indicator.style.pointerEvents).toBe('none');
 
     scroller.scrollLeft = 143;
     fireEvent.scroll(scroller);
+    await waitFor(() => {
+      expect(indicator.style.width).toBe('0px');
+    });
+
+    act(() => {
+      setChildStyle(undefined);
+    });
     await waitFor(() => {
       expect(indicator.style.visibility).toBe('hidden');
       expect(indicator.style.pointerEvents).toBe('none');
     });
 
+    scroller.scrollLeft = 0;
+    fireEvent.scroll(scroller);
+    await waitFor(() => {
+      expect(indicator.style.width).toBe('132px');
+    });
+    expect(indicator.style.visibility).toBe('');
+    expect(indicator.style.pointerEvents).toBe('');
+
+    // Clip again, then perform a CSSOM-compliant normal-priority write of 'hidden'/'none'
+    // (in real browsers, React's `el.style.visibility = 'hidden'` resets priority to ''
+    // and notifies MutationObserver; jsdom's cssstyle only resets priority via setProperty).
+    scroller.scrollLeft = 143;
+    fireEvent.scroll(scroller);
+    await waitFor(() => {
+      expect(indicator.style.visibility).toBe('hidden');
+      expect(indicator.style.pointerEvents).toBe('none');
+      expect(indicator.style.getPropertyPriority('visibility')).toBe('important');
+    });
+
     act(() => {
-      setChildStyle({ visibility: 'hidden', pointerEvents: 'none' });
+      indicator.style.setProperty('visibility', 'hidden');
+      indicator.style.setProperty('pointer-events', 'none');
     });
 
     scroller.scrollLeft = 0;
@@ -3285,6 +3318,414 @@ describe('NavigationMenu.Indicator', () => {
     expect(defaultNode.style.width).toBe('132px');
     expect(defaultNode.style.visibility).toBe('hidden');
     expect(defaultNode.style.pointerEvents).toBe('');
+  });
+
+  it('preserves ref-applied visibility and pointerEvents across clip and unclip on default, intrinsic asChild, and forwarding asChild forceMount indicators', async () => {
+    const ForwardingAsChildIndicator = React.forwardRef<
+      HTMLDivElement,
+      React.ComponentPropsWithoutRef<'div'>
+    >(({ style, ...props }, ref) => <div ref={ref} {...props} style={{ ...style }} />);
+
+    for (const variant of ['default', 'intrinsic-asChild', 'forwarding-asChild'] as const) {
+      const indicatorRef = React.createRef<HTMLDivElement>();
+      const rendered = render(
+        <NavigationMenu.Root defaultValue="products" activationMode="manual">
+          <NavigationMenu.List data-testid="list">
+            <div data-testid="scroller" style={{ overflowX: 'auto' }}>
+              <NavigationMenu.Item value="products">
+                <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+              </NavigationMenu.Item>
+            </div>
+            {variant === 'default' ? (
+              <NavigationMenu.Indicator forceMount ref={indicatorRef} data-testid="indicator" />
+            ) : variant === 'intrinsic-asChild' ? (
+              <NavigationMenu.Indicator
+                forceMount
+                asChild
+                ref={indicatorRef}
+                data-testid="indicator"
+              >
+                <div />
+              </NavigationMenu.Indicator>
+            ) : (
+              <NavigationMenu.Indicator
+                forceMount
+                asChild
+                ref={indicatorRef}
+                data-testid="indicator"
+              >
+                <ForwardingAsChildIndicator />
+              </NavigationMenu.Indicator>
+            )}
+          </NavigationMenu.List>
+        </NavigationMenu.Root>,
+      );
+
+      const scroller = screen.getByTestId('scroller');
+      const products = screen.getByText('Products');
+
+      Object.defineProperties(scroller, {
+        offsetLeft: { configurable: true, value: 120 },
+        clientLeft: { configurable: true, value: 0 },
+        clientWidth: { configurable: true, value: 260 },
+        scrollWidth: { configurable: true, value: 420 },
+        scrollLeft: { configurable: true, writable: true, value: 0 },
+      });
+      Object.defineProperties(products, {
+        offsetLeft: { configurable: true, value: 120 },
+        offsetWidth: { configurable: true, value: 132 },
+      });
+
+      const indicator = await waitFor(() => screen.getByTestId('indicator'));
+      expect(indicatorRef.current).toBe(indicator);
+
+      // Apply visibility: hidden and pointer-events: none ONLY through the ref (not via style prop).
+      indicator.style.visibility = 'hidden';
+      indicator.style.pointerEvents = 'none';
+
+      // Clip fully, then unclip: ref-applied inline styles must NOT be erased.
+      scroller.scrollLeft = 143;
+      fireEvent.scroll(scroller);
+      await waitFor(() => {
+        expect(indicator.style.width).toBe('0px');
+      });
+      expect(indicator.style.visibility).toBe('hidden');
+      expect(indicator.style.pointerEvents).toBe('none');
+
+      scroller.scrollLeft = 0;
+      fireEvent.scroll(scroller);
+      await waitFor(() => {
+        expect(indicator.style.width).toBe('132px');
+      });
+      expect(indicator.style.visibility).toBe('hidden');
+      expect(indicator.style.pointerEvents).toBe('none');
+      expect(indicator.style.getPropertyPriority('visibility')).toBe('');
+      expect(indicator.style.getPropertyPriority('pointer-events')).toBe('');
+
+      // Also verify ref-applied !important values and non-hidden values ('visible'/'auto') survive clip -> unclip.
+      indicator.style.setProperty('visibility', 'hidden', 'important');
+      indicator.style.setProperty('pointer-events', 'auto', 'important');
+
+      scroller.scrollLeft = 143;
+      fireEvent.scroll(scroller);
+      await waitFor(() => {
+        expect(indicator.style.width).toBe('0px');
+      });
+      expect(indicator.style.visibility).toBe('hidden');
+      expect(indicator.style.pointerEvents).toBe('none');
+
+      scroller.scrollLeft = 0;
+      fireEvent.scroll(scroller);
+      await waitFor(() => {
+        expect(indicator.style.width).toBe('132px');
+      });
+      expect(indicator.style.visibility).toBe('hidden');
+      expect(indicator.style.getPropertyPriority('visibility')).toBe('important');
+      expect(indicator.style.pointerEvents).toBe('auto');
+      expect(indicator.style.getPropertyPriority('pointer-events')).toBe('important');
+
+      rendered.unmount();
+    }
+  });
+
+  it('preserves callback-ref inline styles applied on initial mount when a forceMount indicator is already clipped', async () => {
+    render(
+      <NavigationMenu.Root activationMode="manual">
+        <NavigationMenu.List data-testid="list">
+          <div data-testid="scroller" style={{ overflowX: 'auto' }}>
+            <NavigationMenu.Item value="products">
+              <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+          </div>
+          <NavigationMenu.Indicator
+            forceMount
+            data-testid="indicator"
+            ref={(node) => {
+              if (node) {
+                node.style.visibility = 'hidden';
+                node.style.pointerEvents = 'none';
+              }
+            }}
+          />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const scroller = screen.getByTestId('scroller');
+    const products = screen.getByText('Products');
+
+    Object.defineProperties(scroller, {
+      offsetLeft: { configurable: true, value: 120 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 260 },
+      scrollWidth: { configurable: true, value: 420 },
+      scrollLeft: { configurable: true, writable: true, value: 143 },
+    });
+    Object.defineProperties(products, {
+      offsetLeft: { configurable: true, value: 120 },
+      offsetWidth: { configurable: true, value: 132 },
+    });
+
+    fireEvent.click(products);
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.visibility).toBe('hidden');
+    expect(indicator.style.pointerEvents).toBe('none');
+
+    scroller.scrollLeft = 0;
+    fireEvent.scroll(scroller);
+    await waitFor(() => {
+      expect(indicator.style.width).toBe('132px');
+    });
+    expect(indicator.style.visibility).toBe('hidden');
+    expect(indicator.style.pointerEvents).toBe('none');
+    expect(indicator.style.getPropertyPriority('visibility')).toBe('');
+    expect(indicator.style.getPropertyPriority('pointer-events')).toBe('');
+  });
+
+  it('hides and observes a replaced root DOM node under forceMount asChild while already clipped', async () => {
+    let replaceNode!: React.Dispatch<React.SetStateAction<number>>;
+    let setChildVisibility!: React.Dispatch<
+      React.SetStateAction<React.CSSProperties['visibility']>
+    >;
+
+    const ReplaceableAsChildIndicator = React.forwardRef<
+      HTMLDivElement,
+      React.ComponentPropsWithoutRef<'div'>
+    >(({ style, ...props }, ref) => {
+      const [nodeKey, setNodeKey] = React.useState(0);
+      const [visibility, setVisibility] =
+        React.useState<React.CSSProperties['visibility']>('visible');
+      replaceNode = setNodeKey;
+      setChildVisibility = setVisibility;
+      return (
+        <div
+          key={nodeKey}
+          ref={ref}
+          {...props}
+          data-node-key={nodeKey}
+          style={{ ...style, visibility, pointerEvents: 'auto', minWidth: 24 }}
+        />
+      );
+    });
+
+    render(
+      <NavigationMenu.Root defaultValue="products" activationMode="manual">
+        <NavigationMenu.List data-testid="list">
+          <div data-testid="scroller" style={{ overflowX: 'auto' }}>
+            <NavigationMenu.Item value="products">
+              <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+          </div>
+          <NavigationMenu.Indicator forceMount asChild data-testid="indicator">
+            <ReplaceableAsChildIndicator />
+          </NavigationMenu.Indicator>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const scroller = screen.getByTestId('scroller');
+    const products = screen.getByText('Products');
+
+    Object.defineProperties(scroller, {
+      offsetLeft: { configurable: true, value: 120 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 260 },
+      scrollWidth: { configurable: true, value: 420 },
+      scrollLeft: { configurable: true, writable: true, value: 0 },
+    });
+    Object.defineProperties(products, {
+      offsetLeft: { configurable: true, value: 120 },
+      offsetWidth: { configurable: true, value: 132 },
+    });
+
+    const firstNode = await waitFor(() => screen.getByTestId('indicator'));
+    expect(firstNode).toHaveAttribute('data-node-key', '0');
+    expect(firstNode.style.visibility).toBe('visible');
+    expect(firstNode.style.pointerEvents).toBe('auto');
+
+    // Clip fully.
+    scroller.scrollLeft = 143;
+    fireEvent.scroll(scroller);
+    await waitFor(() => {
+      expect(firstNode.style.visibility).toBe('hidden');
+      expect(firstNode.style.pointerEvents).toBe('none');
+    });
+
+    // Replace the root DOM node inside the custom asChild component while clipped
+    // (without the parent NavigationMenu re-rendering).
+    act(() => {
+      replaceNode(1);
+    });
+
+    const secondNode = screen.getByTestId('indicator');
+    expect(secondNode).not.toBe(firstNode);
+    expect(secondNode).toHaveAttribute('data-node-key', '1');
+    expect(secondNode.style.visibility).toBe('hidden');
+    expect(secondNode.style.pointerEvents).toBe('none');
+    // The old detached node's observer must be disconnected and its style restored.
+    expect(firstNode.style.visibility).toBe('visible');
+    expect(firstNode.style.pointerEvents).toBe('auto');
+    firstNode.style.visibility = 'collapse';
+    await Promise.resolve();
+    expect(firstNode.style.visibility).toBe('collapse');
+
+    // A style update on the replaced node while still clipped must keep it hidden and update its backup.
+    act(() => {
+      setChildVisibility('inherit');
+    });
+    await waitFor(() => {
+      expect(secondNode.style.visibility).toBe('hidden');
+      expect(secondNode.style.pointerEvents).toBe('none');
+    });
+
+    // Unclip: the replaced node restores its latest inline styles cleanly.
+    scroller.scrollLeft = 0;
+    fireEvent.scroll(scroller);
+    await waitFor(() => {
+      expect(secondNode.style.visibility).toBe('inherit');
+    });
+    expect(secondNode.style.pointerEvents).toBe('auto');
+    expect(secondNode.style.minWidth).toBe('24px');
+    expect(secondNode.style.getPropertyPriority('visibility')).toBe('');
+    expect(secondNode.style.getPropertyPriority('pointer-events')).toBe('');
+  });
+
+  it('hides a replaced intrinsic asChild DOM node while clipped and preserves its ref-applied styles on unclip', async () => {
+    function Harness({ nodeKey }: { nodeKey: number }) {
+      return (
+        <NavigationMenu.Root defaultValue="products" activationMode="manual">
+          <NavigationMenu.List data-testid="list">
+            <div data-testid="scroller" style={{ overflowX: 'auto' }}>
+              <NavigationMenu.Item value="products">
+                <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+              </NavigationMenu.Item>
+            </div>
+            <NavigationMenu.Indicator forceMount asChild data-testid="indicator">
+              <div
+                key={nodeKey}
+                data-node-key={nodeKey}
+                ref={(node) => {
+                  if (node && nodeKey === 1) {
+                    node.style.visibility = 'hidden';
+                    node.style.pointerEvents = 'none';
+                  }
+                }}
+                style={nodeKey === 0 ? { visibility: 'visible', pointerEvents: 'auto' } : undefined}
+              />
+            </NavigationMenu.Indicator>
+          </NavigationMenu.List>
+        </NavigationMenu.Root>
+      );
+    }
+
+    const { rerender } = render(<Harness nodeKey={0} />);
+
+    const scroller = screen.getByTestId('scroller');
+    const products = screen.getByText('Products');
+
+    Object.defineProperties(scroller, {
+      offsetLeft: { configurable: true, value: 120 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 260 },
+      scrollWidth: { configurable: true, value: 420 },
+      scrollLeft: { configurable: true, writable: true, value: 0 },
+    });
+    Object.defineProperties(products, {
+      offsetLeft: { configurable: true, value: 120 },
+      offsetWidth: { configurable: true, value: 132 },
+    });
+
+    const firstNode = await waitFor(() => screen.getByTestId('indicator'));
+    expect(firstNode.style.visibility).toBe('visible');
+
+    scroller.scrollLeft = 143;
+    fireEvent.scroll(scroller);
+    await waitFor(() => {
+      expect(firstNode.style.visibility).toBe('hidden');
+      expect(firstNode.style.pointerEvents).toBe('none');
+    });
+
+    rerender(<Harness nodeKey={1} />);
+    const secondNode = screen.getByTestId('indicator');
+    expect(secondNode).not.toBe(firstNode);
+    expect(secondNode.style.visibility).toBe('hidden');
+    expect(secondNode.style.pointerEvents).toBe('none');
+
+    scroller.scrollLeft = 0;
+    fireEvent.scroll(scroller);
+    await waitFor(() => {
+      expect(secondNode.style.width).toBe('132px');
+    });
+    expect(secondNode.style.visibility).toBe('hidden');
+    expect(secondNode.style.pointerEvents).toBe('none');
+  });
+
+  it('avoids calling getComputedStyle on scroll ancestors during forceMount clip and unclip scroll cycles', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="products" activationMode="manual">
+        <NavigationMenu.List data-testid="list">
+          <div data-testid="scroller" style={{ overflowX: 'auto' }}>
+            <NavigationMenu.Item value="products" data-testid="item-products">
+              <NavigationMenu.Trigger>Products</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+          </div>
+          <NavigationMenu.Indicator forceMount data-testid="indicator" />
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const list = screen.getByTestId('list');
+    const scroller = screen.getByTestId('scroller');
+    const itemProducts = screen.getByTestId('item-products');
+    const products = screen.getByText('Products');
+
+    Object.defineProperties(list, {
+      offsetLeft: { configurable: true, value: 0 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 420 },
+      scrollWidth: { configurable: true, value: 420 },
+      scrollLeft: { configurable: true, writable: true, value: 0 },
+    });
+    Object.defineProperties(scroller, {
+      offsetLeft: { configurable: true, value: 120 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 260 },
+      scrollWidth: { configurable: true, value: 420 },
+      scrollLeft: { configurable: true, writable: true, value: 0 },
+    });
+    Object.defineProperties(itemProducts, {
+      offsetLeft: { configurable: true, value: 120 },
+      clientLeft: { configurable: true, value: 0 },
+      clientWidth: { configurable: true, value: 132 },
+      scrollWidth: { configurable: true, value: 132 },
+    });
+    Object.defineProperties(products, {
+      offsetLeft: { configurable: true, value: 120 },
+      offsetWidth: { configurable: true, value: 132 },
+    });
+
+    const indicator = await waitFor(() => screen.getByTestId('indicator'));
+    expect(indicator.style.width).toBe('132px');
+
+    const getComputedStyleSpy = vi.spyOn(window, 'getComputedStyle');
+
+    scroller.scrollLeft = 60;
+    fireEvent.scroll(scroller);
+    expect(indicator.style.width).toBe('72px');
+
+    scroller.scrollLeft = 143;
+    fireEvent.scroll(scroller);
+    expect(indicator.style.visibility).toBe('hidden');
+    expect(indicator.style.pointerEvents).toBe('none');
+
+    scroller.scrollLeft = 0;
+    fireEvent.scroll(scroller);
+    expect(indicator.style.width).toBe('132px');
+    expect(indicator.style.visibility).toBe('');
+    expect(indicator.style.pointerEvents).toBe('');
+
+    expect(getComputedStyleSpy).not.toHaveBeenCalled();
   });
 });
 

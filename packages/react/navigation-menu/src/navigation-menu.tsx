@@ -794,8 +794,10 @@ type IndicatorHiddenStyleProperty = {
 
 type IndicatorHiddenStyleBackup = {
   node: NavigationMenuIndicatorImplElement;
-  visibility: IndicatorHiddenStyleProperty | null;
-  pointerEvents: IndicatorHiddenStyleProperty | null;
+  visibility: IndicatorHiddenStyleProperty;
+  pointerEvents: IndicatorHiddenStyleProperty;
+  callerVisibility: string | undefined;
+  callerPointerEvents: string | undefined;
   observer: MutationObserver | null;
 };
 
@@ -806,11 +808,19 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   props: ScopedProps<NavigationMenuIndicatorImplProps>,
   forwardedRef,
 ) {
-  const { __scopeNavigationMenu, forceMount, children, ...indicatorProps } = props;
+  const { __scopeNavigationMenu, forceMount, ...indicatorProps } = props;
   const context = useNavigationMenuContext(INDICATOR_NAME, __scopeNavigationMenu);
   const getItems = useCollection(__scopeNavigationMenu);
-  const indicatorRef = React.useRef<NavigationMenuIndicatorImplElement>(null);
-  const composedRefs = useComposedRefs(forwardedRef, indicatorRef);
+  const indicatorRef = React.useRef<NavigationMenuIndicatorImplElement | null>(null);
+  const [, setIndicatorNode] = React.useState<NavigationMenuIndicatorImplElement | null>(null);
+  const handleIndicatorRef = React.useCallback(
+    (node: NavigationMenuIndicatorImplElement | null) => {
+      indicatorRef.current = node;
+      setIndicatorNode(node);
+    },
+    [],
+  );
+  const composedRefs = useComposedRefs(forwardedRef, handleIndicatorRef);
   const hiddenStyleBackupRef = React.useRef<IndicatorHiddenStyleBackup | null>(null);
   const [activeTrigger, setActiveTrigger] = React.useState<NavigationMenuTriggerElement | null>(
     null,
@@ -823,11 +833,25 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   const isHorizontal = context.orientation === Orientation.Horizontal;
   const isVisible = Boolean(context.value);
   const isHidden = Boolean(position?.hidden && forceMount);
+  const children = indicatorProps.children;
   const isIntrinsicAsChild =
     Boolean(indicatorProps.asChild) &&
     React.isValidElement<{ style?: React.CSSProperties | undefined }>(children) &&
     typeof children.type === 'string';
-  const isCustomAsChildHidden = isHidden && Boolean(indicatorProps.asChild) && !isIntrinsicAsChild;
+  const isDirectStyleOwner = !indicatorProps.asChild || isIntrinsicAsChild;
+  const directCallerStyle = isDirectStyleOwner
+    ? isIntrinsicAsChild
+      ? { ...indicatorProps.style, ...children.props.style }
+      : indicatorProps.style
+    : undefined;
+  const directCallerVisibility =
+    typeof directCallerStyle?.visibility === 'string'
+      ? directCallerStyle.visibility.trim().toLowerCase()
+      : undefined;
+  const directCallerPointerEvents =
+    typeof directCallerStyle?.pointerEvents === 'string'
+      ? directCallerStyle.pointerEvents.trim().toLowerCase()
+      : undefined;
 
   React.useEffect(() => {
     const items = getItems();
@@ -899,47 +923,51 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
     };
   }, [context.indicatorTrack, activeTrigger, handlePositionChange]);
 
-  // Default indicators and intrinsic `asChild` elements apply clipped hiding
-  // declaratively in React so caller style changes while clipped reconcile
-  // cleanly on unclip. For custom `asChild` components that merge their own
-  // `visibility` or `pointerEvents` after the slotted `style` prop (or update
-  // them via internal state while clipped), fall back to `!important` overrides
-  // plus a `style` attribute observer only for properties the child actually
-  // overrode.
+  // Apply and restore clipped hiding imperatively on the committed DOM node
+  // rather than injecting `visibility` / `pointerEvents` into React's `style`
+  // prop. This preserves ref-applied inline styles across clip/unclip cycles,
+  // enforces hiding when `asChild` children override or mutate styles
+  // independently, and immediately re-attaches when a child replaces its root
+  // DOM node while clipped.
   useLayoutEffect(() => {
     const node = indicatorRef.current;
     const backup = hiddenStyleBackupRef.current;
 
-    if (backup && (backup.node !== node || !isCustomAsChildHidden)) {
+    if (backup && (backup.node !== node || !isHidden)) {
       cleanupIndicatorHiddenStyle(backup);
       hiddenStyleBackupRef.current = null;
     }
 
-    if (isCustomAsChildHidden && node) {
+    if (isHidden && node) {
       if (!hiddenStyleBackupRef.current) {
-        const nextBackup: IndicatorHiddenStyleBackup = {
+        hiddenStyleBackupRef.current = createIndicatorHiddenStyleBackup(
           node,
-          visibility: null,
-          pointerEvents: null,
-          observer: null,
-        };
-        const ownerWindow = node.ownerDocument.defaultView ?? window;
-        const MutationObserverConstructor =
-          ownerWindow.MutationObserver ??
-          (typeof MutationObserver !== 'undefined' ? MutationObserver : undefined);
-        if (MutationObserverConstructor) {
-          const observer = new MutationObserverConstructor(() => {
-            if (hiddenStyleBackupRef.current === nextBackup) {
-              syncIndicatorHiddenStyle(nextBackup);
+          directCallerVisibility,
+          directCallerPointerEvents,
+          (activeBackup) => {
+            if (hiddenStyleBackupRef.current === activeBackup) {
+              syncIndicatorHiddenStyle(activeBackup);
             }
-          });
-          observer.observe(node, { attributes: true, attributeFilter: ['style'] });
-          nextBackup.observer = observer;
+          },
+        );
+      } else {
+        const activeBackup = hiddenStyleBackupRef.current;
+        const { visibilityChanged, pointerEventsChanged } = syncIndicatorHiddenStyle(activeBackup);
+        if (isDirectStyleOwner) {
+          if (directCallerVisibility !== activeBackup.callerVisibility) {
+            activeBackup.callerVisibility = directCallerVisibility;
+            if (!visibilityChanged && directCallerVisibility === 'hidden') {
+              activeBackup.visibility = { value: 'hidden', priority: '' };
+            }
+          }
+          if (directCallerPointerEvents !== activeBackup.callerPointerEvents) {
+            activeBackup.callerPointerEvents = directCallerPointerEvents;
+            if (!pointerEventsChanged && directCallerPointerEvents === 'none') {
+              activeBackup.pointerEvents = { value: 'none', priority: '' };
+            }
+          }
         }
-        hiddenStyleBackupRef.current = nextBackup;
       }
-
-      syncIndicatorHiddenStyle(hiddenStyleBackupRef.current);
     }
   });
 
@@ -958,17 +986,6 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   if (!position || (position.hidden && !forceMount)) {
     return null;
   }
-
-  const indicatorChildren =
-    isHidden && isIntrinsicAsChild
-      ? React.cloneElement(children, {
-          style: {
-            ...children.props.style,
-            visibility: 'hidden',
-            pointerEvents: 'none',
-          },
-        })
-      : children;
 
   return (
     <Primitive.div
@@ -993,11 +1010,8 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
               '--radix-navigation-menu-indicator-translate-y': `${position.offset}px`,
             }),
         ...indicatorProps.style,
-        ...(isHidden ? { visibility: 'hidden', pointerEvents: 'none' } : undefined),
       }}
-    >
-      {indicatorChildren}
-    </Primitive.div>
+    />
   );
 });
 
@@ -1514,24 +1528,71 @@ function removeFromTabOrder(candidates: HTMLElement[]) {
   };
 }
 
+function readInlineStyleProperty(
+  node: HTMLElement,
+  property: string,
+): IndicatorHiddenStyleProperty {
+  return {
+    value: node.style.getPropertyValue(property),
+    priority: node.style.getPropertyPriority(property),
+  };
+}
+
+function createIndicatorHiddenStyleBackup(
+  node: NavigationMenuIndicatorImplElement,
+  callerVisibility: string | undefined,
+  callerPointerEvents: string | undefined,
+  onMutation: (backup: IndicatorHiddenStyleBackup) => void,
+): IndicatorHiddenStyleBackup {
+  const backup: IndicatorHiddenStyleBackup = {
+    node,
+    visibility: readInlineStyleProperty(node, 'visibility'),
+    pointerEvents: readInlineStyleProperty(node, 'pointer-events'),
+    callerVisibility,
+    callerPointerEvents,
+    observer: null,
+  };
+
+  if (backup.visibility.value !== 'hidden' || backup.visibility.priority !== 'important') {
+    node.style.setProperty('visibility', 'hidden', 'important');
+  }
+  if (backup.pointerEvents.value !== 'none' || backup.pointerEvents.priority !== 'important') {
+    node.style.setProperty('pointer-events', 'none', 'important');
+  }
+
+  const ownerWindow = node.ownerDocument.defaultView ?? window;
+  const MutationObserverConstructor =
+    ownerWindow.MutationObserver ??
+    (typeof MutationObserver !== 'undefined' ? MutationObserver : undefined);
+  if (MutationObserverConstructor) {
+    const observer = new MutationObserverConstructor(() => {
+      onMutation(backup);
+    });
+    observer.observe(node, { attributes: true, attributeFilter: ['style'] });
+    backup.observer = observer;
+  }
+
+  return backup;
+}
+
 function syncIndicatorHiddenStyle(backup: IndicatorHiddenStyleBackup) {
   const { node, observer } = backup;
-  let didMutate = false;
+  let visibilityChanged = false;
+  let pointerEventsChanged = false;
 
   const visibilityValue = node.style.getPropertyValue('visibility');
   const visibilityPriority = node.style.getPropertyPriority('visibility');
   if (visibilityValue !== 'hidden') {
     backup.visibility = {
       value: visibilityValue,
-      priority:
-        backup.visibility !== null && visibilityPriority === 'important' ? '' : visibilityPriority,
+      priority: visibilityPriority === 'important' ? '' : visibilityPriority,
     };
     node.style.setProperty('visibility', 'hidden', 'important');
-    didMutate = true;
-  } else if (backup.visibility !== null && visibilityPriority !== 'important') {
+    visibilityChanged = true;
+  } else if (visibilityPriority !== 'important') {
     backup.visibility = { value: 'hidden', priority: visibilityPriority };
     node.style.setProperty('visibility', 'hidden', 'important');
-    didMutate = true;
+    visibilityChanged = true;
   }
 
   const pointerEventsValue = node.style.getPropertyValue('pointer-events');
@@ -1539,41 +1600,48 @@ function syncIndicatorHiddenStyle(backup: IndicatorHiddenStyleBackup) {
   if (pointerEventsValue !== 'none') {
     backup.pointerEvents = {
       value: pointerEventsValue,
-      priority:
-        backup.pointerEvents !== null && pointerEventsPriority === 'important'
-          ? ''
-          : pointerEventsPriority,
+      priority: pointerEventsPriority === 'important' ? '' : pointerEventsPriority,
     };
     node.style.setProperty('pointer-events', 'none', 'important');
-    didMutate = true;
-  } else if (backup.pointerEvents !== null && pointerEventsPriority !== 'important') {
+    pointerEventsChanged = true;
+  } else if (pointerEventsPriority !== 'important') {
     backup.pointerEvents = { value: 'none', priority: pointerEventsPriority };
     node.style.setProperty('pointer-events', 'none', 'important');
-    didMutate = true;
+    pointerEventsChanged = true;
   }
 
-  if (didMutate && observer) {
+  if ((visibilityChanged || pointerEventsChanged) && observer) {
     // Discard mutations produced by our own overrides so the observer only
     // reacts to external style updates (such as independent child re-renders).
     observer.takeRecords();
   }
+
+  return { visibilityChanged, pointerEventsChanged };
 }
 
 function restoreInlineStyleProperty(
   node: HTMLElement,
   property: string,
   expectedHiddenValue: string,
-  backup: IndicatorHiddenStyleProperty | null,
+  backup: IndicatorHiddenStyleProperty,
 ) {
   if (
-    !backup ||
     node.style.getPropertyValue(property) !== expectedHiddenValue ||
     node.style.getPropertyPriority(property) !== 'important'
   ) {
     return;
   }
 
+  if (backup.value === expectedHiddenValue && backup.priority === 'important') {
+    return;
+  }
+
   if (backup.value) {
+    if (backup.priority !== 'important') {
+      // Remove first so non-CSSOM engines (such as jsdom's cssstyle) re-serialize
+      // the inline `style` attribute without a stale `!important` flag.
+      node.style.removeProperty(property);
+    }
     node.style.setProperty(property, backup.value, backup.priority);
   } else {
     node.style.removeProperty(property);
