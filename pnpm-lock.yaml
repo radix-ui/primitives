@@ -2062,12 +2062,6 @@ importers:
       '@radix-ui/react-compose-refs':
         specifier: workspace:*
         version: link:../compose-refs
-      '@radix-ui/react-primitive':
-        specifier: workspace:*
-        version: link:../primitive
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
