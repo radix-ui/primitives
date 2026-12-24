@@ -79,6 +79,7 @@ type MenuContextValue = {
   onOpenChange(open: boolean): void;
   content: MenuContentElement | null;
   onContentChange(content: MenuContentElement | null): void;
+  onAnchorChange?: ((anchor: MenuAnchorElement | null) => void) | undefined;
 };
 
 const [MenuProvider, useMenuContext] = createMenuContext<MenuContextValue>(MENU_NAME);
@@ -104,6 +105,7 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
   const { __scopeMenu, open = false, children, dir, onOpenChange, modal = true } = props;
   const popperScope = usePopperScope(__scopeMenu);
   const [content, setContent] = React.useState<MenuContentElement | null>(null);
+  const [anchor, setAnchor] = React.useState<MenuAnchorElement | null>(null);
   const isUsingKeyboardRef = React.useRef(false);
   const handleOpenChange = useCallbackRef(onOpenChange);
   const direction = useDirection(dir);
@@ -111,29 +113,40 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
   const lastOwnerDocumentRef = React.useRef<Document | null>(null);
 
   React.useEffect(() => {
-    const ownerDocument = content
-      ? getOwnerDocument(content)
+    const ownerNode = content ?? anchor;
+    const ownerDocument = ownerNode
+      ? getOwnerDocument(ownerNode)
       : (lastOwnerDocumentRef.current ?? getOwnerDocument(null));
     lastOwnerDocumentRef.current = ownerDocument;
+    const ownerDocuments = new Set([ownerDocument]);
+    if (anchor) {
+      ownerDocuments.add(getOwnerDocument(anchor));
+    }
     // Capture phase ensures we set the boolean before any side effects execute
     // in response to the key or pointer event as they might depend on this value.
     const handlePointer = () => (isUsingKeyboardRef.current = false);
     const handleKeyDown = () => {
       isUsingKeyboardRef.current = true;
-      ownerDocument.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
-      ownerDocument.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+      for (const doc of ownerDocuments) {
+        doc.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
+        doc.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+      }
     };
-    ownerDocument.addEventListener('keydown', handleKeyDown, { capture: true });
-    if (isUsingKeyboardRef.current) {
-      ownerDocument.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
-      ownerDocument.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+    for (const doc of ownerDocuments) {
+      doc.addEventListener('keydown', handleKeyDown, { capture: true });
+      if (isUsingKeyboardRef.current) {
+        doc.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
+        doc.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+      }
     }
     return () => {
-      ownerDocument.removeEventListener('keydown', handleKeyDown, { capture: true });
-      ownerDocument.removeEventListener('pointerdown', handlePointer, { capture: true });
-      ownerDocument.removeEventListener('pointermove', handlePointer, { capture: true });
+      for (const doc of ownerDocuments) {
+        doc.removeEventListener('keydown', handleKeyDown, { capture: true });
+        doc.removeEventListener('pointerdown', handlePointer, { capture: true });
+        doc.removeEventListener('pointermove', handlePointer, { capture: true });
+      }
     };
-  }, [content]);
+  }, [content, anchor]);
 
   // Close the menu (and any open submenus) when the window loses focus, e.g. when
   // switching to another browser tab or application. Without this, submenus would
@@ -157,6 +170,7 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
         onOpenChange={handleOpenChange}
         content={content}
         onContentChange={setContent}
+        onAnchorChange={setAnchor}
       >
         <MenuRootProvider
           scope={__scopeMenu}
@@ -183,8 +197,10 @@ interface MenuAnchorProps extends PopperAnchorProps {}
 const MenuAnchor = /* @__PURE__ */ React.forwardRef<MenuAnchorElement, MenuAnchorProps>(
   function MenuAnchor(props: ScopedProps<MenuAnchorProps>, forwardedRef) {
     const { __scopeMenu, ...anchorProps } = props;
+    const context = useMenuContext(MENU_NAME, __scopeMenu);
     const popperScope = usePopperScope(__scopeMenu);
-    return <PopperPrimitive.Anchor {...popperScope} {...anchorProps} ref={forwardedRef} />;
+    const composedRefs = useComposedRefs(forwardedRef, context.onAnchorChange);
+    return <PopperPrimitive.Anchor {...popperScope} {...anchorProps} ref={composedRefs} />;
   },
 );
 
