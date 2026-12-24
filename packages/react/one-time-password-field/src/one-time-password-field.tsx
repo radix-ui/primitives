@@ -62,6 +62,33 @@ const INPUT_VALIDATION_MAP = {
   none: null,
 } satisfies InputValidation;
 
+const RADIX_COMPONENT_NAME = 'one-time-password-field';
+function getRadixDataAttributes(part: string) {
+  return {
+    [`data-radix-${RADIX_COMPONENT_NAME + '-' + part}`]: '',
+  };
+}
+
+function queryRadixElement<T extends Element = Element>(
+  element: Element | undefined | null,
+  part: string,
+): T | null {
+  if (!element) {
+    return null;
+  }
+  return element.querySelector<T>(`[data-radix-${RADIX_COMPONENT_NAME}-${part}]`);
+}
+
+function closestRadixElement<T extends Element = Element>(
+  element: Element | undefined | null,
+  part: string,
+): T | null {
+  if (!element) {
+    return null;
+  }
+  return element.closest<T>(`[data-radix-${RADIX_COMPONENT_NAME}-${part}]`);
+}
+
 /* -------------------------------------------------------------------------------------------------
  * OneTimePasswordFieldProvider
  * -----------------------------------------------------------------------------------------------*/
@@ -449,12 +476,6 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
     }, [locateForm]);
 
     React.useEffect(() => {
-      if (autoFocus && firstInput) {
-        firstInput.focus();
-      }
-    }, [autoFocus, firstInput]);
-
-    React.useEffect(() => {
       const form = locateForm();
       if (form) {
         const reset = () => dispatch({ type: 'CLEAR', reason: 'Reset' });
@@ -511,6 +532,7 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
             >
               <Primitive.Root.div
                 {...domProps}
+                {...getRadixDataAttributes('root')}
                 role="group"
                 ref={composedRefs}
                 onPaste={composeEventHandlers(
@@ -572,6 +594,7 @@ const OneTimePasswordFieldHiddenInput = /* @__PURE__ */ React.forwardRef<
       autoSave="off"
       spellCheck={false}
       {...props}
+      {...getRadixDataAttributes('hidden-input')}
       type="hidden"
       readOnly
     />
@@ -654,7 +677,31 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
     placeholder = context.placeholder[index];
   }
 
-  const composedInputRef = useComposedRefs(forwardedRef, inputRef, setElement);
+  // React only honors `autoFocus` when the input mounts, so it has to be set on
+  // the first render. That is only possible when the consumer provides `index`.
+  const autoFocus = context.autoFocus === true && indexProp === 0;
+
+  const onRefSet = React.useCallback(
+    (element: HTMLInputElement | null) => {
+      setElement(element);
+
+      if (!element || !context.autoFocus || indexProp != null) {
+        return;
+      }
+
+      // Without `index`, the first render cannot tell which input is first.
+      // Resolve that from the DOM once the ref is attached and focus directly;
+      // setting the `autoFocus` prop after mount would be ignored by React.
+      const rootElement = closestRadixElement(element, 'root');
+      const firstInput = queryRadixElement<HTMLInputElement>(rootElement, 'input');
+      if (firstInput === element) {
+        element.focus();
+      }
+    },
+    [context.autoFocus, indexProp],
+  );
+
+  const composedInputRef = useComposedRefs(forwardedRef, inputRef, onRefSet);
   const char = context.value[index] ?? '';
 
   const keyboardActionTimeoutRef = React.useRef<number | null>(null);
@@ -702,9 +749,12 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
               readOnly={context.readOnly}
               value={char}
               placeholder={placeholder}
-              data-radix-otp-input=""
               data-radix-index={index}
+              // TODO: remove this in v2
+              data-radix-otp-input=""
               {...domProps}
+              {...getRadixDataAttributes('input')}
+              autoFocus={autoFocus || undefined}
               onFocus={composeEventHandlers(props.onFocus, (event) => {
                 event.currentTarget.select();
               })}
