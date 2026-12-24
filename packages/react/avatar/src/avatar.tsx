@@ -1,5 +1,4 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { warning } from '@radix-ui/utils/warning';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -218,17 +217,19 @@ const AvatarImageNative = /* @__PURE__ */ React.forwardRef<
         ),
       )}
       src={src}
-      onError={composeEventHandlers(imageProps.onError, () =>
-        context.setImageLoadingStatus(ImageLoadingStatus.Error),
-      )}
-      onLoad={composeEventHandlers(imageProps.onLoad, (event) => {
+      onError={(event) => {
+        imageProps.onError?.(event);
+        context.setImageLoadingStatus(ImageLoadingStatus.Error);
+      }}
+      onLoad={(event) => {
+        imageProps.onLoad?.(event);
         if (!src) {
           // an image without an src will never update its loading status from `error`
           return;
         }
 
         return context.setImageLoadingStatus(getImageLoadingStatus(event.currentTarget));
-      })}
+      }}
     />
   );
 });
