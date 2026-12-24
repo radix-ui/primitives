@@ -1027,15 +1027,15 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
 
   const { viewport, selectedItem, selectedItemText, focusSelectedItem } = contentContext;
   const position = React.useCallback(() => {
-    if (
-      context.trigger &&
-      context.valueNode &&
-      contentWrapper &&
-      content &&
-      viewport &&
-      selectedItem &&
-      selectedItemText
-    ) {
+    if (context.trigger && context.valueNode && contentWrapper && content && viewport) {
+      if (!selectedItem || !selectedItemText) {
+        // When the list has no items, item-aligned geometry cannot run, but we still
+        // notify placement so focus and `hideOthers` settle as they do for populated lists.
+        if (getItems().length === 0) {
+          onPlaced?.();
+        }
+        return;
+      }
       // Client rects include CSS zoom, but offsets and styles on the fixed wrapper
       // are in its local CSS pixels. The trigger may live outside the portal.
       const zoom = getCSSZoom(contentWrapper);

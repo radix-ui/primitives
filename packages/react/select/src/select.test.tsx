@@ -2259,6 +2259,82 @@ describe('bubble input change events', () => {
 
       expect(hiddenElementsHoldingFocus).toEqual([]);
     });
+
+    it('aria-hides outside content and focuses content when an empty item-aligned select opens', async () => {
+      const user = userEvent.setup();
+
+      render(
+        <section data-testid="container">
+          <Select.Root>
+            <Select.Trigger aria-label="Choice">
+              <Select.Value placeholder={PLACEHOLDER_TEXT} />
+            </Select.Trigger>
+            <Select.Portal>
+              <Select.Content position="item-aligned">
+                <Select.Viewport />
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+        </section>,
+      );
+
+      const trigger = screen.getByRole('combobox', { name: 'Choice' });
+      trigger.focus();
+      await user.keyboard('{Enter}');
+      const listbox = await screen.findByRole('listbox');
+
+      await waitFor(() => {
+        expect(screen.getByTestId('container').closest('[aria-hidden="true"]')).not.toBeNull();
+      });
+      expect(document.activeElement).toBe(listbox);
+    });
+
+    it('focuses newly added items when items are added to an open empty item-aligned select', async () => {
+      const user = userEvent.setup();
+
+      function DynamicSelect({ items }: { items: string[] }) {
+        return (
+          <section data-testid="container">
+            <Select.Root>
+              <Select.Trigger aria-label="Choice">
+                <Select.Value placeholder={PLACEHOLDER_TEXT} />
+              </Select.Trigger>
+              <Select.Portal>
+                <Select.Content position="item-aligned">
+                  <Select.Viewport>
+                    {items.map((item) => (
+                      <Select.Item key={item} value={item.toLowerCase()}>
+                        <Select.ItemText>{item}</Select.ItemText>
+                      </Select.Item>
+                    ))}
+                  </Select.Viewport>
+                </Select.Content>
+              </Select.Portal>
+            </Select.Root>
+          </section>
+        );
+      }
+
+      const { rerender } = render(<DynamicSelect items={[]} />);
+
+      const trigger = screen.getByRole('combobox', { name: 'Choice' });
+      trigger.focus();
+      await user.keyboard('{Enter}');
+      const listbox = await screen.findByRole('listbox');
+
+      await waitFor(() => {
+        expect(screen.getByTestId('container').closest('[aria-hidden="true"]')).not.toBeNull();
+      });
+      expect(document.activeElement).toBe(listbox);
+
+      rerender(<DynamicSelect items={['Apple', 'Banana']} />);
+      const apple = await screen.findByRole('option', { name: 'Apple' });
+
+      expect(screen.getByTestId('container').closest('[aria-hidden="true"]')).not.toBeNull();
+      await waitFor(() => {
+        expect(document.activeElement).toBe(apple);
+      });
+    });
   });
 });
 
