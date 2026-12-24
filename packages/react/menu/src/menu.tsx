@@ -108,17 +108,26 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
   const handleOpenChange = useCallbackRef(onOpenChange);
   const direction = useDirection(dir);
 
+  const lastOwnerDocumentRef = React.useRef<Document | null>(null);
+
   React.useEffect(() => {
-    const ownerDocument = getOwnerDocument(content);
+    const ownerDocument = content
+      ? getOwnerDocument(content)
+      : (lastOwnerDocumentRef.current ?? getOwnerDocument(null));
+    lastOwnerDocumentRef.current = ownerDocument;
     // Capture phase ensures we set the boolean before any side effects execute
     // in response to the key or pointer event as they might depend on this value.
+    const handlePointer = () => (isUsingKeyboardRef.current = false);
     const handleKeyDown = () => {
       isUsingKeyboardRef.current = true;
       ownerDocument.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
       ownerDocument.addEventListener('pointermove', handlePointer, { capture: true, once: true });
     };
-    const handlePointer = () => (isUsingKeyboardRef.current = false);
     ownerDocument.addEventListener('keydown', handleKeyDown, { capture: true });
+    if (isUsingKeyboardRef.current) {
+      ownerDocument.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
+      ownerDocument.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+    }
     return () => {
       ownerDocument.removeEventListener('keydown', handleKeyDown, { capture: true });
       ownerDocument.removeEventListener('pointerdown', handlePointer, { capture: true });
