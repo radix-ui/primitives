@@ -486,6 +486,9 @@ const DialogContentModal = /* @__PURE__ */ React.forwardRef<
     // aria-hide everything except the content and layers portalled from within
     // it (better supported equivalent to setting aria-modal)
     React.useEffect(() => {
+      if (!context.open) {
+        return;
+      }
       const content = contentRef.current;
       if (content) {
         const ownerDocument = content.ownerDocument;
@@ -506,7 +509,7 @@ const DialogContentModal = /* @__PURE__ */ React.forwardRef<
           hiddenOthers();
         };
       }
-    }, [portalRegistry]);
+    }, [context.open, portalRegistry]);
 
     return (
       <PortalRegistryProvider registry={portalRegistry}>
