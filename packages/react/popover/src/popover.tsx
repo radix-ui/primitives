@@ -481,6 +481,16 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
     const context = usePopoverContext(CONTENT_NAME, props.__scopePopover);
     const hasInteractedOutsideRef = React.useRef(false);
     const hasPointerDownOutsideRef = React.useRef(false);
+
+    // Reopening while animating out keeps this content mounted, so forget the outside
+    // interaction that closed it. Otherwise the next close does not focus the trigger.
+    React.useEffect(() => {
+      if (context.open) {
+        hasInteractedOutsideRef.current = false;
+        hasPointerDownOutsideRef.current = false;
+      }
+    }, [context.open]);
+
     const followsTriggerTabOrder = props.loopFocus === false && context.open;
     const tabBoundary = useFocusScopeTabBoundary();
     const blurTimerRef = React.useRef(0);
@@ -639,8 +649,12 @@ const PopoverContentNonModal = /* @__PURE__ */ React.forwardRef<
               followsTriggerTabOrder &&
               targetIsTrigger &&
               event.detail.originalEvent.type === 'focusin';
+            // A press can reopen the content while it animates out and be
+            // reported after the refs are reset on open.
+            const isTriggerPress =
+              targetIsTrigger && event.detail.originalEvent.type === 'pointerdown';
 
-            if (!event.defaultPrevented && !isTabOrderFocusOnTrigger) {
+            if (!event.defaultPrevented && !isTabOrderFocusOnTrigger && !isTriggerPress) {
               hasInteractedOutsideRef.current = true;
               if (event.detail.originalEvent.type === 'pointerdown') {
                 hasPointerDownOutsideRef.current = true;
