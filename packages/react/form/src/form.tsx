@@ -384,12 +384,29 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
       [customMatcherEntries, name, onFieldCustomErrorsChange, onFieldValidityChange],
     );
 
+    // the latest matchers, for a validation that runs after the re-render `onChange` caused
+    const updateControlValidityRef = React.useRef(updateControlValidity);
+    React.useEffect(() => {
+      updateControlValidityRef.current = updateControlValidity;
+    }, [updateControlValidity]);
+
     React.useEffect(() => {
       const control = ref.current;
       if (control) {
         // We only want validate on change (native `change` event, not React's `onChange`). This is primarily
         // a UX decision, we don't want to validate on every keystroke and React's `onChange` is the `input` event.
-        const handleChange = () => updateControlValidity(control);
+        const handleChange = () => {
+          // This listener runs before React's `onChange`. Setting state here re-renders a controlled `select` in
+          // between, which puts it back to its current `value`, so `onChange` would never see the option the user
+          // picked. Validate it once React is done with the event and the value has settled.
+          if (isSelectElement(control)) {
+            setTimeout(() => {
+              if (control.isConnected) updateControlValidityRef.current(control);
+            });
+            return;
+          }
+          updateControlValidity(control);
+        };
         control.addEventListener('change', handleChange);
         return () => control.removeEventListener('change', handleChange);
       }
@@ -692,6 +709,10 @@ function validityStateToObject(validity: ValidityState) {
     object[key] = validity[key as ValidityStateKey];
   }
   return object as Record<ValidityStateKey, boolean>;
+}
+
+function isSelectElement(element: Element) {
+  return element.tagName === 'SELECT';
 }
 
 function isHTMLElement(element: any): element is HTMLElement {

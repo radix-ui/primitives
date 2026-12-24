@@ -544,6 +544,57 @@ describe('Form.Control', () => {
     fireEvent.click(control);
     expect(onClick).toHaveBeenCalled();
   });
+
+  // Regression tests for https://github.com/radix-ui/primitives/issues/3467
+  describe('with a native `select`', () => {
+    function CountryForm(props: React.ComponentProps<'select'>) {
+      return (
+        <Form.Root>
+          <Form.Field name="country">
+            <Form.Label>Country</Form.Label>
+            <Form.Control asChild>
+              <select required {...props}>
+                <option value="">Choose a country</option>
+                <option value="fr">France</option>
+              </select>
+            </Form.Control>
+            <Form.Message match="valueMissing">Please choose a country.</Form.Message>
+          </Form.Field>
+        </Form.Root>
+      );
+    }
+
+    async function choose(value: string) {
+      await act(async () => {
+        fireEvent.change(screen.getByLabelText('Country'), { target: { value } });
+        await new Promise((resolve) => setTimeout(resolve));
+      });
+    }
+
+    it('validates it when its value changes', async () => {
+      render(<CountryForm defaultValue="fr" />);
+      await choose('');
+      expect(screen.getByText('Please choose a country.')).toBeInTheDocument();
+      await choose('fr');
+      expect(screen.queryByText('Please choose a country.')).not.toBeInTheDocument();
+    });
+
+    it('validates the value that a controlled `select` keeps', async () => {
+      const onChange = vi.fn();
+      render(<CountryForm value="fr" onChange={onChange} />);
+      await choose('');
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText('Country')).toHaveValue('fr');
+      expect(screen.queryByText('Please choose a country.')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Country')).not.toHaveAttribute('data-invalid');
+    });
+
+    it('validates it when `onChange` prevents the default', async () => {
+      render(<CountryForm defaultValue="fr" onChange={(event) => event.preventDefault()} />);
+      await choose('');
+      expect(screen.getByText('Please choose a country.')).toBeInTheDocument();
+    });
+  });
 });
 
 describe('Form.Message', () => {

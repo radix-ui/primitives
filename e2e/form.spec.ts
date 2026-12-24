@@ -254,6 +254,25 @@ test.describe('Form', () => {
   });
 });
 
+test.describe('Form with a controlled native select', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'form--controlled-select');
+  });
+
+  test('should report the selected value to `onChange`', async ({ page }) => {
+    const control = page.getByLabel(/amount/i);
+    await control.focus();
+    // real key presses, so that the browser dispatches the `change` event itself
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByText('Value: 2')).toBeVisible();
+    await expect(control).toHaveValue('2');
+
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByText('Value: 3')).toBeVisible();
+    await expect(control).toHaveValue('3');
+  });
+});
+
 test.describe('Form controls in a disabled fieldset', () => {
   test.beforeEach(async ({ page }) => {
     await visitStory(page, 'form--disabled-fieldset');
