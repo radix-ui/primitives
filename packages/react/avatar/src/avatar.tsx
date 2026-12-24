@@ -76,14 +76,13 @@ const IMAGE_NAME = 'AvatarImage';
 
 type AvatarImageElement = React.ComponentRef<typeof Primitive.img>;
 type PrimitiveImageProps = React.ComponentPropsWithoutRef<typeof Primitive.img>;
-type AvatarImageMode = 'default' | 'native' | 'custom';
 interface AvatarImageCommonProps extends PrimitiveImageProps {
   onLoadingStatusChange?:
     | { bivarianceHack(status: ImageLoadingStatus): void }['bivarianceHack']
     | undefined;
 }
-interface AvatarImageDefaultModeProps extends AvatarImageCommonProps {
-  mode?: Exclude<AvatarImageMode, 'custom'> | undefined;
+interface AvatarImageProps extends AvatarImageCommonProps {
+  mode?: 'default' | 'native' | undefined;
   render?: never | undefined;
 }
 interface AvatarImageCustomModeProps extends AvatarImageCommonProps {
@@ -98,10 +97,25 @@ interface AvatarImageCustomModeProps extends AvatarImageCommonProps {
   }) => React.ReactNode;
 }
 
-type AvatarImageProps = AvatarImageDefaultModeProps | AvatarImageCustomModeProps;
+type AvatarImageAnyModeProps = AvatarImageProps | AvatarImageCustomModeProps;
 
-const AvatarImage = /* @__PURE__ */ React.forwardRef<AvatarImageElement, AvatarImageProps>(
-  function AvatarImage(props: ScopedProps<AvatarImageProps>, forwardedRef) {
+/**
+ * The order of these signatures matters. The first accepts every mode. The last
+ * is the one TypeScript uses to infer `React.ComponentProps<typeof
+ * Avatar.Image>`, which needs to stay a plain object type so that wrappers can
+ * extend it or use `Omit` on it.
+ */
+type AvatarImageComponent = React.ForwardRefExoticComponent<
+  AvatarImageAnyModeProps & React.RefAttributes<AvatarImageElement>
+> &
+  React.ForwardRefExoticComponent<AvatarImageProps & React.RefAttributes<AvatarImageElement>>;
+
+const AvatarImage: AvatarImageComponent = /* @__PURE__ */ React.forwardRef<
+  AvatarImageElement,
+  AvatarImageAnyModeProps
+>(
+  // blank line to reduce diff noise
+  function AvatarImage(props: ScopedProps<AvatarImageAnyModeProps>, forwardedRef) {
     const { mode = 'default', render, ...imageProps } = props;
     switch (mode) {
       case 'default': {
@@ -127,11 +141,8 @@ const AvatarImage = /* @__PURE__ */ React.forwardRef<AvatarImageElement, AvatarI
 
 const AvatarImageImpl = /* @__PURE__ */ React.forwardRef<
   AvatarImageElement,
-  Omit<AvatarImageDefaultModeProps, 'mode'>
->(function AvatarImageImpl(
-  props: ScopedProps<Omit<AvatarImageDefaultModeProps, 'mode'>>,
-  forwardedRef,
-) {
+  Omit<AvatarImageProps, 'mode'>
+>(function AvatarImageImpl(props: ScopedProps<Omit<AvatarImageProps, 'mode'>>, forwardedRef) {
   const { __scopeAvatar, src, onLoadingStatusChange, ...imageProps } = props;
   const context = useAvatarContext(IMAGE_NAME, __scopeAvatar);
   useUpdateImageCount(context.setImageCount);
@@ -153,11 +164,8 @@ const AvatarImageImpl = /* @__PURE__ */ React.forwardRef<
 
 const AvatarImageNative = /* @__PURE__ */ React.forwardRef<
   AvatarImageElement,
-  Omit<AvatarImageDefaultModeProps, 'mode'>
->(function AvatarImageNative(
-  props: ScopedProps<Omit<AvatarImageDefaultModeProps, 'mode'>>,
-  forwardedRef,
-) {
+  Omit<AvatarImageProps, 'mode'>
+>(function AvatarImageNative(props: ScopedProps<Omit<AvatarImageProps, 'mode'>>, forwardedRef) {
   const { __scopeAvatar, src, onLoadingStatusChange, ...imageProps } = props;
   const context = useAvatarContext(IMAGE_NAME, __scopeAvatar);
   useUpdateImageCount(context.setImageCount);
@@ -419,4 +427,4 @@ export {
   AvatarImage as Image,
   AvatarFallback as Fallback,
 };
-export type { AvatarProps, AvatarImageProps, AvatarFallbackProps };
+export type { AvatarProps, AvatarImageProps, AvatarImageCustomModeProps, AvatarFallbackProps };

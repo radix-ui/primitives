@@ -10,4 +10,9 @@ export {
   Image,
   Fallback,
 } from './avatar.js';
-export type { AvatarProps, AvatarImageProps, AvatarFallbackProps } from './avatar.js';
+export type {
+  AvatarProps,
+  AvatarImageProps,
+  AvatarImageCustomModeProps,
+  AvatarFallbackProps,
+} from './avatar.js';

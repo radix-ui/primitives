@@ -4,7 +4,17 @@ import { cleanup, render, waitFor, fireEvent, screen } from '@testing-library/re
 import * as Avatar from './avatar';
 import * as React from 'react';
 import { renderToString } from 'react-dom/server';
-import { afterEach, describe, it, beforeAll, afterAll, beforeEach, vi, expect } from 'vitest';
+import {
+  afterEach,
+  describe,
+  it,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+  expect,
+  expectTypeOf,
+} from 'vitest';
 
 const ROOT_TEST_ID = 'avatar-root';
 const FALLBACK_TEXT = 'AB';
@@ -620,6 +630,60 @@ describe('given an Avatar with an image inside an <Activity>', () => {
       expect(rendered.getByTestId(ROOT_TEST_ID)).toHaveAttribute('data-statuses', 'loaded');
       expect(rendered.queryByText(FALLBACK_TEXT)).not.toBeInTheDocument();
     });
+  });
+});
+
+// Checked by `types:check:test`
+describe('Avatar.Image types', () => {
+  it('supports wrappers that extend or omit from its props', () => {
+    interface ExtendedProps extends Avatar.AvatarImageProps {
+      size?: number;
+    }
+    interface ExtendedComponentProps extends React.ComponentProps<typeof Avatar.Image> {
+      size?: number;
+    }
+    type OmittedProps = Omit<Avatar.AvatarImageProps, 'className'>;
+    type OmittedComponentProps = Omit<
+      React.ComponentPropsWithoutRef<typeof Avatar.Image>,
+      'className'
+    >;
+
+    void ((props: ExtendedProps) => <Avatar.Image {...props} />);
+    void ((props: ExtendedComponentProps) => <Avatar.Image {...props} />);
+    void ((props: OmittedProps) => <Avatar.Image {...props} className="image" />);
+    void ((props: OmittedComponentProps) => <Avatar.Image {...props} className="image" />);
+
+    expectTypeOf<React.ComponentProps<typeof Avatar.Image>>().toEqualTypeOf<
+      Avatar.AvatarImageProps & React.RefAttributes<HTMLImageElement>
+    >();
+  });
+
+  it('supports wrappers for custom mode and for every mode', () => {
+    type AnyModeProps = Avatar.AvatarImageProps | Avatar.AvatarImageCustomModeProps;
+
+    void ((props: Avatar.AvatarImageCustomModeProps) => <Avatar.Image {...props} />);
+    void ((props: AnyModeProps) => <Avatar.Image {...props} />);
+  });
+
+  it('only accepts `render` in custom mode', () => {
+    void (
+      <Avatar.Image
+        mode="custom"
+        render={({ props, ref, context }) => {
+          expectTypeOf(ref).toEqualTypeOf<React.Ref<HTMLImageElement> | undefined>();
+          expectTypeOf(context.loadingStatus).toEqualTypeOf<
+            'idle' | 'loading' | 'loaded' | 'error'
+          >();
+          return <img {...props} ref={ref} alt={props.alt} />;
+        }}
+      />
+    );
+    // @ts-expect-error `render` is required in custom mode
+    void (<Avatar.Image mode="custom" />);
+    // @ts-expect-error `render` is not supported in native mode
+    void (<Avatar.Image mode="native" render={() => null} />);
+    // @ts-expect-error `render` is not supported in default mode
+    void (<Avatar.Image render={() => null} />);
   });
 });
 
