@@ -48,6 +48,8 @@ const [createDialogContext, createDialogScope] = createContextScope(DIALOG_NAME)
 interface DialogContextValue {
   triggerRef: React.RefObject<HTMLButtonElement | null>;
   contentRef: React.RefObject<DialogContentElement | null>;
+  content: DialogContentElement | null;
+  onContentChange(content: DialogContentElement | null): void;
   contentId: string;
   setContentId: React.Dispatch<React.SetStateAction<string | undefined>>;
   titleId: string;
@@ -89,6 +91,7 @@ const Dialog: React.FC<DialogProps> = (props: ScopedProps<DialogProps>) => {
   } = props;
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const contentRef = React.useRef<DialogContentElement>(null);
+  const [content, setContent] = React.useState<DialogContentElement | null>(null);
   const { nodes: branchNodes, registry: branchRegistry } = useFocusScopeBranchRegistry();
   const [open, setOpen] = useControllableState({
     prop: openProp,
@@ -120,6 +123,8 @@ const Dialog: React.FC<DialogProps> = (props: ScopedProps<DialogProps>) => {
       scope={__scopeDialog}
       triggerRef={triggerRef}
       contentRef={contentRef}
+      content={content}
+      onContentChange={setContent}
       contentId={contentId || defaultContentId}
       setContentId={setContentId}
       titleId={titleId || defaultTitleId}
@@ -263,6 +268,28 @@ const DialogOverlayImpl = /* @__PURE__ */ React.forwardRef<
     const overlayRef = React.useRef<DialogOverlayImplElement>(null);
     const composedRefs = useComposedRefs(forwardedRef, registerDismissableSurface, overlayRef);
 
+    // Track modal overlay stacking order independently of shard/branch updates
+    // so adding or removing a branch in an older dialog cannot promote it above
+    // a newer dialog.
+    const overlayTokenRef = React.useRef<symbol | null>(null);
+    React.useEffect(() => {
+      if (!context.open) {
+        return;
+      }
+      const overlayToken = Symbol();
+      overlayTokenRef.current = overlayToken;
+      activeShadowDialogOverlays.push(overlayToken);
+      return () => {
+        const index = activeShadowDialogOverlays.lastIndexOf(overlayToken);
+        if (index !== -1) {
+          activeShadowDialogOverlays.splice(index, 1);
+        }
+        if (overlayTokenRef.current === overlayToken) {
+          overlayTokenRef.current = null;
+        }
+      };
+    }, [context.open]);
+
     // `react-remove-scroll` checks shards on `document` using `shard.contains(event.target)`.
     // When a shard (like a sibling `Dialog.Content`) lives inside a shadow root, `event.target`
     // is retargeted to the shadow host by the time the event reaches `document`, so `RemoveScroll`
@@ -270,17 +297,9 @@ const DialogOverlayImpl = /* @__PURE__ */ React.forwardRef<
     // scroll in the gesture direction lets the shard scroll while keeping background scroll locked.
     // See: https://github.com/radix-ui/primitives/issues/3353
     React.useEffect(() => {
-      const overlayToken = Symbol();
-      activeShadowDialogOverlays.push(overlayToken);
-      const removeOverlayToken = () => {
-        const index = activeShadowDialogOverlays.lastIndexOf(overlayToken);
-        if (index !== -1) {
-          activeShadowDialogOverlays.splice(index, 1);
-        }
-      };
-
       const overlay = overlayRef.current;
-      const candidateShards = [context.contentRef.current, ...context.branchNodes].filter(
+      const contentNode = context.content ?? context.contentRef.current;
+      const candidateShards = [contentNode, ...context.branchNodes].filter(
         (node): node is HTMLElement => node !== null && !overlay?.contains(node),
       );
       const shardsByShadowRoot = new Map<ShadowRoot, HTMLElement[]>();
@@ -293,10 +312,10 @@ const DialogOverlayImpl = /* @__PURE__ */ React.forwardRef<
         }
       }
       if (shardsByShadowRoot.size === 0) {
-        return removeOverlayToken;
+        return;
       }
 
-      const cleanups: Array<() => void> = [removeOverlayToken];
+      const cleanups: Array<() => void> = [];
       for (const [shadowRoot, rootShards] of shardsByShadowRoot) {
         let lastTouch: { x: number; y: number } | null = null;
 
@@ -306,7 +325,9 @@ const DialogOverlayImpl = /* @__PURE__ */ React.forwardRef<
         };
 
         const isTopmostOverlay = () =>
-          activeShadowDialogOverlays[activeShadowDialogOverlays.length - 1] === overlayToken;
+          overlayTokenRef.current !== null &&
+          activeShadowDialogOverlays[activeShadowDialogOverlays.length - 1] ===
+            overlayTokenRef.current;
 
         const handleWheel = (event: Event) => {
           if (!isTopmostOverlay()) {
@@ -379,7 +400,7 @@ const DialogOverlayImpl = /* @__PURE__ */ React.forwardRef<
           cleanup();
         }
       };
-    }, [context.contentRef, context.branchNodes, context.open]);
+    }, [context.content, context.contentRef, context.branchNodes, context.open]);
 
     return (
       // Make sure `Content` is scrollable even when it doesn't live inside
@@ -454,7 +475,12 @@ const DialogContentModal = /* @__PURE__ */ React.forwardRef<
   function DialogContentModal(props: ScopedProps<DialogContentTypeProps>, forwardedRef) {
     const context = useDialogContext(CONTENT_NAME, props.__scopeDialog);
     const contentRef = React.useRef<HTMLDivElement>(null);
-    const composedRefs = useComposedRefs(forwardedRef, context.contentRef, contentRef);
+    const composedRefs = useComposedRefs(
+      forwardedRef,
+      context.contentRef,
+      context.onContentChange,
+      contentRef,
+    );
     const portalRegistry = usePortalRegistry();
 
     // aria-hide everything except the content and layers portalled from within
@@ -827,11 +853,21 @@ function canScrollInDirection(
       current.scrollWidth > current.clientWidth &&
       isScrollableOverflow(styles.overflowX)
     ) {
-      if (deltaX > 0 && current.scrollLeft + current.clientWidth < current.scrollWidth) {
-        return true;
-      }
-      if (deltaX < 0 && current.scrollLeft > 0) {
-        return true;
+      if (styles.direction === 'rtl') {
+        const maxScrollLeft = current.scrollWidth - current.clientWidth;
+        if (deltaX < 0 && Math.abs(current.scrollLeft) < maxScrollLeft) {
+          return true;
+        }
+        if (deltaX > 0 && current.scrollLeft < 0) {
+          return true;
+        }
+      } else {
+        if (deltaX > 0 && current.scrollLeft + current.clientWidth < current.scrollWidth) {
+          return true;
+        }
+        if (deltaX < 0 && current.scrollLeft > 0) {
+          return true;
+        }
       }
     }
     if (current === boundary) {
