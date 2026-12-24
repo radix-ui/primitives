@@ -28,14 +28,12 @@ This package includes code forked from the following projects:
 - react-remove-scroll-bar (https://github.com/theKashey/react-remove-scroll-bar)
 - react-style-singleton (https://github.com/theKashey/react-style-singleton)
 - use-sidecar (https://github.com/theKashey/use-sidecar)
-- get-nonce (https://github.com/theKashey/get-nonce)
 
 They are distributed under the following license:
 
 MIT License
 
 Copyright (c) 2017 Anton Korzunov
-Copyright (c) 2020 Anton Korzunov (get-nonce)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -1,6 +1,6 @@
 // Fork of https://github.com/theKashey/react-style-singleton
 // MIT License, Copyright (c) Anton Korzunov
-import { getNonce } from './get-nonce.js';
+import { getNonce } from 'get-nonce';
 
 type NullableStyle = HTMLStyleElement | null;
 

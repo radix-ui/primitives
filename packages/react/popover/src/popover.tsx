@@ -38,7 +38,7 @@ import { createSlot } from '@radix-ui/react-slot';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import * as VisuallyHiddenPrimitive from '@radix-ui/react-visually-hidden';
 import { hideOthers } from '@radix-ui/utils/aria-hidden';
-import { RemoveScroll } from 'react-remove-scroll';
+import { RemoveScroll } from '@radix-ui/react-remove-scroll';
 
 import type { Scope } from '@radix-ui/react-context';
 

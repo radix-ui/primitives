@@ -40,7 +40,8 @@
   },
   "dependencies": {
     "@radix-ui/react-compose-refs": "workspace:*",
-    "@radix-ui/utils": "workspace:*"
+    "@radix-ui/utils": "workspace:*",
+    "get-nonce": "^1.0.1"
   },
   "peerDependencies": {
     "@types/react": "*",
