@@ -319,9 +319,13 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
 
     const { onFieldValidityChange, onFieldCustomErrorsChange, onFieldValiditionClear } =
       validationContext;
+    const validationRunRef = React.useRef(0);
+    const validatedValueRef = React.useRef<string | null>(null);
     const updateControlValidity = React.useCallback(
       async (control: FormControlElement) => {
         hasPendingInput.current = false;
+        const validationRun = ++validationRunRef.current;
+        validatedValueRef.current = control.value;
 
         //------------------------------------------------------------------------------------------
         // 1. first, if we have built-in errors we stop here
@@ -373,6 +377,9 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
             match(...matcherArgs).then((matches) => [id, matches] as const),
           );
           const asyncCustomErrors = await Promise.all(promisedCustomErrors);
+          if (validationRun !== validationRunRef.current || control.value !== matcherArgs[0]) {
+            return;
+          }
           const asyncCustomErrorsById = Object.fromEntries(asyncCustomErrors);
           const hasAsyncCustomErrors = Object.values(asyncCustomErrorsById).some(Boolean);
           const hasCustomError = hasAsyncCustomErrors;
@@ -396,6 +403,14 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
       }
     }, [updateControlValidity]);
 
+    // invalidate pending async validations when the control unmounts
+    React.useEffect(() => {
+      const validationRun = validationRunRef;
+      return () => {
+        validationRun.current++;
+      };
+    }, []);
+
     const resetControlValidity = React.useCallback(
       (event: Event) => {
         hasPendingInput.current = event.type === 'input';
@@ -412,8 +427,12 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
     React.useEffect(() => {
       const form = ref.current?.form;
       if (form) {
-        form.addEventListener('reset', resetControlValidity);
-        return () => form.removeEventListener('reset', resetControlValidity);
+        const handleReset = (event: Event) => {
+          validationRunRef.current++;
+          resetControlValidity(event);
+        };
+        form.addEventListener('reset', handleReset);
+        return () => form.removeEventListener('reset', handleReset);
       }
     }, [resetControlValidity]);
 
@@ -455,6 +474,11 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
           updateControlValidity(control);
         })}
         onChange={composeEventHandlers(props.onChange, (event) => {
+          // invalidate pending async validations once the user edits away from the validated value,
+          // even if they later edit back to it without committing another change
+          if (event.currentTarget.value !== validatedValueRef.current) {
+            validationRunRef.current++;
+          }
           resetControlValidity(event.nativeEvent);
         })}
         onBlur={composeEventHandlers(props.onBlur, (event) => {
