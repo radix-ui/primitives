@@ -1,5 +1,6 @@
 ---
 '@radix-ui/react-dialog': patch
+'radix-ui': patch
 ---
 
-Only hide outside content from assistive technology while a modal dialog is open, including when its content is force-mounted.
+Fixed hidden outside content from assistive technology while a modal dialog is closed when its content is force-mounted.
