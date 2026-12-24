@@ -2,7 +2,6 @@ import * as React from 'react';
 import { createContextScope } from '@radix-ui/react-context';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createSlot, type Slot } from '@radix-ui/react-slot';
-import { OrderedDict } from './ordered-dictionary.js';
 
 type SlotProps = React.ComponentPropsWithoutRef<typeof Slot>;
 type CollectionElement = HTMLElement;
@@ -26,19 +25,17 @@ interface CollectionProps extends SlotProps {
   const PROVIDER_NAME = name + 'CollectionProvider';
   const [createCollectionContext, createCollectionScope] = createContextScope(PROVIDER_NAME);
 
-  type ItemMap = OrderedDict<
-    React.RefObject<ItemElement | null>,
-    { ref: React.RefObject<ItemElement | null> } & ItemData
-  >;
-
-  type ContextValue = {
+  interface ContextValue {
     collectionRef: React.RefObject<CollectionElement | null>;
-    itemMap: React.RefObject<ItemMap>;
-  };
+    itemMap: Map<
+      React.RefObject<ItemElement | null>,
+      { ref: React.RefObject<ItemElement | null> } & ItemData
+    >;
+  }
 
   const [CollectionProviderImpl, useCollectionContext] = createCollectionContext<ContextValue>(
     PROVIDER_NAME,
-    { collectionRef: { current: null }, itemMap: { current: new OrderedDict() } },
+    { collectionRef: { current: null }, itemMap: new Map() },
   );
 
   const CollectionProvider: React.FC<{ children?: React.ReactNode | undefined; scope: any }> = (
@@ -46,7 +43,7 @@ interface CollectionProps extends SlotProps {
   ) => {
     const { scope, children } = props;
     const ref = React.useRef<CollectionElement>(null);
-    const itemMap = React.useRef<ItemMap>(new OrderedDict());
+    const itemMap = React.useRef<ContextValue['itemMap']>(new Map()).current;
     return (
       <CollectionProviderImpl scope={scope} itemMap={itemMap} collectionRef={ref}>
         {children}
@@ -95,9 +92,8 @@ interface CollectionProps extends SlotProps {
       const context = useCollectionContext(ITEM_SLOT_NAME, scope);
 
       React.useEffect(() => {
-        const map = context.itemMap.current;
-        map.set(ref, { ref, ...(itemData as unknown as ItemData) });
-        return () => void map.delete(ref);
+        context.itemMap.set(ref, { ref, ...(itemData as unknown as ItemData) });
+        return () => void context.itemMap.delete(ref);
       });
 
       return (
@@ -124,7 +120,7 @@ interface CollectionProps extends SlotProps {
       }
 
       const orderedNodes = Array.from(collectionNode.querySelectorAll(`[${ITEM_DATA_ATTR}]`));
-      const items = Array.from(context.itemMap.current.values());
+      const items = Array.from(context.itemMap.values());
       const orderedItems = items.sort(
         (a, b) => orderedNodes.indexOf(a.ref.current!) - orderedNodes.indexOf(b.ref.current!),
       );
