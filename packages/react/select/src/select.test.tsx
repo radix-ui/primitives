@@ -1062,6 +1062,43 @@ describe('given an outside pointer press (#3146)', () => {
     expect(onValueChange).not.toHaveBeenCalled();
   });
 
+  it('stays open when a captured touch release lands inside the content', async () => {
+    const onOpenChange = vi.fn();
+    render(
+      <>
+        <SelectTest defaultOpen onOpenChange={onOpenChange} />
+        <button type="button">outside</button>
+      </>,
+    );
+    await waitForOutsidePointerListener();
+    const outside = screen.getByText('outside');
+    const item = screen.getByRole('option', { name: 'Banana' });
+    // Implicit touch capture keeps `pointerup` targeted at the press target, so only a hit test
+    // of the release point finds the content. jsdom has no layout, so stub the hit test.
+    const elementFromPoint = vi.fn(() => item);
+    Object.defineProperty(document, 'elementFromPoint', {
+      value: elementFromPoint,
+      configurable: true,
+    });
+
+    try {
+      fireEvent.pointerDown(outside, { button: 0, pointerId: 1, pointerType: 'touch' });
+      fireEvent.pointerUp(outside, {
+        button: 0,
+        pointerId: 1,
+        pointerType: 'touch',
+        clientX: 10,
+        clientY: 20,
+      });
+    } finally {
+      delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+    }
+
+    expect(elementFromPoint).toHaveBeenCalledWith(10, 20);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
   it('stays open when the press is cancelled', async () => {
     const onOpenChange = vi.fn();
     render(

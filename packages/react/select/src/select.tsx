@@ -865,8 +865,7 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
           return;
         }
         cancelPendingOutsidePress();
-        // `composedPath()` pierces open shadow roots, unlike `event.target` at document level.
-        if (pointerUpEvent.composedPath().includes(content)) {
+        if (isReleaseInsideContent(pointerUpEvent, content)) {
           // Released back inside the content: abort, and don't let this release select an item.
           pointerUpEvent.preventDefault();
         } else {
@@ -2044,6 +2043,32 @@ function isFunction(value: unknown): value is (...args: any[]) => any {
 
 function shouldShowPlaceholder(value?: string) {
   return value === '' || value === undefined;
+}
+
+/**
+ * Whether a `pointerup` was released over `content`. `composedPath()` pierces open shadow roots,
+ * unlike `event.target` at document level, but pointer capture retargets the event to the press
+ * target (touch presses are captured implicitly), so the release point is hit-tested as well.
+ */
+function isReleaseInsideContent(event: PointerEvent, content: HTMLElement) {
+  if (event.composedPath().includes(content)) {
+    return true;
+  }
+  let root: DocumentOrShadowRoot | null = content.ownerDocument;
+  let previousHit: Element | null = null;
+  // Descend through open shadow roots, since content may be portalled into one.
+  while (root && typeof root.elementFromPoint === 'function') {
+    const hit: Element | null = root.elementFromPoint(event.clientX, event.clientY);
+    if (!hit || hit === previousHit) {
+      break;
+    }
+    if (content.contains(hit)) {
+      return true;
+    }
+    previousHit = hit;
+    root = hit.shadowRoot;
+  }
+  return false;
 }
 
 function useTypeaheadSearch(onSearchChange: (search: string) => void) {

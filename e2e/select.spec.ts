@@ -186,6 +186,64 @@ test.describe('Select pointer cancellation (#3146)', () => {
     await expect(page.getByRole('combobox', { includeHidden: true })).toContainText('Two');
   });
 
+  test('stays open without selecting when an outside touch is released inside', async ({
+    page,
+  }) => {
+    await page.getByRole('combobox').click();
+    const option = page.getByRole('option', { name: 'One' });
+    await expect(option).toBeVisible();
+    const box = (await option.boundingBox())!;
+    const inside = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const outside = { x: 900, y: 600 };
+
+    // Real touch input, so the browser applies implicit pointer capture to the press target.
+    const client = await page.context().newCDPSession(page);
+    try {
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [outside],
+      });
+      const steps = 6;
+      for (let step = 1; step <= steps; step += 1) {
+        const progress = step / steps;
+        await client.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [
+            {
+              x: outside.x + (inside.x - outside.x) * progress,
+              y: outside.y + (inside.y - outside.y) * progress,
+            },
+          ],
+        });
+      }
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally {
+      await client.detach();
+    }
+
+    await expect(page.getByTestId('select-state')).toHaveText('open');
+    await expect(page.getByRole('combobox', { includeHidden: true })).toContainText('Two');
+  });
+
+  test('closes on release of an outside touch', async ({ page }) => {
+    await page.getByRole('combobox').click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+
+    const client = await page.context().newCDPSession(page);
+    try {
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: 900, y: 600 }],
+      });
+      await expect(page.getByTestId('select-state')).toHaveText('open');
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally {
+      await client.detach();
+    }
+
+    await expect(page.getByTestId('select-state')).toHaveText('closed');
+  });
+
   test('still selects with a press, drag and release from the trigger', async ({ page }) => {
     await page.getByRole('combobox').hover();
     await page.mouse.down();
