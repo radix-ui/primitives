@@ -238,7 +238,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
         }
 
         const focusedElement = getRootActiveElement(container);
-        if (focusedElement !== container.ownerDocument.body) {
+        if (focusedElement !== getOwnerDocument(container).body) {
           return;
         }
 
@@ -270,7 +270,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
       // Focus events that stay inside a shadow root don't reach the document,
       // so we listen on the root the container is rendered in
       const rootNode = getRootNode(container);
-      const ownerDocument = container.ownerDocument;
+      const ownerDocument = getOwnerDocument(container);
       rootNode.addEventListener('focusin', handleFocusIn);
       rootNode.addEventListener('focusout', handleFocusOut);
       if (rootNode !== ownerDocument) {
@@ -338,7 +338,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
 
         // When auto-focus leaves focus in the parent that mounted alongside
         // this scope, the parent keeps trapping it until focus moves in here
-        const ownerDocument = container.ownerDocument;
+        const ownerDocument = getOwnerDocument(container);
         const rootNode = getRootNode(container);
         let stopWaitingForFocus: (() => void) | undefined;
         if (isMountingWithParent && !isTargetInScope(getRootActiveElement(container))) {

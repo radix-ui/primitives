@@ -1,6 +1,11 @@
 import * as React from 'react';
 import { canUseDOM } from '@radix-ui/utils/can-use-dom';
-import { composeEventHandlers, getOwnerDocument, isNode } from '@radix-ui/utils/dom';
+import {
+  composeEventHandlers,
+  getOwnerDocument,
+  getOwnerWindow,
+  isNode,
+} from '@radix-ui/utils/dom';
 import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
@@ -691,7 +696,7 @@ function useFocusOutside(
 
   React.useEffect(() => {
     const ownerDocument = ownerDocumentProp ?? getOwnerDocument(null);
-    const ownerWindow = ownerDocument.defaultView;
+    const ownerWindow = getOwnerWindow(ownerDocument);
     let clearLastFocusedTimer: number | undefined;
 
     const handleFocus = (event: FocusEvent) => {
@@ -708,13 +713,6 @@ function useFocusOutside(
     };
 
     ownerDocument.addEventListener('focusin', handleFocus);
-
-    if (!ownerWindow) {
-      return () => {
-        ownerDocument.removeEventListener('focusin', handleFocus);
-        lastFocusedBeforeWindowBlurRef.current = null;
-      };
-    }
 
     const handleWindowBlur = () => {
       if (clearLastFocusedTimer !== undefined) {

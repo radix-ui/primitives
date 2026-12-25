@@ -127,7 +127,7 @@ export function getTabbableCandidates(
   } = {},
 ) {
   const nodes: HTMLElement[] = [];
-  const document = container.ownerDocument;
+  const document = getOwnerDocument(container);
   const isUntabbableRadio = createUntabbableRadioCheck();
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
     acceptNode: (node: Element) => {
