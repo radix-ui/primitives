@@ -132,6 +132,60 @@ describe('given a default OneTimePasswordField', () => {
   });
 });
 
+describe('given a controlled value to OneTimePasswordField', () => {
+  afterEach(cleanup);
+
+  it('focuses the input at clamp(value.length, 0, lastIndex) as value grows', async () => {
+    const Test = ({ value }: { value: string }) => (
+      <OneTimePasswordField.Root value={value} onValueChange={() => {}} autoFocus>
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.HiddenInput />
+      </OneTimePasswordField.Root>
+    );
+
+    const { rerender } = render(<Test value="" />);
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox', { hidden: false });
+
+    rerender(<Test value="0" />);
+    await waitFor(() => {
+      expect(inputs[1]).toHaveFocus();
+    });
+
+    rerender(<Test value="012" />);
+    await waitFor(() => {
+      expect(inputs[3]).toHaveFocus();
+    });
+  });
+
+  it('clamps focus to the last input when value length exceeds inputs', async () => {
+    const Test = ({ value }: { value: string }) => (
+      <OneTimePasswordField.Root value={value} onValueChange={() => {}} autoFocus>
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.HiddenInput />
+      </OneTimePasswordField.Root>
+    );
+
+    const { rerender } = render(<Test value="" />);
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox', { hidden: false });
+    const lastIndex = inputs.length - 1;
+
+    rerender(<Test value="0123456" />);
+    await waitFor(() => {
+      expect(inputs[lastIndex]).toHaveFocus();
+    });
+  });
+});
+
 function getInputValues(inputs: HTMLInputElement[]) {
   return inputs.map((input) => input.value).join(',');
 }
