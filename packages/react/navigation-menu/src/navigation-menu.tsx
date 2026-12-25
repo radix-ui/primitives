@@ -4,6 +4,7 @@ import { createContextScope } from '@radix-ui/react-context';
 import {
   composeEventHandlers,
   getNextTabbableCandidates,
+  getOwnerWindow,
   getRootActiveElement,
   getTabbableCandidates,
   isTabbableCandidate,
@@ -1560,7 +1561,7 @@ function createIndicatorHiddenStyleBackup(
     node.style.setProperty('pointer-events', 'none', 'important');
   }
 
-  const ownerWindow = node.ownerDocument.defaultView ?? window;
+  const ownerWindow = getOwnerWindow(node);
   const MutationObserverConstructor =
     ownerWindow.MutationObserver ??
     (typeof MutationObserver !== 'undefined' ? MutationObserver : undefined);
@@ -1733,7 +1734,7 @@ function getIndicatorPosition(
 
         if (!clipsAxis) {
           if (!ownerWindow) {
-            ownerWindow = trigger.ownerDocument.defaultView ?? window;
+            ownerWindow = getOwnerWindow(trigger);
           }
           const style = ownerWindow.getComputedStyle(parent);
           const overflow = isHorizontal ? style.overflowX : style.overflowY;
@@ -1801,7 +1802,7 @@ function observeResize(
     return;
   }
 
-  const ownerWindow = firstElement.ownerDocument.defaultView ?? window;
+  const ownerWindow = getOwnerWindow(firstElement);
   const ResizeObserverConstructor =
     ownerWindow.ResizeObserver ??
     (typeof ResizeObserver !== 'undefined' ? ResizeObserver : undefined);
