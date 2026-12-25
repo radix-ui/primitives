@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Added `useFocusScopeTabBoundary` for nested layers that move focus while an enclosing scope is paused.
+Added a `useFocusScopeTabBoundary` hook for nested layers that move focus while an enclosing scope is paused.

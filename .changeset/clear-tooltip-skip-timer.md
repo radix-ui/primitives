@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Clear the pending tooltip skip-delay timer when its provider unmounts.
+Fixed `Tooltip.Provider` leaving its skip-delay timer running after unmount.

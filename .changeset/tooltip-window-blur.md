@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Fixed a bug where a tooltip stayed open when the browser window lost focus with the pointer over its trigger.
+Fixed a bug where a `Tooltip` stayed open when the browser window lost focus with the pointer over its trigger.

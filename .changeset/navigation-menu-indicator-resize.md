@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Keep the Navigation Menu indicator aligned with the active trigger when a sibling item resizes.
+Fixed `NavigationMenu.Indicator` becoming misaligned with the active trigger when a sibling item resizes.

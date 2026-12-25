@@ -6,4 +6,4 @@
 'radix-ui': patch
 ---
 
-Fixed uncontrolled form components resetting to a stale default on form reset. Their form values now also match their state after a reset.
+Fixed uncontrolled `RadioGroup`, `Select`, `Slider`, and `Switch` components resetting to a stale default on form reset.

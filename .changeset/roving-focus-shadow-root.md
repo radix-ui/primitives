@@ -12,4 +12,4 @@
 'radix-ui': patch
 ---
 
-Fixed arrow key navigation landing on the wrong item inside an open shadow root in components built on `RovingFocusGroup`, including `RadioGroup`, `Tabs`, `ToggleGroup`, `Toolbar`, `DropdownMenu`, `ContextMenu`, `Menubar` and `OneTimePasswordField`.
+Fixed arrow key navigation landing on the wrong item inside an open shadow root in components built on `RovingFocusGroup`, including `RadioGroup`, `Tabs`, `ToggleGroup`, `Toolbar`, `DropdownMenu`, `ContextMenu`, `Menubar`, and `OneTimePasswordField`.

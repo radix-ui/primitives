@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Preserve selected text when opening a context menu and choosing a command.
+Fixed selected text being cleared when opening a `ContextMenu` and choosing an item.

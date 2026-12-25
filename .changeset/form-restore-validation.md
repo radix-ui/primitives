@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Restore validation messages when a field is edited back to its original value before it loses focus.
+Fixed `Form` validation messages not being restored when a field is edited back to its original value before it loses focus.

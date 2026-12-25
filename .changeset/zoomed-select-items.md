@@ -1,5 +1,6 @@
 ---
-'@radix-ui/react-select': patch
+"@radix-ui/react-select": patch
+"radix-ui": patch
 ---
 
-Keep item-aligned Select content aligned with its trigger when CSS zoom is applied to the page.
+Fixed item-aligned `Select.Content` not aligning with its trigger when CSS zoom is applied to the page.

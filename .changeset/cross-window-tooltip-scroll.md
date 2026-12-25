@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Fixed tooltips not closing when their trigger is scrolled in another window's document.
+Fixed `Tooltip` not closing when its trigger is scrolled in another window's document.

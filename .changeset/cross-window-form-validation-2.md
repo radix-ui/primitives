@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Fixed custom matchers always matching when they return a promise created in another window.
+Fixed custom `Form` matchers always matching when they return a promise created in another window.

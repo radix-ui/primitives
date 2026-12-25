@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Keep a tooltip open when focusing a trigger outside the viewport causes the page to scroll.
+Fixed `Tooltip` closing when focusing a trigger outside the viewport causes the page to scroll.

@@ -6,4 +6,4 @@
 'radix-ui': patch
 ---
 
-Fixed controls not resetting with their form when rendered into another window's document.
+Fixed `RadioGroup`, `Select`, `Slider`, and `Switch` not resetting with their form when rendered into another window's document.

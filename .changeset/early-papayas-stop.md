@@ -1,5 +1,6 @@
 ---
 "@radix-ui/react-collection": patch
+"radix-ui": patch
 ---
 
-Improved performance of registering some collection items.
+Improved the performance of adding and removing collection items.

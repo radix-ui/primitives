@@ -3,7 +3,10 @@
 "radix-ui": patch
 ---
 
-Added new data attributes to One Time Password Field component parts. Each part has an identifier that can be used to easily query a specific element in the DOM.
+Added new data attributes to `OneTimePasswordField` parts
+
+Each part has an identifier that can be used to query a specific element in the DOM.
+
 - `data-radix-one-time-password-field-<root | input | hidden-input>`
 
 > [!NOTE]

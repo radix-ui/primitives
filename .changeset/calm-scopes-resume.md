@@ -1,5 +1,6 @@
 ---
 '@radix-ui/react-focus-scope': patch
+"radix-ui": patch
 ---
 
-Keep focus scopes registered in their original stacking order after a Suspense hide and reveal, preventing underlying dialogs from reclaiming focus from newer modal layers.
+Fixed `FocusScope` losing its original stacking order after being hidden and revealed by Suspense, which let underlying dialogs reclaim focus from newer modal layers.

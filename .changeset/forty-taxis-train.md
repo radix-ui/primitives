@@ -3,7 +3,9 @@
 "radix-ui": minor
 ---
 
-**Breaking:** Passing `autoFocus` to the `OneTimePasswordField.Root` component will now be forwarded directly to its rendered element. To auto-focus the field itself, you should now pass `autoFocus` to the first `OneTimePasswordField.Input` field instead.
+**Breaking:** `OneTimePasswordField.Root` now forwards `autoFocus` to its rendered element
+
+To auto-focus the field itself, pass `autoFocus` to the first `OneTimePasswordField.Input` instead.
 
 ```tsx
 <OneTimePasswordField.Root>
@@ -13,4 +15,4 @@
 </OneTimePasswordField.Root>
 ```
 
-Previously `autoFocus` was documented as part of the `Root` API, but it was never actually passed to a rendered input element so it was effectively a no-op.
+Previously `autoFocus` was documented as part of the `Root` API, but it was never passed to a rendered input element so it was effectively a no-op.

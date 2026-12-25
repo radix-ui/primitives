@@ -1,5 +1,6 @@
 ---
 '@radix-ui/react-popper': patch
+"radix-ui": patch
 ---
 
-Account for collision shifting when calculating the transform origin of content without an arrow, so origin-aware animations stay attached to their alignment point.
+Fixed the transform origin of Popper-based content without an arrow not accounting for collision shifting, which detached origin-aware animations from their alignment point.

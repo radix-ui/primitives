@@ -23,4 +23,4 @@
 'radix-ui': patch
 ---
 
-Use `getOwnerDocument` and `getOwnerWindow` from `@radix-ui/utils/dom` for document/window handlers, focus guards, active element lookups, and computed styles so components work when rendered into another window or iframe.
+Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.

@@ -8,11 +8,4 @@
 'radix-ui': patch
 ---
 
-Fixed form controls not being treated as disabled inside a disabled `fieldset`. This change applies to:
-
-- `Checkbox`
-- `OneTimePasswordField`
-- `RadioGroup`
-- `Select`
-- `Slider`
-- `Switch`
+Fixed `Checkbox`, `OneTimePasswordField`, `RadioGroup`, `Select`, `Slider`, and `Switch` not being treated as disabled inside a disabled `fieldset`.

@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Fixed hidden outside content from assistive technology while a modal dialog is closed when its content is force-mounted.
+Fixed content outside of a modal `Dialog` being hidden from assistive technology while the dialog is closed and its content is force-mounted.
