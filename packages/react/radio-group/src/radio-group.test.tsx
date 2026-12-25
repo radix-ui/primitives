@@ -1467,6 +1467,134 @@ describe('RadioGroup', () => {
     });
   });
 
+  describe('given a controlled RadioGroup in a form that is submitted right after it resets', () => {
+    it('should submit the selection when the parent ignores the reset', async () => {
+      const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        return new FormData(event.currentTarget).get('pet');
+      });
+      const { rerender, container } = render(
+        <form onSubmit={onSubmit}>
+          <ClassicRadioGroup name="pet" value="1" onValueChange={() => void 0} />
+        </form>,
+      );
+      rerender(
+        <form onSubmit={onSubmit}>
+          <ClassicRadioGroup name="pet" value="2" onValueChange={() => void 0} />
+        </form>,
+      );
+      const form = container.querySelector('form')!;
+
+      await act(async () => {
+        form.reset();
+        form.requestSubmit();
+      });
+      expect(screen.getAllByRole(RADIO_ROLE)[1]).toHaveAttribute('aria-checked', 'true');
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      expect(onSubmit).toHaveReturnedWith('2');
+    });
+
+    it('should submit the reset value when the parent accepts the reset', async () => {
+      const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        return new FormData(event.currentTarget).get('pet');
+      });
+      function ControlledRadioGroup() {
+        const [value, setValue] = React.useState<string | null>('1');
+        return (
+          <form onSubmit={onSubmit}>
+            <ClassicRadioGroup name="pet" value={value} onValueChange={setValue} />
+          </form>
+        );
+      }
+      const { container } = render(<ControlledRadioGroup />);
+      const form = container.querySelector('form')!;
+
+      const radios = screen.getAllByRole(RADIO_ROLE);
+      await act(async () => fireEvent.click(radios[1]!));
+      expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+
+      await act(async () => {
+        form.reset();
+        form.requestSubmit();
+      });
+      expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      expect(onSubmit).toHaveReturnedWith('1');
+    });
+
+    it('should submit the reset value when the parent accepts the reset in a shadow root', async () => {
+      const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        return new FormData(event.currentTarget).get('pet');
+      });
+      function ControlledRadioGroup() {
+        const [value, setValue] = React.useState<string | null>('1');
+        return (
+          <form onSubmit={onSubmit}>
+            <ClassicRadioGroup name="pet" value={value} onValueChange={setValue} />
+          </form>
+        );
+      }
+      const host = document.createElement('div');
+      document.body.append(host);
+      const container = document.createElement('div');
+      host.attachShadow({ mode: 'open' }).append(container);
+      const { unmount } = render(<ControlledRadioGroup />, { container });
+      const form = container.querySelector('form')!;
+
+      const radios = within(container).getAllByRole(RADIO_ROLE);
+      await act(async () => fireEvent.click(radios[1]!));
+      expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+
+      await act(async () => {
+        form.reset();
+        form.requestSubmit();
+      });
+      expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      expect(onSubmit).toHaveReturnedWith('1');
+
+      unmount();
+      host.remove();
+    });
+
+    it('should submit the reset value when the parent accepts the reset in an effect', async () => {
+      // React warns that it can't flush the reset inside of an effect
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        return new FormData(event.currentTarget).get('pet');
+      });
+      function ControlledRadioGroup({ isDone }: { isDone: boolean }) {
+        const formRef = React.useRef<HTMLFormElement>(null);
+        const [value, setValue] = React.useState<string | null>('1');
+        React.useEffect(() => {
+          if (isDone) {
+            formRef.current!.reset();
+            formRef.current!.requestSubmit();
+          }
+        }, [isDone]);
+        return (
+          <form ref={formRef} onSubmit={onSubmit}>
+            <ClassicRadioGroup name="pet" value={value} onValueChange={setValue} />
+          </form>
+        );
+      }
+      const { rerender } = render(<ControlledRadioGroup isDone={false} />);
+
+      const radios = screen.getAllByRole(RADIO_ROLE);
+      await act(async () => fireEvent.click(radios[1]!));
+      expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+
+      await act(async () => rerender(<ControlledRadioGroup isDone />));
+      expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      expect(onSubmit).toHaveReturnedWith('1');
+      consoleError.mockRestore();
+    });
+  });
+
   describe('given a RadioGroup in a form whose default item mounts after another item is selected', () => {
     function ShippingForm(props: { isStandardShown: boolean }) {
       return (

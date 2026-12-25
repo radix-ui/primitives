@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { canUseDOM } from '../can-use-dom.js';
-import { getFieldsets, isFieldsetDisabled } from '../dom.js';
+import { canUseDOM } from '../../can-use-dom.js';
+import { getFieldsets, isFieldsetDisabled } from '../../dom.js';
 
 // React warns about layout effects on the server, where they don't run
 const useLayoutEffect = canUseDOM ? React.useLayoutEffect : () => {};

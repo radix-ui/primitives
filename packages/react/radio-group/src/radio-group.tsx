@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { composeEventHandlers, getOwnerDocument, isFormElement } from '@radix-ui/utils/dom';
-import { useFieldsetDisabled } from '@radix-ui/utils/react';
+import { useFieldsetDisabled } from '@radix-ui/utils/react/use-fieldset-disabled';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { Primitive } from '@radix-ui/react-primitive';

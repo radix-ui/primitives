@@ -9,7 +9,7 @@ import {
   getRootActiveElement,
   isFormElement,
 } from '@radix-ui/utils/dom';
-import { useFieldsetDisabled } from '@radix-ui/utils/react';
+import { useFieldsetDisabled } from '@radix-ui/utils/react/use-fieldset-disabled';
 import { unstable_createCollection as createCollection } from '@radix-ui/react-collection';
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
 import { createRovingFocusGroupScope } from '@radix-ui/react-roving-focus';

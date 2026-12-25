@@ -1,29 +1,10 @@
 import * as React from 'react';
-import { getFieldsets, isFieldsetDisabled } from '../dom.js';
-import { useFieldsetDisabled as useFieldsetDisabledLegacy } from './use-fieldset-disabled-legacy.js';
+import { useFieldsetDisabled as useFieldsetDisabledLegacy } from './use-fieldset-disabled/use-fieldset-disabled-legacy.js';
+import { useFieldsetDisabled as useFieldsetDisabledModern } from './use-fieldset-disabled/use-fieldset-disabled-modern.js';
 
 const useReactSyncExternalStore: typeof React.useSyncExternalStore | undefined = (React as any)[
   ' useSyncExternalStore '.trim().toString()
 ];
-
-function useFieldsetDisabledModern(element: Element | null): boolean {
-  const subscribe = React.useCallback(
-    (onChange: () => void) => {
-      const observer = new MutationObserver(onChange);
-      for (const fieldset of getFieldsets(element)) {
-        observer.observe(fieldset, { attributes: true, attributeFilter: ['disabled'] });
-      }
-      return () => observer.disconnect();
-    },
-    [element],
-  );
-
-  return useReactSyncExternalStore!(
-    subscribe,
-    () => isFieldsetDisabled(element),
-    () => false,
-  );
-}
 
 /**
  * Returns whether an element is disabled by a `fieldset` it is rendered in.

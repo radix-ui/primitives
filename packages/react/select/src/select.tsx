@@ -9,7 +9,8 @@ import {
   isFormElement,
   isShadowRoot,
 } from '@radix-ui/utils/dom';
-import { useFieldsetDisabled } from '@radix-ui/utils/react';
+import { useFieldsetDisabled } from '@radix-ui/utils/react/use-fieldset-disabled';
+import { useSyncAfterFormReset } from '@radix-ui/utils/react/use-sync-after-form-reset';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -1927,35 +1928,22 @@ const SelectBubbleInput = /* @__PURE__ */ React.forwardRef<
       }
     });
 
-    // The browser resets the select after all `reset` listeners run, which can
-    // be after React renders the reset, or when a controlled parent ignores
-    // it. The select is re-synced once the reset is done.
+    React.useEffect(() => {
+      const associatedForm = ref.current?.form;
+      if (!associatedForm) {
+        return;
+      }
+      associatedForm.addEventListener('reset', handleReset);
+      return () => associatedForm.removeEventListener('reset', handleReset);
+    }, [form, handleReset]);
+
     const syncAfterReset = useCallbackRef(() => {
       const select = ref.current;
       if (select) {
         select.value = selectValue;
       }
     });
-    React.useEffect(() => {
-      const associatedForm = ref.current?.form;
-      if (!associatedForm) {
-        return;
-      }
-      let timerId: number | undefined;
-      const resetSelect = () => {
-        handleReset();
-        // A script's `form.reset()` is done by the next microtask, but a reset
-        // by the user is only done after each listener's microtasks run
-        queueMicrotask(syncAfterReset);
-        window.clearTimeout(timerId);
-        timerId = window.setTimeout(syncAfterReset);
-      };
-      associatedForm.addEventListener('reset', resetSelect);
-      return () => {
-        associatedForm.removeEventListener('reset', resetSelect);
-        window.clearTimeout(timerId);
-      };
-    }, [form, handleReset, syncAfterReset]);
+    useSyncAfterFormReset(ref, form, syncAfterReset);
 
     // The user selection this input last accounted for, so each selection
     // notifies the form once.

@@ -775,6 +775,67 @@ describe('given a controlled Select in a form whose parent ignores the reset', (
   });
 });
 
+describe('given a controlled Select in a form that is submitted right after it resets', () => {
+  afterEach(cleanup);
+
+  it('should submit the selection when the parent ignores the reset', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      return new FormData(event.currentTarget).get('fruit');
+    });
+    const { rerender, container } = render(
+      <form onSubmit={onSubmit}>
+        <SelectTest name="fruit" value="apple" onValueChange={() => {}} />
+      </form>,
+    );
+    rerender(
+      <form onSubmit={onSubmit}>
+        <SelectTest name="fruit" value="banana" onValueChange={() => {}} />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+
+    await act(async () => {
+      form.reset();
+      form.requestSubmit();
+    });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveReturnedWith('banana');
+  });
+
+  it('should submit the reset value when the parent accepts the reset', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      return new FormData(event.currentTarget).get('fruit');
+    });
+    function ControlledSelect() {
+      const [value, setValue] = React.useState('apple');
+      return (
+        <>
+          <form onSubmit={onSubmit}>
+            <SelectTest name="fruit" value={value} onValueChange={setValue} />
+          </form>
+          <button type="button" onClick={() => setValue('banana')}>
+            Choose banana
+          </button>
+        </>
+      );
+    }
+    const { container } = render(<ControlledSelect />);
+    const form = container.querySelector('form')!;
+
+    await act(async () => fireEvent.click(screen.getByText('Choose banana')));
+    expect(new FormData(form).get('fruit')).toBe('banana');
+
+    await act(async () => {
+      form.reset();
+      form.requestSubmit();
+    });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveReturnedWith('apple');
+  });
+});
+
 /**
  * The scroll buttons mount off the viewport's scroll offsets, which jsdom
  * always reports as zero. We fake the metrics then re-notify the `scroll`

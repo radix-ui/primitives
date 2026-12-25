@@ -637,6 +637,78 @@ describe('Checkbox', () => {
     });
   });
 
+  describe('given a controlled Checkbox in a form that is submitted right after it resets', () => {
+    it('should submit the checked state when the parent ignores the reset', async () => {
+      const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        return new FormData(event.currentTarget).get('accept');
+      });
+      const { rerender, container } = render(
+        <form onSubmit={onSubmit}>
+          <Checkbox.Root
+            name="accept"
+            aria-label="basic checkbox"
+            checked
+            onCheckedChange={() => void 0}
+          />
+        </form>,
+      );
+      rerender(
+        <form onSubmit={onSubmit}>
+          <Checkbox.Root
+            name="accept"
+            aria-label="basic checkbox"
+            checked={false}
+            onCheckedChange={() => void 0}
+          />
+        </form>,
+      );
+      const form = container.querySelector('form')!;
+
+      await act(async () => {
+        form.reset();
+        form.requestSubmit();
+      });
+      expect(screen.getByRole(CHECKBOX_ROLE)).toHaveAttribute('aria-checked', 'false');
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      expect(onSubmit).toHaveReturnedWith(null);
+    });
+
+    it('should submit the reset state when the parent accepts the reset', async () => {
+      const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        return new FormData(event.currentTarget).get('accept');
+      });
+      function ControlledCheckbox() {
+        const [checked, setChecked] = React.useState<Checkbox.CheckedState>(true);
+        return (
+          <form onSubmit={onSubmit}>
+            <Checkbox.Root
+              name="accept"
+              aria-label="basic checkbox"
+              checked={checked}
+              onCheckedChange={setChecked}
+            />
+          </form>
+        );
+      }
+      const { container } = render(<ControlledCheckbox />);
+      const form = container.querySelector('form')!;
+
+      const control = screen.getByRole(CHECKBOX_ROLE);
+      await act(async () => fireEvent.click(control));
+      expect(control).toHaveAttribute('aria-checked', 'false');
+
+      await act(async () => {
+        form.reset();
+        form.requestSubmit();
+      });
+      expect(control).toHaveAttribute('aria-checked', 'true');
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      expect(onSubmit).toHaveReturnedWith('on');
+    });
+  });
+
   describe('given a controlled Checkbox in a form', () => {
     it('should reset to the checked state it was rendered with first', async () => {
       function ControlledCheckbox() {
