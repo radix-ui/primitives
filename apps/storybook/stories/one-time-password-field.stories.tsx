@@ -40,6 +40,7 @@ export const Uncontrolled = {
 } satisfies Story;
 
 function UncontrolledImpl(props: OneTimePasswordField.OneTimePasswordFieldProps) {
+  const { autoFocus, ...rootProps } = props;
   const [showSuccessMessage, setShowSuccessMessage] = React.useState(false);
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const [formState, setFormState] = React.useState<FormState>({ type: 'idle' });
@@ -75,9 +76,9 @@ function UncontrolledImpl(props: OneTimePasswordField.OneTimePasswordFieldProps)
             data-state={formState.type}
             className={styles.otpRoot}
             ref={rootRef}
-            {...props}
+            {...rootProps}
           >
-            <OneTimePasswordField.Input />
+            <OneTimePasswordField.Input autoFocus={autoFocus} />
             <Separator.Root orientation="vertical" className={styles.separator} />
             <OneTimePasswordField.Input />
             <Separator.Root orientation="vertical" className={styles.separator} />
@@ -112,6 +113,7 @@ export const Controlled = {
 } satisfies Story;
 
 function ControlledImpl(props: OneTimePasswordField.OneTimePasswordFieldProps) {
+  const { autoFocus, ...rootProps } = props;
   const [error, setError] = React.useState<string | null>(null);
   const [code, setCode] = React.useState('');
   const [showSuccessMessage, setShowSuccessMessage] = React.useState(false);
@@ -152,9 +154,9 @@ function ControlledImpl(props: OneTimePasswordField.OneTimePasswordFieldProps) {
             ref={rootRef}
             onValueChange={(value) => setCode(value)}
             value={code}
-            {...props}
+            {...rootProps}
           >
-            <OneTimePasswordField.Input />
+            <OneTimePasswordField.Input autoFocus={autoFocus} />
             <Separator.Root orientation="vertical" className={styles.separator} />
             <OneTimePasswordField.Input />
             <Separator.Root orientation="vertical" className={styles.separator} />

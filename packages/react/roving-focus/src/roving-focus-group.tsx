@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { wrapArray } from '@radix-ui/utils/array';
-import { composeEventHandlers, getRootActiveElement } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getOwnerWindow, getRootActiveElement } from '@radix-ui/utils/dom';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -178,8 +178,8 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
 
   React.useEffect(() => {
     const node = ref.current;
-    const ownerWindow = node?.ownerDocument.defaultView;
-    if (node && ownerWindow) {
+    if (node) {
+      const ownerWindow = getOwnerWindow(node);
       const handleWindowFocus = () => {
         if (getRootActiveElement(node) !== node) {
           isFocusedWhileDocumentBlurredRef.current = false;

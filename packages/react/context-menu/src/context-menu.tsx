@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { warning } from '@radix-ui/utils/warning';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getOwnerDocument } from '@radix-ui/utils/dom';
 import { createContextScope } from '@radix-ui/react-context';
 import { Primitive } from '@radix-ui/react-primitive';
 import * as MenuPrimitive from '@radix-ui/react-menu';
@@ -575,7 +575,7 @@ function getSelectionHandlers(
         event.target.matches('[role="menu"], [role^="menuitem"]') &&
         event.target.closest('[data-radix-menu-content]') === event.currentTarget
       ) {
-        restoreTriggerSelection(event.target.ownerDocument, selectionRef.current);
+        restoreTriggerSelection(getOwnerDocument(event.target), selectionRef.current);
       }
     }),
     onMouseDown: composeEventHandlers(props.onMouseDown, (event) => {
@@ -600,7 +600,7 @@ function getSelectionHandlers(
 }
 
 function getTriggerSelection(trigger: HTMLElement): TriggerSelection | null {
-  const selection = trigger.ownerDocument.getSelection();
+  const selection = getOwnerDocument(trigger).getSelection();
   if (!selection || selection.isCollapsed || selection.rangeCount !== 1) {
     return null;
   }
@@ -623,7 +623,7 @@ function restoreTriggerSelection(ownerDocument: Document, saved: TriggerSelectio
     !selection?.isCollapsed ||
     range.collapsed ||
     !range.commonAncestorContainer.isConnected ||
-    range.commonAncestorContainer.ownerDocument !== ownerDocument
+    getOwnerDocument(range.commonAncestorContainer) !== ownerDocument
   ) {
     return;
   }
