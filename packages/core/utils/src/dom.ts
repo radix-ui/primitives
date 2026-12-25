@@ -365,3 +365,68 @@ export function isHidden(node: HTMLElement, { upTo }: { upTo?: HTMLElement | und
   }
   return false;
 }
+
+type RadixComponentName =
+  | 'accessible-icon'
+  | 'accordion'
+  | 'alert-dialog'
+  | 'aspect-ratio'
+  | 'avatar'
+  | 'checkbox'
+  | 'collapsible'
+  | 'context-menu'
+  | 'dialog'
+  | 'dropdown-menu'
+  | 'form'
+  | 'hover-card'
+  | 'label'
+  | 'menubar'
+  | 'navigation-menu'
+  | 'one-time-password-field'
+  | 'password-toggle-field'
+  | 'popover'
+  | 'progress'
+  | 'radio-group'
+  | 'scroll-area'
+  | 'select'
+  | 'separator'
+  | 'slider'
+  | 'switch'
+  | 'tabs'
+  | 'toast'
+  | 'toggle'
+  | 'toggle-group'
+  | 'toolbar'
+  | 'tooltip'
+  | 'visually-hidden';
+
+export function getRadixDataAttributes<C extends RadixComponentName, P extends string = string>(
+  component: C,
+  part: P,
+) {
+  return {
+    [`data-radix-${component + '-' + part}`]: '',
+  };
+}
+
+export function queryRadixElement<
+  C extends RadixComponentName,
+  P extends string = string,
+  T extends Element = Element,
+>(component: C, part: P, element: Element | undefined | null): T | null {
+  if (!element) {
+    return null;
+  }
+  return element.querySelector<T>(`[data-radix-${component}-${part}]`);
+}
+
+export function closestRadixElement<
+  C extends RadixComponentName,
+  P extends string = string,
+  T extends Element = Element,
+>(component: C, part: P, element: Element | undefined | null): T | null {
+  if (!element) {
+    return null;
+  }
+  return element.closest<T>(`[data-radix-${component}-${part}]`);
+}

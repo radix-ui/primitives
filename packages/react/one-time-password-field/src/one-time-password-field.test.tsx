@@ -93,10 +93,11 @@ describe('given a default OneTimePasswordField', () => {
     expect(document.activeElement).toBe(inputs[1]);
   });
 
-  it('should focus on first input when autoFocus is true', () => {
-    rendered.rerender(
-      <OneTimePasswordField.Root autoFocus>
-        <OneTimePasswordField.Input />
+  it('should focus when autoFocus is true', () => {
+    cleanup();
+    rendered = render(
+      <OneTimePasswordField.Root>
+        <OneTimePasswordField.Input autoFocus />
         <OneTimePasswordField.Input />
         <OneTimePasswordField.Input />
         <OneTimePasswordField.Input />
@@ -156,6 +157,7 @@ describe('OneTimePasswordField.Root', () => {
 
     const root = screen.getByTestId('root');
     expect(root.tagName).toBe('DIV');
+    expect(root).toHaveAttribute('data-radix-one-time-password-field-root', '');
     expect(root).toHaveClass('custom-class');
     expect(root.style.outlineColor).toBe('rgb(1, 2, 3)');
     expect(ref.current).toBe(root);
@@ -187,12 +189,29 @@ describe('OneTimePasswordField.Root', () => {
     expect(root.tagName).toBe('ARTICLE');
     // The root's own `role` has to land on the slotted element too.
     expect(root).toHaveAttribute('role', 'group');
+    expect(root).toHaveAttribute('data-radix-one-time-password-field-root', '');
     expect(root).toHaveClass('custom-class');
     expect(root.style.outlineColor).toBe('rgb(1, 2, 3)');
     expect(ref.current).toBe(root);
 
     fireEvent.click(root);
     expect(onClick).toHaveBeenCalled();
+  });
+
+  it('does not allow a consumer to override `data-radix-one-time-password-field-root`', () => {
+    render(
+      <OneTimePasswordField.Root
+        data-testid="root"
+        data-radix-one-time-password-field-root="overridden"
+      >
+        <OneTimePasswordField.Input />
+      </OneTimePasswordField.Root>,
+    );
+
+    expect(screen.getByTestId('root')).toHaveAttribute(
+      'data-radix-one-time-password-field-root',
+      '',
+    );
   });
 });
 
@@ -250,14 +269,33 @@ describe('OneTimePasswordField.Input', () => {
     expect(input.tagName).toBe('INPUT');
     // The attributes the part sets itself have to reach the slotted element, including the ones the
     // roving focus group and the collection contribute.
-    expect(input).toHaveAttribute('data-radix-otp-input');
+    expect(input).toHaveAttribute('data-radix-one-time-password-field-input', '');
     expect(input).toHaveAttribute('data-radix-index', '0');
     expect(input).toHaveClass('custom-class');
     expect(input.style.outlineColor).toBe('rgb(1, 2, 3)');
     expect(ref.current).toBe(input);
 
+    // TODO: remove this in v2
+    expect(input).toHaveAttribute('data-radix-otp-input');
+
     fireEvent.click(input);
     expect(onClick).toHaveBeenCalled();
+  });
+
+  it('does not allow a consumer to override `data-radix-one-time-password-field-input`', () => {
+    render(
+      <OneTimePasswordField.Root>
+        <OneTimePasswordField.Input
+          data-testid="input"
+          data-radix-one-time-password-field-input="overridden"
+        />
+      </OneTimePasswordField.Root>,
+    );
+
+    expect(screen.getByTestId('input')).toHaveAttribute(
+      'data-radix-one-time-password-field-input',
+      '',
+    );
   });
 });
 
@@ -290,6 +328,23 @@ describe('OneTimePasswordField.HiddenInput', () => {
     expect(hiddenInput).toHaveClass('custom-class');
     expect(hiddenInput.style.outlineColor).toBe('rgb(1, 2, 3)');
     expect(ref.current).toBe(hiddenInput);
+  });
+
+  it('does not allow a consumer to override `data-radix-one-time-password-field-hidden-input`', () => {
+    render(
+      <OneTimePasswordField.Root>
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.HiddenInput
+          data-testid="hidden-input"
+          data-radix-one-time-password-field-hidden-input="overridden"
+        />
+      </OneTimePasswordField.Root>,
+    );
+
+    expect(screen.getByTestId('hidden-input')).toHaveAttribute(
+      'data-radix-one-time-password-field-hidden-input',
+      '',
+    );
   });
 });
 
