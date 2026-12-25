@@ -3,4 +3,4 @@
 "radix-ui": patch
 ---
 
-Fix `Select`: gate `hideOthers` on positioned state so focus moves into the content before outside elements are aria-hidden (#4250).
+Fixed select hiding active trigger from the accessibility tree before focus moves to its content element.
