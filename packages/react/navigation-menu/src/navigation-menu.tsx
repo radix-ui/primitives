@@ -4,6 +4,7 @@ import { createContextScope } from '@radix-ui/react-context';
 import {
   composeEventHandlers,
   getNextTabbableCandidates,
+  getOwnerWindow,
   getRootActiveElement,
   getTabbableCandidates,
   isTabbableCandidate,
@@ -771,7 +772,11 @@ const NavigationMenuIndicator = /* @__PURE__ */ React.forwardRef<
   return context.indicatorTrack
     ? ReactDOM.createPortal(
         <Presence present={forceMount || isVisible}>
-          <NavigationMenuIndicatorImpl {...indicatorProps} ref={forwardedRef} />
+          <NavigationMenuIndicatorImpl
+            {...indicatorProps}
+            forceMount={forceMount}
+            ref={forwardedRef}
+          />
         </Presence>,
         context.indicatorTrack,
       )
@@ -779,7 +784,23 @@ const NavigationMenuIndicator = /* @__PURE__ */ React.forwardRef<
 });
 
 type NavigationMenuIndicatorImplElement = React.ComponentRef<typeof Primitive.div>;
-interface NavigationMenuIndicatorImplProps extends PrimitiveDivProps {}
+interface NavigationMenuIndicatorImplProps extends PrimitiveDivProps {
+  forceMount?: true | undefined;
+}
+
+type IndicatorHiddenStyleProperty = {
+  value: string;
+  priority: string;
+};
+
+type IndicatorHiddenStyleBackup = {
+  node: NavigationMenuIndicatorImplElement;
+  visibility: IndicatorHiddenStyleProperty;
+  pointerEvents: IndicatorHiddenStyleProperty;
+  callerVisibility: string | undefined;
+  callerPointerEvents: string | undefined;
+  observer: MutationObserver | null;
+};
 
 const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   NavigationMenuIndicatorImplElement,
@@ -788,15 +809,50 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   props: ScopedProps<NavigationMenuIndicatorImplProps>,
   forwardedRef,
 ) {
-  const { __scopeNavigationMenu, ...indicatorProps } = props;
+  const { __scopeNavigationMenu, forceMount, ...indicatorProps } = props;
   const context = useNavigationMenuContext(INDICATOR_NAME, __scopeNavigationMenu);
   const getItems = useCollection(__scopeNavigationMenu);
+  const indicatorRef = React.useRef<NavigationMenuIndicatorImplElement | null>(null);
+  const [, setIndicatorNode] = React.useState<NavigationMenuIndicatorImplElement | null>(null);
+  const handleIndicatorRef = React.useCallback(
+    (node: NavigationMenuIndicatorImplElement | null) => {
+      indicatorRef.current = node;
+      setIndicatorNode(node);
+    },
+    [],
+  );
+  const composedRefs = useComposedRefs(forwardedRef, handleIndicatorRef);
+  const hiddenStyleBackupRef = React.useRef<IndicatorHiddenStyleBackup | null>(null);
   const [activeTrigger, setActiveTrigger] = React.useState<NavigationMenuTriggerElement | null>(
     null,
   );
-  const [position, setPosition] = React.useState<{ size: number; offset: number } | null>(null);
+  const [position, setPosition] = React.useState<{
+    size: number;
+    offset: number;
+    hidden: boolean;
+  } | null>(null);
   const isHorizontal = context.orientation === Orientation.Horizontal;
   const isVisible = Boolean(context.value);
+  const isHidden = Boolean(position?.hidden && forceMount);
+  const children = indicatorProps.children;
+  const isIntrinsicAsChild =
+    Boolean(indicatorProps.asChild) &&
+    React.isValidElement<{ style?: React.CSSProperties | undefined }>(children) &&
+    typeof children.type === 'string';
+  const isDirectStyleOwner = !indicatorProps.asChild || isIntrinsicAsChild;
+  const directCallerStyle = isDirectStyleOwner
+    ? isIntrinsicAsChild
+      ? { ...indicatorProps.style, ...children.props.style }
+      : indicatorProps.style
+    : undefined;
+  const directCallerVisibility =
+    typeof directCallerStyle?.visibility === 'string'
+      ? directCallerStyle.visibility.trim().toLowerCase()
+      : undefined;
+  const directCallerPointerEvents =
+    typeof directCallerStyle?.pointerEvents === 'string'
+      ? directCallerStyle.pointerEvents.trim().toLowerCase()
+      : undefined;
 
   React.useEffect(() => {
     const items = getItems();
@@ -804,27 +860,141 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
     if (triggerNode) setActiveTrigger(triggerNode);
   }, [getItems, context.value]);
 
-  const handlePositionChange = () => {
+  /**
+   * Update position when the trigger, parent track, intermediate ancestor size, or scroll position changes
+   */
+  const handlePositionChange = useCallbackRef(() => {
     if (activeTrigger) {
-      const size = isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight;
-      const offset = isHorizontal ? activeTrigger.offsetLeft : activeTrigger.offsetTop;
-      setPosition((prev) =>
-        prev?.size === size && prev.offset === offset ? prev : { size, offset },
+      const nextPosition = getIndicatorPosition(
+        activeTrigger,
+        context.indicatorTrack,
+        isHorizontal,
       );
+      setPosition((prevPosition) => {
+        if (
+          prevPosition === nextPosition ||
+          (prevPosition &&
+            nextPosition &&
+            prevPosition.size === nextPosition.size &&
+            prevPosition.offset === nextPosition.offset &&
+            prevPosition.hidden === nextPosition.hidden)
+        ) {
+          return prevPosition;
+        }
+        return nextPosition;
+      });
     }
-  };
-  useResizeObserver(activeTrigger, handlePositionChange);
+  });
   useResizeObserver(context.indicatorTrack, handlePositionChange, { observeItems: true });
+
+  useLayoutEffect(() => {
+    const observedElements = getIndicatorResizeTargets(activeTrigger, context.indicatorTrack);
+    const cleanup = observeResize(observedElements, handlePositionChange);
+    if (!cleanup && activeTrigger) {
+      handlePositionChange();
+    }
+    return cleanup;
+  }, [activeTrigger, context.indicatorTrack, handlePositionChange]);
+
+  useLayoutEffect(() => {
+    handlePositionChange();
+  }, [isHorizontal, handlePositionChange]);
+
+  useLayoutEffect(() => {
+    const indicatorTrack = context.indicatorTrack;
+    if (!indicatorTrack || !activeTrigger) {
+      return;
+    }
+
+    const handleScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (
+        target &&
+        target !== indicatorTrack &&
+        target !== activeTrigger &&
+        target.contains(activeTrigger)
+      ) {
+        handlePositionChange();
+      }
+    };
+
+    indicatorTrack.addEventListener('scroll', handleScroll, { capture: true, passive: true });
+    return () => {
+      indicatorTrack.removeEventListener('scroll', handleScroll, { capture: true });
+    };
+  }, [context.indicatorTrack, activeTrigger, handlePositionChange]);
+
+  // Apply and restore clipped hiding imperatively on the committed DOM node
+  // rather than injecting `visibility` / `pointerEvents` into React's `style`
+  // prop. This preserves ref-applied inline styles across clip/unclip cycles,
+  // enforces hiding when `asChild` children override or mutate styles
+  // independently, and immediately re-attaches when a child replaces its root
+  // DOM node while clipped.
+  useLayoutEffect(() => {
+    const node = indicatorRef.current;
+    const backup = hiddenStyleBackupRef.current;
+
+    if (backup && (backup.node !== node || !isHidden)) {
+      cleanupIndicatorHiddenStyle(backup);
+      hiddenStyleBackupRef.current = null;
+    }
+
+    if (isHidden && node) {
+      if (!hiddenStyleBackupRef.current) {
+        hiddenStyleBackupRef.current = createIndicatorHiddenStyleBackup(
+          node,
+          directCallerVisibility,
+          directCallerPointerEvents,
+          (activeBackup) => {
+            if (hiddenStyleBackupRef.current === activeBackup) {
+              syncIndicatorHiddenStyle(activeBackup);
+            }
+          },
+        );
+      } else {
+        const activeBackup = hiddenStyleBackupRef.current;
+        const { visibilityChanged, pointerEventsChanged } = syncIndicatorHiddenStyle(activeBackup);
+        if (isDirectStyleOwner) {
+          if (directCallerVisibility !== activeBackup.callerVisibility) {
+            activeBackup.callerVisibility = directCallerVisibility;
+            if (!visibilityChanged && directCallerVisibility === 'hidden') {
+              activeBackup.visibility = { value: 'hidden', priority: '' };
+            }
+          }
+          if (directCallerPointerEvents !== activeBackup.callerPointerEvents) {
+            activeBackup.callerPointerEvents = directCallerPointerEvents;
+            if (!pointerEventsChanged && directCallerPointerEvents === 'none') {
+              activeBackup.pointerEvents = { value: 'none', priority: '' };
+            }
+          }
+        }
+      }
+    }
+  });
+
+  useLayoutEffect(() => {
+    return () => {
+      const backup = hiddenStyleBackupRef.current;
+      if (backup) {
+        cleanupIndicatorHiddenStyle(backup);
+        hiddenStyleBackupRef.current = null;
+      }
+    };
+  }, []);
 
   // We need to wait for the indicator position to be available before rendering to
   // snap immediately into position rather than transitioning from initial
-  return position ? (
+  if (!position || (position.hidden && !forceMount)) {
+    return null;
+  }
+
+  return (
     <Primitive.div
       aria-hidden
       data-state={isVisible ? 'visible' : 'hidden'}
       data-orientation={context.orientation}
       {...indicatorProps}
-      ref={forwardedRef}
+      ref={composedRefs}
       style={{
         position: 'absolute',
         ...(isHorizontal
@@ -843,7 +1013,7 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
         ...indicatorProps.style,
       }}
     />
-  ) : null;
+  );
 });
 
 /* -------------------------------------------------------------------------------------------------
@@ -1359,6 +1529,335 @@ function removeFromTabOrder(candidates: HTMLElement[]) {
   };
 }
 
+function readInlineStyleProperty(
+  node: HTMLElement,
+  property: string,
+): IndicatorHiddenStyleProperty {
+  return {
+    value: node.style.getPropertyValue(property),
+    priority: node.style.getPropertyPriority(property),
+  };
+}
+
+function createIndicatorHiddenStyleBackup(
+  node: NavigationMenuIndicatorImplElement,
+  callerVisibility: string | undefined,
+  callerPointerEvents: string | undefined,
+  onMutation: (backup: IndicatorHiddenStyleBackup) => void,
+): IndicatorHiddenStyleBackup {
+  const backup: IndicatorHiddenStyleBackup = {
+    node,
+    visibility: readInlineStyleProperty(node, 'visibility'),
+    pointerEvents: readInlineStyleProperty(node, 'pointer-events'),
+    callerVisibility,
+    callerPointerEvents,
+    observer: null,
+  };
+
+  if (backup.visibility.value !== 'hidden' || backup.visibility.priority !== 'important') {
+    node.style.setProperty('visibility', 'hidden', 'important');
+  }
+  if (backup.pointerEvents.value !== 'none' || backup.pointerEvents.priority !== 'important') {
+    node.style.setProperty('pointer-events', 'none', 'important');
+  }
+
+  const ownerWindow = getOwnerWindow(node);
+  const MutationObserverConstructor =
+    ownerWindow.MutationObserver ??
+    (typeof MutationObserver !== 'undefined' ? MutationObserver : undefined);
+  if (MutationObserverConstructor) {
+    const observer = new MutationObserverConstructor(() => {
+      onMutation(backup);
+    });
+    observer.observe(node, { attributes: true, attributeFilter: ['style'] });
+    backup.observer = observer;
+  }
+
+  return backup;
+}
+
+function syncIndicatorHiddenStyle(backup: IndicatorHiddenStyleBackup) {
+  const { node, observer } = backup;
+  let visibilityChanged = false;
+  let pointerEventsChanged = false;
+
+  const visibilityValue = node.style.getPropertyValue('visibility');
+  const visibilityPriority = node.style.getPropertyPriority('visibility');
+  if (visibilityValue !== 'hidden') {
+    backup.visibility = {
+      value: visibilityValue,
+      priority: visibilityPriority === 'important' ? '' : visibilityPriority,
+    };
+    node.style.setProperty('visibility', 'hidden', 'important');
+    visibilityChanged = true;
+  } else if (visibilityPriority !== 'important') {
+    backup.visibility = { value: 'hidden', priority: visibilityPriority };
+    node.style.setProperty('visibility', 'hidden', 'important');
+    visibilityChanged = true;
+  }
+
+  const pointerEventsValue = node.style.getPropertyValue('pointer-events');
+  const pointerEventsPriority = node.style.getPropertyPriority('pointer-events');
+  if (pointerEventsValue !== 'none') {
+    backup.pointerEvents = {
+      value: pointerEventsValue,
+      priority: pointerEventsPriority === 'important' ? '' : pointerEventsPriority,
+    };
+    node.style.setProperty('pointer-events', 'none', 'important');
+    pointerEventsChanged = true;
+  } else if (pointerEventsPriority !== 'important') {
+    backup.pointerEvents = { value: 'none', priority: pointerEventsPriority };
+    node.style.setProperty('pointer-events', 'none', 'important');
+    pointerEventsChanged = true;
+  }
+
+  if ((visibilityChanged || pointerEventsChanged) && observer) {
+    // Discard mutations produced by our own overrides so the observer only
+    // reacts to external style updates (such as independent child re-renders).
+    observer.takeRecords();
+  }
+
+  return { visibilityChanged, pointerEventsChanged };
+}
+
+function restoreInlineStyleProperty(
+  node: HTMLElement,
+  property: string,
+  expectedHiddenValue: string,
+  backup: IndicatorHiddenStyleProperty,
+) {
+  if (
+    node.style.getPropertyValue(property) !== expectedHiddenValue ||
+    node.style.getPropertyPriority(property) !== 'important'
+  ) {
+    return;
+  }
+
+  if (backup.value === expectedHiddenValue && backup.priority === 'important') {
+    return;
+  }
+
+  if (backup.value) {
+    if (backup.priority !== 'important') {
+      // Remove first so non-CSSOM engines (such as jsdom's cssstyle) re-serialize
+      // the inline `style` attribute without a stale `!important` flag.
+      node.style.removeProperty(property);
+    }
+    node.style.setProperty(property, backup.value, backup.priority);
+  } else {
+    node.style.removeProperty(property);
+  }
+}
+
+function cleanupIndicatorHiddenStyle(backup: IndicatorHiddenStyleBackup) {
+  backup.observer?.disconnect();
+  restoreInlineStyleProperty(backup.node, 'visibility', 'hidden', backup.visibility);
+  restoreInlineStyleProperty(backup.node, 'pointer-events', 'none', backup.pointerEvents);
+}
+
+const CLIPPING_OVERFLOW_VALUES = new Set(['auto', 'scroll', 'hidden', 'clip', 'overlay']);
+
+function getOffsetRelativeToTrack(
+  element: HTMLElement,
+  indicatorTrack: HTMLElement,
+  isHorizontal: boolean,
+) {
+  let offset = isHorizontal ? element.offsetLeft : element.offsetTop;
+
+  // Accumulate layout offsets across any positioned ancestors between the
+  // element and the indicator track (for example a relatively positioned list or item).
+  let offsetParent = element.offsetParent;
+  while (offsetParent && offsetParent !== indicatorTrack && indicatorTrack.contains(offsetParent)) {
+    const parentElement = offsetParent as HTMLElement;
+    offset += isHorizontal
+      ? parentElement.offsetLeft + parentElement.clientLeft
+      : parentElement.offsetTop + parentElement.clientTop;
+    const nextOffsetParent = parentElement.offsetParent;
+    if (nextOffsetParent === offsetParent) {
+      break;
+    }
+    offsetParent = nextOffsetParent;
+  }
+
+  // Subtract scroll offsets of any scrollable containers between the element
+  // and the indicator track.
+  let parent = element.parentElement;
+  while (parent && parent !== indicatorTrack) {
+    offset -= isHorizontal ? parent.scrollLeft : parent.scrollTop;
+    parent = parent.parentElement;
+  }
+
+  return offset;
+}
+
+function getIndicatorPosition(
+  trigger: HTMLElement,
+  indicatorTrack: HTMLElement | null,
+  isHorizontal: boolean,
+): { size: number; offset: number; hidden: boolean } {
+  const triggerSize = isHorizontal ? trigger.offsetWidth : trigger.offsetHeight;
+
+  if (!indicatorTrack || !indicatorTrack.contains(trigger)) {
+    return {
+      size: triggerSize,
+      offset: isHorizontal ? trigger.offsetLeft : trigger.offsetTop,
+      hidden: false,
+    };
+  }
+
+  let start = getOffsetRelativeToTrack(trigger, indicatorTrack, isHorizontal);
+  let end = start + triggerSize;
+
+  // Intersect the trigger's span with each clipping/scrollable ancestor
+  // between the trigger and the indicator track. The indicator is portalled
+  // into the track, outside those ancestors' clips, so clamping/hiding
+  // prevents it from rendering outside the visible scrollport (for example
+  // under an inactive sibling next to a nested scroller).
+  let ownerWindow: Window | null = null;
+  let parent = trigger.parentElement;
+  while (parent && parent !== indicatorTrack) {
+    const clientSize = isHorizontal ? parent.clientWidth : parent.clientHeight;
+    const scrollSize = isHorizontal ? parent.scrollWidth : parent.scrollHeight;
+
+    // Skip when layout dimensions are unavailable (e.g. non-layout environments like jsdom).
+    if (clientSize > 0 || scrollSize > 0) {
+      const clipStart =
+        getOffsetRelativeToTrack(parent, indicatorTrack, isHorizontal) +
+        (isHorizontal ? parent.clientLeft : parent.clientTop);
+      const clipEnd = clipStart + clientSize;
+
+      // Only check overflow style when the indicator span actually extends
+      // outside this ancestor's inner bounds and the ancestor is not already scrolled.
+      if (start < clipStart || end > clipEnd) {
+        const scrollOffset = isHorizontal ? parent.scrollLeft : parent.scrollTop;
+        let clipsAxis = scrollOffset !== 0;
+
+        if (!clipsAxis) {
+          if (!ownerWindow) {
+            ownerWindow = getOwnerWindow(trigger);
+          }
+          const style = ownerWindow.getComputedStyle(parent);
+          const overflow = isHorizontal ? style.overflowX : style.overflowY;
+          clipsAxis = CLIPPING_OVERFLOW_VALUES.has(overflow);
+        }
+
+        if (clipsAxis) {
+          const clippedStart = Math.max(start, clipStart);
+          const clippedEnd = Math.min(end, clipEnd);
+
+          if (clippedEnd < clippedStart || (end > start && clippedEnd === clippedStart)) {
+            return {
+              size: 0,
+              offset: Math.min(Math.max(start, clipStart), clipEnd),
+              hidden: true,
+            };
+          }
+
+          start = clippedStart;
+          end = clippedEnd;
+        }
+      }
+    }
+
+    parent = parent.parentElement;
+  }
+
+  return {
+    size: end - start,
+    offset: start,
+    hidden: false,
+  };
+}
+
+function getIndicatorResizeTargets(
+  trigger: HTMLElement | null,
+  indicatorTrack: HTMLElement | null,
+): HTMLElement[] {
+  const targets: HTMLElement[] = [];
+
+  if (trigger) {
+    targets.push(trigger);
+    // Also observe every ancestor between the trigger and the indicator track
+    // (including nested clipping/scrollable containers) so resizing a scroller
+    // without scrolling immediately re-clamps or hides the indicator.
+    if (indicatorTrack && indicatorTrack !== trigger && indicatorTrack.contains(trigger)) {
+      let parent = trigger.parentElement;
+      while (parent && parent !== indicatorTrack) {
+        targets.push(parent);
+        parent = parent.parentElement;
+      }
+    }
+  }
+
+  return targets;
+}
+
+function observeResize(
+  elements: HTMLElement[],
+  onResize: () => void,
+  { observeItems = false } = {},
+) {
+  const firstElement = elements[0];
+  if (!firstElement) {
+    return;
+  }
+
+  const ownerWindow = getOwnerWindow(firstElement);
+  const ResizeObserverConstructor =
+    ownerWindow.ResizeObserver ??
+    (typeof ResizeObserver !== 'undefined' ? ResizeObserver : undefined);
+  if (!ResizeObserverConstructor) {
+    return;
+  }
+
+  let rAF = 0;
+  /**
+   * Resize Observer will throw an often benign error that says `ResizeObserver loop
+   * completed with undelivered notifications`. This means that ResizeObserver was not
+   * able to deliver all observations within a single animation frame, so we use
+   * `requestAnimationFrame` to ensure we don't deliver unnecessary observations.
+   * Further reading: https://github.com/WICG/resize-observer/issues/38
+   */
+  const resizeObserver = new ResizeObserverConstructor(() => {
+    ownerWindow.cancelAnimationFrame(rAF);
+    rAF = ownerWindow.requestAnimationFrame(onResize);
+  });
+
+  // The track wraps the list. A sibling can move the trigger without resizing either.
+  const list = observeItems ? firstElement.firstElementChild : null;
+  const observe = () => {
+    for (const element of elements) {
+      resizeObserver.observe(element);
+    }
+    if (list) {
+      for (const item of list.children) {
+        resizeObserver.observe(item, { box: 'border-box' });
+      }
+    }
+  };
+  observe();
+
+  let mutations: MutationObserver | undefined;
+  if (list) {
+    const MutationObserverConstructor =
+      ownerWindow.MutationObserver ??
+      (typeof MutationObserver !== 'undefined' ? MutationObserver : undefined);
+    if (MutationObserverConstructor) {
+      mutations = new MutationObserverConstructor(() => {
+        resizeObserver.disconnect();
+        observe();
+      });
+      mutations.observe(list, { childList: true });
+    }
+  }
+
+  return () => {
+    ownerWindow.cancelAnimationFrame(rAF);
+    mutations?.disconnect();
+    resizeObserver.disconnect();
+  };
+}
+
 function useResizeObserver(
   element: HTMLElement | null,
   onResize: () => void,
@@ -1366,43 +1865,8 @@ function useResizeObserver(
 ) {
   const handleResize = useCallbackRef(onResize);
   useLayoutEffect(() => {
-    let rAF = 0;
     if (element) {
-      /**
-       * Resize Observer will throw an often benign error that says `ResizeObserver loop
-       * completed with undelivered notifications`. This means that ResizeObserver was not
-       * able to deliver all observations within a single animation frame, so we use
-       * `requestAnimationFrame` to ensure we don't deliver unnecessary observations.
-       * Further reading: https://github.com/WICG/resize-observer/issues/38
-       */
-      const resizeObserver = new ResizeObserver(() => {
-        cancelAnimationFrame(rAF);
-        rAF = window.requestAnimationFrame(handleResize);
-      });
-      // The track wraps the list. A sibling can move the trigger without resizing either.
-      const list = observeItems ? element.firstElementChild : null;
-      const observe = () => {
-        resizeObserver.observe(element);
-        for (const item of list?.children ?? []) {
-          resizeObserver.observe(item, { box: 'border-box' });
-        }
-      };
-      observe();
-
-      let mutations: MutationObserver | undefined;
-      if (list) {
-        mutations = new MutationObserver(() => {
-          resizeObserver.disconnect();
-          observe();
-        });
-        mutations.observe(list, { childList: true });
-      }
-
-      return () => {
-        window.cancelAnimationFrame(rAF);
-        mutations?.disconnect();
-        resizeObserver.disconnect();
-      };
+      return observeResize([element], handleResize, { observeItems });
     }
   }, [element, handleResize, observeItems]);
 }
