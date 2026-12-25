@@ -1,7 +1,7 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import * as Switch from '.';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 
 const SWITCH_ROLE = 'switch';
@@ -178,6 +178,323 @@ describe('given a Switch rendered into a document from another window', () => {
 
     unmount();
     iframe.remove();
+  });
+});
+
+describe('given an uncontrolled Switch in a form with an action', () => {
+  afterEach(cleanup);
+
+  function ActionForm() {
+    const [saved, formAction] = React.useActionState(
+      (_previous: boolean, formData: FormData) => formData.get('notifications') === 'on',
+      false,
+    );
+    return (
+      <form action={formAction}>
+        <Switch.Root name="notifications" aria-label="notifications" defaultChecked={saved}>
+          <Switch.Thumb />
+        </Switch.Root>
+        <output data-testid="saved">{String(saved)}</output>
+        <button type="submit">Save</button>
+      </form>
+    );
+  }
+
+  it('should keep the `defaultChecked` saved by the action after the form resets', async () => {
+    const { container } = render(<ActionForm />);
+    const form = container.querySelector('form')!;
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    const switchControl = screen.getByRole(SWITCH_ROLE);
+    await act(async () => fireEvent.click(switchControl));
+    await act(async () => fireEvent.click(screen.getByText('Save')));
+    await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('true'));
+
+    expect(switchControl).toHaveAttribute('aria-checked', 'true');
+    expect(input.checked).toBe(true);
+    expect(new FormData(form).get('notifications')).toBe('on');
+  });
+
+  it('should keep the `defaultChecked` saved by each action after the form resets', async () => {
+    const { container } = render(<ActionForm />);
+    const form = container.querySelector('form')!;
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    const switchControl = screen.getByRole(SWITCH_ROLE);
+    await act(async () => fireEvent.click(switchControl));
+    await act(async () => fireEvent.click(screen.getByText('Save')));
+    await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('true'));
+
+    await act(async () => fireEvent.click(switchControl));
+    await act(async () => fireEvent.click(screen.getByText('Save')));
+    await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('false'));
+
+    expect(switchControl).toHaveAttribute('aria-checked', 'false');
+    expect(input.checked).toBe(false);
+    expect(new FormData(form).get('notifications')).toBeNull();
+  });
+});
+
+describe('given an uncontrolled Switch whose `defaultChecked` changes', () => {
+  afterEach(cleanup);
+
+  function FormWithDefault({ defaultChecked }: { defaultChecked?: boolean }) {
+    return (
+      <form>
+        <Switch.Root
+          name="notifications"
+          aria-label="notifications"
+          defaultChecked={defaultChecked}
+        >
+          <Switch.Thumb />
+        </Switch.Root>
+      </form>
+    );
+  }
+
+  it('should reset to the current `defaultChecked`', async () => {
+    const { rerender, container } = render(<FormWithDefault defaultChecked={false} />);
+    rerender(<FormWithDefault defaultChecked />);
+    const form = container.querySelector('form')!;
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    const switchControl = screen.getByRole(SWITCH_ROLE);
+    expect(switchControl).toHaveAttribute('aria-checked', 'false');
+
+    await act(async () => form.reset());
+    expect(switchControl).toHaveAttribute('aria-checked', 'true');
+    expect(input.checked).toBe(true);
+    expect(new FormData(form).get('notifications')).toBe('on');
+  });
+
+  it('should reset to unchecked when `defaultChecked` is removed', async () => {
+    const { rerender, container } = render(<FormWithDefault defaultChecked />);
+    rerender(<FormWithDefault />);
+    const form = container.querySelector('form')!;
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    const switchControl = screen.getByRole(SWITCH_ROLE);
+    expect(switchControl).toHaveAttribute('aria-checked', 'true');
+
+    await act(async () => form.reset());
+    expect(switchControl).toHaveAttribute('aria-checked', 'false');
+    expect(input.checked).toBe(false);
+    expect(new FormData(form).get('notifications')).toBeNull();
+  });
+
+  it('should reset the form value to unchecked when `defaultChecked` is removed after the user unchecks it', async () => {
+    const { rerender, container } = render(<FormWithDefault defaultChecked />);
+    const form = container.querySelector('form')!;
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    const switchControl = screen.getByRole(SWITCH_ROLE);
+    await act(async () => fireEvent.click(switchControl));
+    rerender(<FormWithDefault />);
+    expect(switchControl).toHaveAttribute('aria-checked', 'false');
+
+    await act(async () => form.reset());
+    expect(switchControl).toHaveAttribute('aria-checked', 'false');
+    expect(input.checked).toBe(false);
+    expect(new FormData(form).get('notifications')).toBeNull();
+  });
+
+  it('should keep the form value when `defaultChecked` changes after the form resets', async () => {
+    const { rerender, container } = render(<FormWithDefault defaultChecked={false} />);
+    const form = container.querySelector('form')!;
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    await act(async () => form.reset());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    rerender(<FormWithDefault defaultChecked />);
+
+    expect(screen.getByRole(SWITCH_ROLE)).toHaveAttribute('aria-checked', 'false');
+    expect(input.checked).toBe(false);
+    expect(new FormData(form).get('notifications')).toBeNull();
+  });
+});
+
+describe('given a controlled Switch in a form whose parent ignores the reset', () => {
+  afterEach(cleanup);
+
+  it('should keep the form value matching the checked state', async () => {
+    const { rerender, container } = render(
+      <form>
+        <Switch.Root
+          name="notifications"
+          aria-label="notifications"
+          checked
+          onCheckedChange={() => void 0}
+        />
+      </form>,
+    );
+    rerender(
+      <form>
+        <Switch.Root
+          name="notifications"
+          aria-label="notifications"
+          checked={false}
+          onCheckedChange={() => void 0}
+        />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    await act(async () => form.reset());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(screen.getByRole(SWITCH_ROLE)).toHaveAttribute('aria-checked', 'false');
+    expect(input.checked).toBe(false);
+    expect(new FormData(form).get('notifications')).toBeNull();
+  });
+
+  it('should match the checked state as soon as the code that resets the form finishes', async () => {
+    const { rerender, container } = render(
+      <form>
+        <Switch.Root
+          name="notifications"
+          aria-label="notifications"
+          checked
+          onCheckedChange={() => void 0}
+        />
+      </form>,
+    );
+    rerender(
+      <form>
+        <Switch.Root
+          name="notifications"
+          aria-label="notifications"
+          checked={false}
+          onCheckedChange={() => void 0}
+        />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    await act(async () => {
+      form.reset();
+      await Promise.resolve();
+      expect(input.checked).toBe(false);
+      expect(new FormData(form).get('notifications')).toBeNull();
+    });
+  });
+});
+
+describe('given an uncontrolled Switch that is associated with a form after it is checked', () => {
+  afterEach(cleanup);
+
+  function LateFormSwitch() {
+    const [form, setForm] = React.useState<string | undefined>(undefined);
+    return (
+      <>
+        <form id="late-switch-form" />
+        <Switch.Root name="notifications" aria-label="notifications" form={form} />
+        <button type="button" onClick={() => setForm('late-switch-form')}>
+          Associate
+        </button>
+      </>
+    );
+  }
+
+  it('should include its checked state in the form value', async () => {
+    const { container } = render(<LateFormSwitch />);
+    const form = container.querySelector('form')!;
+
+    await act(async () => fireEvent.click(screen.getByRole(SWITCH_ROLE)));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Associate' })));
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(screen.getByRole(SWITCH_ROLE)).toHaveAttribute('aria-checked', 'true');
+    expect(input.checked).toBe(true);
+    expect(new FormData(form).get('notifications')).toBe('on');
+  });
+
+  it('should reset to unchecked', async () => {
+    const { container } = render(<LateFormSwitch />);
+    const form = container.querySelector('form')!;
+
+    await act(async () => fireEvent.click(screen.getByRole(SWITCH_ROLE)));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Associate' })));
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    await act(async () => form.reset());
+    expect(screen.getByRole(SWITCH_ROLE)).toHaveAttribute('aria-checked', 'false');
+    expect(input.checked).toBe(false);
+    expect(new FormData(form).get('notifications')).toBeNull();
+  });
+});
+
+describe('given a controlled Switch that is associated with a form after it is checked', () => {
+  afterEach(cleanup);
+
+  function LateFormSwitch() {
+    const [form, setForm] = React.useState<string | undefined>(undefined);
+    const [checked, setChecked] = React.useState(false);
+    return (
+      <>
+        <form id="late-switch-form" />
+        <Switch.Root
+          name="notifications"
+          aria-label="notifications"
+          form={form}
+          checked={checked}
+          onCheckedChange={setChecked}
+        />
+        <button type="button" onClick={() => setForm('late-switch-form')}>
+          Associate
+        </button>
+      </>
+    );
+  }
+
+  it('should include its checked state in the form value', async () => {
+    const { container } = render(<LateFormSwitch />);
+    const form = container.querySelector('form')!;
+
+    await act(async () => fireEvent.click(screen.getByRole(SWITCH_ROLE)));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Associate' })));
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(screen.getByRole(SWITCH_ROLE)).toHaveAttribute('aria-checked', 'true');
+    expect(input.checked).toBe(true);
+    expect(new FormData(form).get('notifications')).toBe('on');
+  });
+
+  it('should reset to the checked state it was rendered with first', async () => {
+    const { container } = render(<LateFormSwitch />);
+    const form = container.querySelector('form')!;
+
+    await act(async () => fireEvent.click(screen.getByRole(SWITCH_ROLE)));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Associate' })));
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    await act(async () => form.reset());
+    expect(screen.getByRole(SWITCH_ROLE)).toHaveAttribute('aria-checked', 'false');
+    expect(input.checked).toBe(false);
+    expect(new FormData(form).get('notifications')).toBeNull();
+  });
+});
+
+describe('given a controlled Switch with a `defaultChecked` in a form', () => {
+  afterEach(cleanup);
+
+  it('should reset the form value to the checked state it was rendered with first', async () => {
+    const { container } = render(
+      <form>
+        <Switch.Root
+          name="notifications"
+          aria-label="notifications"
+          checked={false}
+          defaultChecked
+          onCheckedChange={() => void 0}
+        />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    await act(async () => form.reset());
+    expect(screen.getByRole(SWITCH_ROLE)).toHaveAttribute('aria-checked', 'false');
+    expect(input.checked).toBe(false);
+    expect(new FormData(form).get('notifications')).toBeNull();
   });
 });
 

@@ -1,6 +1,6 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
@@ -2300,6 +2300,183 @@ describe('Slider', () => {
 
       await user.click(screen.getByRole('button', { name: 'Reset' }));
       expect(getThumbValue()).toBe(20);
+    });
+  });
+
+  describe('given an uncontrolled Slider in a form with an action', () => {
+    function ActionForm() {
+      const [saved, formAction] = React.useActionState(
+        (_previous: number, formData: FormData) => Number(formData.get('volume')),
+        50,
+      );
+      return (
+        <form action={formAction}>
+          <Slider.Root name="volume" defaultValue={[saved]} min={0} max={100}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+          <output data-testid="saved">{saved}</output>
+          <button type="submit">Save</button>
+        </form>
+      );
+    }
+
+    it('should keep the `defaultValue` saved by the action after the form resets', async () => {
+      const user = userEvent.setup();
+      const { container } = render(<ActionForm />);
+      const form = container.querySelector('form')!;
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+      await act(async () => fireEvent.click(screen.getByText('Save')));
+      await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('51'));
+
+      expect(getThumbValue()).toBe(51);
+      expect(new FormData(form).get('volume')).toBe('51');
+    });
+
+    it('should keep the `defaultValue` saved by each action after the form resets', async () => {
+      const user = userEvent.setup();
+      const { container } = render(<ActionForm />);
+      const form = container.querySelector('form')!;
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+      await act(async () => fireEvent.click(screen.getByText('Save')));
+      await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('51'));
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+      await act(async () => fireEvent.click(screen.getByText('Save')));
+      await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('52'));
+
+      expect(getThumbValue()).toBe(52);
+      expect(new FormData(form).get('volume')).toBe('52');
+    });
+  });
+
+  describe('given an uncontrolled Slider whose `defaultValue` changes', () => {
+    function FormWithDefault(props: {
+      defaultValue?: number[];
+      onValueChange?: (value: number[]) => void;
+    }) {
+      return (
+        <form>
+          <Slider.Root name="volume" min={0} max={100} {...props}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+        </form>
+      );
+    }
+
+    it('should reset to the current `defaultValue`', async () => {
+      const { rerender, container } = render(<FormWithDefault defaultValue={[20]} />);
+      rerender(<FormWithDefault defaultValue={[40]} />);
+      const form = container.querySelector('form')!;
+      expect(getThumbValue()).toBe(20);
+
+      await act(async () => form.reset());
+      expect(getThumbValue()).toBe(40);
+      expect(new FormData(form).get('volume')).toBe('40');
+    });
+
+    it('should reset to the value it was rendered with first when `defaultValue` is removed', async () => {
+      const { rerender, container } = render(<FormWithDefault defaultValue={[20]} />);
+      rerender(<FormWithDefault defaultValue={[40]} />);
+      rerender(<FormWithDefault />);
+      const form = container.querySelector('form')!;
+
+      fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' });
+      expect(getThumbValue()).toBe(21);
+
+      await act(async () => form.reset());
+      expect(getThumbValue()).toBe(20);
+      expect(new FormData(form).get('volume')).toBe('20');
+    });
+
+    it('should not call `onValueChange` when the form is reset to the values it already has', async () => {
+      const onValueChange = vi.fn();
+      const { rerender, container } = render(
+        <FormWithDefault defaultValue={[20]} onValueChange={onValueChange} />,
+      );
+      rerender(<FormWithDefault defaultValue={[20]} onValueChange={onValueChange} />);
+      const form = container.querySelector('form')!;
+
+      await act(async () => form.reset());
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(getThumbValue()).toBe(20);
+      expect(new FormData(form).get('volume')).toBe('20');
+    });
+  });
+
+  describe('given an uncontrolled range Slider whose `defaultValue` is removed', () => {
+    function RangeForm(props: { defaultValue?: number[] }) {
+      return (
+        <form>
+          <Slider.Root name="price" min={0} max={100} {...props}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+            <Slider.Thumb />
+          </Slider.Root>
+        </form>
+      );
+    }
+
+    it('should reset both thumbs to the values they were rendered with first', async () => {
+      const { rerender, container } = render(<RangeForm defaultValue={[20, 80]} />);
+      rerender(<RangeForm />);
+      const form = container.querySelector('form')!;
+
+      fireEvent.keyDown(screen.getAllByRole('slider')[0]!, { key: 'ArrowRight' });
+      expect(screen.getAllByRole('slider')[0]).toHaveAttribute('aria-valuenow', '21');
+
+      await act(async () => form.reset());
+      const thumbs = screen.getAllByRole('slider');
+      expect(thumbs).toHaveLength(2);
+      expect(thumbs[0]).toHaveAttribute('aria-valuenow', '20');
+      expect(thumbs[1]).toHaveAttribute('aria-valuenow', '80');
+      expect(new FormData(form).getAll('price[]')).toEqual(['20', '80']);
+      expect(new FormData(form).has('price')).toBe(false);
+    });
+  });
+
+  describe('given a controlled Slider with a `defaultValue` in a form', () => {
+    it('should not call `onValueChange` when the form is reset to the value it was rendered with first', async () => {
+      const onValueChange = vi.fn();
+      function ControlledSlider() {
+        return (
+          <form>
+            <Slider.Root
+              name="volume"
+              value={[20]}
+              defaultValue={[40]}
+              onValueChange={onValueChange}
+              min={0}
+              max={100}
+            >
+              <Slider.Track>
+                <Slider.Range />
+              </Slider.Track>
+              <Slider.Thumb />
+            </Slider.Root>
+          </form>
+        );
+      }
+      const { rerender, container } = render(<ControlledSlider />);
+      rerender(<ControlledSlider />);
+      const form = container.querySelector('form')!;
+
+      await act(async () => form.reset());
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(getThumbValue()).toBe(20);
+      expect(new FormData(form).get('volume')).toBe('20');
     });
   });
 });
