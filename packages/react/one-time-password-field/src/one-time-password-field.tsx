@@ -4,6 +4,7 @@ import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import {
   composeEventHandlers,
   getOwnerDocument,
+  getRadixDataAttributes,
   getRootActiveElement,
   isFormElement,
 } from '@radix-ui/utils/dom';
@@ -62,6 +63,8 @@ const INPUT_VALIDATION_MAP = {
   none: null,
 } satisfies InputValidation;
 
+const RADIX_COMPONENT_NAME = 'one-time-password-field';
+
 /* -------------------------------------------------------------------------------------------------
  * OneTimePasswordFieldProvider
  * -----------------------------------------------------------------------------------------------*/
@@ -71,7 +74,6 @@ type RovingFocusGroupProps = RovingFocusGroup.RovingFocusGroupProps;
 interface OneTimePasswordFieldContextValue {
   attemptSubmit: () => void;
   autoComplete: AutoComplete;
-  autoFocus: boolean;
   disabled: boolean;
   dispatch: Dispatcher;
   form: string | undefined;
@@ -115,13 +117,6 @@ interface OneTimePasswordFieldOwnProps {
    * @see https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/autocomplete
    */
   autoComplete?: AutoComplete | undefined;
-  /**
-   * Whether or not the first fillable input should be focused on page-load.
-   *
-   * @defaultValue `false`
-   * @see https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/autofocus
-   */
-  autoFocus?: boolean | undefined;
   /**
    * Whether or not the component should attempt to automatically submit when
    * all fields are filled. If the field is associated with an HTML `form`
@@ -236,7 +231,6 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
       disabled: disabledProp = false,
       readOnly = false,
       autoComplete = AutoComplete.OneTimeCode,
-      autoFocus = false,
       form,
       name,
       placeholder,
@@ -449,12 +443,6 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
     }, [locateForm]);
 
     React.useEffect(() => {
-      if (autoFocus && firstInput) {
-        firstInput.focus();
-      }
-    }, [autoFocus, firstInput]);
-
-    React.useEffect(() => {
       const form = locateForm();
       if (form) {
         const reset = () => dispatch({ type: 'CLEAR', reason: 'Reset' });
@@ -488,7 +476,6 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
         disabled={disabled}
         readOnly={readOnly}
         autoComplete={autoComplete}
-        autoFocus={autoFocus}
         form={form}
         name={name}
         placeholder={placeholder}
@@ -511,6 +498,7 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
             >
               <Primitive.Root.div
                 {...domProps}
+                {...getRadixDataAttributes(RADIX_COMPONENT_NAME, 'root')}
                 role="group"
                 ref={composedRefs}
                 onPaste={composeEventHandlers(
@@ -572,6 +560,7 @@ const OneTimePasswordFieldHiddenInput = /* @__PURE__ */ React.forwardRef<
       autoSave="off"
       spellCheck={false}
       {...props}
+      {...getRadixDataAttributes(RADIX_COMPONENT_NAME, 'hidden-input')}
       type="hidden"
       readOnly
     />
@@ -589,7 +578,6 @@ interface OneTimePasswordFieldInputProps extends Omit<
   | 'disabled'
   | 'readOnly'
   | 'autoComplete'
-  | 'autoFocus'
   | 'form'
   | 'name'
   | 'placeholder'
@@ -626,7 +614,6 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
     disabled: _disabled,
     readOnly: _readOnly,
     autoComplete: _autoComplete,
-    autoFocus: _autoFocus,
     form: _form,
     name: _name,
     placeholder: _placeholder,
@@ -702,9 +689,11 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
               readOnly={context.readOnly}
               value={char}
               placeholder={placeholder}
-              data-radix-otp-input=""
               data-radix-index={index}
+              // TODO: remove this in v2
+              data-radix-otp-input=""
               {...domProps}
+              {...getRadixDataAttributes(RADIX_COMPONENT_NAME, 'input')}
               onFocus={composeEventHandlers(props.onFocus, (event) => {
                 event.currentTarget.select();
               })}
