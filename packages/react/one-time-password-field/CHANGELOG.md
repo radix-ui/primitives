@@ -1,5 +1,33 @@
 # @radix-ui/react-one-time-password-field
 
+## 0.3.0
+
+- **Breaking:** `OneTimePasswordField.Root` now forwards `autoFocus` to its rendered element. To auto-focus the field itself, pass `autoFocus` to the first `OneTimePasswordField.Input` instead.
+
+  ```tsx
+  <OneTimePasswordField.Root>
+    <OneTimePasswordField.Input autoFocus />
+    <OneTimePasswordField.Input />
+    <OneTimePasswordField.Input />
+  </OneTimePasswordField.Root>
+  ```
+
+  Previously `autoFocus` was documented as part of the `Root` API, but it was never passed to a rendered input element so it was effectively a no-op.
+
+- Added new data attributes to `OneTimePasswordField` parts. Each part has an identifier that can be used to query a specific element in the DOM.
+  - `data-radix-one-time-password-field-<root | input | hidden-input>`
+
+  > [!NOTE]
+  > The `data-radix-otp-input` attribute is deprecated and will be removed in the
+  > next major version. Use `data-radix-one-time-password-field-input` instead.
+
+- Fixed `OneTimePasswordField` not being treated as disabled inside a disabled `fieldset`.
+- Changed `OneTimePasswordField` to reset to its current `defaultValue` on form reset, like a native input, instead of clearing. A controlled field resets to the value it was first rendered with.
+- Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
+- Fixed arrow key navigation landing on the wrong item inside an open shadow root.
+- Fixed keyboard navigation, outside interactions, `aria-hidden` handling in nested shadow roots, and scrolling for components inside a shadow root.
+- Updated dependencies: `@radix-ui/react-collection@1.2.5`, `@radix-ui/react-roving-focus@1.3.0`, `@radix-ui/react-use-layout-effect@1.1.7`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-use-callback-ref@1.1.8`, `@radix-ui/react-use-controllable-state@1.3.5`, `@radix-ui/react-use-effect-event@0.0.8`
+
 ## 0.2.6
 
 - Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-roving-focus@1.2.6`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-collection@1.2.4`, `@radix-ui/react-primitive@2.2.4`

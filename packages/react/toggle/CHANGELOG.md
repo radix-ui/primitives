@@ -1,5 +1,9 @@
 # @radix-ui/react-toggle
 
+## 1.2.6
+
+- Updated dependencies: `@radix-ui/utils@0.0.7`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-use-controllable-state@1.3.5`
+
 ## 1.2.5
 
 - Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-primitive@2.2.4`

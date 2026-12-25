@@ -1,5 +1,9 @@
 # @radix-ui/react-use-size
 
+## 1.1.9
+
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.7`
+
 ## 1.1.8
 
 - Added a `Size` type export.

@@ -1,5 +1,9 @@
 # @radix-ui/react-id
 
+## 1.1.8
+
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.7`
+
 ## 1.1.7
 
 - Fixed `useId` scheduling a redundant update after mount in React 18 and later.
