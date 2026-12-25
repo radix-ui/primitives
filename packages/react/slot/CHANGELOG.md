@@ -2,7 +2,6 @@
 
 ## 1.5.5
 
-- Internal changes only.
 - Updated dependencies: `@radix-ui/utils@0.0.7`
 
 ## 1.5.4

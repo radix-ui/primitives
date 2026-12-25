@@ -3,10 +3,9 @@
 ## 1.3.0
 
 - Added an optional `onRovingFocus` prop to `RovingFocusGroup.Item`.
-- Internal changes only.
-- Fixed arrow key navigation landing on the wrong item inside an open shadow root in components built on `RovingFocusGroup`, including `RadioGroup`, `Tabs`, `ToggleGroup`, `Toolbar`, `DropdownMenu`, `ContextMenu`, `Menubar`, and `OneTimePasswordField`.
+- Fixed arrow key navigation landing on the wrong item inside an open shadow root.
 - Fixed components using `RovingFocusGroup` incorrectly moving focus to an item after the window loses and regains focus.
-- Fixed keyboard focus landing on `Tabs.List` instead of the active tab when tabbing back into the list after clicking a tab, and `onValueChange` being called twice when clicking an inactive tab.
+- Fixed keyboard focus landing on the group instead of the active item when tabbing back into the group after clicking an item.
 - Updated dependencies: `@radix-ui/react-collection@1.2.5`, `@radix-ui/react-use-layout-effect@1.1.7`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-id@1.1.8`, `@radix-ui/react-use-callback-ref@1.1.8`, `@radix-ui/react-use-controllable-state@1.3.5`
 
 ## 1.2.6

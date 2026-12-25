@@ -2,7 +2,7 @@
 
 ## 1.2.7
 
-- Fixed arrow key navigation landing on the wrong item inside an open shadow root in components built on `RovingFocusGroup`, including `RadioGroup`, `Tabs`, `ToggleGroup`, `Toolbar`, `DropdownMenu`, `ContextMenu`, `Menubar`, and `OneTimePasswordField`.
+- Fixed arrow key navigation landing on the wrong item inside an open shadow root.
 - Updated dependencies: `@radix-ui/react-roving-focus@1.3.0`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-toggle-group@1.2.7`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-separator@1.2.5`
 
 ## 1.2.6

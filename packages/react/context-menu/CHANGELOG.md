@@ -3,8 +3,7 @@
 ## 2.5.2
 
 - Fixed selected text being cleared when opening a `ContextMenu` and choosing an item.
-- Internal changes only.
-- Fixed arrow key navigation landing on the wrong item inside an open shadow root in components built on `RovingFocusGroup`, including `RadioGroup`, `Tabs`, `ToggleGroup`, `Toolbar`, `DropdownMenu`, `ContextMenu`, `Menubar`, and `OneTimePasswordField`.
+- Fixed arrow key navigation landing on the wrong item inside an open shadow root.
 - Updated dependencies: `@radix-ui/react-menu@2.3.2`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-use-controllable-state@1.3.5`
 
 ## 2.5.1

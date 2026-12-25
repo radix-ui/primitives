@@ -2,11 +2,10 @@
 
 ## 2.3.2
 
-- Internal changes only.
-- Fixed a bug where a submenu trigger did not clear its pending pointer grace timer when it unmounted.
+- Fixed a submenu trigger not clearing its pending pointer grace timer when it unmounted.
 - Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
-- Fixed arrow key navigation landing on the wrong item inside an open shadow root in components built on `RovingFocusGroup`, including `RadioGroup`, `Tabs`, `ToggleGroup`, `Toolbar`, `DropdownMenu`, `ContextMenu`, `Menubar`, and `OneTimePasswordField`.
-- Fixed keyboard navigation, outside interactions, `aria-hidden` handling in nested shadow roots, and scrolling in a `Dialog.Content` rendered as a sibling of `Dialog.Overlay` for components inside a shadow root.
+- Fixed arrow key navigation landing on the wrong item inside an open shadow root.
+- Fixed keyboard navigation, outside interactions, `aria-hidden` handling in nested shadow roots, and scrolling for components inside a shadow root.
 - Updated dependencies: `@radix-ui/react-focus-scope@1.4.0`, `@radix-ui/react-dismissable-layer@1.3.0`, `@radix-ui/react-collection@1.2.5`, `@radix-ui/react-portal@1.3.2`, `@radix-ui/react-roving-focus@1.3.0`, `@radix-ui/react-slot@1.5.5`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-focus-guards@1.2.3`, `@radix-ui/react-popper@1.5.2`, `@radix-ui/react-presence@1.1.16`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-id@1.1.8`, `@radix-ui/react-use-callback-ref@1.1.8`
 
 ## 2.3.1

@@ -2,19 +2,14 @@
 
 ## 1.5.0
 
-### Added a `loopFocus` prop to `Popover.Content` to control what happens when tabbing past the edges of a non-modal popover.
-
-- `loopFocus={true}` (default): Tab wraps around inside the popover.
-- `loopFocus={false}`: Tab leaves the popover as if it directly followed the trigger in the tab order.
-  - Tab from the trigger moves focus into the open popover
-  - Tab from the last control moves focus to the next element after the trigger
-  - Shift+Tab from the first control moves focus back to the trigger
-
-### Other updates
-
+- Added a `loopFocus` prop to `Popover.Content` to control what happens when tabbing past the edges of a non-modal popover.
+  - `loopFocus={true}` (default): Tab wraps around inside the popover.
+  - `loopFocus={false}`: Tab leaves the popover as if it directly followed the trigger in the tab order.
+    - Tab from the trigger moves focus into the open popover
+    - Tab from the last control moves focus to the next element after the trigger
+    - Shift+Tab from the first control moves focus back to the trigger
 - Fixed layers not dismissing when focus moves outside after an outside touch is canceled.
-- Internal changes only.
-- Fixed `Tab` handling around native radio groups, which are now treated as a single tab stop. Previously `Tab` could leave a looping focus scope, such as a `Dialog`, from a group at its edge. Focus also moves to the checked radio rather than the first one when a focus scope mounts.
+- Fixed `Tab` handling around native radio groups, which are now treated as a single tab stop. Previously `Tab` could leave a looping focus scope from a group at its edge. Focus also moves to the checked radio rather than the first one when a focus scope mounts.
 - Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
 - Fixed a `Popover` not returning focus to its trigger when closed after it was reopened while animating out.
 - Updated dependencies: `@radix-ui/react-focus-scope@1.4.0`, `@radix-ui/react-dismissable-layer@1.3.0`, `@radix-ui/react-portal@1.3.2`, `@radix-ui/react-slot@1.5.5`, `@radix-ui/react-use-layout-effect@1.1.7`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-focus-guards@1.2.3`, `@radix-ui/react-popper@1.5.2`, `@radix-ui/react-presence@1.1.16`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-id@1.1.8`, `@radix-ui/react-use-controllable-state@1.3.5`, `@radix-ui/react-visually-hidden@1.2.18`

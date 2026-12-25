@@ -4,9 +4,8 @@
 
 - Added `unstable_DismissableLayer.Provider` with an `onInertElementsAdded` handler. This allows consumers the ability to better manage how outside elements are handled when appended to the DOM from inside a modal layer. This is primarily useful for dealing with compatibility issues with third party libraries that inject elements into the DOM.
 - Fixed layers not dismissing when focus moves outside after an outside touch is canceled.
-- Internal changes only.
 - Fixed outside clicks not dismissing layers rendered into another window's document, such as a `window.open` popup.
-- Fixed keyboard navigation, outside interactions, `aria-hidden` handling in nested shadow roots, and scrolling in a `Dialog.Content` rendered as a sibling of `Dialog.Overlay` for components inside a shadow root.
+- Fixed keyboard navigation, outside interactions, `aria-hidden` handling in nested shadow roots, and scrolling for components inside a shadow root.
 - Fixed Escape being ignored when the top `DismissableLayer` registered after its last render.
 - Updated dependencies: `@radix-ui/utils@0.0.7`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-use-callback-ref@1.1.8`, `@radix-ui/react-use-effect-event@0.0.8`
 

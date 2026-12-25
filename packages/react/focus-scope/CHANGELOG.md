@@ -6,8 +6,7 @@
 - Fixed `FocusScope` losing its original stacking order after being hidden and revealed by Suspense, which let underlying dialogs reclaim focus from newer modal layers.
 - Fixed `FocusScope` auto-focus, focus trapping, tab looping, and focus restoration when rendered inside an open shadow root.
 - Fixed the focused element not being scrolled into view when Tab or Shift+Tab wraps inside a `FocusScope`.
-- Internal changes only.
-- Fixed `Tab` handling around native radio groups, which are now treated as a single tab stop. Previously `Tab` could leave a looping focus scope, such as a `Dialog`, from a group at its edge. Focus also moves to the checked radio rather than the first one when a focus scope mounts.
+- Fixed `Tab` handling around native radio groups, which are now treated as a single tab stop. Previously `Tab` could leave a looping focus scope from a group at its edge. Focus also moves to the checked radio rather than the first one when a focus scope mounts.
 - Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
 - Updated dependencies: `@radix-ui/utils@0.0.7`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-use-callback-ref@1.1.8`
 

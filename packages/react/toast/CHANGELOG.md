@@ -2,12 +2,11 @@
 
 ## 1.3.7
 
-- Internal changes only.
-- Fixed `Tab` handling around native radio groups, which are now treated as a single tab stop. Previously `Tab` could leave a looping focus scope, such as a `Dialog`, from a group at its edge. Focus also moves to the checked radio rather than the first one when a focus scope mounts.
+- Fixed `Tab` handling around native radio groups, which are now treated as a single tab stop. Previously `Tab` could leave a looping focus scope from a group at its edge. Focus also moves to the checked radio rather than the first one when a focus scope mounts.
 - Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
-- Fixed keyboard navigation, outside interactions, `aria-hidden` handling in nested shadow roots, and scrolling in a `Dialog.Content` rendered as a sibling of `Dialog.Overlay` for components inside a shadow root.
-- Fixed a bug where a `Toast` could remain partially swiped after pointer capture was lost.
-- Fixed a bug where toasts stopped closing automatically after the last toast was dismissed while the viewport was hovered or focused.
+- Fixed keyboard navigation, outside interactions, `aria-hidden` handling in nested shadow roots, and scrolling for components inside a shadow root.
+- Fixed a `Toast` remaining partially swiped after pointer capture was lost.
+- Fixed toasts not closing automatically after the last toast was dismissed while the viewport was hovered or focused.
 - Updated dependencies: `@radix-ui/react-dismissable-layer@1.3.0`, `@radix-ui/react-collection@1.2.5`, `@radix-ui/react-portal@1.3.2`, `@radix-ui/react-use-layout-effect@1.1.7`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-presence@1.1.16`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-use-callback-ref@1.1.8`, `@radix-ui/react-use-controllable-state@1.3.5`, `@radix-ui/react-visually-hidden@1.2.18`
 
 ## 1.3.6

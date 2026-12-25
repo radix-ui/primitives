@@ -2,7 +2,6 @@
 
 ## 1.1.9
 
-- Internal changes only.
 - Updated dependencies: `@radix-ui/utils@0.0.7`, `@radix-ui/react-use-callback-ref@1.1.8`
 
 ## 1.1.8

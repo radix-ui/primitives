@@ -2,7 +2,6 @@
 
 ## 1.3.2
 
-- Internal changes only.
 - Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.7`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-primitive@2.2.5`
 
 ## 1.3.1

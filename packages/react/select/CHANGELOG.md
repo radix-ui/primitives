@@ -2,16 +2,15 @@
 
 ## 2.5.2
 
-- Fixed `RadioGroup`, `Select`, `Slider`, and `Switch` not resetting with their form when rendered into another window's document.
+- Fixed `Select` not resetting with its form when rendered into another window's document.
 - Fixed item-aligned `Select.Content` ignoring CSS zoom outside of its shadow root when rendered into another window's document.
-- Fixed `Checkbox`, `OneTimePasswordField`, `RadioGroup`, `Select`, `Slider`, and `Switch` not being treated as disabled inside a disabled `fieldset`.
-- Fixed uncontrolled `RadioGroup`, `Select`, `Slider`, and `Switch` components resetting to a stale default on form reset.
-- Fixed `RadioGroup`, `Select`, `Slider`, and `Switch` form values not matching their state after a reset.
-- Internal changes only.
+- Fixed `Select` not being treated as disabled inside a disabled `fieldset`.
+- Fixed uncontrolled `Select` components resetting to a stale default on form reset.
+- Fixed `Select` form value not matching its state after a reset.
 - Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
-- Fixed select hiding active trigger from the accessibility tree before focus moves to its content element.
+- Fixed `Select` hiding the active trigger from the accessibility tree before focus moves to its content element.
 - Fixed `Select` losing its scroll position when scrolling away from either end of the list with the scroll buttons.
-- Fixed keyboard navigation, outside interactions, `aria-hidden` handling in nested shadow roots, and scrolling in a `Dialog.Content` rendered as a sibling of `Dialog.Overlay` for components inside a shadow root.
+- Fixed keyboard navigation, outside interactions, `aria-hidden` handling in nested shadow roots, and scrolling for components inside a shadow root.
 - Fixed item-aligned `Select.Content` not aligning with its trigger when CSS zoom is applied to the page.
 - Updated dependencies: `@radix-ui/react-focus-scope@1.4.0`, `@radix-ui/react-dismissable-layer@1.3.0`, `@radix-ui/react-collection@1.2.5`, `@radix-ui/react-portal@1.3.2`, `@radix-ui/react-slot@1.5.5`, `@radix-ui/react-use-layout-effect@1.1.7`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-focus-guards@1.2.3`, `@radix-ui/react-popper@1.5.2`, `@radix-ui/react-presence@1.1.16`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-id@1.1.8`, `@radix-ui/react-use-callback-ref@1.1.8`, `@radix-ui/react-use-controllable-state@1.3.5`, `@radix-ui/react-visually-hidden@1.2.18`
 

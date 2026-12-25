@@ -3,13 +3,12 @@
 ## 1.5.2
 
 - Fixed `Tooltip.Provider` leaving its skip-delay timer running after unmount.
-- Fixed `Tooltip` not closing when its trigger is scrolled in another window's document.
-- Internal changes only.
+- Fixed tooltip not closing when its trigger is scrolled in another window's document.
 - Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
-- Fixed a bug where a `Tooltip` opened on its own when its trigger received focus from script after a pointer interaction.
-- Fixed `Tooltip` closing when focusing a trigger outside the viewport causes the page to scroll.
-- Fixed a bug where a `Tooltip` stayed open when the browser window lost focus with the pointer over its trigger.
-- Fixed a bug where a `Tooltip` opened when switching back to the browser tab while its trigger was focused.
+- Fixed tooltip opening on its own when its trigger received focus from script after a pointer interaction.
+- Fixed tooltip closing when focusing a trigger outside the viewport causes the page to scroll.
+- Fixed tooltip staying open when the browser window lost focus with the pointer over its trigger.
+- Fixed tooltip opening when switching back to the browser tab while its trigger was focused.
 - Updated dependencies: `@radix-ui/react-focus-scope@1.4.0`, `@radix-ui/react-dismissable-layer@1.3.0`, `@radix-ui/react-portal@1.3.2`, `@radix-ui/react-slot@1.5.5`, `@radix-ui/react-use-layout-effect@1.1.7`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-popper@1.5.2`, `@radix-ui/react-presence@1.1.16`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-id@1.1.8`, `@radix-ui/react-use-controllable-state@1.3.5`, `@radix-ui/react-visually-hidden@1.2.18`
 
 ## 1.5.1
