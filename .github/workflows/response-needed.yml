@@ -57,6 +57,16 @@ jobs:
         with:
           script: |
             const label = 'Response needed';
+            async function removeResponseNeededLabel(issueParams) {
+              try {
+                await github.rest.issues.removeLabel({ ...issueParams, name: label });
+              } catch (error) {
+                if (error.status !== 404) {
+                  throw error;
+                }
+              }
+            }
+
             const cutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
             const items = await github.paginate(github.rest.issues.listForRepo, {
               ...context.repo,
@@ -93,13 +103,7 @@ jobs:
                 );
 
                 if (hasAuthorResponse) {
-                  try {
-                    await github.rest.issues.removeLabel({ ...issueParams, name: label });
-                  } catch (error) {
-                    if (error.status !== 404) {
-                      throw error;
-                    }
-                  }
+                  await removeResponseNeededLabel(issueParams);
                   continue;
                 }
               }
@@ -111,5 +115,6 @@ jobs:
                   body: `Closing this ${kind} because we haven't received a response in 14 days. If you have an update, please leave a comment. Thanks!`,
                 });
                 await github.rest.issues.update({ ...issueParams, state: 'closed' });
+                await removeResponseNeededLabel(issueParams);
               }
             }
