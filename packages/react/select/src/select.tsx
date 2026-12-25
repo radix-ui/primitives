@@ -34,7 +34,7 @@ import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import { VISUALLY_HIDDEN_STYLES } from '@radix-ui/react-visually-hidden';
 import { hideOthers } from '@radix-ui/utils/aria-hidden';
 import { clamp } from '@radix-ui/utils/math';
-import { RemoveScroll } from 'react-remove-scroll';
+import { RemoveScroll } from '@radix-ui/react-remove-scroll';
 
 import type { Scope } from '@radix-ui/react-context';
 
