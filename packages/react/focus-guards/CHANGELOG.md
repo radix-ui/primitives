@@ -1,5 +1,10 @@
 # @radix-ui/react-focus-guards
 
+## 1.2.3
+
+- Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
+- Updated dependencies: `@radix-ui/utils@0.0.7`
+
 ## 1.2.2
 
 - Added `src` directory to published files for sourcemap support.

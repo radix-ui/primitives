@@ -1,5 +1,9 @@
 # @radix-ui/react-separator
 
+## 1.2.5
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.5`
+
 ## 1.2.4
 
 - Updated dependencies: `@radix-ui/react-primitive@2.2.4`

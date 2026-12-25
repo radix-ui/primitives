@@ -1,5 +1,11 @@
 # @radix-ui/react-dropdown-menu
 
+## 2.3.2
+
+- Internal changes only.
+- Fixed arrow key navigation landing on the wrong item inside an open shadow root in components built on `RovingFocusGroup`, including `RadioGroup`, `Tabs`, `ToggleGroup`, `Toolbar`, `DropdownMenu`, `ContextMenu`, `Menubar`, and `OneTimePasswordField`.
+- Updated dependencies: `@radix-ui/react-menu@2.3.2`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-id@1.1.8`, `@radix-ui/react-use-controllable-state@1.3.5`
+
 ## 2.3.1
 
 - Updated dependencies: `@radix-ui/react-menu@2.3.1`, `@radix-ui/utils@0.0.6`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-primitive@2.2.4`

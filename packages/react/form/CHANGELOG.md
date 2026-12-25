@@ -1,5 +1,14 @@
 # @radix-ui/react-form
 
+## 0.3.6
+
+- Fixed custom `Form` matchers always matching when they return a promise created in another window.
+- Fixed the first invalid control not being focused when a `Form` is rendered into another window's document.
+- Fixed `Form` validation messages not being restored when a field is edited back to its original value before it loses focus.
+- Internal changes only.
+- Fixed outdated asynchronous custom `Form` matchers overwriting newer validation results, or restoring errors after the control is edited, unmounts, or its form resets.
+- Updated dependencies: `@radix-ui/utils@0.0.7`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-id@1.1.8`, `@radix-ui/react-label@2.1.22`
+
 ## 0.3.5
 
 - Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-primitive@2.2.4`, `@radix-ui/react-label@2.1.21`

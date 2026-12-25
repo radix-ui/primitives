@@ -1,5 +1,10 @@
 # @radix-ui/react-collapsible
 
+## 1.2.7
+
+- Fixed `Collapsible` and `Accordion` content replaying its open animation after being hidden and shown again by `<Activity>`.
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.7`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-presence@1.1.16`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-id@1.1.8`, `@radix-ui/react-use-controllable-state@1.3.5`
+
 ## 1.2.6
 
 - Fixed `--radix-collapsible-content-height` and `--radix-collapsible-content-width` being undefined when the measured content size is `0`.

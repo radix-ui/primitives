@@ -1,5 +1,10 @@
 # @radix-ui/react-slot
 
+## 1.5.5
+
+- Internal changes only.
+- Updated dependencies: `@radix-ui/utils@0.0.7`
+
 ## 1.5.4
 
 - Updated dependencies: `@radix-ui/utils@0.0.6`

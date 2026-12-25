@@ -1,5 +1,14 @@
 # @radix-ui/react-checkbox
 
+## 1.4.7
+
+- Fixed an uncontrolled `Checkbox` resetting to the `defaultChecked` it was first rendered with on form reset, instead of its current `defaultChecked` (for example after a React form action).
+- Fixed `Checkbox`, `OneTimePasswordField`, `RadioGroup`, `Select`, `Slider`, and `Switch` not being treated as disabled inside a disabled `fieldset`.
+- Internal changes only.
+- Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
+- Fixed a `Checkbox`'s form value not matching its checked state after a form reset when its `defaultChecked` was removed.
+- Updated dependencies: `@radix-ui/utils@0.0.7`, `@radix-ui/react-presence@1.1.16`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-use-callback-ref@1.1.8`, `@radix-ui/react-use-controllable-state@1.3.5`, `@radix-ui/react-use-size@1.1.9`
+
 ## 1.4.6
 
 - Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-presence@1.1.15`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-primitive@2.2.4`

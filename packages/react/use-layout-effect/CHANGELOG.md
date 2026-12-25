@@ -1,5 +1,10 @@
 # @radix-ui/react-use-layout-effect
 
+## 1.1.7
+
+- Internal changes only.
+- Updated dependencies: `@radix-ui/utils@0.0.7`
+
 ## 1.1.6
 
 - Added `src` directory to published files for sourcemap support.

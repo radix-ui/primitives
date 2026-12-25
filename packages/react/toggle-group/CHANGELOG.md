@@ -1,5 +1,10 @@
 # @radix-ui/react-toggle-group
 
+## 1.2.7
+
+- Fixed arrow key navigation landing on the wrong item inside an open shadow root in components built on `RovingFocusGroup`, including `RadioGroup`, `Tabs`, `ToggleGroup`, `Toolbar`, `DropdownMenu`, `ContextMenu`, `Menubar`, and `OneTimePasswordField`.
+- Updated dependencies: `@radix-ui/react-roving-focus@1.3.0`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-use-controllable-state@1.3.5`, `@radix-ui/react-toggle@1.2.6`
+
 ## 1.2.6
 
 - Updated dependencies: `@radix-ui/react-roving-focus@1.2.6`, `@radix-ui/react-toggle@1.2.5`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-primitive@2.2.4`

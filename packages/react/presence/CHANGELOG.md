@@ -1,5 +1,11 @@
 # @radix-ui/react-presence
 
+## 1.1.16
+
+- Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
+- Improved the performance of components that use `Presence` with a render function by avoiding extra synchronous renders when a DOM node is attached.
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.7`, `@radix-ui/utils@0.0.7`
+
 ## 1.1.15
 
 - Fixed refs not being cleared when a `Presence` child is replaced by one without them.

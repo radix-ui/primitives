@@ -1,5 +1,11 @@
 # @radix-ui/utils
 
+## 0.0.7
+
+- Internal changes only.
+- Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
+- Fixed keyboard navigation, outside interactions, `aria-hidden` handling in nested shadow roots, and scrolling in a `Dialog.Content` rendered as a sibling of `Dialog.Overlay` for components inside a shadow root.
+
 ## 0.0.6
 
 - Fixed nested modal layers that open later into an external container being hidden from the accessibility tree.
