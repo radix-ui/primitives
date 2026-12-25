@@ -663,6 +663,9 @@ const [SelectContentProvider, useSelectContentContext] =
 
 type SelectContentImplElement = SelectPopperPositionElement | SelectItemAlignedPositionElement;
 type DismissableLayerProps = React.ComponentPropsWithoutRef<typeof DismissableLayer>;
+type PointerDownOutsideEvent = Parameters<
+  NonNullable<DismissableLayerProps['onPointerDownOutside']>
+>[0];
 type FocusScopeProps = React.ComponentPropsWithoutRef<typeof FocusScope>;
 
 type SelectPopperPrivateProps = { onPlaced?: PopperContentProps['onPlaced'] | undefined };
@@ -862,6 +865,59 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
       };
     }, [content, onOpenChange]);
 
+    // A primary pointer press outside the content closes the select on release rather than on
+    // press, and releasing back inside the content cancels it. This satisfies WCAG 2.5.2 Pointer
+    // Cancellation: https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html
+    const cancelPendingOutsidePressRef = React.useRef<(() => void) | null>(null);
+    React.useEffect(() => {
+      return () => cancelPendingOutsidePressRef.current?.();
+    }, []);
+
+    const handlePointerDownOutside = (event: PointerDownOutsideEvent) => {
+      onPointerDownOutside?.(event);
+      if (event.defaultPrevented || !content) {
+        return;
+      }
+
+      const pointerDownEvent = event.detail.originalEvent;
+      // Non-primary buttons keep dismissing on press, matching `DismissableLayer`.
+      if (pointerDownEvent.button !== 0) {
+        return;
+      }
+
+      // Stop `DismissableLayer` from dismissing on press; we decide on release instead.
+      event.preventDefault();
+      cancelPendingOutsidePressRef.current?.();
+
+      const ownerDocument = content.ownerDocument;
+      const handlePointerUp = (pointerUpEvent: PointerEvent) => {
+        if (pointerUpEvent.pointerId !== pointerDownEvent.pointerId) {
+          return;
+        }
+        cancelPendingOutsidePress();
+        if (isReleaseInsideContent(pointerUpEvent, content)) {
+          // Released back inside the content: abort, and don't let this release select an item.
+          pointerUpEvent.preventDefault();
+        } else {
+          onOpenChange(false);
+        }
+      };
+      const handlePointerCancel = (pointerCancelEvent: PointerEvent) => {
+        if (pointerCancelEvent.pointerId === pointerDownEvent.pointerId) {
+          cancelPendingOutsidePress();
+        }
+      };
+      function cancelPendingOutsidePress() {
+        ownerDocument.removeEventListener('pointerup', handlePointerUp, { capture: true });
+        ownerDocument.removeEventListener('pointercancel', handlePointerCancel, { capture: true });
+        cancelPendingOutsidePressRef.current = null;
+      }
+
+      ownerDocument.addEventListener('pointerup', handlePointerUp, { capture: true });
+      ownerDocument.addEventListener('pointercancel', handlePointerCancel, { capture: true });
+      cancelPendingOutsidePressRef.current = cancelPendingOutsidePress;
+    };
+
     const [searchRef, handleTypeaheadSearch] = useTypeaheadSearch((search) => {
       const enabledItems = getItems().filter((item) => !item.disabled);
       const activeElement = content ? getRootActiveElement(content) : null;
@@ -968,7 +1024,7 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
                 asChild
                 disableOutsidePointerEvents
                 onEscapeKeyDown={onEscapeKeyDown}
-                onPointerDownOutside={onPointerDownOutside}
+                onPointerDownOutside={handlePointerDownOutside}
                 // When focus is trapped, a focusout event may still happen.
                 // We make sure we don't trigger our `onDismiss` in such case.
                 onFocusOutside={(event) => event.preventDefault()}
@@ -2077,6 +2133,32 @@ function isFunction(value: unknown): value is (...args: any[]) => any {
 
 function shouldShowPlaceholder(value?: string) {
   return value === '' || value === undefined;
+}
+
+/**
+ * Whether a `pointerup` was released over `content`. `composedPath()` pierces open shadow roots,
+ * unlike `event.target` at document level, but pointer capture retargets the event to the press
+ * target (touch presses are captured implicitly), so the release point is hit-tested as well.
+ */
+function isReleaseInsideContent(event: PointerEvent, content: HTMLElement) {
+  if (event.composedPath().includes(content)) {
+    return true;
+  }
+  let root: DocumentOrShadowRoot | null = content.ownerDocument;
+  let previousHit: Element | null = null;
+  // Descend through open shadow roots, since content may be portalled into one.
+  while (root && typeof root.elementFromPoint === 'function') {
+    const hit: Element | null = root.elementFromPoint(event.clientX, event.clientY);
+    if (!hit || hit === previousHit) {
+      break;
+    }
+    if (content.contains(hit)) {
+      return true;
+    }
+    previousHit = hit;
+    root = hit.shadowRoot;
+  }
+  return false;
 }
 
 function useTypeaheadSearch(onSearchChange: (search: string) => void) {
