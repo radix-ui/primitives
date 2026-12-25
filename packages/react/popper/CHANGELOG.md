@@ -1,5 +1,11 @@
 # @radix-ui/react-popper
 
+## 1.5.2
+
+- Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
+- Fixed the transform origin of Popper-based content without an arrow not accounting for collision shifting, which detached origin-aware animations from their alignment point.
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.7`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-use-callback-ref@1.1.8`, `@radix-ui/react-use-size@1.1.9`, `@radix-ui/react-arrow@1.1.22`
+
 ## 1.5.1
 
 - Fixed `Popover.Content` not being positioned against `Popover.Anchor` when the anchor is rendered before `Popover.Trigger`.

@@ -1,5 +1,9 @@
 # @radix-ui/react-accessible-icon
 
+## 1.2.6
+
+- Updated dependencies: `@radix-ui/utils@0.0.7`, `@radix-ui/react-visually-hidden@1.2.18`
+
 ## 1.2.5
 
 - Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-visually-hidden@1.2.17`

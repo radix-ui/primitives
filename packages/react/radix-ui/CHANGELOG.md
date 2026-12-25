@@ -1,5 +1,143 @@
 # radix-ui
 
+## 1.10.0
+
+### Collapsible
+
+- Fixed `Collapsible` and `Accordion` content replaying its open animation after being hidden and shown again by `<Activity>`.
+
+### Context Menu
+
+- Fixed selected text being cleared when opening a `ContextMenu` and choosing an item.
+
+### Dialog
+
+- Fixed content outside of a modal `Dialog` being hidden from assistive technology while the dialog is closed and its content is force-mounted.
+
+### Dismissable Layer
+
+- Added `unstable_DismissableLayer.Provider` with an `onInertElementsAdded` handler. This allows consumers the ability to better manage how outside elements are handled when appended to the DOM from inside a modal layer. This is primarily useful for dealing with compatibility issues with third party libraries that inject elements into the DOM.
+- Fixed layers not dismissing when focus moves outside after an outside touch is canceled.
+- Fixed outside clicks not dismissing layers rendered into another window's document, such as a `window.open` popup.
+- Fixed Escape being ignored when the top `DismissableLayer` registered after its last render.
+
+### Focus Scope
+
+- Added a `useFocusScopeTabBoundary` hook for nested layers that move focus while an enclosing scope is paused.
+- Fixed `FocusScope` losing its original stacking order after being hidden and revealed by Suspense, which let underlying dialogs reclaim focus from newer modal layers.
+- Fixed `FocusScope` auto-focus, focus trapping, tab looping, and focus restoration when rendered inside an open shadow root.
+- Fixed the focused element not being scrolled into view when Tab or Shift+Tab wraps inside a `FocusScope`.
+- Fixed `Tab` handling around native radio groups, which are now treated as a single tab stop. Previously `Tab` could leave a looping focus scope, such as a `Dialog`, from a group at its edge. Focus also moves to the checked radio rather than the first one when a focus scope mounts.
+
+### Form
+
+- Fixed custom `Form` matchers always matching when they return a promise created in another window.
+- Fixed the first invalid control not being focused when a `Form` is rendered into another window's document.
+- Fixed `Form` validation messages not being restored when a field is edited back to its original value before it loses focus.
+- Fixed outdated asynchronous custom `Form` matchers overwriting newer validation results, or restoring errors after the control is edited, unmounts, or its form resets.
+
+### Hover Card
+
+- Fixed `HoverCard` leaving an open or close timer running after unmount when the trigger received multiple events in quick succession.
+
+### Menu
+
+- Fixed a submenu trigger not clearing its pending pointer grace timer when it unmounted.
+
+### Navigation Menu
+
+- Fixed an open `NavigationMenu` item adding an invisible, `aria-hidden` tab stop after its trigger when its content has nothing focusable.
+- Fixed `NavigationMenu.Indicator` becoming misaligned with the active trigger when a sibling item resizes.
+- Fixed `NavigationMenu.Indicator` not updating its position when a scrollable navigation menu list or container scrolls.
+
+### One Time Password Field
+
+- **Breaking:** `OneTimePasswordField.Root` now forwards `autoFocus` to its rendered element. To auto-focus the field itself, pass `autoFocus` to the first `OneTimePasswordField.Input` instead.
+
+  ```tsx
+  <OneTimePasswordField.Root>
+    <OneTimePasswordField.Input autoFocus />
+    <OneTimePasswordField.Input />
+    <OneTimePasswordField.Input />
+  </OneTimePasswordField.Root>
+  ```
+
+  Previously `autoFocus` was documented as part of the `Root` API, but it was never passed to a rendered input element so it was effectively a no-op.
+
+- Added new data attributes to `OneTimePasswordField` parts. Each part has an identifier that can be used to query a specific element in the DOM.
+  - `data-radix-one-time-password-field-<root | input | hidden-input>`
+
+  > [!NOTE]
+  > The `data-radix-otp-input` attribute is deprecated and will be removed in the
+  > next major version. Use `data-radix-one-time-password-field-input` instead.
+
+- Changed `OneTimePasswordField` to reset to its current `defaultValue` on form reset, like a native input, instead of clearing. A controlled field resets to the value it was first rendered with.
+
+### Password Toggle Field
+
+- Fixed `PasswordToggleField` instances sharing their internal focus state.
+
+### Popover
+
+- Added a `loopFocus` prop to `Popover.Content` to control what happens when tabbing past the edges of a non-modal popover.
+  - `loopFocus={true}` (default): Tab wraps around inside the popover.
+  - `loopFocus={false}`: Tab leaves the popover as if it directly followed the trigger in the tab order.
+    - Tab from the trigger moves focus into the open popover
+    - Tab from the last control moves focus to the next element after the trigger
+    - Shift+Tab from the first control moves focus back to the trigger
+- Fixed a `Popover` not returning focus to its trigger when closed after it was reopened while animating out.
+
+### Popper
+
+- Fixed the transform origin of Popper-based content without an arrow not accounting for collision shifting, which detached origin-aware animations from their alignment point.
+
+### Radio Group
+
+- Fixed quickly releasing an arrow key leaving the newly focused `RadioGroup` item unchecked.
+
+### Select
+
+- Fixed item-aligned `Select.Content` ignoring CSS zoom outside of its shadow root when rendered into another window's document.
+- Fixed `Select` hiding the active trigger from the accessibility tree before focus moves to its content element.
+- Fixed `Select` losing its scroll position when scrolling away from either end of the list with the scroll buttons.
+- Fixed item-aligned `Select.Content` not aligning with its trigger when CSS zoom is applied to the page.
+
+### Slider
+
+- Fixed arrow keys skipping the next step when a `Slider` value has more decimal places than its `min` and `step`.
+
+### Tabs
+
+- Fixed keyboard focus landing on `Tabs.List` instead of the active tab when tabbing back into the list after clicking a tab, and `onValueChange` being called twice when clicking an inactive tab.
+- Fixed a mouse click on `Tabs.Trigger` matching `:focus-visible` and showing the keyboard focus ring.
+
+### Toast
+
+- Fixed a `Toast` remaining partially swiped after pointer capture was lost.
+- Fixed toasts not closing automatically after the last toast was dismissed while the viewport was hovered or focused.
+
+### Tooltip
+
+- Fixed `Tooltip.Provider` leaving its skip-delay timer running after unmount.
+- Fixed tooltip not closing when its trigger is scrolled in another window's document.
+- Fixed tooltip opening on its own when its trigger received focus from script after a pointer interaction.
+- Fixed tooltip closing when focusing a trigger outside the viewport causes the page to scroll.
+- Fixed tooltip staying open when the browser window lost focus with the pointer over its trigger.
+- Fixed tooltip opening when switching back to the browser tab while its trigger was focused.
+
+### Other updates
+
+- Fixed `Checkbox`, `OneTimePasswordField`, `RadioGroup`, `Select`, `Slider`, and `Switch` not being treated as disabled inside a disabled `fieldset`.
+- Fixed `RadioGroup`, `Select`, `Slider`, and `Switch` not resetting with their form when rendered into another window's document.
+- Fixed uncontrolled `Checkbox`, `RadioGroup`, `Select`, `Slider`, and `Switch` components resetting to a stale default on form reset.
+- Fixed `RadioGroup`, `Select`, `Slider`, and `Switch` form values not matching their state after a reset.
+- Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
+- Fixed keyboard navigation, outside interactions, `aria-hidden` handling in nested shadow roots, and scrolling in a `Dialog.Content` rendered as a sibling of `Dialog.Overlay` for components inside a shadow root.
+- Fixed arrow key navigation landing on the wrong item inside an open shadow root in components built on `RovingFocusGroup`, including `RadioGroup`, `Tabs`, `ToggleGroup`, `Toolbar`, `DropdownMenu`, `ContextMenu`, `Menubar`, and `OneTimePasswordField`.
+- Fixed components using `RovingFocusGroup` incorrectly moving focus to an item after the window loses and regains focus.
+- Improved the performance of adding and removing collection items.
+- Improved the performance of components that use `Presence` with a render function by avoiding extra synchronous renders when a DOM node is attached.
+
 ## 1.9.1
 
 ### Collapsible

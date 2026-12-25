@@ -1,5 +1,10 @@
 # @radix-ui/react-collection
 
+## 1.2.5
+
+- Improved the performance of adding and removing collection items.
+- Updated dependencies: `@radix-ui/react-slot@1.5.5`, `@radix-ui/react-use-layout-effect@1.1.7`, `@radix-ui/react-primitive@2.2.5`
+
 ## 1.2.4
 
 - Updated dependencies: `@radix-ui/react-slot@1.5.4`, `@radix-ui/react-primitive@2.2.4`

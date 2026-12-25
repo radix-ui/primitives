@@ -1,5 +1,16 @@
 # @radix-ui/react-radio-group
 
+## 1.5.7
+
+- Fixed `RadioGroup` not resetting with its form when rendered into another window's document.
+- Fixed `RadioGroup` not being treated as disabled inside a disabled `fieldset`.
+- Fixed uncontrolled `RadioGroup` components resetting to a stale default on form reset.
+- Fixed `RadioGroup` form values not matching their state after a reset.
+- Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
+- Fixed quickly releasing an arrow key leaving the newly focused `RadioGroup` item unchecked.
+- Fixed arrow key navigation landing on the wrong item inside an open shadow root.
+- Updated dependencies: `@radix-ui/react-roving-focus@1.3.0`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-presence@1.1.16`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-use-callback-ref@1.1.8`, `@radix-ui/react-use-controllable-state@1.3.5`, `@radix-ui/react-use-size@1.1.9`
+
 ## 1.5.6
 
 - Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-presence@1.1.15`, `@radix-ui/react-roving-focus@1.2.6`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-primitive@2.2.4`
