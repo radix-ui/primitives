@@ -9,7 +9,7 @@
     ".": "./src/index.ts",
     "./is-development": "./src/conditional/is-development.true.ts",
     "./conditional/*": null,
-    "./react/*": null,
+    "./react/*": "./src/react/*.ts",
     "./*": "./src/*.ts"
   },
   "publishConfig": {
@@ -60,7 +60,16 @@
         }
       },
       "./conditional/*": null,
-      "./react/*": null,
+      "./react/*": {
+        "import": {
+          "types": "./dist/react/*.d.mts",
+          "default": "./dist/react/*.mjs"
+        },
+        "require": {
+          "types": "./dist/react/*.d.ts",
+          "default": "./dist/react/*.js"
+        }
+      },
       "./*": {
         "import": {
           "types": "./dist/*.d.mts",

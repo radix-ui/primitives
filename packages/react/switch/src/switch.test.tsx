@@ -473,6 +473,80 @@ describe('given a controlled Switch that is associated with a form after it is c
   });
 });
 
+describe('given a controlled Switch in a form that is submitted right after it resets', () => {
+  afterEach(cleanup);
+
+  it('should submit the checked state when the parent ignores the reset', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      return new FormData(event.currentTarget).get('notifications');
+    });
+    const { rerender, container } = render(
+      <form onSubmit={onSubmit}>
+        <Switch.Root
+          name="notifications"
+          aria-label="notifications"
+          checked
+          onCheckedChange={() => void 0}
+        />
+      </form>,
+    );
+    rerender(
+      <form onSubmit={onSubmit}>
+        <Switch.Root
+          name="notifications"
+          aria-label="notifications"
+          checked={false}
+          onCheckedChange={() => void 0}
+        />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+
+    await act(async () => {
+      form.reset();
+      form.requestSubmit();
+    });
+    expect(screen.getByRole(SWITCH_ROLE)).toHaveAttribute('aria-checked', 'false');
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveReturnedWith(null);
+  });
+
+  it('should submit the reset state when the parent accepts the reset', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      return new FormData(event.currentTarget).get('notifications');
+    });
+    function ControlledSwitch() {
+      const [checked, setChecked] = React.useState<boolean>(true);
+      return (
+        <form onSubmit={onSubmit}>
+          <Switch.Root
+            name="notifications"
+            aria-label="notifications"
+            checked={checked}
+            onCheckedChange={setChecked}
+          />
+        </form>
+      );
+    }
+    const { container } = render(<ControlledSwitch />);
+    const form = container.querySelector('form')!;
+
+    const control = screen.getByRole(SWITCH_ROLE);
+    await act(async () => fireEvent.click(control));
+    expect(control).toHaveAttribute('aria-checked', 'false');
+
+    await act(async () => {
+      form.reset();
+      form.requestSubmit();
+    });
+    expect(control).toHaveAttribute('aria-checked', 'true');
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveReturnedWith('on');
+  });
+});
+
 describe('given a controlled Switch with a `defaultChecked` in a form', () => {
   afterEach(cleanup);
 

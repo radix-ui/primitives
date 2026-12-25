@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useFieldsetDisabled } from './use-fieldset-disabled';
+import { useFieldsetDisabled } from './use-fieldset-disabled-modern';
 
 function Control() {
   const [element, setElement] = React.useState<HTMLSpanElement | null>(null);

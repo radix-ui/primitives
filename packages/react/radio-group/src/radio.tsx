@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { composeEventHandlers, getOwnerWindow } from '@radix-ui/utils/dom';
-import { useFieldsetDisabled } from '@radix-ui/utils/react';
+import { useFieldsetDisabled } from '@radix-ui/utils/react/use-fieldset-disabled';
+import { useSyncAfterFormReset } from '@radix-ui/utils/react/use-sync-after-form-reset';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
@@ -352,34 +353,14 @@ const RadioBubbleInput = /* @__PURE__ */ React.forwardRef<HTMLInputElement, Radi
       }
     }, [bubbleInput, checked, userClick]);
 
-    // The browser resets the input to `defaultChecked` after all `reset`
-    // listeners run, which can be after React renders the reset, or when a
-    // controlled parent ignores it. The input is re-synced once the reset is
-    // done, which also stops later `defaultChecked` changes from checking it.
+    // This also stops later `defaultChecked` changes from checking the input
+    // after a reset
     const syncAfterReset = useCallbackRef(() => {
       if (bubbleInput) {
         bubbleInput.checked = checked;
       }
     });
-    React.useEffect(() => {
-      const associatedForm = bubbleInput?.form;
-      if (!associatedForm) {
-        return;
-      }
-      let timerId: number | undefined;
-      const handleReset = () => {
-        // A script's `form.reset()` is done by the next microtask, but a reset
-        // by the user is only done after each listener's microtasks run
-        queueMicrotask(syncAfterReset);
-        window.clearTimeout(timerId);
-        timerId = window.setTimeout(syncAfterReset);
-      };
-      associatedForm.addEventListener('reset', handleReset);
-      return () => {
-        associatedForm.removeEventListener('reset', handleReset);
-        window.clearTimeout(timerId);
-      };
-    }, [bubbleInput, form, syncAfterReset]);
+    useSyncAfterFormReset(bubbleInput, form, syncAfterReset);
 
     return (
       <Primitive.input
