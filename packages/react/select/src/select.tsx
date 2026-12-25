@@ -656,6 +656,7 @@ type SelectContentContextValue = {
   selectedItemText?: SelectItemTextElement | null | undefined;
   position?: SelectContentProps['position'] | undefined;
   isPositioned?: boolean | undefined;
+  placementCount?: number | undefined;
   searchRef?: React.RefObject<string> | undefined;
 };
 
@@ -730,37 +731,16 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
       null,
     );
     const getItems = useCollection(__scopeSelect);
-    const [isPositioned, setIsPositioned] = React.useState(false);
+    const [placementCount, setPlacementCount] = React.useState(0);
+    const isPositioned = placementCount > 0;
+    const handlePlaced = React.useCallback(() => {
+      setPlacementCount((count) => count + 1);
+    }, []);
     const firstValidItemFoundRef = React.useRef(false);
     const firstItemFoundRef = React.useRef(false);
     const firstItemTextFoundRef = React.useRef(false);
 
     const portalRegistry = usePortalRegistry();
-
-    // aria-hide everything except the content and layers portalled from within
-    // it (better supported equivalent to setting aria-modal)
-    React.useEffect(() => {
-      if (content) {
-        const ownerDocument = getOwnerDocument(content);
-        const portalledElements = [...portalRegistry.elements].filter(
-          (element) => getOwnerDocument(element) === ownerDocument,
-        );
-        const hiddenOthers = hideOthers(
-          new Set([content, ...portalledElements]),
-          ownerDocument.body,
-        );
-        const unsubscribe = portalRegistry.subscribe((element) => {
-          if (getOwnerDocument(element) === ownerDocument) {
-            return hiddenOthers.keep(element);
-          }
-        });
-        return () => {
-          unsubscribe();
-          hiddenOthers();
-        };
-      }
-    }, [content, portalRegistry]);
-
     // Make sure the whole tree has focus guards as our `Select` may be
     // the last element in the DOM (because of the `Portal`)
     useFocusGuards(content ? getOwnerDocument(content) : null);
@@ -798,6 +778,31 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
         focusSelectedItem();
       }
     }, [isPositioned, focusSelectedItem]);
+
+    // aria-hide everything except the content and layers portalled from within
+    // it (better supported equivalent to setting aria-modal).
+    // Gated on `isPositioned` so focus moves into the content before outside elements are hidden.
+    React.useEffect(() => {
+      if (content && isPositioned) {
+        const ownerDocument = getOwnerDocument(content);
+        const portalledElements = [...portalRegistry.elements].filter(
+          (element) => getOwnerDocument(element) === ownerDocument,
+        );
+        const hiddenOthers = hideOthers(
+          new Set([content, ...portalledElements]),
+          ownerDocument.body,
+        );
+        const unsubscribe = portalRegistry.subscribe((element) => {
+          if (getOwnerDocument(element) === ownerDocument) {
+            return hiddenOthers.keep(element);
+          }
+        });
+        return () => {
+          unsubscribe();
+          hiddenOthers();
+        };
+      }
+    }, [content, isPositioned, portalRegistry]);
 
     // prevent selecting items on `pointerup` in some cases after opening from `pointerdown`
     // and close on `pointerup` outside.
@@ -947,6 +952,7 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
         selectedItemText={selectedItemText}
         position={position}
         isPositioned={isPositioned}
+        placementCount={placementCount}
         searchRef={searchRef}
       >
         <PortalRegistryProvider registry={portalRegistry}>
@@ -983,7 +989,7 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
                   onContextMenu={(event) => event.preventDefault()}
                   {...contentProps}
                   {...popperContentProps}
-                  onPlaced={() => setIsPositioned(true)}
+                  onPlaced={handlePlaced}
                   ref={composedRefs}
                   style={{
                     // flex layout so we can place the scroll buttons properly
@@ -1059,26 +1065,67 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
 
   const { viewport, selectedItem, selectedItemText, focusSelectedItem } = contentContext;
   const position = React.useCallback(() => {
-    if (
-      context.trigger &&
-      context.valueNode &&
-      contentWrapper &&
-      content &&
-      viewport &&
-      selectedItem &&
-      selectedItemText
-    ) {
+    if (context.trigger && context.valueNode && contentWrapper && content && viewport) {
       // Client rects include CSS zoom, but offsets and styles on the fixed wrapper
       // are in its local CSS pixels. The trigger may live outside the portal.
       const ownerWindow = getOwnerWindow(content);
       const zoom = getCSSZoom(contentWrapper);
       const viewportWidth = ownerWindow.innerWidth / zoom;
       const triggerRect = context.trigger.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+
+      const applyHorizontalPosition = (leftOrRight: number, minContentWidth: number) => {
+        const contentWidth = Math.max(minContentWidth, contentRect.width / zoom);
+        const maxEdge = viewportWidth - CONTENT_MARGIN;
+        const clamped = clamp(leftOrRight, [
+          CONTENT_MARGIN,
+          // Prevents the content from going off the starting edge of the
+          // viewport. It may still go off the ending edge, but this can be
+          // controlled by the user since they may want to manage overflow in a
+          // specific way.
+          // https://github.com/radix-ui/primitives/issues/2049
+          Math.max(CONTENT_MARGIN, maxEdge - contentWidth),
+        ]);
+        contentWrapper.style.minWidth = minContentWidth + 'px';
+        if (context.dir !== Direction.RTL) {
+          contentWrapper.style.left = clamped + 'px';
+        } else {
+          contentWrapper.style.right = clamped + 'px';
+        }
+      };
+
+      if (!selectedItem || !selectedItemText) {
+        // When the list has no items, item-aligned geometry cannot run, but we still
+        // position the empty wrapper within the viewport and notify placement so focus
+        // and `hideOthers` settle as they do for populated lists.
+        if (getItems().length === 0) {
+          const minContentWidth = triggerRect.width / zoom;
+          const horizontalPos =
+            context.dir !== Direction.RTL
+              ? triggerRect.left / zoom
+              : viewportWidth - triggerRect.right / zoom;
+          applyHorizontalPosition(horizontalPos, minContentWidth);
+
+          const availableHeight = ownerWindow.innerHeight / zoom - CONTENT_MARGIN * 2;
+          const top = clamp(triggerRect.top / zoom - CONTENT_MARGIN, [
+            0,
+            Math.max(0, availableHeight - contentRect.height / zoom),
+          ]);
+          contentWrapper.style.bottom = '';
+          contentWrapper.style.top = top + 'px';
+          contentWrapper.style.height = '';
+          contentWrapper.style.minHeight = '';
+          contentWrapper.style.margin = `${CONTENT_MARGIN}px 0`;
+          contentWrapper.style.maxHeight = availableHeight + 'px';
+
+          onPlaced?.();
+        }
+        return;
+      }
 
       // -----------------------------------------------------------------------------------------
       //  Horizontal positioning
       // -----------------------------------------------------------------------------------------
-      const contentRect = content.getBoundingClientRect();
       const valueNodeRect = context.valueNode.getBoundingClientRect();
       const itemTextRect = selectedItemText.getBoundingClientRect();
 
@@ -1087,34 +1134,13 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
         const left = (valueNodeRect.left - itemTextOffset) / zoom;
         const leftDelta = triggerRect.left / zoom - left;
         const minContentWidth = triggerRect.width / zoom + leftDelta;
-        const contentWidth = Math.max(minContentWidth, contentRect.width / zoom);
-        const rightEdge = viewportWidth - CONTENT_MARGIN;
-        const clampedLeft = clamp(left, [
-          CONTENT_MARGIN,
-          // Prevents the content from going off the starting edge of the
-          // viewport. It may still go off the ending edge, but this can be
-          // controlled by the user since they may want to manage overflow in a
-          // specific way.
-          // https://github.com/radix-ui/primitives/issues/2049
-          Math.max(CONTENT_MARGIN, rightEdge - contentWidth),
-        ]);
-
-        contentWrapper.style.minWidth = minContentWidth + 'px';
-        contentWrapper.style.left = clampedLeft + 'px';
+        applyHorizontalPosition(left, minContentWidth);
       } else {
         const itemTextOffset = contentRect.right - itemTextRect.right;
         const right = viewportWidth - (valueNodeRect.right + itemTextOffset) / zoom;
         const rightDelta = viewportWidth - triggerRect.right / zoom - right;
         const minContentWidth = triggerRect.width / zoom + rightDelta;
-        const contentWidth = Math.max(minContentWidth, contentRect.width / zoom);
-        const leftEdge = viewportWidth - CONTENT_MARGIN;
-        const clampedRight = clamp(right, [
-          CONTENT_MARGIN,
-          Math.max(CONTENT_MARGIN, leftEdge - contentWidth),
-        ]);
-
-        contentWrapper.style.minWidth = minContentWidth + 'px';
-        contentWrapper.style.right = clampedRight + 'px';
+        applyHorizontalPosition(right, minContentWidth);
       }
 
       // -----------------------------------------------------------------------------------------
@@ -1155,6 +1181,7 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
       if (willAlignWithoutTopOverflow) {
         const isLastItem =
           items.length > 0 && selectedItem === items[items.length - 1]!.ref.current;
+        contentWrapper.style.top = '';
         contentWrapper.style.bottom = 0 + 'px';
         const viewportOffsetBottom =
           content.clientHeight - viewport.offsetTop - viewport.offsetHeight;
@@ -1170,6 +1197,7 @@ const SelectItemAlignedPosition = /* @__PURE__ */ React.forwardRef<
         contentWrapper.style.height = height + 'px';
       } else {
         const isFirstItem = items.length > 0 && selectedItem === items[0]!.ref.current;
+        contentWrapper.style.bottom = '';
         contentWrapper.style.top = 0 + 'px';
         const clampedTopEdgeToTriggerMiddle = Math.max(
           topEdgeToTriggerMiddle,
@@ -1749,7 +1777,7 @@ const SelectScrollDownButton = /* @__PURE__ */ React.forwardRef<
 });
 
 function useScrollButton(
-  { viewport, isPositioned }: SelectContentContextValue,
+  { viewport, isPositioned, placementCount }: SelectContentContextValue,
   scope: Scope | undefined,
   direction: 'up' | 'down',
 ) {
@@ -1776,7 +1804,7 @@ function useScrollButton(
       viewport.addEventListener('scroll', handleScroll);
       return () => viewport.removeEventListener('scroll', handleScroll);
     }
-  }, [viewport, isPositioned, direction]);
+  }, [viewport, isPositioned, placementCount, direction]);
 
   // Mounting a scroll button can shrink the viewport. Keep the focused item visible
   // only if it was in view before the button appeared, so manual scrolling stays put.

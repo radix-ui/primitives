@@ -1,6 +1,7 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
 import {
@@ -2598,6 +2599,222 @@ describe('bubble input change events', () => {
 
     expect(screen.getByRole('combobox', { name: 'Choice' })).toHaveTextContent('Banana');
     expect(onFormChange).not.toHaveBeenCalled();
+  });
+
+  describe('aria-hidden and focus ordering (#4250)', () => {
+    afterEach(() => {
+      cleanupModal();
+    });
+
+    it('does not aria-hide an element that contains activeElement while opening via keyboard', async () => {
+      const user = userEvent.setup();
+      const hiddenElementsHoldingFocus: Element[] = [];
+
+      const observer = new MutationObserver((mutations) => {
+        for (const mutation of mutations) {
+          if (
+            mutation.type === 'attributes' &&
+            mutation.attributeName === 'aria-hidden' &&
+            mutation.target instanceof Element &&
+            mutation.target.getAttribute('aria-hidden') === 'true'
+          ) {
+            if (document.activeElement && mutation.target.contains(document.activeElement)) {
+              hiddenElementsHoldingFocus.push(mutation.target);
+            }
+          }
+        }
+      });
+
+      observer.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['aria-hidden'],
+        subtree: true,
+      });
+
+      render(
+        <section data-testid="container">
+          <SelectTest />
+        </section>,
+      );
+
+      const trigger = screen.getByRole('combobox', { name: 'Choice' });
+      trigger.focus();
+      expect(document.activeElement).toBe(trigger);
+
+      await user.keyboard('{Enter}');
+      await screen.findByRole('listbox');
+
+      observer.disconnect();
+
+      expect(hiddenElementsHoldingFocus).toEqual([]);
+    });
+
+    it('aria-hides outside content and focuses content when an empty item-aligned select opens', async () => {
+      const user = userEvent.setup();
+
+      render(
+        <section data-testid="container">
+          <Select.Root>
+            <Select.Trigger aria-label="Choice">
+              <Select.Value placeholder={PLACEHOLDER_TEXT} />
+            </Select.Trigger>
+            <Select.Portal>
+              <Select.Content position="item-aligned">
+                <Select.Viewport />
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+        </section>,
+      );
+
+      const trigger = screen.getByRole('combobox', { name: 'Choice' });
+      trigger.focus();
+      await user.keyboard('{Enter}');
+      const listbox = await screen.findByRole('listbox');
+
+      await waitFor(() => {
+        expect(screen.getByTestId('container').closest('[aria-hidden="true"]')).not.toBeNull();
+      });
+      expect(document.activeElement).toBe(listbox);
+      expect(listbox.parentElement?.style.top).not.toBe('');
+      expect(listbox.parentElement?.style.left).not.toBe('');
+      expect(listbox.parentElement?.style.maxHeight).not.toBe('');
+    });
+
+    it('clamps empty item-aligned select wrapper inside the viewport on long pages', async () => {
+      const user = userEvent.setup();
+
+      render(
+        <section data-testid="container">
+          <Select.Root>
+            <Select.Trigger aria-label="Choice">
+              <Select.Value placeholder={PLACEHOLDER_TEXT} />
+            </Select.Trigger>
+            <Select.Portal>
+              <Select.Content position="item-aligned">
+                <Select.Viewport />
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+        </section>,
+      );
+
+      const trigger = screen.getByRole('combobox', { name: 'Choice' });
+      vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+        top: 2000,
+        bottom: 2030,
+        left: 50,
+        right: 150,
+        width: 100,
+        height: 30,
+        x: 50,
+        y: 2000,
+        toJSON: () => ({}),
+      });
+
+      trigger.focus();
+      await user.keyboard('{Enter}');
+      const listbox = await screen.findByRole('listbox');
+      const wrapper = listbox.parentElement!;
+
+      await waitFor(() => {
+        expect(screen.getByTestId('container').closest('[aria-hidden="true"]')).not.toBeNull();
+      });
+      const expectedMaxTop = window.innerHeight - 20;
+      expect(parseFloat(wrapper.style.top)).toBeLessThanOrEqual(expectedMaxTop);
+      expect(wrapper.style.left).toBe('50px');
+      expect(wrapper.style.maxHeight).toBe(`${expectedMaxTop}px`);
+    });
+
+    it('focuses newly added items when items are added to an open empty item-aligned select', async () => {
+      const user = userEvent.setup();
+
+      function DynamicSelect({ items }: { items: string[] }) {
+        return (
+          <section data-testid="container">
+            <Select.Root>
+              <Select.Trigger aria-label="Choice">
+                <Select.Value placeholder={PLACEHOLDER_TEXT} />
+              </Select.Trigger>
+              <Select.Portal>
+                <Select.Content position="item-aligned">
+                  <Select.Viewport>
+                    {items.map((item) => (
+                      <Select.Item key={item} value={item.toLowerCase()}>
+                        <Select.ItemText>{item}</Select.ItemText>
+                      </Select.Item>
+                    ))}
+                  </Select.Viewport>
+                </Select.Content>
+              </Select.Portal>
+            </Select.Root>
+          </section>
+        );
+      }
+
+      const { rerender } = render(<DynamicSelect items={[]} />);
+
+      const trigger = screen.getByRole('combobox', { name: 'Choice' });
+      trigger.focus();
+      await user.keyboard('{Enter}');
+      const listbox = await screen.findByRole('listbox');
+
+      await waitFor(() => {
+        expect(screen.getByTestId('container').closest('[aria-hidden="true"]')).not.toBeNull();
+      });
+      expect(document.activeElement).toBe(listbox);
+
+      rerender(<DynamicSelect items={['Apple', 'Banana']} />);
+      const apple = await screen.findByRole('option', { name: 'Apple' });
+
+      expect(screen.getByTestId('container').closest('[aria-hidden="true"]')).not.toBeNull();
+      await waitFor(() => {
+        expect(document.activeElement).toBe(apple);
+      });
+    });
+
+    it('shows Select.ScrollDownButton without scrolling when overflowing items load into an open empty item-aligned select', async () => {
+      const user = userEvent.setup();
+
+      function DynamicSelect({ items }: { items: string[] }) {
+        return (
+          <Select.Root>
+            <Select.Trigger aria-label="Choice">
+              <Select.Value placeholder={PLACEHOLDER_TEXT} />
+            </Select.Trigger>
+            <Select.Portal>
+              <Select.Content position="item-aligned">
+                <Select.Viewport>
+                  {items.map((item) => (
+                    <Select.Item key={item} value={item.toLowerCase()}>
+                      <Select.ItemText>{item}</Select.ItemText>
+                    </Select.Item>
+                  ))}
+                </Select.Viewport>
+                <Select.ScrollDownButton data-testid="scroll-down-button" />
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+        );
+      }
+
+      const { rerender } = render(<DynamicSelect items={[]} />);
+
+      const trigger = screen.getByRole('combobox', { name: 'Choice' });
+      trigger.focus();
+      await user.keyboard('{Enter}');
+      await screen.findByRole('listbox');
+
+      expect(screen.queryByTestId('scroll-down-button')).toBeNull();
+
+      const viewport = document.querySelector('[data-radix-select-viewport]')!;
+      Object.defineProperty(viewport, 'scrollHeight', { configurable: true, get: () => 1000 });
+      Object.defineProperty(viewport, 'clientHeight', { configurable: true, get: () => 200 });
+
+      rerender(<DynamicSelect items={['Apple', 'Banana']} />);
+
+      expect(await screen.findByTestId('scroll-down-button')).toBeInTheDocument();
+    });
   });
 });
 
