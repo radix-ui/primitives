@@ -432,7 +432,7 @@ export const WithPlotly = () => {
       // See: https://github.com/radix-ui/primitives/issues/3222
       onInertElementsAdded={(nodes: Set<Element>) => {
         for (const node of nodes) {
-          if (node instanceof HTMLElement) {
+          if (node instanceof HTMLElement && node.classList.contains('dragcover')) {
             node.style.pointerEvents = 'auto';
           }
         }
