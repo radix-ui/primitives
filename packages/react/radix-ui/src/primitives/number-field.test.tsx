@@ -2936,6 +2936,29 @@ describe('resetting the form', () => {
     expect(onValueChange.mock.lastCall?.[0]).toBe(5);
   });
 
+  it('clears a field with a `defaultValue` of `null`', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <form data-testid="form">
+        <NumberField.Root name="amount" defaultValue={null} onValueChange={onValueChange}>
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+        <button type="reset">Reset</button>
+      </form>,
+    );
+    const input = screen.getByRole('textbox');
+    expect(input).toHaveValue('');
+
+    await userEvent.type(input, '7');
+    expect(getFormValue(screen.getByTestId<HTMLFormElement>('form'), 'amount')).toBe('7');
+
+    await userEvent.click(screen.getByText('Reset'));
+    expect(input).toHaveValue('');
+    expect(getFormValue(screen.getByTestId<HTMLFormElement>('form'), 'amount')).toBe('');
+    expect(onValueChange.mock.calls).toEqual([[7], [null]]);
+  });
+
   it('restores the default value without a `NumberField.HiddenInput`', async () => {
     const user = userEvent.setup();
     render(

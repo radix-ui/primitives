@@ -180,8 +180,8 @@ interface NumberFieldOwnProps {
   children?: React.ReactNode | undefined;
   /** The controlled value of the field. Use `null` for an empty field. */
   value?: number | null | undefined;
-  /** The initial value of the uncontrolled field. */
-  defaultValue?: number | undefined;
+  /** The initial value of the uncontrolled field. Use `null` for an empty field. */
+  defaultValue?: number | null | undefined;
   /**
    * The callback that fires when the value of the field changes, including while
    * the user is typing. The value is `null` when the field is empty.
