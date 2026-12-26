@@ -197,6 +197,22 @@ describe('blur of focusable descendants when switching tabs', () => {
     expect(screen.getByText('Two content')).toBeVisible();
   });
 
+  it('moves focus out of the active panel before selecting a tab on a virtual click', () => {
+    const onBlur = vi.fn();
+    render(<TabsWithInput onInputBlur={onBlur} />);
+
+    const input = screen.getByTestId('input');
+    act(() => input.focus());
+    expect(input).toHaveFocus();
+
+    const trigger = screen.getByRole('tab', { name: 'Two' });
+    fireEvent.click(trigger, { detail: 0 });
+
+    expect(onBlur).toHaveBeenCalledTimes(1);
+    expect(trigger).toHaveFocus();
+    expect(screen.getByText('Two content')).toBeVisible();
+  });
+
   it('still activates a tab on mousedown (before the click completes)', () => {
     const onValueChange = vi.fn();
     render(<TabsWithInput activationMode="manual" onValueChange={onValueChange} />);

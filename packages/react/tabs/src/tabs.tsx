@@ -248,6 +248,7 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
               !event.ctrlKey &&
               event.target === event.currentTarget
             ) {
+              event.currentTarget.focus({ focusVisible: false });
               context.onValueChange(value);
             }
           })}
