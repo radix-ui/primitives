@@ -3,4 +3,4 @@
 "radix-ui": patch
 ---
 
-Omit disabled `Slider` values from `FormData` by forwarding `disabled` to its bubble inputs.
+Fixed disabled `Slider` values being included in submitted `FormData`.
