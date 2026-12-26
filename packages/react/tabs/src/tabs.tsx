@@ -285,7 +285,11 @@ const TabsContent = /* @__PURE__ */ React.forwardRef<TabsContentElement, TabsCon
 
     React.useEffect(() => {
       const rAF = requestAnimationFrame(() => (isMountAnimationPreventedRef.current = false));
-      return () => cancelAnimationFrame(rAF);
+      return () => {
+        cancelAnimationFrame(rAF);
+        // effects run again when an `<Activity>` shows the content, which is like a mount
+        isMountAnimationPreventedRef.current = true;
+      };
     }, []);
 
     return (

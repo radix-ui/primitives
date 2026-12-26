@@ -462,6 +462,32 @@ describe('Tabs.Content', () => {
     fireEvent.click(content);
     expect(onClick).toHaveBeenCalled();
   });
+
+  it('does not replay its animation after an `<Activity>` hide and show', async () => {
+    function Test({ mode }: { mode: 'visible' | 'hidden' }) {
+      return (
+        <React.Activity mode={mode}>
+          <Tabs.Root defaultValue="one">
+            <Tabs.List>
+              <Tabs.Trigger value="one">One</Tabs.Trigger>
+              <Tabs.Trigger value="two">Two</Tabs.Trigger>
+            </Tabs.List>
+            <Tabs.Content value="one">Content one</Tabs.Content>
+            <Tabs.Content value="two">Content two</Tabs.Content>
+          </Tabs.Root>
+        </React.Activity>
+      );
+    }
+
+    const rendered = render(<Test mode="visible" />);
+    // Animations are allowed again one frame after the mount.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    rendered.rerender(<Test mode="hidden" />);
+    rendered.rerender(<Test mode="visible" />);
+
+    expect(screen.getByText('Content one').style.animationDuration).toBe('0s');
+  });
 });
 
 // Regression test for https://github.com/radix-ui/primitives/issues/4197
