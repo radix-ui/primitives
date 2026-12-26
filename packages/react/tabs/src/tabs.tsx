@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, isNode } from '@radix-ui/utils/dom';
 import { createContextScope } from '@radix-ui/react-context';
 import { createRovingFocusGroupScope } from '@radix-ui/react-roving-focus';
 import { Presence } from '@radix-ui/react-presence';
@@ -181,13 +181,31 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
     const triggerId = makeTriggerId(context.baseId, value);
     const contentId = makeContentId(context.baseId, value);
     const isSelected = value === context.value;
-    const isFocusingFromMouseDownRef = React.useRef(false);
+    const isKeyboardActivatingRef = React.useRef(false);
     return (
       <RovingFocusGroup.Item
         asChild
         {...rovingFocusGroupScope}
         focusable={!disabled}
         active={isSelected}
+        onRovingFocus={(intent) => {
+          if (isSelected || disabled || context.activationMode === ActivationMode.Manual) {
+            return;
+          }
+
+          switch (intent) {
+            case 'prev':
+            case 'next':
+            case 'first':
+            case 'last': {
+              context.onValueChange(value);
+              break;
+            }
+            default: {
+              intent satisfies never;
+            }
+          }
+        }}
       >
         <Primitive.button
           type="button"
@@ -215,13 +233,37 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
               // yet, so a bare `focus()` can match `:focus-visible` as if it
               // came from the keyboard.
               // See https://github.com/radix-ui/primitives/issues/4262
-              isFocusingFromMouseDownRef.current = true;
               event.currentTarget.focus({ focusVisible: false });
-              isFocusingFromMouseDownRef.current = false;
               context.onValueChange(value);
             } else {
-              // prevent focus to avoid accidental activation
+              // Do not move focus on a context-menu click.
               event.preventDefault();
+            }
+          })}
+          onBlur={composeEventHandlers(
+            props.onBlur,
+            () => {
+              isKeyboardActivatingRef.current = false;
+            },
+            { checkForDefaultPrevented: false },
+          )}
+          onClick={composeEventHandlers(props.onClick, (event) => {
+            if (isKeyboardActivatingRef.current) {
+              isKeyboardActivatingRef.current = false;
+              return;
+            }
+
+            if (
+              !disabled &&
+              !isSelected &&
+              event.detail === 0 &&
+              event.button === 0 &&
+              !event.ctrlKey &&
+              isNode(event.target) &&
+              event.currentTarget.contains(event.target)
+            ) {
+              event.currentTarget.focus({ focusVisible: false });
+              context.onValueChange(value);
             }
           })}
           onKeyDown={composeEventHandlers(props.onKeyDown, (event) => {
@@ -235,22 +277,22 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
             }
 
             if ([' ', 'Enter'].includes(event.key)) {
+              isKeyboardActivatingRef.current = true;
               context.onValueChange(value);
             }
           })}
-          onFocus={composeEventHandlers(props.onFocus, () => {
-            // handle "automatic" activation if necessary
-            // ie. activate tab following focus
-            const isAutomaticActivation = context.activationMode !== ActivationMode.Manual;
-            if (
-              !isSelected &&
-              !disabled &&
-              isAutomaticActivation &&
-              !isFocusingFromMouseDownRef.current
-            ) {
-              context.onValueChange(value);
-            }
-          })}
+          onKeyUp={composeEventHandlers(
+            props.onKeyUp,
+            (event) => {
+              if (event.target === event.currentTarget && [' ', 'Enter'].includes(event.key)) {
+                // Space dispatches a native click after keyup.
+                setTimeout(() => {
+                  isKeyboardActivatingRef.current = false;
+                });
+              }
+            },
+            { checkForDefaultPrevented: false },
+          )}
         />
       </RovingFocusGroup.Item>
     );
