@@ -290,11 +290,22 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
     setOpen(true);
   }, [setOpen]);
 
-  const handleClose = React.useCallback(() => {
+  const cancelOpen = React.useCallback(() => {
     window.clearTimeout(openTimerRef.current);
     openTimerRef.current = 0;
+    if (isOpenRequestedRef.current) {
+      // An accepted request may not have rendered yet, so give it time to before discarding it.
+      openTimerRef.current = window.setTimeout(() => {
+        isOpenRequestedRef.current = false;
+        openTimerRef.current = 0;
+      }, 0);
+    }
+  }, []);
+
+  const handleClose = React.useCallback(() => {
+    cancelOpen();
     setOpen(false);
-  }, [setOpen]);
+  }, [cancelOpen, setOpen]);
 
   const handleDelayedOpen = React.useCallback(() => {
     window.clearTimeout(openTimerRef.current);
@@ -335,10 +346,9 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
             handleClose();
           } else {
             // Clear the timer in case the pointer leaves the trigger before the tooltip is opened.
-            window.clearTimeout(openTimerRef.current);
-            openTimerRef.current = 0;
+            cancelOpen();
           }
-        }, [handleClose, disableHoverableContent])}
+        }, [cancelOpen, handleClose, disableHoverableContent])}
         onOpen={handleOpen}
         onClose={handleClose}
         disableHoverableContent={disableHoverableContent}

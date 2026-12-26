@@ -1134,6 +1134,50 @@ describe('Tooltip behavior', () => {
     }
   });
 
+  it.each([
+    ['hover', 'pointerMove', 'pointerLeave'],
+    ['focus', 'focus', 'blur'],
+  ] as const)(
+    'does not close other tooltips when `open` is set after a refused %s ends',
+    (_, startEvent, endEvent) => {
+      vi.useFakeTimers();
+      try {
+        const onOpenChangeA = vi.fn();
+        const onOpenChangeB = vi.fn();
+        const renderTooltips = (open: boolean) => (
+          <Tooltip.Provider delayDuration={100}>
+            <Tooltip.Root open onOpenChange={onOpenChangeA}>
+              <Tooltip.Trigger>Trigger A</Tooltip.Trigger>
+              <Tooltip.Portal>
+                <Tooltip.Content>Content A</Tooltip.Content>
+              </Tooltip.Portal>
+            </Tooltip.Root>
+            <Tooltip.Root open={open} onOpenChange={onOpenChangeB}>
+              <Tooltip.Trigger>Trigger B</Tooltip.Trigger>
+              <Tooltip.Portal>
+                <Tooltip.Content>Content B</Tooltip.Content>
+              </Tooltip.Portal>
+            </Tooltip.Root>
+          </Tooltip.Provider>
+        );
+        const { rerender } = render(renderTooltips(false));
+        const triggerB = screen.getByText('Trigger B');
+
+        act(() => void fireEvent[startEvent](triggerB));
+        act(() => void vi.advanceTimersByTime(100));
+        expect(onOpenChangeB).toHaveBeenCalledWith(true);
+        act(() => void fireEvent[endEvent](triggerB));
+        act(() => void vi.advanceTimersByTime(100));
+
+        rerender(renderTooltips(true));
+        expect(triggerB).not.toHaveAttribute('data-state', 'closed');
+        expect(onOpenChangeA).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it('restores the delay after an open tooltip unmounts', () => {
     vi.useFakeTimers();
     try {
