@@ -1,5 +1,6 @@
 ---
 "@radix-ui/react-select": patch
+"radix-ui": patch
 ---
 
-Stabilize the `onUserSelect` callback passed through `Select` context so it no longer gets a new identity on every render of `SelectProvider`.
+Stabilized `onUserSelect` callback to stabilize the context provider.
