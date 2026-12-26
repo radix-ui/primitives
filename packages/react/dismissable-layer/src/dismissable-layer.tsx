@@ -227,7 +227,7 @@ const DismissableLayer = /* @__PURE__ */ React.forwardRef<
     }, []);
 
     const focusOutside = useFocusOutside((event) => {
-      if (deferPointerDownOutside && isDeferredPointerDownOutsideRef.current) {
+      if (isDeferredPointerDownOutsideRef.current) {
         return;
       }
 
@@ -612,14 +612,18 @@ function usePointerDownOutside(
         }
 
         const eventDetail = { originalEvent: event };
+        const shouldDefer =
+          event.pointerType === 'touch' ||
+          (event.button === 0 && (deferPointerDownOutside || event.pointerType === 'pen'));
         outsidePointerId = event.pointerId;
         isPointerDownOutsideRef.current = true;
-        isDeferredPointerDownOutsideRef.current = deferPointerDownOutside && event.button === 0;
+        isDeferredPointerDownOutsideRef.current = shouldDefer;
         interceptedOutsideInteractionEventsRef.current.clear();
 
         function handleAndDispatchPointerDownOutsideEvent() {
           ownerDocument.removeEventListener('click', handleClickRef.current);
-          const wasOutsideInteractionIntercepted = isOutsideInteractionIntercepted();
+          const wasOutsideInteractionIntercepted =
+            deferPointerDownOutside && isOutsideInteractionIntercepted();
           resetOutsideInteraction();
 
           if (!wasOutsideInteractionIntercepted) {
@@ -658,7 +662,7 @@ function usePointerDownOutside(
          * For non-primary buttons, we dispatch the event immediately because we
          * cannot be certain that the event was canceled.
          */
-        if (!deferPointerDownOutside || event.button !== 0) {
+        if (!shouldDefer) {
           handleAndDispatchPointerDownOutsideEvent();
         } else {
           ownerDocument.removeEventListener('click', handleClickRef.current);

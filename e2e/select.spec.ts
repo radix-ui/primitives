@@ -275,3 +275,58 @@ test.describe('Select (shadow DOM)', () => {
     });
   });
 });
+
+test.describe('Select touch dismissal', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'select--with-scroll-area');
+  });
+
+  test('closes and stays closed on a second tap over the trigger', async ({ page }) => {
+    const trigger = page.getByRole('combobox');
+    const box = (await trigger.boundingBox())!;
+
+    // First tap opens the select.
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByRole('listbox')).toBeVisible();
+
+    // Second tap over the trigger closes the select and does not reopen it.
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('closes and stays closed when the second tap lands elsewhere on the trigger with slight movement', async ({
+    page,
+  }) => {
+    const trigger = page.getByRole('combobox');
+    const box = (await trigger.boundingBox())!;
+
+    // First tap on the left side of the trigger opens the select.
+    await page.touchscreen.tap(box.x + 8, box.y + box.height / 2);
+    await expect(page.getByRole('listbox')).toBeVisible();
+
+    // Second tap on the right side (>10px away) with a 1px finger jitter.
+    const secondX = box.x + box.width - 8;
+    const secondY = box.y + box.height / 2;
+    const client = await page.context().newCDPSession(page);
+    try {
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: secondX, y: secondY }],
+      });
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: secondX + 1, y: secondY }],
+      });
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      });
+    } finally {
+      await client.detach();
+    }
+
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+});

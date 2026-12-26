@@ -252,6 +252,65 @@ describe('DismissableLayer', () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
+  // Regression test for https://github.com/radix-ui/primitives/issues/4274
+  it('defers touch pointer down outside dismissal until click even when deferPointerDownOutside is false', async () => {
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer({ disableOutsidePointerEvents: true, onDismiss });
+    await waitForDocumentPointerDownListener();
+
+    fireEvent.pointerDown(screen.getByText('outside'), { pointerType: 'touch' });
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(document.body.style.pointerEvents).toBe('none');
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('outside'));
+    });
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('defers primary pen pointer down outside dismissal until click even when deferPointerDownOutside is false', async () => {
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer({ disableOutsidePointerEvents: true, onDismiss });
+    await waitForDocumentPointerDownListener();
+
+    fireEvent.pointerDown(screen.getByText('outside'), { button: 0, pointerType: 'pen' });
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('outside'));
+    });
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('still dismisses on touch outside click when stopPropagation is called and deferPointerDownOutside is false', async () => {
+    const onDismiss = vi.fn();
+
+    render(
+      <>
+        <DismissableLayer.Root onDismiss={onDismiss}>
+          <button type="button">inside</button>
+        </DismissableLayer.Root>
+        <button type="button" onClick={(event) => event.stopPropagation()}>
+          outside
+        </button>
+      </>,
+    );
+    await waitForDocumentPointerDownListener();
+
+    const outside = screen.getByText('outside');
+    fireEvent.pointerDown(outside, { pointerType: 'touch' });
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    fireEvent.click(outside);
+    await waitForDocumentPointerDownListener();
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
   it('does not flush sync when a deferred outside click is dispatched from a passive effect', async () => {
     const onDismiss = vi.fn();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
