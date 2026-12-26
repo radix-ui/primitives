@@ -746,7 +746,7 @@ type ScrollbarContext = {
   hasThumb: boolean;
   scrollbar: ScrollAreaScrollbarElement | null;
   onThumbChange(thumb: ScrollAreaThumbElement | null): void;
-  onThumbPointerUp(): void;
+  onThumbPointerUp(event: React.PointerEvent): void;
   onThumbPointerDown(pointerPos: { x: number; y: number }): void;
   onThumbPositionChange(): void;
 };
@@ -792,7 +792,13 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
   const [scrollbar, setScrollbar] = React.useState<ScrollAreaScrollbarElement | null>(null);
   const composeRefs = useComposedRefs(forwardedRef, setScrollbar);
   const rectRef = React.useRef<DOMRect | null>(null);
-  const prevWebkitUserSelectRef = React.useRef<string>('');
+  const selectionGuardRef = React.useRef<{
+    ownerDocument: Document;
+    handler: (event: Event) => void;
+    releaseHandler: (event: Event) => void;
+  } | null>(null);
+  const activePointerIdRef = React.useRef<number | null>(null);
+  const previousScrollBehaviorRef = React.useRef<string | null>(null);
   const viewport = context.viewport;
   const maxScrollPos = sizes.content - sizes.viewport;
   const handleWheelScroll = useCallbackRef(onWheelScroll);
@@ -800,12 +806,50 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
   const handleResize = useDebounceCallback(onResize, 10);
 
   function handleDragScroll(event: React.PointerEvent<HTMLElement>) {
+    // only the pointer that started the drag may drive it, so a second touch
+    // hovering the scrollbar cannot scroll it
+    if (activePointerIdRef.current !== event.pointerId) {
+      return;
+    }
     if (rectRef.current) {
       const x = event.clientX - rectRef.current.left;
       const y = event.clientY - rectRef.current.top;
       onDragScroll({ x, y });
     }
   }
+
+  /**
+   * Idempotent cleanup for the drag started in `pointerdown`. It runs on
+   * `pointerup`, `pointercancel`, `lostpointercapture` and unmount — including
+   * events aimed straight at the owner document when the captured element was
+   * removed mid-drag — so the selection guard can never outlive the drag even
+   * when pointer capture is lost or released externally mid-drag.
+   */
+  const releaseSelectionGuard = React.useCallback(() => {
+    const guard = selectionGuardRef.current;
+    if (guard) {
+      guard.ownerDocument.removeEventListener('selectstart', guard.handler, { capture: true });
+      guard.ownerDocument.removeEventListener('pointerup', guard.releaseHandler, {
+        capture: true,
+      });
+      guard.ownerDocument.removeEventListener('pointercancel', guard.releaseHandler, {
+        capture: true,
+      });
+      guard.ownerDocument.removeEventListener('lostpointercapture', guard.releaseHandler, {
+        capture: true,
+      });
+      selectionGuardRef.current = null;
+    }
+    activePointerIdRef.current = null;
+    // only write back the value this drag saved: an idle scrollbar never
+    // touched the viewport, and another axis may have changed it in the meantime
+    const previousScrollBehavior = previousScrollBehaviorRef.current;
+    if (previousScrollBehavior !== null && viewport && viewport.style.scrollBehavior === 'auto') {
+      viewport.style.scrollBehavior = previousScrollBehavior;
+    }
+    previousScrollBehaviorRef.current = null;
+    rectRef.current = null;
+  }, [viewport]);
 
   /**
    * We bind wheel event imperatively so we can switch off passive
@@ -823,6 +867,16 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
   }, [viewport, scrollbar, maxScrollPos, handleWheelScroll]);
 
   /**
+   * Ensure the selection guard never outlives the component, e.g. when it is
+   * unmounted mid-drag before `pointerup` fires.
+   */
+  React.useEffect(() => {
+    return () => {
+      releaseSelectionGuard();
+    };
+  }, [releaseSelectionGuard]);
+
+  /**
    * Update thumb position on sizes change
    */
   React.useEffect(handleThumbPositionChange, [sizes, handleThumbPositionChange]);
@@ -836,9 +890,23 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
       scrollbar={scrollbar}
       hasThumb={hasThumb}
       onThumbChange={useCallbackRef(onThumbChange)}
-      onThumbPointerUp={useCallbackRef(onThumbPointerUp)}
+      onThumbPointerUp={useCallbackRef((event: React.PointerEvent) => {
+        // a non-active pointer lifting off the thumb must not reset the
+        // active drag's grab offset
+        if (activePointerIdRef.current !== null && activePointerIdRef.current !== event.pointerId) {
+          return;
+        }
+        onThumbPointerUp(event);
+      })}
       onThumbPositionChange={handleThumbPositionChange}
-      onThumbPointerDown={useCallbackRef(onThumbPointerDown)}
+      onThumbPointerDown={useCallbackRef((pointerPos: { x: number; y: number }) => {
+        // a second pointer landing on the thumb mid-drag must not overwrite
+        // the active drag's grab offset
+        if (activePointerIdRef.current !== null) {
+          return;
+        }
+        onThumbPointerDown(pointerPos);
+      })}
     >
       <Primitive.div
         {...scrollbarProps}
@@ -846,28 +914,65 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
         style={{ position: 'absolute', ...scrollbarProps.style }}
         onPointerDown={composeEventHandlers(props.onPointerDown, (event) => {
           const mainPointer = 0;
-          if (event.button === mainPointer) {
+          // ignore additional pointers while a drag is already active, otherwise
+          // the second pointerdown would overwrite the refs of the first one
+          if (event.button === mainPointer && activePointerIdRef.current === null) {
             const element = event.target as HTMLElement;
+            activePointerIdRef.current = event.pointerId;
             element.setPointerCapture(event.pointerId);
             rectRef.current = scrollbar!.getBoundingClientRect();
             // pointer capture doesn't prevent text selection in Safari
-            // so we remove text selection manually when scrolling
+            // so we block selection from starting while dragging.
+            // we deliberately don't write `document.body.style` for this: changing an
+            // inherited style on <body> invalidates style for the entire document and
+            // forces a full style recalculation, which stalls the main thread on large DOMs.
             const ownerDocument = getOwnerDocument(element);
-            prevWebkitUserSelectRef.current = ownerDocument.body.style.webkitUserSelect;
-            ownerDocument.body.style.webkitUserSelect = 'none';
-            if (context.viewport) context.viewport.style.scrollBehavior = 'auto';
+            const selectionGuard = {
+              ownerDocument,
+              handler: (guardEvent: Event) => guardEvent.preventDefault(),
+              // pointer events aimed straight at the owner document (because
+              // the captured element was removed mid-drag) never bubble through
+              // the scrollbar, so the drag must be releasable from the document
+              releaseHandler: (releaseEvent: Event) => {
+                if (activePointerIdRef.current === (releaseEvent as PointerEvent).pointerId) {
+                  releaseSelectionGuard();
+                }
+              },
+            };
+            selectionGuardRef.current = selectionGuard;
+            ownerDocument.addEventListener('selectstart', selectionGuard.handler, {
+              capture: true,
+            });
+            ownerDocument.addEventListener('pointerup', selectionGuard.releaseHandler, {
+              capture: true,
+            });
+            ownerDocument.addEventListener('pointercancel', selectionGuard.releaseHandler, {
+              capture: true,
+            });
+            ownerDocument.addEventListener('lostpointercapture', selectionGuard.releaseHandler, {
+              capture: true,
+            });
+            if (context.viewport) {
+              previousScrollBehaviorRef.current = context.viewport.style.scrollBehavior;
+              context.viewport.style.scrollBehavior = 'auto';
+            }
             handleDragScroll(event);
           }
         })}
         onPointerMove={composeEventHandlers(props.onPointerMove, handleDragScroll)}
         onPointerUp={composeEventHandlers(props.onPointerUp, (event) => {
+          if (activePointerIdRef.current !== event.pointerId) return;
           const element = event.target as HTMLElement;
           if (element.hasPointerCapture(event.pointerId)) {
             element.releasePointerCapture(event.pointerId);
           }
-          getOwnerDocument(element).body.style.webkitUserSelect = prevWebkitUserSelectRef.current;
-          if (context.viewport) context.viewport.style.scrollBehavior = '';
-          rectRef.current = null;
+          releaseSelectionGuard();
+        })}
+        onPointerCancel={composeEventHandlers(props.onPointerCancel, (event) => {
+          if (activePointerIdRef.current === event.pointerId) releaseSelectionGuard();
+        })}
+        onLostPointerCapture={composeEventHandlers(props.onLostPointerCapture, (event) => {
+          if (activePointerIdRef.current === event.pointerId) releaseSelectionGuard();
         })}
       />
     </ScrollbarProvider>
