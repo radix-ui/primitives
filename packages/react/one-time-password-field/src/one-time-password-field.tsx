@@ -880,6 +880,11 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
                   }
                   // TODO: Handle left/right arrow keys in vertical writing mode
                   default: {
+                    // Shortcuts don't type a character. Keep Ctrl+Alt for AltGr input.
+                    if (event.metaKey || (event.ctrlKey && !event.altKey)) {
+                      return;
+                    }
+
                     if (event.currentTarget.value === event.key) {
                       // if current value is same as the key press, no change event
                       // will fire. Focus the next input.

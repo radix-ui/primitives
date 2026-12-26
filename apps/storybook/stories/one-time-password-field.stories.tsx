@@ -39,6 +39,11 @@ export const Uncontrolled = {
   render: (args) => <UncontrolledImpl {...args} />,
 } satisfies Story;
 
+export const Alphanumeric: Story = {
+  ...Uncontrolled,
+  args: { validationType: 'alphanumeric', defaultValue: 'vabcde' },
+};
+
 function UncontrolledImpl(props: OneTimePasswordField.OneTimePasswordFieldProps) {
   const { autoFocus, ...rootProps } = props;
   const [showSuccessMessage, setShowSuccessMessage] = React.useState(false);
