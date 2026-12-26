@@ -2479,6 +2479,67 @@ describe('Slider', () => {
       expect(new FormData(form).get('volume')).toBe('20');
     });
   });
+
+  describe('given a disabled Slider in a form', () => {
+    it('should omit values from FormData while disabled and include them once enabled', async () => {
+      const user = userEvent.setup();
+      function PriceForm({ disabled }: { disabled: boolean }) {
+        return (
+          <form>
+            <Slider.Root name="price" defaultValue={[20, 80]} disabled={disabled}>
+              <Slider.Track>
+                <Slider.Range />
+              </Slider.Track>
+              <Slider.Thumb aria-label="Minimum price" />
+              <Slider.Thumb aria-label="Maximum price" />
+            </Slider.Root>
+          </form>
+        );
+      }
+
+      const { rerender, container } = render(<PriceForm disabled={true} />);
+      const form = container.querySelector('form')!;
+
+      expect(new FormData(form).getAll('price[]')).toEqual([]);
+
+      rerender(<PriceForm disabled={false} />);
+      expect(new FormData(form).getAll('price[]')).toEqual(['20', '80']);
+
+      await user.tab();
+      await user.keyboard('{ArrowRight}');
+      expect(new FormData(form).getAll('price[]')).toEqual(['21', '80']);
+
+      rerender(<PriceForm disabled={true} />);
+      expect(new FormData(form).getAll('price[]')).toEqual([]);
+    });
+
+    it('should omit values from an external form associated via `form` while disabled', () => {
+      function ExternalFormSlider({ disabled }: { disabled: boolean }) {
+        return (
+          <>
+            <form id="external-price-form" />
+            <Slider.Root form="external-price-form" defaultValue={[20, 80]} disabled={disabled}>
+              <Slider.Track>
+                <Slider.Range />
+              </Slider.Track>
+              <Slider.Thumb name="minPrice" aria-label="Minimum price" />
+              <Slider.Thumb name="maxPrice" aria-label="Maximum price" />
+            </Slider.Root>
+          </>
+        );
+      }
+
+      const { rerender, container } = render(<ExternalFormSlider disabled={true} />);
+      const form = container.querySelector('form')!;
+
+      expect(new FormData(form).get('minPrice')).toBeNull();
+      expect(new FormData(form).get('maxPrice')).toBeNull();
+
+      rerender(<ExternalFormSlider disabled={false} />);
+      expect(new FormData(form).get('minPrice')).toBe('20');
+      expect(new FormData(form).get('maxPrice')).toBe('80');
+    });
+  });
 });
 
 describe('Slider.Root', () => {

@@ -973,7 +973,7 @@ const SliderBubbleInput = /* @__PURE__ */ React.forwardRef<
     forwardedRef,
   ) {
     const { index, value, name, form } = useSliderThumbContext(BUBBLE_INPUT_NAME, __scopeSlider);
-    const { userRequestedValues } = useSliderContext(BUBBLE_INPUT_NAME, __scopeSlider);
+    const { disabled, userRequestedValues } = useSliderContext(BUBBLE_INPUT_NAME, __scopeSlider);
     const ref = React.useRef<SliderBubbleInputElement>(null);
     const composedRefs = useComposedRefs(ref, forwardedRef);
 
@@ -1039,6 +1039,7 @@ const SliderBubbleInput = /* @__PURE__ */ React.forwardRef<
       <Primitive.input
         style={{ display: 'none' }}
         name={name}
+        disabled={disabled}
         form={form}
         {...props}
         ref={composedRefs}
