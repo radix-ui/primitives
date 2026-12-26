@@ -457,6 +457,41 @@ describe('Slider', () => {
   });
 
   // Regression tests for https://github.com/radix-ui/primitives/issues/4288
+  describe('when the main button is released while another button is pressed', () => {
+    it('ends the slide and ignores later moves', () => {
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[20]} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      let hasCapture = false;
+      slider.setPointerCapture = () => (hasCapture = true);
+      slider.releasePointerCapture = () => (hasCapture = false);
+      slider.hasPointerCapture = () => hasCapture;
+
+      fireEvent.pointerDown(slider, { pointerId: 1, button: 0, buttons: 1, clientX: 30 });
+      // Pressing the right button doesn't interrupt the slide
+      fireEvent.pointerMove(slider, { pointerId: 1, button: 2, buttons: 3, clientX: 30 });
+      fireEvent.pointerMove(slider, { pointerId: 1, button: -1, buttons: 3, clientX: 60 });
+      expect(getThumbValue()).toBe(60);
+      expect(handleValueCommit).not.toHaveBeenCalled();
+
+      fireEvent.pointerMove(slider, { pointerId: 1, button: 0, buttons: 2, clientX: 60 });
+      expect(handleValueCommit).toHaveBeenCalledExactlyOnceWith([60]);
+
+      fireEvent.pointerMove(slider, { pointerId: 1, button: -1, buttons: 2, clientX: 80 });
+      fireEvent.pointerUp(slider, { pointerId: 1, button: 2, buttons: 0, clientX: 80 });
+      expect(getThumbValue()).toBe(60);
+      expect(handleValueCommit).toHaveBeenCalledOnce();
+    });
+  });
+
   describe('when a dragged thumb ties with another thumb', () => {
     it('keeps moving the dragged thumb after a controlled parent separates the thumbs', () => {
       function RangeSlider() {
