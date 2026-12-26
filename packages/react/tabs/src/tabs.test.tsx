@@ -91,6 +91,54 @@ describe('tab activation', () => {
     expect(onValueChange).toHaveBeenCalledExactlyOnceWith('two');
   });
 
+  it.each(['{Enter}', '[Space]'])('requests a controlled selection once for %s', async (key) => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const onClick = vi.fn();
+    render(
+      <Tabs.Root value="one" activationMode="manual" onValueChange={onValueChange}>
+        <Tabs.List>
+          <Tabs.Trigger value="one">One</Tabs.Trigger>
+          <Tabs.Trigger value="two" onClick={onClick}>
+            Two
+          </Tabs.Trigger>
+        </Tabs.List>
+      </Tabs.Root>,
+    );
+
+    const tab = screen.getByRole('tab', { name: 'Two' });
+    act(() => tab.focus());
+    await user.keyboard(key);
+
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith('two');
+    expect(tab).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('allows a virtual click after a keypress that did not produce a click', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <Tabs.Root value="one" activationMode="manual" onValueChange={onValueChange}>
+        <Tabs.List>
+          <Tabs.Trigger value="one">One</Tabs.Trigger>
+          <Tabs.Trigger value="two" asChild>
+            <div>Two</div>
+          </Tabs.Trigger>
+        </Tabs.List>
+      </Tabs.Root>,
+    );
+
+    const tab = screen.getByRole('tab', { name: 'Two' });
+    act(() => tab.focus());
+    await user.keyboard('[Space]');
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith('two');
+
+    fireEvent.click(tab, { detail: 0 });
+
+    expect(onValueChange).toHaveBeenCalledTimes(2);
+  });
+
   it('activates a tab on a virtual click without a mousedown', () => {
     const onValueChange = vi.fn();
     const onMouseDown = vi.fn();
@@ -111,6 +159,25 @@ describe('tab activation', () => {
     expect(tab).toHaveAttribute('aria-selected', 'true');
     expect(onValueChange).toHaveBeenCalledExactlyOnceWith('two');
     expect(onMouseDown).not.toHaveBeenCalled();
+  });
+
+  it('activates a tab on a virtual click on its child', () => {
+    const onValueChange = vi.fn();
+    render(
+      <Tabs.Root defaultValue="one" onValueChange={onValueChange}>
+        <Tabs.List>
+          <Tabs.Trigger value="one">One</Tabs.Trigger>
+          <Tabs.Trigger value="two">
+            <span>Two</span>
+          </Tabs.Trigger>
+        </Tabs.List>
+      </Tabs.Root>,
+    );
+
+    fireEvent.click(screen.getByText('Two'), { detail: 0 });
+
+    expect(screen.getByRole('tab', { name: 'Two' })).toHaveAttribute('aria-selected', 'true');
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith('two');
   });
 
   it('does not activate a tab when a virtual click is prevented', () => {
@@ -332,6 +399,15 @@ describe('keys from focusable descendants', () => {
     input.focus();
     fireEvent.keyDown(input, { key: ' ' });
     fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('does not activate a tab from a virtual click on a portaled focusable descendant', () => {
+    const onValueChange = vi.fn();
+    render(<TabsWithPortaledInput onValueChange={onValueChange} />);
+
+    fireEvent.click(screen.getByTestId('input'), { detail: 0 });
+
     expect(onValueChange).not.toHaveBeenCalled();
   });
 

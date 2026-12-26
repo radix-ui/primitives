@@ -181,6 +181,7 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
     const triggerId = makeTriggerId(context.baseId, value);
     const contentId = makeContentId(context.baseId, value);
     const isSelected = value === context.value;
+    const isKeyboardActivatingRef = React.useRef(false);
     return (
       <RovingFocusGroup.Item
         asChild
@@ -239,14 +240,27 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
               event.preventDefault();
             }
           })}
+          onBlur={composeEventHandlers(
+            props.onBlur,
+            () => {
+              isKeyboardActivatingRef.current = false;
+            },
+            { checkForDefaultPrevented: false },
+          )}
           onClick={composeEventHandlers(props.onClick, (event) => {
+            if (isKeyboardActivatingRef.current) {
+              isKeyboardActivatingRef.current = false;
+              return;
+            }
+
             if (
               !disabled &&
               !isSelected &&
               event.detail === 0 &&
               event.button === 0 &&
               !event.ctrlKey &&
-              event.target === event.currentTarget
+              event.target instanceof Node &&
+              event.currentTarget.contains(event.target)
             ) {
               event.currentTarget.focus({ focusVisible: false });
               context.onValueChange(value);
@@ -263,9 +277,22 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
             }
 
             if ([' ', 'Enter'].includes(event.key)) {
+              isKeyboardActivatingRef.current = true;
               context.onValueChange(value);
             }
           })}
+          onKeyUp={composeEventHandlers(
+            props.onKeyUp,
+            (event) => {
+              if (event.target === event.currentTarget && [' ', 'Enter'].includes(event.key)) {
+                // Space dispatches a native click after keyup.
+                setTimeout(() => {
+                  isKeyboardActivatingRef.current = false;
+                });
+              }
+            },
+            { checkForDefaultPrevented: false },
+          )}
         />
       </RovingFocusGroup.Item>
     );
