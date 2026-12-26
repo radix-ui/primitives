@@ -635,6 +635,67 @@ describe('NumberField.Input', () => {
     expect(onValueCommit).not.toHaveBeenCalled();
   });
 
+  it('does not round the value on blur when the text was not edited', async () => {
+    const onValueChange = vi.fn();
+    const onValueCommit = vi.fn();
+    const { unmount } = render(
+      <form data-testid="form">
+        <NumberField.Root
+          name="amount"
+          defaultValue={3.14159}
+          format={{ maximumFractionDigits: 2 }}
+          onValueChange={onValueChange}
+          onValueCommit={onValueCommit}
+        >
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    expect(screen.getByRole('textbox')).toHaveValue('3.14');
+    await userEvent.tab();
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('textbox')).not.toHaveFocus();
+    expect(screen.getByRole('textbox')).toHaveValue('3.14');
+    expect(getFormValue(screen.getByTestId<HTMLFormElement>('form'), 'amount')).toBe('3.14159');
+    unmount();
+
+    render(
+      <NumberField.Root
+        defaultValue={0.125}
+        format={{ style: 'percent', maximumFractionDigits: 0 }}
+        onValueChange={onValueChange}
+        onValueCommit={onValueCommit}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    expect(screen.getByRole('textbox')).toHaveValue('13%');
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(screen.getByRole('textbox')).toHaveValue('13%');
+
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(onValueCommit).not.toHaveBeenCalled();
+  });
+
+  it('rounds typed values when `format` has rounding options', async () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root format={{ maximumFractionDigits: 2 }} onValueCommit={onValueCommit}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await userEvent.type(input, '3.14159');
+    expect(input).toHaveValue('3.14159');
+    await userEvent.tab();
+    expect(input).toHaveValue('3.14');
+    expect(onValueCommit.mock.calls).toEqual([[3.14]]);
+  });
+
   it('does not call `onValueCommit` on blur when the typed value is refused', async () => {
     const user = userEvent.setup();
     const onValueCommit = vi.fn();

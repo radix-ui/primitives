@@ -938,23 +938,25 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
         }
 
         const draft = draftRef.current;
-        const hadDraft = draft !== null;
         draftRef.current = null;
+
+        // The value can be more precise than its formatted text, so it's left
+        // as it is unless the user edited the text.
+        if (!draft) {
+          const isTextKept = keptTextRef.current?.text === inputValue;
+          if (!isTextKept) {
+            commitValue();
+          }
+          return;
+        }
 
         if (inputValue.trim() === '') {
           applyText(null, draft);
           return;
         }
 
-        const isTextKept = !hadDraft && keptTextRef.current?.text === inputValue;
-        if (isTextKept) {
-          return;
-        }
-
-        // Formatted text can be rounded or abbreviated, so it is only parsed if
-        // the user edited it.
-        let nextValue = hadDraft ? parseNumber(inputValue, locale, format) : value;
-        if (hadDraft && nextValue === null) {
+        let nextValue = parseNumber(inputValue, locale, format);
+        if (nextValue === null) {
           switch (invalidTextStrategy) {
             case 'restore': {
               setInputValue(formatNumber(value, locale, format));
@@ -977,7 +979,7 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
           return;
         }
 
-        if (nextValue !== null && hasRoundingOptions(format)) {
+        if (hasRoundingOptions(format)) {
           nextValue = removeFloatingPointError(nextValue, format);
         }
 
