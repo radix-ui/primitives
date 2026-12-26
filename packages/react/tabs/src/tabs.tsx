@@ -181,13 +181,30 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
     const triggerId = makeTriggerId(context.baseId, value);
     const contentId = makeContentId(context.baseId, value);
     const isSelected = value === context.value;
-    const isFocusingFromMouseDownRef = React.useRef(false);
     return (
       <RovingFocusGroup.Item
         asChild
         {...rovingFocusGroupScope}
         focusable={!disabled}
         active={isSelected}
+        onRovingFocus={(intent) => {
+          if (isSelected || disabled || context.activationMode === ActivationMode.Manual) {
+            return;
+          }
+
+          switch (intent) {
+            case 'prev':
+            case 'next':
+            case 'first':
+            case 'last': {
+              context.onValueChange(value);
+              break;
+            }
+            default: {
+              intent satisfies never;
+            }
+          }
+        }}
       >
         <Primitive.button
           type="button"
@@ -215,13 +232,23 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
               // yet, so a bare `focus()` can match `:focus-visible` as if it
               // came from the keyboard.
               // See https://github.com/radix-ui/primitives/issues/4262
-              isFocusingFromMouseDownRef.current = true;
               event.currentTarget.focus({ focusVisible: false });
-              isFocusingFromMouseDownRef.current = false;
               context.onValueChange(value);
             } else {
-              // prevent focus to avoid accidental activation
+              // Do not move focus on a context-menu click.
               event.preventDefault();
+            }
+          })}
+          onClick={composeEventHandlers(props.onClick, (event) => {
+            if (
+              !disabled &&
+              !isSelected &&
+              event.detail === 0 &&
+              event.button === 0 &&
+              !event.ctrlKey &&
+              event.target === event.currentTarget
+            ) {
+              context.onValueChange(value);
             }
           })}
           onKeyDown={composeEventHandlers(props.onKeyDown, (event) => {
@@ -235,19 +262,6 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
             }
 
             if ([' ', 'Enter'].includes(event.key)) {
-              context.onValueChange(value);
-            }
-          })}
-          onFocus={composeEventHandlers(props.onFocus, () => {
-            // handle "automatic" activation if necessary
-            // ie. activate tab following focus
-            const isAutomaticActivation = context.activationMode !== ActivationMode.Manual;
-            if (
-              !isSelected &&
-              !disabled &&
-              isAutomaticActivation &&
-              !isFocusingFromMouseDownRef.current
-            ) {
               context.onValueChange(value);
             }
           })}

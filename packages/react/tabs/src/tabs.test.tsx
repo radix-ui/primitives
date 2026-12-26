@@ -1,9 +1,166 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as Tabs from './tabs';
+
+describe('tab activation', () => {
+  afterEach(cleanup);
+
+  it('does not activate an automatic tab on programmatic focus', () => {
+    const onValueChange = vi.fn();
+    render(
+      <Tabs.Root defaultValue="one" onValueChange={onValueChange}>
+        <Tabs.List>
+          <Tabs.Trigger value="one">One</Tabs.Trigger>
+          <Tabs.Trigger value="two">Two</Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Content value="one">One content</Tabs.Content>
+        <Tabs.Content value="two">Two content</Tabs.Content>
+      </Tabs.Root>,
+    );
+
+    const inactiveTab = screen.getByRole('tab', { name: 'Two' });
+    act(() => inactiveTab.focus());
+
+    expect(inactiveTab).toHaveFocus();
+    expect(inactiveTab).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('One content');
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  describe.each(['automatic', 'manual'] as const)('in %s activation mode', (activationMode) => {
+    it.each([
+      { key: 'ArrowLeft', name: 'Two', value: 'two' },
+      { key: 'ArrowRight', name: 'Four', value: 'four' },
+      { key: 'Home', name: 'One', value: 'one' },
+      { key: 'End', name: 'Five', value: 'five' },
+    ])('moves focus with $key, selecting only in automatic mode', async ({ key, name, value }) => {
+      const user = userEvent.setup();
+      const onValueChange = vi.fn();
+      render(
+        <Tabs.Root
+          defaultValue="three"
+          activationMode={activationMode}
+          onValueChange={onValueChange}
+        >
+          <Tabs.List>
+            <Tabs.Trigger value="one">One</Tabs.Trigger>
+            <Tabs.Trigger value="two">Two</Tabs.Trigger>
+            <Tabs.Trigger value="three">Three</Tabs.Trigger>
+            <Tabs.Trigger value="four">Four</Tabs.Trigger>
+            <Tabs.Trigger value="five">Five</Tabs.Trigger>
+          </Tabs.List>
+        </Tabs.Root>,
+      );
+
+      await user.tab();
+      expect(screen.getByRole('tab', { name: 'Three' })).toHaveFocus();
+      await user.keyboard(`{${key}}`);
+
+      const nextTab = screen.getByRole('tab', { name });
+      await waitFor(() => expect(nextTab).toHaveFocus());
+      if (activationMode === 'automatic') {
+        expect(nextTab).toHaveAttribute('aria-selected', 'true');
+        expect(onValueChange).toHaveBeenCalledExactlyOnceWith(value);
+      } else {
+        expect(screen.getByRole('tab', { name: 'Three' })).toHaveAttribute('aria-selected', 'true');
+        expect(onValueChange).not.toHaveBeenCalled();
+      }
+    });
+  });
+
+  it.each(['{Enter}', '[Space]'])('activates a focused manual tab with %s', async (key) => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <Tabs.Root defaultValue="one" activationMode="manual" onValueChange={onValueChange}>
+        <Tabs.List>
+          <Tabs.Trigger value="one">One</Tabs.Trigger>
+          <Tabs.Trigger value="two">Two</Tabs.Trigger>
+        </Tabs.List>
+      </Tabs.Root>,
+    );
+
+    const tab = screen.getByRole('tab', { name: 'Two' });
+    act(() => tab.focus());
+    await user.keyboard(key);
+
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith('two');
+  });
+
+  it('activates a tab on a virtual click without a mousedown', () => {
+    const onValueChange = vi.fn();
+    const onMouseDown = vi.fn();
+    render(
+      <Tabs.Root defaultValue="one" onValueChange={onValueChange}>
+        <Tabs.List>
+          <Tabs.Trigger value="one">One</Tabs.Trigger>
+          <Tabs.Trigger value="two" onMouseDown={onMouseDown}>
+            Two
+          </Tabs.Trigger>
+        </Tabs.List>
+      </Tabs.Root>,
+    );
+
+    const tab = screen.getByRole('tab', { name: 'Two' });
+    fireEvent.click(tab, { detail: 0 });
+
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith('two');
+    expect(onMouseDown).not.toHaveBeenCalled();
+  });
+
+  it('does not activate a tab when a virtual click is prevented', () => {
+    const onValueChange = vi.fn();
+    render(
+      <Tabs.Root defaultValue="one" onValueChange={onValueChange}>
+        <Tabs.List>
+          <Tabs.Trigger value="one">One</Tabs.Trigger>
+          <Tabs.Trigger value="two" onClick={(event) => event.preventDefault()}>
+            Two
+          </Tabs.Trigger>
+        </Tabs.List>
+      </Tabs.Root>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Two' }), { detail: 0 });
+
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { preventMouseDown: true, ctrlKey: false },
+    { preventMouseDown: false, ctrlKey: true },
+  ])(
+    'does not activate from a pointer click after a prevented or control mousedown (%j)',
+    ({ preventMouseDown, ctrlKey }) => {
+      const onValueChange = vi.fn();
+      render(
+        <Tabs.Root defaultValue="one" onValueChange={onValueChange}>
+          <Tabs.List>
+            <Tabs.Trigger value="one">One</Tabs.Trigger>
+            <Tabs.Trigger
+              value="two"
+              onMouseDown={preventMouseDown ? (event) => event.preventDefault() : undefined}
+            >
+              Two
+            </Tabs.Trigger>
+          </Tabs.List>
+        </Tabs.Root>,
+      );
+
+      const tab = screen.getByRole('tab', { name: 'Two' });
+      fireEvent.mouseDown(tab, { button: 0, ctrlKey });
+      fireEvent.click(tab, { button: 0, ctrlKey, detail: 1 });
+
+      expect(tab).toHaveAttribute('aria-selected', 'false');
+      expect(onValueChange).not.toHaveBeenCalled();
+    },
+  );
+});
 
 // Regression test for https://github.com/radix-ui/primitives/issues/3600
 describe('blur of focusable descendants when switching tabs', () => {
