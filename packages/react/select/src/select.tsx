@@ -380,7 +380,7 @@ const SelectTrigger = /* @__PURE__ */ React.forwardRef<SelectTriggerElement, Sel
       }
     });
 
-    const handleOpen = (pointerEvent?: React.MouseEvent | React.PointerEvent) => {
+    const handleOpen = (pointerEvent?: React.PointerEvent) => {
       if (!isDisabled) {
         context.onOpenChange(true);
         // reset typeahead when we open
@@ -421,8 +421,8 @@ const SelectTrigger = /* @__PURE__ */ React.forwardRef<SelectTriggerElement, Sel
             event.currentTarget.focus();
 
             // Open on click when using a touch or pen device
-            if (pointerTypeRef.current !== 'mouse') {
-              handleOpen(event);
+            if (pointerTypeRef.current !== 'mouse' && !context.open) {
+              handleOpen();
             }
           })}
           onPointerDown={composeEventHandlers(triggerProps.onPointerDown, (event) => {

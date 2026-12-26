@@ -2985,3 +2985,82 @@ describe('Select inside Shadow DOM', () => {
     }
   });
 });
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/4274
+describe('touch interactions on Select.Trigger (#4274)', () => {
+  afterEach(cleanupModal);
+
+  it('keeps outside pointer events disabled until click on a second touch tap', async () => {
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox', { name: 'Choice' });
+    trigger.hasPointerCapture = () => false;
+
+    // First tap opens the select on click.
+    fireEvent.pointerDown(trigger, { pointerType: 'touch' });
+    fireEvent.pointerUp(trigger, { pointerType: 'touch' });
+    fireEvent.click(trigger);
+
+    await waitFor(() => expect(screen.getByRole('listbox')).toBeInTheDocument());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.body.style.pointerEvents).toBe('none');
+
+    // Second tap starts with pointerdown outside (hit-tested to documentElement while body has pointer-events: none).
+    fireEvent.pointerDown(document.documentElement, { pointerType: 'touch' });
+    fireEvent.pointerUp(document.documentElement, { pointerType: 'touch' });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(document.body.style.pointerEvents).toBe('none');
+
+    // Dismissal happens on click, after hit-testing has already missed the trigger.
+    await act(async () => {
+      fireEvent.click(document.documentElement);
+    });
+
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('does not dismiss on pointerup when a second touch tap moves more than 10px from the opening tap', async () => {
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox', { name: 'Choice' });
+    trigger.hasPointerCapture = () => false;
+
+    // First tap at x=10 opens the select on click.
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', pageX: 10, pageY: 10 });
+    fireEvent.pointerUp(trigger, { pointerType: 'touch', pageX: 10, pageY: 10 });
+    fireEvent.click(trigger, { pageX: 10, pageY: 10 });
+
+    await waitFor(() => expect(screen.getByRole('listbox')).toBeInTheDocument());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    // Second tap at x=60 (>10px away) with slight finger movement must not close on pointerup before click.
+    fireEvent.pointerDown(document.documentElement, {
+      pointerType: 'touch',
+      pageX: 60,
+      pageY: 10,
+    });
+    fireEvent.pointerMove(document.documentElement, {
+      pointerType: 'touch',
+      pageX: 61,
+      pageY: 10,
+    });
+    fireEvent.pointerUp(document.documentElement, {
+      pointerType: 'touch',
+      pageX: 61,
+      pageY: 10,
+    });
+
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(document.body.style.pointerEvents).toBe('none');
+
+    await act(async () => {
+      fireEvent.click(document.documentElement, { pageX: 61, pageY: 10 });
+    });
+
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+});
