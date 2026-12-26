@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { afterEach, describe, it, vi, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, vi, expect } from 'vitest';
 import { cleanup, fireEvent, screen, render } from '@testing-library/react';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
 import * as ScrollArea from './scroll-area';
@@ -547,5 +547,111 @@ describe('ScrollArea.Content', () => {
 
     fireEvent.click(content);
     expect(onClick).toHaveBeenCalled();
+  });
+});
+
+describe('ScrollArea.Thumb scroll loop cleanup', () => {
+  let pendingFrames: Map<number, FrameRequestCallback>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    pendingFrames = new Map();
+    let nextFrameId = 1;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      const id = nextFrameId++;
+      pendingFrames.set(id, callback);
+      return id;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      pendingFrames.delete(id);
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  function flushFrames(count: number) {
+    for (let i = 0; i < count; i++) {
+      const callbacks = [...pendingFrames.values()];
+      pendingFrames.clear();
+      for (const callback of callbacks) {
+        callback(performance.now());
+      }
+    }
+  }
+
+  function renderScrollArea(thumbMounted = true) {
+    return (
+      <ScrollArea.Root type="always">
+        <ScrollArea.Viewport disableImplicitContentElement data-testid="viewport">
+          <ScrollArea.Content>Content</ScrollArea.Content>
+        </ScrollArea.Viewport>
+        <ScrollArea.Scrollbar orientation="vertical">
+          {thumbMounted && <ScrollArea.Thumb forceMount />}
+        </ScrollArea.Scrollbar>
+      </ScrollArea.Root>
+    );
+  }
+
+  function scrollViewport(viewport: HTMLElement) {
+    viewport.scrollTop = 50;
+    fireEvent.scroll(viewport);
+    flushFrames(3);
+  }
+
+  it('stops the requestAnimationFrame loop when unmounted while scrolling', () => {
+    const { getByTestId, unmount } = render(renderScrollArea());
+    flushFrames(2);
+    scrollViewport(getByTestId('viewport'));
+    expect(pendingFrames.size).toBe(1);
+
+    // Unmount before the debounced scroll end (100ms) can stop the loop
+    unmount();
+    flushFrames(10);
+
+    expect(pendingFrames.size).toBe(0);
+  });
+
+  it('stops the requestAnimationFrame loop when the thumb unmounts while scrolling', () => {
+    const { getByTestId, rerender } = render(renderScrollArea());
+    flushFrames(2);
+    scrollViewport(getByTestId('viewport'));
+    expect(pendingFrames.size).toBe(1);
+
+    rerender(renderScrollArea(false));
+    flushFrames(10);
+
+    expect(pendingFrames.size).toBe(0);
+  });
+
+  it('still stops the requestAnimationFrame loop after scrolling ends while mounted', () => {
+    const { getByTestId } = render(renderScrollArea());
+    flushFrames(2);
+    scrollViewport(getByTestId('viewport'));
+    expect(pendingFrames.size).toBe(1);
+
+    vi.advanceTimersByTime(100);
+    flushFrames(10);
+
+    expect(pendingFrames.size).toBe(0);
+  });
+
+  it('restarts the requestAnimationFrame loop when scrolling resumes after it ended', () => {
+    const { getByTestId } = render(renderScrollArea());
+    flushFrames(2);
+    const viewport = getByTestId('viewport');
+    scrollViewport(viewport);
+    vi.advanceTimersByTime(100);
+    flushFrames(10);
+    expect(pendingFrames.size).toBe(0);
+
+    viewport.scrollTop = 100;
+    fireEvent.scroll(viewport);
+    flushFrames(3);
+
+    expect(pendingFrames.size).toBe(1);
   });
 });
