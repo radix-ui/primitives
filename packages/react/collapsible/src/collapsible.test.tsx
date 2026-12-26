@@ -2,6 +2,7 @@ import * as React from 'react';
 import { axe } from 'vitest-axe';
 import type { RenderResult } from '@testing-library/react';
 import { act, cleanup, render, fireEvent, screen } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import * as Collapsible from './collapsible';
 import { Slottable } from '../../slot/src/index';
 import { afterEach, describe, it, beforeEach, vi, expect } from 'vitest';
@@ -583,5 +584,151 @@ describe('Collapsible.Content', () => {
     for (const other of [infinite, paused, transition]) {
       expect(other.finish).not.toHaveBeenCalled();
     }
+  });
+});
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/2891
+describe('given a server-rendered Collapsible', () => {
+  let container: HTMLElement;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+  });
+
+  afterEach(() => {
+    cleanup();
+    container.remove();
+    vi.restoreAllMocks();
+  });
+
+  it('prevents the open animation before hydration', () => {
+    container.innerHTML = renderToString(
+      <Collapsible.Root defaultOpen>
+        <Collapsible.Content>{CONTENT_TEXT}</Collapsible.Content>
+      </Collapsible.Root>,
+    );
+
+    // The variable is never defined, so this resolves to `none`.
+    expect(screen.getByText(CONTENT_TEXT).style.animationName).toMatch(/^var\(--[\w-]+, none\)$/);
+  });
+
+  it.each([undefined, true] as const)(
+    'does not touch the animation of closed content (forceMount: %s)',
+    (forceMount) => {
+      container.innerHTML = renderToString(
+        <Collapsible.Root>
+          <Collapsible.Content data-testid="content" forceMount={forceMount}>
+            {CONTENT_TEXT}
+          </Collapsible.Content>
+        </Collapsible.Root>,
+      );
+
+      expect(screen.getByTestId('content').style.animationName).toBe('');
+    },
+  );
+
+  it('animates again when toggled after hydration', async () => {
+    const consoleError = vi.spyOn(console, 'error');
+    const ui = () => (
+      <Collapsible.Root defaultOpen>
+        <Collapsible.Trigger>{TRIGGER_TEXT}</Collapsible.Trigger>
+        <Collapsible.Content data-testid="content">{CONTENT_TEXT}</Collapsible.Content>
+      </Collapsible.Root>
+    );
+    container.innerHTML = renderToString(ui());
+    const rendered = render(ui(), { hydrate: true, container });
+    // Animations are allowed again one frame after the mount.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    // Re-rendering without toggling must not start the open animation.
+    rendered.rerender(ui());
+    expect(screen.getByTestId('content').style.animationName).toBe('none');
+
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    expect(screen.getByTestId('content').style.animationName).toBe('');
+
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    expect(screen.getByTestId('content').style.animationName).toBe('');
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it.each(['client', 'server'])(
+    'closes at once when both states share an animation (%s-rendered)',
+    async (mode) => {
+      // Browsers keep the declaration returned by `getComputedStyle` live, unlike jsdom.
+      const { getComputedStyle } = window;
+      vi.spyOn(window, 'getComputedStyle').mockImplementation(
+        (node) =>
+          new Proxy({} as CSSStyleDeclaration, {
+            get: (_, property) => Reflect.get(getComputedStyle(node), property),
+          }),
+      );
+      const ui = (
+        <>
+          <style>{`.shared { animation-name: fade; }`}</style>
+          <Collapsible.Root defaultOpen>
+            <Collapsible.Trigger>{TRIGGER_TEXT}</Collapsible.Trigger>
+            <Collapsible.Content className="shared">{CONTENT_TEXT}</Collapsible.Content>
+          </Collapsible.Root>
+        </>
+      );
+      if (mode === 'server') {
+        container.innerHTML = renderToString(ui);
+      }
+      render(ui, { hydrate: mode === 'server', container });
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+
+      fireEvent.click(screen.getByText(TRIGGER_TEXT));
+      expect(screen.queryByText(CONTENT_TEXT)).not.toBeInTheDocument();
+    },
+  );
+
+  it('does not conflict with an inline `animation` shorthand when toggled', async () => {
+    const consoleError = vi.spyOn(console, 'error');
+    render(
+      <Collapsible.Root>
+        <Collapsible.Trigger>{TRIGGER_TEXT}</Collapsible.Trigger>
+        <Collapsible.Content style={{ animation: 'fade 1s' }}>{CONTENT_TEXT}</Collapsible.Content>
+      </Collapsible.Root>,
+      { container },
+    );
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    expect(screen.getByText(CONTENT_TEXT)).toBeVisible();
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    'does not conflict with an inline `animation` shorthand when it is removed (open: %s)',
+    (defaultOpen) => {
+      const consoleError = vi.spyOn(console, 'error');
+      const ui = (style?: React.CSSProperties) => (
+        <Collapsible.Root defaultOpen={defaultOpen}>
+          <Collapsible.Content style={style}>{CONTENT_TEXT}</Collapsible.Content>
+        </Collapsible.Root>
+      );
+      const rendered = render(ui({ animation: 'fade 1s' }), { container });
+      rendered.rerender(ui());
+      expect(consoleError).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps an inline `animation-name` set by the consumer', async () => {
+    const ui = (
+      <Collapsible.Root defaultOpen>
+        <Collapsible.Trigger>{TRIGGER_TEXT}</Collapsible.Trigger>
+        <Collapsible.Content data-testid="content" style={{ animationName: 'none' }}>
+          {CONTENT_TEXT}
+        </Collapsible.Content>
+      </Collapsible.Root>
+    );
+    container.innerHTML = renderToString(ui);
+    render(ui, { hydrate: true, container });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    expect(screen.getByTestId('content').style.animationName).toBe('none');
   });
 });

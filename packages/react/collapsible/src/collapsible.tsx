@@ -118,6 +118,14 @@ const contentDimensions = {
   '--radix-collapsible-content-height': 'var(--radix-collapsible-measured-height)',
   '--radix-collapsible-content-width': 'var(--radix-collapsible-measured-width)',
 };
+// Resolves to `none`, but can be told apart from a consumer's own inline `none`.
+const MOUNT_ANIMATION_NAME = 'var(--radix-collapsible-mount-animation-name, none)';
+
+function clearMountAnimationName(node: HTMLElement | null) {
+  if (node?.style.animationName === MOUNT_ANIMATION_NAME) {
+    node.style.animationName = '';
+  }
+}
 
 type CollapsibleContentElement = CollapsibleContentImplElement;
 interface CollapsibleContentProps extends Omit<CollapsibleContentImplProps, 'present'> {
@@ -161,7 +169,8 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   const context = useCollapsibleContext(CONTENT_NAME, __scopeCollapsible);
   const [isPresent, setIsPresent] = React.useState(present);
   const ref = React.useRef<CollapsibleContentImplElement>(null);
-  const composedRefs = useComposedRefs(forwardedRef, ref);
+  // The forwarded ref lets `Presence` read the animation name, so it has to come second.
+  const composedRefs = useComposedRefs(clearMountAnimationName, forwardedRef, ref);
   const heightRef = React.useRef<number | undefined>(undefined);
   const height = heightRef.current;
   const widthRef = React.useRef<number | undefined>(undefined);
@@ -170,6 +179,10 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   // when closing we delay `present` to retrieve dimensions before closing
   const isOpen = context.open || isPresent;
   const isMountAnimationPreventedRef = React.useRef(isOpen);
+  // Server-rendered content would animate before hydration, so its markup has to prevent it too.
+  // This never changes, so re-renders leave the styles set by the layout effect below alone.
+  // An inline `animation` wins anyway, and React warns if it is removed next to `animationName`.
+  const [preventMountAnimation] = React.useState(context.open && !props.style?.animation);
   const originalStylesRef = React.useRef<Record<string, string>>(undefined);
   const hasExitPlayedRef = React.useRef(false);
 
@@ -264,6 +277,7 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
       {...contentProps}
       ref={composedRefs}
       style={{
+        ...(preventMountAnimation && { animationName: MOUNT_ANIMATION_NAME }),
         ...contentDimensions,
         [`--radix-collapsible-measured-height` as any]:
           height !== undefined ? `${height}px` : undefined,
