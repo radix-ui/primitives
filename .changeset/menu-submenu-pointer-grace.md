@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Fix submenu pointer grace handling when moving vertically or away across sibling menu items so the previous submenu closes and the hovered item becomes highlighted.
+Fixed a bug where moving the pointer away from an open submenu and onto another menu item could leave the submenu open and the hovered item unhighlighted.
