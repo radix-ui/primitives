@@ -660,8 +660,9 @@ const ScrollAreaScrollbarX = /* @__PURE__ */ React.forwardRef<
         if (context.viewport) {
           const scrollPos = context.viewport.scrollLeft + event.deltaX;
           props.onWheelScroll(scrollPos);
-          // prevent window scroll when wheeling on scrollbar
-          if (isScrollingWithinScrollbarBounds(scrollPos, maxScrollPos)) {
+          // In RTL, scrollLeft decreases as we scroll away from the start.
+          const scrollOffset = context.dir === Direction.RTL ? -scrollPos : scrollPos;
+          if (isScrollingWithinScrollbarBounds(scrollOffset, maxScrollPos)) {
             event.preventDefault();
           }
         }

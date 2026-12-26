@@ -113,6 +113,37 @@ describe('ScrollArea.Root', () => {
 describe('ScrollArea.Scrollbar', () => {
   afterEach(cleanup);
 
+  it('allows horizontal wheel events to scroll a parent only at the edges in RTL', async () => {
+    render(
+      <ScrollArea.Root type="always" dir="rtl">
+        <ScrollArea.Viewport data-testid="viewport" disableImplicitContentElement>
+          <ScrollArea.Content>Content</ScrollArea.Content>
+        </ScrollArea.Viewport>
+        <ScrollArea.Scrollbar orientation="horizontal" data-testid="scrollbar">
+          <ScrollArea.Thumb data-testid="thumb" />
+        </ScrollArea.Scrollbar>
+      </ScrollArea.Root>,
+    );
+
+    const viewport = screen.getByTestId('viewport');
+    Object.defineProperties(viewport, {
+      offsetWidth: { value: 100 },
+      scrollWidth: { value: 300 },
+    });
+    // The thumb appears once the scrollbar has measured the viewport.
+    await screen.findByTestId('thumb');
+
+    const scrollbar = screen.getByTestId('scrollbar');
+    const wheelAllowed = fireEvent.wheel(scrollbar, { deltaX: -50 });
+    expect(viewport.scrollLeft).toBe(-50);
+    expect(wheelAllowed).toBe(false);
+
+    viewport.scrollLeft = 0;
+    expect(fireEvent.wheel(scrollbar, { deltaX: 25 })).toBe(true);
+    viewport.scrollLeft = -200;
+    expect(fireEvent.wheel(scrollbar, { deltaX: -25 })).toBe(true);
+  });
+
   it('spreads props it does not consume onto the element it renders', () => {
     const ref = React.createRef<HTMLDivElement>();
     const onClick = vi.fn();
