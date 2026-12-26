@@ -1,6 +1,7 @@
 // Fork of https://github.com/theKashey/react-remove-scroll-bar
 // MIT License, Copyright (c) Anton Korzunov
 import * as React from 'react';
+import { getOwnerDocument } from '@radix-ui/utils/dom';
 import { styleSingleton } from '../react-style-singleton/index.js';
 import {
   fullWidthClassName,
@@ -75,23 +76,24 @@ const getStyles = (
   }
 `;
 
-const getCurrentUseCounter = () => {
-  const counter = parseInt(document.body.getAttribute(lockAttribute) || '0', 10);
+const getCurrentUseCounter = (body: HTMLElement) => {
+  const counter = parseInt(body.getAttribute(lockAttribute) || '0', 10);
 
   return isFinite(counter) ? counter : 0;
 };
 
 export const useLockAttribute = () => {
   React.useEffect(() => {
-    document.body.setAttribute(lockAttribute, (getCurrentUseCounter() + 1).toString());
+    const body = getOwnerDocument(null).body;
+    body.setAttribute(lockAttribute, (getCurrentUseCounter(body) + 1).toString());
 
     return () => {
-      const newCounter = getCurrentUseCounter() - 1;
+      const newCounter = getCurrentUseCounter(body) - 1;
 
       if (newCounter <= 0) {
-        document.body.removeAttribute(lockAttribute);
+        body.removeAttribute(lockAttribute);
       } else {
-        document.body.setAttribute(lockAttribute, newCounter.toString());
+        body.setAttribute(lockAttribute, newCounter.toString());
       }
     };
   }, []);

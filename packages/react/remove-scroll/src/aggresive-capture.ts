@@ -1,8 +1,12 @@
 // Fork of https://github.com/theKashey/react-remove-scroll
 // MIT License, Copyright (c) Anton Korzunov
+import { canUseDOM } from '@radix-ui/utils/can-use-dom';
+import { getOwnerWindow } from '@radix-ui/utils/dom';
+
 let passiveSupported = false;
 
-if (typeof window !== 'undefined') {
+if (canUseDOM) {
+  const ownerWindow = getOwnerWindow(null);
   try {
     const options = Object.defineProperty({}, 'passive', {
       get() {
@@ -12,9 +16,9 @@ if (typeof window !== 'undefined') {
     });
 
     // @ts-expect-error
-    window.addEventListener('test', options, options);
+    ownerWindow.addEventListener('test', options, options);
     // @ts-expect-error
-    window.removeEventListener('test', options, options);
+    ownerWindow.removeEventListener('test', options, options);
   } catch {
     passiveSupported = false;
   }

@@ -2,6 +2,7 @@
 // MIT License, Copyright (c) Anton Korzunov
 import * as React from 'react';
 import type { TouchEvent } from 'react';
+import { getOwnerDocument, getOwnerWindow } from '@radix-ui/utils/dom';
 import { RemoveScrollBar } from './lib/react-remove-scroll-bar/index.js';
 import { styleSingleton } from './lib/react-style-singleton/index.js';
 import { nonPassive } from './aggresive-capture.js';
@@ -50,7 +51,8 @@ export function RemoveScrollSideCar(props: IRemoveScrollEffectProps) {
 
   React.useEffect(() => {
     if (props.inert) {
-      document.body.classList.add(`block-interactivity-${id}`);
+      const body = getOwnerDocument(null).body;
+      body.classList.add(`block-interactivity-${id}`);
 
       const allow = [props.lockRef.current, ...(props.shards || []).map(extractRef)].filter(
         Boolean,
@@ -58,7 +60,7 @@ export function RemoveScrollSideCar(props: IRemoveScrollEffectProps) {
       allow.forEach((el) => el!.classList.add(`allow-interactivity-${id}`));
 
       return () => {
-        document.body.classList.remove(`block-interactivity-${id}`);
+        body.classList.remove(`block-interactivity-${id}`);
         allow.forEach((el) => el!.classList.remove(`allow-interactivity-${id}`));
       };
     }
@@ -96,7 +98,7 @@ export function RemoveScrollSideCar(props: IRemoveScrollEffectProps) {
       }
 
       // allow drag selection (iOS); check if selection's anchorNode is the same as target or contains target
-      const selection = window.getSelection();
+      const selection = getOwnerWindow(null).getSelection();
       const anchorNode = selection && selection.anchorNode;
       const isTouchingSelection = anchorNode
         ? anchorNode === target || anchorNode.contains(target)
@@ -237,16 +239,17 @@ export function RemoveScrollSideCar(props: IRemoveScrollEffectProps) {
       onTouchMoveCapture: scrollTouchMove,
     });
 
-    document.addEventListener('wheel', shouldPrevent, nonPassive);
-    document.addEventListener('touchmove', shouldPrevent, nonPassive);
-    document.addEventListener('touchstart', scrollTouchStart, nonPassive);
+    const ownerDocument = getOwnerDocument(null);
+    ownerDocument.addEventListener('wheel', shouldPrevent, nonPassive);
+    ownerDocument.addEventListener('touchmove', shouldPrevent, nonPassive);
+    ownerDocument.addEventListener('touchstart', scrollTouchStart, nonPassive);
 
     return () => {
       lockStack = lockStack.filter((inst) => inst !== Style);
 
-      document.removeEventListener('wheel', shouldPrevent, nonPassive as any);
-      document.removeEventListener('touchmove', shouldPrevent, nonPassive as any);
-      document.removeEventListener('touchstart', scrollTouchStart, nonPassive as any);
+      ownerDocument.removeEventListener('wheel', shouldPrevent, nonPassive as any);
+      ownerDocument.removeEventListener('touchmove', shouldPrevent, nonPassive as any);
+      ownerDocument.removeEventListener('touchstart', scrollTouchStart, nonPassive as any);
     };
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);

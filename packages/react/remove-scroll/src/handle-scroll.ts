@@ -1,5 +1,6 @@
 // Fork of https://github.com/theKashey/react-remove-scroll
 // MIT License, Copyright (c) Anton Korzunov
+import { getOwnerDocument, getOwnerWindow } from '@radix-ui/utils/dom';
 import type { Axis } from './types.js';
 
 const alwaysContainsScroll = (node: Element): boolean =>
@@ -11,7 +12,7 @@ const elementCanBeScrolled = (node: Element, overflow: 'overflowX' | 'overflowY'
     return false;
   }
 
-  const styles = window.getComputedStyle(node);
+  const styles = getOwnerWindow(null).getComputedStyle(node);
 
   return (
     // not-not-scrollable
@@ -90,7 +91,11 @@ export const handleScroll = (
   sourceDelta: number,
   noOverscroll: boolean,
 ) => {
-  const directionFactor = getDirectionFactor(axis, window.getComputedStyle(endTarget).direction);
+  const directionFactor = getDirectionFactor(
+    axis,
+    getOwnerWindow(null).getComputedStyle(endTarget).direction,
+  );
+  const body = getOwnerDocument(null).body;
   const delta = directionFactor * sourceDelta;
 
   // find scrollable target
@@ -130,7 +135,7 @@ export const handleScroll = (
     ) as HTMLElement;
   } while (
     // portaled content
-    (!targetInLock && target !== document.body) ||
+    (!targetInLock && target !== body) ||
     // self content
     (targetInLock && (endTarget.contains(target) || endTarget === target))
   );

@@ -1,13 +1,17 @@
 // Fork of https://github.com/theKashey/react-style-singleton
 // MIT License, Copyright (c) Anton Korzunov
+import { canUseDOM } from '@radix-ui/utils/can-use-dom';
+import { getOwnerDocument } from '@radix-ui/utils/dom';
 import { getNonce } from 'get-nonce';
 
 type NullableStyle = HTMLStyleElement | null;
 
 function makeStyleTag(): NullableStyle {
-  if (!document) return null;
+  if (!canUseDOM) {
+    return null;
+  }
 
-  const tag = document.createElement('style');
+  const tag = getOwnerDocument(null).createElement('style');
   tag.type = 'text/css';
 
   const nonce = getNonce();
@@ -25,12 +29,13 @@ function injectStyles(tag: HTMLStyleElement, css: string) {
     // @ts-ignore
     tag.styleSheet.cssText = css;
   } else {
-    tag.appendChild(document.createTextNode(css));
+    tag.appendChild(tag.ownerDocument.createTextNode(css));
   }
 }
 
 function insertStyleTag(tag: HTMLStyleElement): void {
-  const head = document.head || document.getElementsByTagName('head')[0];
+  const ownerDocument = tag.ownerDocument;
+  const head = ownerDocument.head || ownerDocument.getElementsByTagName('head')[0];
   head.appendChild(tag);
 }
 

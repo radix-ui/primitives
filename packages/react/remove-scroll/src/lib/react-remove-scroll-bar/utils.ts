@@ -1,5 +1,8 @@
 // Fork of https://github.com/theKashey/react-remove-scroll-bar
 // MIT License, Copyright (c) Anton Korzunov
+import { canUseDOM } from '@radix-ui/utils/can-use-dom';
+import { getOwnerDocument, getOwnerWindow } from '@radix-ui/utils/dom';
+
 export type GapMode = 'padding' | 'margin';
 
 export interface GapOffset {
@@ -19,7 +22,7 @@ export const zeroGap = {
 const parse = (x: string | null) => parseInt(x || '', 10) || 0;
 
 const getOffset = (gapMode: GapMode): number[] => {
-  const cs = window.getComputedStyle(document.body);
+  const cs = getOwnerWindow(null).getComputedStyle(getOwnerDocument(null).body);
 
   const left = cs[gapMode === 'padding' ? 'paddingLeft' : 'marginLeft'];
   const top = cs[gapMode === 'padding' ? 'paddingTop' : 'marginTop'];
@@ -29,13 +32,13 @@ const getOffset = (gapMode: GapMode): number[] => {
 };
 
 export const getGapWidth = (gapMode: GapMode = 'margin'): GapOffset => {
-  if (typeof window === 'undefined') {
+  if (!canUseDOM) {
     return zeroGap;
   }
 
   const offsets = getOffset(gapMode);
-  const documentWidth = document.documentElement.clientWidth;
-  const windowWidth = window.innerWidth;
+  const documentWidth = getOwnerDocument(null).documentElement.clientWidth;
+  const windowWidth = getOwnerWindow(null).innerWidth;
 
   return {
     left: offsets[0]!,
