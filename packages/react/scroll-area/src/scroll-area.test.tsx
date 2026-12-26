@@ -683,4 +683,47 @@ describe('ScrollArea.Scrollbar drag', () => {
     document.dispatchEvent(afterSecondRelease);
     expect(afterSecondRelease.defaultPrevented).toBe(false);
   });
+
+  it('ignores moves from a second pointer while a drag is active', () => {
+    renderDraggableScrollArea();
+    const scrollbar = screen.getByTestId('scrollbar');
+    const viewport = document.querySelector('[data-radix-scroll-area-viewport]') as HTMLElement;
+
+    // jsdom has no layout, so watch writes to `scrollTop` instead of reading it
+    const scrollTopWrites: number[] = [];
+    Object.defineProperty(viewport, 'scrollTop', {
+      configurable: true,
+      get: () => 0,
+      set: (value: number) => {
+        scrollTopWrites.push(value);
+      },
+    });
+
+    fireEvent.pointerDown(scrollbar, { button: 0, pointerId: 1 });
+    fireEvent.pointerDown(scrollbar, { button: 0, pointerId: 2 });
+    // the drag started by the first pointer already scrolled once on pointerdown
+    scrollTopWrites.length = 0;
+
+    fireEvent.pointerMove(scrollbar, { pointerId: 2, clientX: 0, clientY: 40 });
+    expect(scrollTopWrites).toEqual([]);
+
+    fireEvent.pointerMove(scrollbar, { pointerId: 1, clientX: 0, clientY: 20 });
+    expect(scrollTopWrites).toHaveLength(1);
+
+    fireEvent.pointerUp(scrollbar, { pointerId: 1 });
+    fireEvent.pointerUp(scrollbar, { pointerId: 2 });
+  });
+
+  it('restores the viewport scrollBehavior when unmounted mid-drag', () => {
+    const { unmount } = renderDraggableScrollArea();
+    const scrollbar = screen.getByTestId('scrollbar');
+    const viewport = document.querySelector('[data-radix-scroll-area-viewport]') as HTMLElement;
+
+    fireEvent.pointerDown(scrollbar, { button: 0, pointerId: 1 });
+    expect(viewport.style.scrollBehavior).toBe('auto');
+
+    unmount();
+
+    expect(viewport.style.scrollBehavior).toBe('');
+  });
 });

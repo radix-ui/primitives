@@ -746,7 +746,7 @@ type ScrollbarContext = {
   hasThumb: boolean;
   scrollbar: ScrollAreaScrollbarElement | null;
   onThumbChange(thumb: ScrollAreaThumbElement | null): void;
-  onThumbPointerUp(): void;
+  onThumbPointerUp(event: React.PointerEvent): void;
   onThumbPointerDown(pointerPos: { x: number; y: number }): void;
   onThumbPositionChange(): void;
 };
@@ -792,8 +792,10 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
   const [scrollbar, setScrollbar] = React.useState<ScrollAreaScrollbarElement | null>(null);
   const composeRefs = useComposedRefs(forwardedRef, setScrollbar);
   const rectRef = React.useRef<DOMRect | null>(null);
-  const selectionGuardRef = React.useRef<((event: Event) => void) | null>(null);
-  const guardDocumentRef = React.useRef<Document | null>(null);
+  const selectionGuardRef = React.useRef<{
+    ownerDocument: Document;
+    handler: (event: Event) => void;
+  } | null>(null);
   const activePointerIdRef = React.useRef<number | null>(null);
   const viewport = context.viewport;
   const maxScrollPos = sizes.content - sizes.viewport;
@@ -802,6 +804,11 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
   const handleResize = useDebounceCallback(onResize, 10);
 
   function handleDragScroll(event: React.PointerEvent<HTMLElement>) {
+    // only the pointer that started the drag may drive it, so a second touch
+    // hovering the scrollbar cannot scroll it
+    if (activePointerIdRef.current !== event.pointerId) {
+      return;
+    }
     if (rectRef.current) {
       const x = event.clientX - rectRef.current.left;
       const y = event.clientY - rectRef.current.top;
@@ -815,20 +822,16 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
    * selection guard can never outlive the drag even when pointer capture is
    * lost or released externally mid-drag.
    */
-  function releaseSelectionGuard() {
-    if (selectionGuardRef.current) {
-      (guardDocumentRef.current ?? document).removeEventListener(
-        'selectstart',
-        selectionGuardRef.current,
-        { capture: true },
-      );
+  const releaseSelectionGuard = React.useCallback(() => {
+    const guard = selectionGuardRef.current;
+    if (guard) {
+      guard.ownerDocument.removeEventListener('selectstart', guard.handler, { capture: true });
       selectionGuardRef.current = null;
     }
-    guardDocumentRef.current = null;
     activePointerIdRef.current = null;
-    if (context.viewport) context.viewport.style.scrollBehavior = '';
+    if (viewport) viewport.style.scrollBehavior = '';
     rectRef.current = null;
-  }
+  }, [viewport]);
 
   /**
    * We bind wheel event imperatively so we can switch off passive
@@ -851,18 +854,9 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
    */
   React.useEffect(() => {
     return () => {
-      if (selectionGuardRef.current) {
-        (guardDocumentRef.current ?? document).removeEventListener(
-          'selectstart',
-          selectionGuardRef.current,
-          { capture: true },
-        );
-        selectionGuardRef.current = null;
-      }
-      guardDocumentRef.current = null;
-      activePointerIdRef.current = null;
+      releaseSelectionGuard();
     };
-  }, []);
+  }, [releaseSelectionGuard]);
 
   /**
    * Update thumb position on sizes change
@@ -878,9 +872,23 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
       scrollbar={scrollbar}
       hasThumb={hasThumb}
       onThumbChange={useCallbackRef(onThumbChange)}
-      onThumbPointerUp={useCallbackRef(onThumbPointerUp)}
+      onThumbPointerUp={useCallbackRef((event: React.PointerEvent) => {
+        // a non-active pointer lifting off the thumb must not reset the
+        // active drag's grab offset
+        if (activePointerIdRef.current !== null && activePointerIdRef.current !== event.pointerId) {
+          return;
+        }
+        onThumbPointerUp(event);
+      })}
       onThumbPositionChange={handleThumbPositionChange}
-      onThumbPointerDown={useCallbackRef(onThumbPointerDown)}
+      onThumbPointerDown={useCallbackRef((pointerPos: { x: number; y: number }) => {
+        // a second pointer landing on the thumb mid-drag must not overwrite
+        // the active drag's grab offset
+        if (activePointerIdRef.current !== null) {
+          return;
+        }
+        onThumbPointerDown(pointerPos);
+      })}
     >
       <Primitive.div
         {...scrollbarProps}
@@ -900,10 +908,12 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
             // we deliberately don't write `document.body.style` for this: changing an
             // inherited style on <body> invalidates style for the entire document and
             // forces a full style recalculation, which stalls the main thread on large DOMs.
-            const ownerDocument = element.ownerDocument;
-            guardDocumentRef.current = ownerDocument;
-            selectionGuardRef.current = (guardEvent) => guardEvent.preventDefault();
-            ownerDocument.addEventListener('selectstart', selectionGuardRef.current, {
+            const ownerDocument = getOwnerDocument(element);
+            selectionGuardRef.current = {
+              ownerDocument,
+              handler: (guardEvent) => guardEvent.preventDefault(),
+            };
+            ownerDocument.addEventListener('selectstart', selectionGuardRef.current.handler, {
               capture: true,
             });
             if (context.viewport) context.viewport.style.scrollBehavior = 'auto';
