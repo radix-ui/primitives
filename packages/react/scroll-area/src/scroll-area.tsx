@@ -657,7 +657,7 @@ const ScrollAreaScrollbarX = /* @__PURE__ */ React.forwardRef<
       onThumbPointerDown={(pointerPos) => props.onThumbPointerDown(pointerPos.x)}
       onDragScroll={(pointerPos) => props.onDragScroll(pointerPos.x)}
       onWheelScroll={(event, maxScrollPos) => {
-        if (context.viewport) {
+        if (context.viewport && event.deltaX !== 0) {
           const scrollPos = context.viewport.scrollLeft + event.deltaX;
           props.onWheelScroll(scrollPos);
           // In RTL, scrollLeft decreases as we scroll away from the start.

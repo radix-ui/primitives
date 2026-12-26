@@ -138,6 +138,9 @@ describe('ScrollArea.Scrollbar', () => {
     expect(viewport.scrollLeft).toBe(-50);
     expect(wheelAllowed).toBe(false);
 
+    expect(fireEvent.wheel(scrollbar, { deltaY: 50 })).toBe(true);
+    expect(viewport.scrollLeft).toBe(-50);
+
     viewport.scrollLeft = 0;
     expect(fireEvent.wheel(scrollbar, { deltaX: 25 })).toBe(true);
     viewport.scrollLeft = -200;
