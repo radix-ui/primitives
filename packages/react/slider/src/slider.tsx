@@ -17,7 +17,14 @@ import { useSize, type Size } from '@radix-ui/react-use-size';
 import { Primitive } from '@radix-ui/react-primitive';
 import { createCollection } from '@radix-ui/react-collection';
 import type { Scope } from '@radix-ui/react-context';
-import { clamp } from '@radix-ui/utils/math';
+import {
+  addValues,
+  clamp,
+  getDecimalCount,
+  multiplyValues,
+  roundToOperandPrecision,
+  roundValue,
+} from '@radix-ui/utils/math';
 
 const Orientation = {
   Vertical: 'vertical',
@@ -1314,70 +1321,6 @@ function linearScale(input: readonly [number, number], output: readonly [number,
     const ratio = (output[1] - output[0]) / (input[1] - input[0]);
     return output[0] + ratio * (value - input[0]);
   };
-}
-
-function getDecimalCount(value: number) {
-  if (!Number.isFinite(value)) return 0;
-
-  const str = value.toString();
-
-  // Numbers with a magnitude below 1e-6 (or very large numbers) are serialized
-  // in scientific notation (e.g. `1e-7`), so we can't just count the digits
-  // after the decimal point.
-  // https://github.com/radix-ui/primitives/issues/3852
-  if (str.includes('e')) {
-    const [coefficient, exponent] = str.split('e');
-    const decimalPart = coefficient!.split('.')[1] || '';
-    const exponentNum = Number(exponent);
-    return Math.max(0, decimalPart.length - exponentNum);
-  }
-
-  const decimalPart = str.split('.')[1];
-  return decimalPart ? decimalPart.length : 0;
-}
-
-function roundValue(value: number, decimalCount: number) {
-  const rounder = Math.pow(10, decimalCount);
-  const scaled = value * rounder;
-  return Number.isFinite(scaled) ? Math.round(scaled) / rounder : value;
-}
-
-/**
- * Adds two numbers, rounding the result to the precision of its operands so
- * that it doesn't carry floating-point error.
- *
- * @example
- * // returns 0.325 rather than 0.32499999999999996
- * addValues(0.425, -0.1);
- */
-function addValues(a: number, b: number) {
-  const decimalCount = Math.max(getDecimalCount(a), getDecimalCount(b));
-  return roundToOperandPrecision(a + b, decimalCount, Math.abs(a) + Math.abs(b));
-}
-
-/**
- * Multiplies two numbers, rounding the result to the precision of its operands
- * so that it doesn't carry floating-point error.
- *
- * @example
- * // returns 0.3 rather than 0.30000000000000004
- * multiplyValues(3, 0.1);
- */
-function multiplyValues(a: number, b: number) {
-  const decimalCount = getDecimalCount(a) + getDecimalCount(b);
-  return roundToOperandPrecision(a * b, decimalCount, Math.abs(a * b));
-}
-
-/**
- * Rounds the result of an operation to `decimalCount` places when `magnitude`
- * fits in the 15 significant digits that doubles hold reliably. Beyond that,
- * rounding would shift the result instead of removing floating-point error.
- */
-function roundToOperandPrecision(value: number, decimalCount: number, magnitude: number) {
-  if (magnitude * Math.pow(10, decimalCount) >= 1e15) {
-    return value;
-  }
-  return roundValue(value, decimalCount);
 }
 
 function getNextStepValue(

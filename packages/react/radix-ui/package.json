@@ -7,7 +7,8 @@
   "module": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./*": "./src/*.ts"
+    "./*": "./src/*.ts",
+    "./primitives/*": null
   },
   "publishConfig": {
     "main": "./dist/index.js",
@@ -34,6 +35,7 @@
           "default": "./dist/*.js"
         }
       },
+      "./primitives/*": null,
       "./package.json": "./package.json"
     },
     "typesVersions": {

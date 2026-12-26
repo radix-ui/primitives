@@ -1,0 +1,2692 @@
+import * as React from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
+import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { axe } from 'vitest-axe';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as Form from '../form';
+import * as Portal from '../portal';
+import * as NumberField from '../unstable/number-field';
+
+function getHiddenInput(container: ParentNode = document) {
+  return container.querySelector<HTMLInputElement>('[data-radix-number-field-hidden-input]');
+}
+
+function getFormValue(form: HTMLFormElement, name: string) {
+  return new FormData(form).get(name);
+}
+
+// jsdom doesn't support `movementX` and `movementY`
+function firePointerMove(movement: { x?: number; y?: number }) {
+  const event = createEvent.pointerMove(window, { bubbles: true });
+  Object.defineProperty(event, 'movementX', { value: movement.x ?? 0 });
+  Object.defineProperty(event, 'movementY', { value: movement.y ?? 0 });
+  fireEvent(window, event);
+}
+
+describe('NumberField.Root', () => {
+  afterEach(cleanup);
+
+  it('spreads props it does not consume onto the element it renders', () => {
+    const ref = React.createRef<HTMLDivElement>();
+    const onClick = vi.fn();
+
+    render(
+      <NumberField.Root
+        ref={ref}
+        data-testid="root"
+        className="custom-class"
+        style={{ outlineColor: 'rgb(1, 2, 3)' }}
+        onClick={onClick}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    const root = screen.getByTestId('root');
+    expect(root).toHaveAttribute('data-radix-number-field-root', '');
+    expect(root).toHaveClass('custom-class');
+    expect(root.style.outlineColor).toBe('rgb(1, 2, 3)');
+    expect(ref.current).toBe(root);
+
+    fireEvent.click(root);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('forwards props to the child element when `asChild` is set', () => {
+    const ref = React.createRef<HTMLDivElement>();
+
+    render(
+      <NumberField.Root asChild ref={ref} data-testid="root" className="custom-class">
+        <section>
+          <NumberField.Input />
+        </section>
+      </NumberField.Root>,
+    );
+
+    const root = screen.getByTestId('root');
+    expect(root.tagName).toBe('SECTION');
+    expect(root).toHaveAttribute('data-radix-number-field-root', '');
+    expect(root).toHaveClass('custom-class');
+    expect(ref.current).toBe(root);
+  });
+
+  it('does not allow a consumer to override `data-radix-number-field-root`', () => {
+    render(
+      <NumberField.Root data-testid="root" data-radix-number-field-root="overridden">
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    expect(screen.getByTestId('root')).toHaveAttribute('data-radix-number-field-root', '');
+  });
+
+  it('sets its `id` on the root element rather than the input', () => {
+    render(
+      <NumberField.Root data-testid="root" id="root-id">
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    expect(screen.getByTestId('root')).toHaveAttribute('id', 'root-id');
+    expect(screen.getByRole('textbox')).not.toHaveAttribute('id', 'root-id');
+  });
+
+  it('has no accessibility violations', async () => {
+    const { container } = render(
+      <form>
+        <NumberField.Root name="amount" defaultValue={5}>
+          <NumberField.ScrubArea>
+            <label htmlFor="amount">Amount</label>
+          </NumberField.ScrubArea>
+          <NumberField.Group>
+            <NumberField.Decrement>-</NumberField.Decrement>
+            <NumberField.Input id="amount" />
+            <NumberField.Increment>+</NumberField.Increment>
+          </NumberField.Group>
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('sets state attributes on every part', () => {
+    render(
+      <NumberField.Root data-testid="root" disabled readOnly required>
+        <NumberField.ScrubArea data-testid="scrub-area" />
+        <NumberField.Group data-testid="group">
+          <NumberField.Decrement />
+          <NumberField.Input />
+          <NumberField.Increment />
+        </NumberField.Group>
+      </NumberField.Root>,
+    );
+
+    const parts = [
+      screen.getByTestId('root'),
+      screen.getByTestId('scrub-area'),
+      screen.getByTestId('group'),
+      screen.getByLabelText('Decrease'),
+      screen.getByRole('textbox'),
+      screen.getByLabelText('Increase'),
+    ];
+    for (const part of parts) {
+      expect(part).toHaveAttribute('data-disabled', '');
+      expect(part).toHaveAttribute('data-readonly', '');
+      expect(part).toHaveAttribute('data-required', '');
+      expect(part).not.toHaveAttribute('data-scrubbing');
+    }
+  });
+
+  it('updates the text when the controlled value, format or locale changes', () => {
+    const { rerender } = render(
+      <NumberField.Root value={1234.5} locale="en-US">
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+    expect(input).toHaveValue('1,234.5');
+
+    rerender(
+      <NumberField.Root value={9876.5} locale="en-US">
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    expect(input).toHaveValue('9,876.5');
+
+    rerender(
+      <NumberField.Root value={9876.5} locale="de-DE">
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    expect(input).toHaveValue('9.876,5');
+
+    rerender(
+      <NumberField.Root
+        value={9876.5}
+        locale="en-US"
+        format={{ style: 'currency', currency: 'USD' }}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    expect(input).toHaveValue('$9,876.50');
+
+    rerender(
+      <NumberField.Root value={null} locale="en-US">
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    expect(input).toHaveValue('');
+  });
+
+  it('keeps the value when a controlled parent ignores the change', () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root value={5} onValueChange={onValueChange}>
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+
+    fireEvent.click(screen.getByLabelText('Increase'));
+
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange.mock.lastCall?.[0]).toBe(6);
+    expect(screen.getByRole('textbox')).toHaveValue('5');
+  });
+
+  it('calls `onValueChange` and `onValueCommit` with the new value', () => {
+    const onValueChange = vi.fn();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root
+        defaultValue={5}
+        onValueChange={onValueChange}
+        onValueCommit={onValueCommit}
+      >
+        <NumberField.Input />
+        <NumberField.Decrement />
+      </NumberField.Root>,
+    );
+
+    fireEvent.click(screen.getByLabelText('Decrease'));
+
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenCalledWith(4);
+    expect(onValueCommit).toHaveBeenCalledTimes(1);
+    expect(onValueCommit).toHaveBeenCalledWith(4);
+  });
+
+  it('is disabled by an ancestor fieldset', async () => {
+    const { rerender } = render(
+      <fieldset disabled>
+        <NumberField.Root data-testid="root" defaultValue={5}>
+          <NumberField.Input />
+          <NumberField.Increment />
+        </NumberField.Root>
+      </fieldset>,
+    );
+
+    expect(screen.getByTestId('root')).toHaveAttribute('data-disabled', '');
+    expect(screen.getByRole('textbox')).toBeDisabled();
+    expect(screen.getByLabelText('Increase')).toBeDisabled();
+
+    await act(async () => {
+      rerender(
+        <fieldset>
+          <NumberField.Root data-testid="root" defaultValue={5}>
+            <NumberField.Input />
+            <NumberField.Increment />
+          </NumberField.Root>
+        </fieldset>,
+      );
+    });
+
+    expect(screen.getByTestId('root')).not.toHaveAttribute('data-disabled');
+    expect(screen.getByRole('textbox')).toBeEnabled();
+    expect(screen.getByLabelText('Increase')).toBeEnabled();
+  });
+});
+
+describe('NumberField.Group', () => {
+  afterEach(cleanup);
+
+  it('spreads props it does not consume onto the element it renders', () => {
+    const ref = React.createRef<HTMLDivElement>();
+
+    render(
+      <NumberField.Root>
+        <NumberField.Group ref={ref} aria-label="Amount" className="custom-class">
+          <NumberField.Input />
+        </NumberField.Group>
+      </NumberField.Root>,
+    );
+
+    const group = screen.getByRole('group', { name: 'Amount' });
+    expect(group).toHaveAttribute('data-radix-number-field-group', '');
+    expect(group).toHaveClass('custom-class');
+    expect(ref.current).toBe(group);
+  });
+
+  it('forwards props to the child element when `asChild` is set', () => {
+    render(
+      <NumberField.Root>
+        <NumberField.Group asChild className="custom-class">
+          <section>
+            <NumberField.Input />
+          </section>
+        </NumberField.Group>
+      </NumberField.Root>,
+    );
+
+    const group = screen.getByRole('group');
+    expect(group.tagName).toBe('SECTION');
+    expect(group).toHaveAttribute('data-radix-number-field-group', '');
+    expect(group).toHaveClass('custom-class');
+  });
+
+  it('does not allow a consumer to override `data-radix-number-field-group`', () => {
+    render(
+      <NumberField.Root>
+        <NumberField.Group data-radix-number-field-group="overridden" />
+      </NumberField.Root>,
+    );
+
+    expect(screen.getByRole('group')).toHaveAttribute('data-radix-number-field-group', '');
+  });
+});
+
+describe('NumberField.Input', () => {
+  afterEach(cleanup);
+
+  it('spreads props it does not consume onto the element it renders', () => {
+    const ref = React.createRef<HTMLInputElement>();
+    const onFocus = vi.fn();
+
+    render(
+      <NumberField.Root>
+        <NumberField.Input
+          ref={ref}
+          className="custom-class"
+          placeholder="Amount"
+          onFocus={onFocus}
+        />
+      </NumberField.Root>,
+    );
+
+    const input = screen.getByRole('textbox');
+    expect(input).toHaveAttribute('data-radix-number-field-input', '');
+    expect(input).toHaveAttribute('placeholder', 'Amount');
+    expect(input).toHaveClass('custom-class');
+    expect(ref.current).toBe(input);
+
+    fireEvent.focus(input);
+    expect(onFocus).toHaveBeenCalledTimes(1);
+  });
+
+  it('forwards props to the child element when `asChild` is set', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root onValueChange={onValueChange}>
+        <NumberField.Input asChild>
+          <input data-testid="custom-input" />
+        </NumberField.Input>
+      </NumberField.Root>,
+    );
+
+    const input = screen.getByTestId('custom-input');
+    expect(input).toHaveAttribute('data-radix-number-field-input', '');
+
+    await user.type(input, '12');
+    expect(onValueChange.mock.lastCall?.[0]).toBe(12);
+  });
+
+  it('does not allow a consumer to override `data-radix-number-field-input`', () => {
+    render(
+      <NumberField.Root>
+        <NumberField.Input data-radix-number-field-input="overridden" />
+      </NumberField.Root>,
+    );
+
+    expect(screen.getByRole('textbox')).toHaveAttribute('data-radix-number-field-input', '');
+  });
+
+  it('is controlled by the buttons through its `id`', () => {
+    const { rerender } = render(
+      <NumberField.Root>
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+    expect(input.id).not.toBe('');
+    expect(screen.getByLabelText('Increase')).toHaveAttribute('aria-controls', input.id);
+
+    rerender(
+      <NumberField.Root>
+        <NumberField.Input id="input-id" />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+    expect(input).toHaveAttribute('id', 'input-id');
+    expect(screen.getByLabelText('Increase')).toHaveAttribute('aria-controls', 'input-id');
+  });
+
+  it('changes the value while typing and formats it on blur', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root locale="en-US" onValueChange={onValueChange} onValueCommit={onValueCommit}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '1234.5');
+    expect(input).toHaveValue('1234.5');
+    expect(onValueChange.mock.lastCall?.[0]).toBe(1234.5);
+    expect(onValueCommit).not.toHaveBeenCalled();
+
+    await user.tab();
+    expect(input).toHaveValue('1,234.5');
+    expect(onValueCommit).toHaveBeenCalledTimes(1);
+    expect(onValueCommit.mock.lastCall?.[0]).toBe(1234.5);
+  });
+
+  it('parses text in the given locale', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root locale="de-DE" onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    await user.type(screen.getByRole('textbox'), '1.234,5');
+    expect(onValueChange.mock.lastCall?.[0]).toBe(1234.5);
+  });
+
+  it('ignores characters that cannot be part of a number', async () => {
+    const user = userEvent.setup();
+    render(
+      <NumberField.Root locale="en-US">
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '1a2b.3.4');
+    expect(input).toHaveValue('12.34');
+  });
+
+  it('sets the value to `null` when it is cleared', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root
+        defaultValue={5}
+        onValueChange={onValueChange}
+        onValueCommit={onValueCommit}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    await user.clear(screen.getByRole('textbox'));
+    expect(onValueChange.mock.lastCall?.[0]).toBe(null);
+
+    await user.tab();
+    expect(onValueCommit).toHaveBeenCalledTimes(1);
+    expect(onValueCommit.mock.lastCall?.[0]).toBe(null);
+  });
+
+  it('clamps typed values, unless `allowOutOfRange` is set', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const { unmount } = render(
+      <NumberField.Root max={10} onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    await user.type(screen.getByRole('textbox'), '25');
+    await user.tab();
+    expect(onValueChange.mock.lastCall?.[0]).toBe(10);
+    expect(screen.getByRole('textbox')).toHaveValue('10');
+    unmount();
+
+    render(
+      <NumberField.Root max={10} allowOutOfRange onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    await user.type(screen.getByRole('textbox'), '25');
+    await user.tab();
+    expect(onValueChange.mock.lastCall?.[0]).toBe(25);
+    expect(screen.getByRole('textbox')).toHaveValue('25');
+
+    // Steps are always clamped
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'ArrowDown' });
+    expect(screen.getByRole('textbox')).toHaveValue('10');
+  });
+
+  it('only calls `onValueChange` while typing when the number changes', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root locale="en-US" onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '1.50');
+    expect(input).toHaveValue('1.50');
+    await user.tab();
+    expect(input).toHaveValue('1.5');
+    expect(onValueChange.mock.calls).toEqual([[1], [1.5]]);
+  });
+
+  it('only calls `onValueChange` once while typed values are clamped to the same number', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root max={10} onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '2555');
+    expect(input).toHaveValue('2555');
+    await user.tab();
+    expect(input).toHaveValue('10');
+    expect(onValueChange.mock.calls).toEqual([[2], [10]]);
+  });
+
+  it('calls `onValueChange` when typing returns to the current value after a refused change', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root value={5} onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '7');
+    expect(input).toHaveValue('57');
+    await user.keyboard('{Backspace}');
+    expect(input).toHaveValue('5');
+    expect(onValueChange.mock.calls).toEqual([[57], [5]]);
+  });
+
+  it('calls `onValueChange` when a step returns to the current value after a refused change', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root value={50} onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.clear(input);
+    await user.type(input, '51');
+    onValueChange.mockClear();
+
+    await user.keyboard('{ArrowDown}');
+    expect(input).toHaveValue('50');
+    expect(onValueChange.mock.calls).toEqual([[50]]);
+  });
+
+  it('calls `onValueChange` for every step that is refused', () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root value={5} onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    expect(input).toHaveValue('5');
+    expect(onValueChange.mock.calls).toEqual([[6], [6]]);
+  });
+
+  it('restores the current value on blur when typed values are refused', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root value={5} onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '7');
+    await user.tab();
+    expect(input).toHaveValue('5');
+    expect(onValueChange.mock.calls).toEqual([[57]]);
+
+    // The same number is reported again once the user starts over
+    await user.type(input, '7');
+    expect(onValueChange.mock.calls).toEqual([[57], [57]]);
+    await user.tab();
+    onValueChange.mockClear();
+
+    await user.clear(input);
+    await user.tab();
+    expect(input).toHaveValue('5');
+    expect(onValueChange.mock.calls).toEqual([[null]]);
+  });
+
+  it('restores the current value of a field in a form on blur when typed values are refused', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const onChange = vi.fn();
+    render(
+      <form data-testid="form" onChange={onChange}>
+        <NumberField.Root name="amount" value={5} onValueChange={onValueChange}>
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '7');
+    await user.tab();
+    expect(input).toHaveValue('5');
+    expect(getFormValue(screen.getByTestId<HTMLFormElement>('form'), 'amount')).toBe('5');
+    expect(onValueChange.mock.calls).toEqual([[57]]);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('does not call `onValueCommit` on blur when the value is unchanged', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root
+        defaultValue={5}
+        onValueChange={onValueChange}
+        onValueCommit={onValueCommit}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.click(input);
+    await user.tab();
+    expect(onValueCommit).not.toHaveBeenCalled();
+
+    await user.type(input, '7{Backspace}');
+    await user.tab();
+    expect(onValueChange.mock.calls).toEqual([[57], [5]]);
+    expect(onValueCommit).not.toHaveBeenCalled();
+  });
+
+  it('does not call `onValueCommit` on blur when the typed value is refused', async () => {
+    const user = userEvent.setup();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root value={5} onValueCommit={onValueCommit}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '7');
+    await user.tab();
+    await user.clear(input);
+    await user.tab();
+    expect(input).toHaveValue('5');
+    expect(onValueCommit).not.toHaveBeenCalled();
+  });
+
+  it('calls `onValueCommit` on blur with the value that a controlled parent applies', async () => {
+    const user = userEvent.setup();
+    const onValueCommit = vi.fn();
+    function ControlledField() {
+      const [value, setValue] = React.useState<number | null>(5);
+      return (
+        <NumberField.Root
+          value={value}
+          onValueChange={(nextValue) => {
+            setValue(nextValue === null ? null : Math.min(nextValue, 50));
+          }}
+          onValueCommit={onValueCommit}
+        >
+          <NumberField.Input />
+        </NumberField.Root>
+      );
+    }
+    render(<ControlledField />);
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '7');
+    await user.tab();
+    expect(input).toHaveValue('50');
+    expect(onValueCommit.mock.calls).toEqual([[50]]);
+  });
+
+  it('calls `onValueCommit` on blur with the last valid value when the text is not a number', async () => {
+    const user = userEvent.setup();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root onValueCommit={onValueCommit}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+
+    await user.type(input, '7');
+    await user.type(input, '-', { initialSelectionStart: 0, initialSelectionEnd: 1 });
+    await user.tab();
+    expect(input).toHaveValue('7');
+    expect(onValueCommit.mock.calls).toEqual([[7]]);
+  });
+
+  it('restores the current value on blur when the text is not a number', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const onValueCommit = vi.fn();
+    render(
+      <form data-testid="form">
+        <NumberField.Root
+          name="amount"
+          locale="en-US"
+          defaultValue={1234.5}
+          onValueChange={onValueChange}
+          onValueCommit={onValueCommit}
+        >
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+
+    await user.type(input, '-', {
+      initialSelectionStart: 0,
+      initialSelectionEnd: input.value.length,
+    });
+    expect(input).toHaveValue('-');
+
+    await user.tab();
+    expect(input).toHaveValue('1,234.5');
+    expect(getFormValue(screen.getByTestId<HTMLFormElement>('form'), 'amount')).toBe('1234.5');
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(onValueCommit).not.toHaveBeenCalled();
+  });
+
+  it('clears text that is not a number on blur when the field has no value', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '-');
+    expect(input).toHaveValue('-');
+
+    await user.tab();
+    expect(input).toHaveValue('');
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('restores the value of a controlled parent on blur when the text is not a number', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root value={5} onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '7');
+    await user.type(input, '-', { initialSelectionStart: 0, initialSelectionEnd: 2 });
+    expect(input).toHaveValue('-');
+
+    await user.tab();
+    expect(input).toHaveValue('5');
+    expect(onValueChange.mock.calls).toEqual([[57]]);
+  });
+
+  it('does not call `onValueCommit` when a step undoes the typed value', async () => {
+    const user = userEvent.setup();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root defaultValue={5} onValueCommit={onValueCommit}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.clear(input);
+    await user.type(input, '6{ArrowDown}');
+    expect(input).toHaveValue('5');
+    await user.tab();
+    expect(onValueCommit).not.toHaveBeenCalled();
+  });
+
+  it('calls `onValueCommit` once per change in strict mode', async () => {
+    const user = userEvent.setup();
+    const onValueCommit = vi.fn();
+    render(
+      <React.StrictMode>
+        <NumberField.Root defaultValue={5} onValueCommit={onValueCommit}>
+          <NumberField.Input />
+        </NumberField.Root>
+      </React.StrictMode>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '7');
+    await user.tab();
+    await user.type(input, '{ArrowUp}');
+    await user.tab();
+    expect(onValueCommit.mock.calls).toEqual([[57], [58]]);
+  });
+
+  it('parses pasted text', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root locale="en-US" onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    await user.click(screen.getByRole('textbox'));
+    await user.paste('1,234');
+
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange.mock.lastCall?.[0]).toBe(1234);
+  });
+
+  it('ignores pasted text that is not a number', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    await user.click(screen.getByRole('textbox'));
+    await user.paste('abc');
+
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox')).toHaveValue('');
+  });
+
+  it('steps with the arrow keys', () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root
+        defaultValue={5}
+        step={2}
+        smallStep={0.5}
+        largeStep={20}
+        onValueCommit={onValueCommit}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    expect(input).toHaveValue('7');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(input).toHaveValue('5');
+    fireEvent.keyDown(input, { key: 'ArrowUp', shiftKey: true });
+    expect(input).toHaveValue('25');
+    fireEvent.keyDown(input, { key: 'ArrowUp', altKey: true });
+    expect(input).toHaveValue('25.5');
+
+    expect(onValueCommit.mock.calls.map(([value]) => value)).toEqual([7, 5, 25, 25.5]);
+  });
+
+  it('steps by 10 times the `step` while Shift is held by default', () => {
+    const { unmount } = render(
+      <NumberField.Root defaultValue={0} step={3}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'ArrowUp', shiftKey: true });
+    expect(screen.getByRole('textbox')).toHaveValue('30');
+    unmount();
+
+    render(
+      <NumberField.Root defaultValue={0} step="any">
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'ArrowUp', shiftKey: true });
+    expect(screen.getByRole('textbox')).toHaveValue('10');
+  });
+
+  it('does not add floating point errors to the default amount of a large step', () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root defaultValue={0} step={0.07} onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    fireEvent.keyDown(input, { key: 'ArrowUp', shiftKey: true });
+    fireEvent.keyDown(input, { key: 'ArrowUp', shiftKey: true });
+    expect(onValueChange.mock.calls).toEqual([[0.7], [1.4]]);
+  });
+
+  it('ignores Alt when `smallStep` is not set', () => {
+    const { unmount } = render(
+      <NumberField.Root defaultValue={5} step={2}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'ArrowUp', altKey: true });
+    expect(screen.getByRole('textbox')).toHaveValue('7');
+    fireEvent.keyDown(screen.getByRole('textbox'), {
+      key: 'ArrowUp',
+      altKey: true,
+      shiftKey: true,
+    });
+    expect(screen.getByRole('textbox')).toHaveValue('27');
+    unmount();
+
+    // Small steps snap to the nearest step, while others snap in their direction
+    render(
+      <NumberField.Root defaultValue={13} step={5} snapOnStep>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'ArrowUp', altKey: true });
+    expect(screen.getByRole('textbox')).toHaveValue('15');
+  });
+
+  it('steps to values that pass native validation by default', () => {
+    render(
+      <form data-testid="form">
+        <NumberField.Root name="amount" defaultValue={0} min={0} step={3}>
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    const form = screen.getByTestId<HTMLFormElement>('form');
+    const input = screen.getByRole('textbox');
+
+    fireEvent.keyDown(input, { key: 'ArrowUp', altKey: true });
+    expect(getFormValue(form, 'amount')).toBe('3');
+    expect(form.checkValidity()).toBe(true);
+
+    fireEvent.keyDown(input, { key: 'ArrowUp', shiftKey: true });
+    expect(getFormValue(form, 'amount')).toBe('33');
+    expect(form.checkValidity()).toBe(true);
+  });
+
+  it('does not accumulate floating point errors while stepping', () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root defaultValue={0.1} step={0.1} onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+
+    expect(onValueChange.mock.calls.map(([value]) => value)).toEqual([0.2, 0.3]);
+  });
+
+  it('snaps to multiples of the step when `snapOnStep` is set', () => {
+    render(
+      <NumberField.Root defaultValue={12} step={5} snapOnStep>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    expect(input).toHaveValue('15');
+  });
+
+  it('sets the value to the boundaries with Home and End', () => {
+    render(
+      <NumberField.Root defaultValue={5} min={0} max={10}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    fireEvent.keyDown(input, { key: 'End' });
+    expect(input).toHaveValue('10');
+    fireEvent.keyDown(input, { key: 'Home' });
+    expect(input).toHaveValue('0');
+  });
+
+  it('does not change with the keyboard while it is read-only', () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root defaultValue={5} readOnly onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'ArrowUp' });
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('lets parents receive the keys that it handles', () => {
+    const onKeyDown = vi.fn((event: React.KeyboardEvent) => [event.key, event.defaultPrevented]);
+    render(
+      <div onKeyDown={onKeyDown}>
+        <NumberField.Root defaultValue={5} min={0} max={10}>
+          <NumberField.Input />
+        </NumberField.Root>
+      </div>,
+    );
+    const input = screen.getByRole('textbox');
+
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Home' });
+    fireEvent.keyDown(input, { key: 'End' });
+    fireEvent.keyDown(input, { key: 'a' });
+    fireEvent.keyDown(input, { key: '1' });
+
+    // Handled keys are prevented, so that parents can tell them apart
+    expect(onKeyDown.mock.results.map((result) => result.value)).toEqual([
+      ['ArrowUp', true],
+      ['ArrowDown', true],
+      ['Home', true],
+      ['End', true],
+      ['a', true],
+      ['1', false],
+    ]);
+  });
+
+  it('does not handle events that the consumer prevents', () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root defaultValue={5} onValueChange={onValueChange}>
+        <NumberField.Input onKeyDown={(event) => event.preventDefault()} />
+      </NumberField.Root>,
+    );
+
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'ArrowUp' });
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('steps with the wheel while focused when `allowWheelScrub` is set', () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root defaultValue={5} allowWheelScrub onValueCommit={onValueCommit}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    fireEvent.wheel(input, { deltaY: -10 });
+    expect(input).toHaveValue('5');
+
+    act(() => input.focus());
+    fireEvent.wheel(input, { deltaY: -10 });
+    expect(input).toHaveValue('6');
+    fireEvent.wheel(input, { deltaY: 10 });
+    expect(input).toHaveValue('5');
+    expect(onValueCommit).toHaveBeenCalledTimes(2);
+
+    // Pinch to zoom
+    fireEvent.wheel(input, { deltaY: -10, ctrlKey: true });
+    expect(input).toHaveValue('5');
+  });
+
+  it('steps for every wheel event dispatched before React renders', () => {
+    render(
+      <NumberField.Root defaultValue={5} allowWheelScrub>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    act(() => input.focus());
+    act(() => {
+      fireEvent.wheel(input, { deltaY: -10 });
+      fireEvent.wheel(input, { deltaY: -10 });
+      fireEvent.wheel(input, { deltaY: -10 });
+    });
+    expect(input).toHaveValue('8');
+  });
+
+  it('does not step with the wheel by default', () => {
+    render(
+      <NumberField.Root defaultValue={5}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    act(() => input.focus());
+    fireEvent.wheel(input, { deltaY: -10 });
+    expect(input).toHaveValue('5');
+  });
+});
+
+describe('NumberField.Increment', () => {
+  afterEach(cleanup);
+
+  it('spreads props it does not consume onto the element it renders', () => {
+    const ref = React.createRef<HTMLButtonElement>();
+    render(
+      <NumberField.Root>
+        <NumberField.Input />
+        <NumberField.Increment ref={ref} aria-label="Add one" className="custom-class" />
+      </NumberField.Root>,
+    );
+
+    const button = screen.getByRole('button', { name: 'Add one' });
+    expect(button).toHaveAttribute('data-radix-number-field-increment', '');
+    expect(button).toHaveAttribute('type', 'button');
+    expect(button).toHaveClass('custom-class');
+    expect(ref.current).toBe(button);
+  });
+
+  it('forwards props to the child element when `asChild` is set', () => {
+    render(
+      <NumberField.Root defaultValue={5}>
+        <NumberField.Input />
+        <NumberField.Increment asChild>
+          <button data-testid="custom-button">+</button>
+        </NumberField.Increment>
+      </NumberField.Root>,
+    );
+
+    const button = screen.getByTestId('custom-button');
+    expect(button).toHaveAttribute('data-radix-number-field-increment', '');
+
+    fireEvent.click(button);
+    expect(screen.getByRole('textbox')).toHaveValue('6');
+  });
+
+  it('does not allow a consumer to override `data-radix-number-field-increment`', () => {
+    render(
+      <NumberField.Root>
+        <NumberField.Increment data-radix-number-field-increment="overridden" />
+      </NumberField.Root>,
+    );
+
+    expect(screen.getByLabelText('Increase')).toHaveAttribute(
+      'data-radix-number-field-increment',
+      '',
+    );
+  });
+
+  it('is unavailable at the maximum without being natively disabled', () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root defaultValue={10} max={10} onValueChange={onValueChange}>
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+
+    const button = screen.getByLabelText('Increase');
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAttribute('data-disabled', '');
+    expect(button).toBeEnabled();
+
+    fireEvent.click(button);
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('sets an empty field to the valid value nearest to 0', () => {
+    render(
+      <NumberField.Root min={3}>
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+
+    fireEvent.click(screen.getByLabelText('Increase'));
+    expect(screen.getByRole('textbox')).toHaveValue('3');
+  });
+});
+
+describe('NumberField.Decrement', () => {
+  afterEach(cleanup);
+
+  it('spreads props it does not consume onto the element it renders', () => {
+    const ref = React.createRef<HTMLButtonElement>();
+    render(
+      <NumberField.Root>
+        <NumberField.Input />
+        <NumberField.Decrement ref={ref} aria-label="Remove one" className="custom-class" />
+      </NumberField.Root>,
+    );
+
+    const button = screen.getByRole('button', { name: 'Remove one' });
+    expect(button).toHaveAttribute('data-radix-number-field-decrement', '');
+    expect(button).toHaveAttribute('type', 'button');
+    expect(button).toHaveClass('custom-class');
+    expect(ref.current).toBe(button);
+  });
+
+  it('forwards props to the child element when `asChild` is set', () => {
+    render(
+      <NumberField.Root defaultValue={5}>
+        <NumberField.Input />
+        <NumberField.Decrement asChild>
+          <button data-testid="custom-button">-</button>
+        </NumberField.Decrement>
+      </NumberField.Root>,
+    );
+
+    const button = screen.getByTestId('custom-button');
+    expect(button).toHaveAttribute('data-radix-number-field-decrement', '');
+
+    fireEvent.click(button);
+    expect(screen.getByRole('textbox')).toHaveValue('4');
+  });
+
+  it('does not allow a consumer to override `data-radix-number-field-decrement`', () => {
+    render(
+      <NumberField.Root>
+        <NumberField.Decrement data-radix-number-field-decrement="overridden" />
+      </NumberField.Root>,
+    );
+
+    expect(screen.getByLabelText('Decrease')).toHaveAttribute(
+      'data-radix-number-field-decrement',
+      '',
+    );
+  });
+
+  it('is unavailable at the minimum without being natively disabled', () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root defaultValue={0} min={0} onValueChange={onValueChange}>
+        <NumberField.Input />
+        <NumberField.Decrement />
+      </NumberField.Root>,
+    );
+
+    const button = screen.getByLabelText('Decrease');
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAttribute('data-disabled', '');
+    expect(button).toBeEnabled();
+
+    fireEvent.click(button);
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('text that is not a number when the input loses focus', () => {
+  afterEach(cleanup);
+
+  it('is replaced with the current value when `invalidTextStrategy` is `restore`', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        defaultValue={5}
+        invalidTextStrategy="restore"
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '-', { initialSelectionStart: 0, initialSelectionEnd: 1 });
+    await user.tab();
+    expect(input).toHaveValue('5');
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('is kept without changing the value when `invalidTextStrategy` is `keep`', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const onValueCommit = vi.fn();
+    const renderField = (className: string) => (
+      <form data-testid="form">
+        <NumberField.Root
+          className={className}
+          name="amount"
+          defaultValue={5}
+          invalidTextStrategy="keep"
+          onValueChange={onValueChange}
+          onValueCommit={onValueCommit}
+        >
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>
+    );
+    const { rerender } = render(renderField('first'));
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '-', { initialSelectionStart: 0, initialSelectionEnd: 1 });
+    await user.tab();
+    expect(input).toHaveValue('-');
+
+    rerender(renderField('second'));
+    expect(input).toHaveValue('-');
+
+    // Leaving the field again without editing the text
+    await user.click(input);
+    await user.tab();
+    expect(input).toHaveValue('-');
+
+    expect(getFormValue(screen.getByTestId<HTMLFormElement>('form'), 'amount')).toBe('5');
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(onValueCommit).not.toHaveBeenCalled();
+  });
+
+  it('commits the last valid value when it is kept', async () => {
+    const user = userEvent.setup();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root invalidTextStrategy="keep" onValueCommit={onValueCommit}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '7');
+    await user.type(input, '-', { initialSelectionStart: 0, initialSelectionEnd: 1 });
+    await user.tab();
+    expect(input).toHaveValue('-');
+    expect(onValueCommit.mock.calls).toEqual([[7]]);
+  });
+
+  it('is kept until the text is edited', async () => {
+    const user = userEvent.setup();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root
+        defaultValue={5}
+        locale="en-US"
+        invalidTextStrategy="keep"
+        onValueCommit={onValueCommit}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '-', { initialSelectionStart: 0, initialSelectionEnd: 1 });
+    await user.tab();
+    expect(input).toHaveValue('-');
+
+    await user.type(input, '1234');
+    await user.tab();
+    expect(input).toHaveValue('-1,234');
+    expect(onValueCommit.mock.calls).toEqual([[-1234]]);
+  });
+
+  it('is kept until the value changes', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <NumberField.Root value={5} invalidTextStrategy="keep">
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '-', { initialSelectionStart: 0, initialSelectionEnd: 1 });
+    await user.tab();
+    expect(input).toHaveValue('-');
+
+    rerender(
+      <NumberField.Root value={8} invalidTextStrategy="keep">
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    expect(input).toHaveValue('8');
+
+    rerender(
+      <NumberField.Root value={5} invalidTextStrategy="keep">
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    expect(input).toHaveValue('5');
+  });
+
+  it('is kept until the value is stepped', async () => {
+    const user = userEvent.setup();
+    render(
+      <NumberField.Root defaultValue={5} invalidTextStrategy="keep">
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '-', { initialSelectionStart: 0, initialSelectionEnd: 1 });
+    await user.tab();
+    fireEvent.click(screen.getByLabelText('Increase'));
+    expect(input).toHaveValue('6');
+  });
+
+  it('is kept until the form is reset', async () => {
+    const user = userEvent.setup();
+    render(
+      <form data-testid="form">
+        <NumberField.Root name="amount" defaultValue={5} invalidTextStrategy="keep">
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '-', { initialSelectionStart: 0, initialSelectionEnd: 1 });
+    await user.tab();
+    expect(input).toHaveValue('-');
+
+    await act(async () => screen.getByTestId<HTMLFormElement>('form').reset());
+    expect(input).toHaveValue('5');
+  });
+
+  it('clears the value when `invalidTextStrategy` is `clear`', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const onValueChange = vi.fn();
+    const onValueCommit = vi.fn();
+    render(
+      <form data-testid="form" onChange={onChange}>
+        <NumberField.Root
+          name="amount"
+          required
+          defaultValue={5}
+          invalidTextStrategy="clear"
+          onValueChange={onValueChange}
+          onValueCommit={onValueCommit}
+        >
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    const form = screen.getByTestId<HTMLFormElement>('form');
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '-', { initialSelectionStart: 0, initialSelectionEnd: 1 });
+    expect(getFormValue(form, 'amount')).toBe('5');
+    expect(onValueChange).not.toHaveBeenCalled();
+
+    await user.tab();
+    expect(input).toHaveValue('');
+    expect(getFormValue(form, 'amount')).toBe('');
+    expect(getHiddenInput()!.validity.valueMissing).toBe(true);
+    expect(onValueChange.mock.calls).toEqual([[null]]);
+    expect(onValueCommit.mock.calls).toEqual([[null]]);
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('is cleared without a change when the field has no value', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root
+        invalidTextStrategy="clear"
+        onValueChange={onValueChange}
+        onValueCommit={onValueCommit}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '-');
+    await user.tab();
+    expect(input).toHaveValue('');
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(onValueCommit).not.toHaveBeenCalled();
+  });
+
+  it('commits the value that a controlled parent applies when it is cleared', async () => {
+    const user = userEvent.setup();
+    const onValueCommit = vi.fn();
+    function ControlledField() {
+      const [value, setValue] = React.useState(5);
+      return (
+        <NumberField.Root
+          value={value}
+          invalidTextStrategy="clear"
+          onValueChange={(nextValue) => setValue(nextValue ?? 0)}
+          onValueCommit={onValueCommit}
+        >
+          <NumberField.Input />
+        </NumberField.Root>
+      );
+    }
+    render(<ControlledField />);
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '-', { initialSelectionStart: 0, initialSelectionEnd: 1 });
+    await user.tab();
+    expect(input).toHaveValue('0');
+    expect(onValueCommit.mock.calls).toEqual([[0]]);
+  });
+
+  it('does not commit when a controlled parent refuses to clear the value', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root
+        value={5}
+        invalidTextStrategy="clear"
+        onValueChange={onValueChange}
+        onValueCommit={onValueCommit}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '-', { initialSelectionStart: 0, initialSelectionEnd: 1 });
+    await user.tab();
+    expect(input).toHaveValue('5');
+    expect(onValueChange.mock.calls).toEqual([[null]]);
+    expect(onValueCommit).not.toHaveBeenCalled();
+  });
+
+  it('commits the cleared value when the field is removed on blur', async () => {
+    const user = userEvent.setup();
+    const onValueCommit = vi.fn();
+    function InlineEditor() {
+      const [isEditing, setIsEditing] = React.useState(true);
+      if (!isEditing) {
+        return null;
+      }
+      return (
+        <NumberField.Root
+          defaultValue={5}
+          invalidTextStrategy="clear"
+          onValueCommit={onValueCommit}
+        >
+          <NumberField.Input onBlur={() => setIsEditing(false)} />
+        </NumberField.Root>
+      );
+    }
+    render(
+      <React.StrictMode>
+        <InlineEditor />
+      </React.StrictMode>,
+    );
+
+    await user.type(screen.getByRole('textbox'), '-', {
+      initialSelectionStart: 0,
+      initialSelectionEnd: 1,
+    });
+    await user.tab();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(onValueCommit.mock.calls).toEqual([[null]]);
+  });
+});
+
+describe('pressing and holding a button', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('steps when pressed, repeats while held, and commits once when released', () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root defaultValue={0} onValueCommit={onValueCommit}>
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+    const button = screen.getByLabelText('Increase');
+
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'mouse' });
+    expect(input).toHaveValue('1');
+    expect(input).toHaveFocus();
+
+    act(() => void vi.advanceTimersByTime(399));
+    expect(input).toHaveValue('1');
+
+    act(() => void vi.advanceTimersByTime(1));
+    act(() => void vi.advanceTimersByTime(60));
+    expect(input).toHaveValue('2');
+    act(() => void vi.advanceTimersByTime(60));
+    expect(input).toHaveValue('3');
+    act(() => void vi.advanceTimersByTime(60));
+    expect(input).toHaveValue('4');
+    expect(onValueCommit).not.toHaveBeenCalled();
+
+    fireEvent.pointerUp(button, { button: 0, pointerType: 'mouse' });
+    // The browser dispatches a click for the same press
+    fireEvent.click(button, { detail: 1 });
+    act(() => void vi.advanceTimersByTime(1000));
+
+    expect(input).toHaveValue('4');
+    expect(onValueCommit).toHaveBeenCalledTimes(1);
+    expect(onValueCommit.mock.lastCall?.[0]).toBe(4);
+  });
+
+  it('stops at the boundary and still commits when released', () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root defaultValue={0} max={2} onValueCommit={onValueCommit}>
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+    const button = screen.getByLabelText('Increase');
+
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'mouse' });
+    act(() => void vi.advanceTimersByTime(2000));
+    expect(screen.getByRole('textbox')).toHaveValue('2');
+
+    fireEvent.pointerUp(button, { button: 0, pointerType: 'mouse' });
+    expect(onValueCommit).toHaveBeenCalledTimes(1);
+    expect(onValueCommit.mock.lastCall?.[0]).toBe(2);
+  });
+
+  it('commits the value that a controlled parent applies when released', () => {
+    const onValueCommit = vi.fn();
+    function ControlledField() {
+      const [value, setValue] = React.useState<number | null>(5);
+      return (
+        <NumberField.Root
+          value={value}
+          onValueChange={(nextValue) => setValue(nextValue === null ? null : nextValue * 10)}
+          onValueCommit={onValueCommit}
+        >
+          <NumberField.Input />
+          <NumberField.Increment />
+        </NumberField.Root>
+      );
+    }
+    render(<ControlledField />);
+    const button = screen.getByLabelText('Increase');
+
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'mouse' });
+    fireEvent.pointerUp(button, { button: 0, pointerType: 'mouse' });
+    expect(screen.getByRole('textbox')).toHaveValue('60');
+    expect(onValueCommit.mock.calls).toEqual([[60]]);
+  });
+
+  it('does not commit when released if a controlled parent refuses the value', () => {
+    const onValueChange = vi.fn();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root value={5} onValueChange={onValueChange} onValueCommit={onValueCommit}>
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+    const button = screen.getByLabelText('Increase');
+
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'mouse' });
+    fireEvent.pointerUp(button, { button: 0, pointerType: 'mouse' });
+    expect(onValueChange.mock.calls).toEqual([[6]]);
+    expect(onValueCommit).not.toHaveBeenCalled();
+  });
+
+  it('commits the last step when released before React renders', () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root defaultValue={0} onValueCommit={onValueCommit}>
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+    const button = screen.getByLabelText('Increase');
+
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'mouse' });
+    act(() => void vi.advanceTimersByTime(400));
+    act(() => {
+      vi.advanceTimersByTime(60);
+      fireEvent.pointerUp(button, { button: 0, pointerType: 'mouse' });
+    });
+    expect(screen.getByRole('textbox')).toHaveValue('2');
+    expect(onValueCommit.mock.calls).toEqual([[2]]);
+  });
+
+  it('commits the first step of a touch when released before React renders', () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root defaultValue={0} onValueCommit={onValueCommit}>
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+    const button = screen.getByLabelText('Increase');
+
+    fireEvent.touchStart(button);
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'touch' });
+    act(() => {
+      vi.advanceTimersByTime(50);
+      fireEvent.pointerUp(button, { button: 0, pointerType: 'touch' });
+    });
+    expect(screen.getByRole('textbox')).toHaveValue('1');
+    expect(onValueCommit.mock.calls).toEqual([[1]]);
+  });
+
+  it('stops when a controlled parent disables the field after the first step', () => {
+    const onValueChange = vi.fn();
+    function ControlledField() {
+      const [value, setValue] = React.useState<number | null>(0);
+      return (
+        <NumberField.Root
+          value={value}
+          disabled={value !== 0}
+          onValueChange={(nextValue) => {
+            onValueChange(nextValue);
+            setValue(nextValue);
+          }}
+        >
+          <NumberField.Input />
+          <NumberField.Increment />
+        </NumberField.Root>
+      );
+    }
+    render(<ControlledField />);
+    const button = screen.getByLabelText('Increase');
+
+    fireEvent.touchStart(button);
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'touch' });
+    act(() => void vi.advanceTimersByTime(50));
+    act(() => void vi.advanceTimersByTime(2000));
+    expect(onValueChange.mock.calls).toEqual([[1]]);
+  });
+
+  it('stops when the browser cancels the pointer', () => {
+    render(
+      <NumberField.Root defaultValue={0}>
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+    const button = screen.getByLabelText('Increase');
+
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'mouse' });
+    fireEvent.pointerCancel(button, { pointerType: 'mouse' });
+    act(() => void vi.advanceTimersByTime(2000));
+
+    expect(screen.getByRole('textbox')).toHaveValue('1');
+  });
+
+  it('stops when it is unmounted', () => {
+    const onValueChange = vi.fn();
+    const { unmount } = render(
+      <NumberField.Root defaultValue={0} onValueChange={onValueChange}>
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+
+    fireEvent.pointerDown(screen.getByLabelText('Increase'), { button: 0, pointerType: 'mouse' });
+    unmount();
+    vi.advanceTimersByTime(2000);
+
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('steps once when tapped, without focusing the input', () => {
+    render(
+      <NumberField.Root defaultValue={0}>
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+    const button = screen.getByLabelText('Increase');
+
+    fireEvent.touchStart(button);
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'touch' });
+    fireEvent.pointerUp(button, { button: 0, pointerType: 'touch' });
+    fireEvent.touchEnd(button);
+    fireEvent.click(button, { detail: 1 });
+    act(() => void vi.advanceTimersByTime(1000));
+
+    expect(input).toHaveValue('1');
+    expect(input).not.toHaveFocus();
+  });
+});
+
+describe('NumberField.ScrubArea', () => {
+  let requestPointerLock: ReturnType<typeof vi.fn>;
+  let exitPointerLock: ReturnType<typeof vi.fn>;
+
+  // Not supported by jsdom
+  beforeEach(() => {
+    requestPointerLock = vi.fn(async () => {});
+    exitPointerLock = vi.fn();
+    Object.assign(document.body, { requestPointerLock });
+    Object.assign(document, { exitPointerLock });
+  });
+  afterEach(() => {
+    cleanup();
+    Reflect.deleteProperty(document.body, 'requestPointerLock');
+    Reflect.deleteProperty(document, 'exitPointerLock');
+  });
+
+  it('spreads props it does not consume onto the element it renders', () => {
+    const ref = React.createRef<HTMLSpanElement>();
+    render(
+      <NumberField.Root>
+        <NumberField.ScrubArea ref={ref} data-testid="scrub-area" className="custom-class" />
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    const scrubArea = screen.getByTestId('scrub-area');
+    expect(scrubArea).toHaveAttribute('data-radix-number-field-scrub-area', '');
+    expect(scrubArea).toHaveAttribute('data-orientation', 'horizontal');
+    expect(scrubArea).toHaveClass('custom-class');
+    expect(ref.current).toBe(scrubArea);
+  });
+
+  it('forwards props to the child element when `asChild` is set', () => {
+    render(
+      <NumberField.Root>
+        <NumberField.ScrubArea asChild className="custom-class">
+          <div data-testid="scrub-area" />
+        </NumberField.ScrubArea>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    const scrubArea = screen.getByTestId('scrub-area');
+    expect(scrubArea.tagName).toBe('DIV');
+    expect(scrubArea).toHaveAttribute('data-radix-number-field-scrub-area', '');
+    expect(scrubArea).toHaveClass('custom-class');
+  });
+
+  it('does not allow a consumer to override `data-radix-number-field-scrub-area`', () => {
+    render(
+      <NumberField.Root>
+        <NumberField.ScrubArea
+          data-testid="scrub-area"
+          data-radix-number-field-scrub-area="overridden"
+        />
+      </NumberField.Root>,
+    );
+
+    expect(screen.getByTestId('scrub-area')).toHaveAttribute(
+      'data-radix-number-field-scrub-area',
+      '',
+    );
+  });
+
+  it('changes the value while dragging and commits it when released', async () => {
+    const onValueChange = vi.fn();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root
+        data-testid="root"
+        defaultValue={5}
+        onValueChange={onValueChange}
+        onValueCommit={onValueCommit}
+      >
+        <NumberField.ScrubArea data-testid="scrub-area">
+          <NumberField.ScrubAreaCursor data-testid="cursor" />
+        </NumberField.ScrubArea>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+    const root = screen.getByTestId('root');
+    expect(screen.queryByTestId('cursor')).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId('scrub-area'), { button: 0, pointerType: 'mouse' });
+    });
+    expect(requestPointerLock).toHaveBeenCalledTimes(1);
+    expect(root).toHaveAttribute('data-scrubbing', '');
+    expect(input).toHaveFocus();
+
+    const cursor = screen.getByTestId('cursor');
+    expect(cursor).toHaveAttribute('data-radix-number-field-scrub-area-cursor', '');
+    expect(cursor.parentElement).toBe(document.body);
+
+    firePointerMove({ x: 10 });
+    expect(input).toHaveValue('15');
+    firePointerMove({ x: -4 });
+    expect(input).toHaveValue('11');
+    expect(onValueCommit).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.pointerUp(window, { pointerType: 'mouse' });
+    });
+    expect(exitPointerLock).toHaveBeenCalled();
+    expect(root).not.toHaveAttribute('data-scrubbing');
+    expect(screen.queryByTestId('cursor')).not.toBeInTheDocument();
+    expect(onValueCommit).toHaveBeenCalledTimes(1);
+    expect(onValueCommit.mock.lastCall?.[0]).toBe(11);
+
+    firePointerMove({ x: 10 });
+    expect(input).toHaveValue('11');
+  });
+
+  it('steps for every movement dispatched before React renders', async () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root defaultValue={5} onValueCommit={onValueCommit}>
+        <NumberField.ScrubArea data-testid="scrub-area" />
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId('scrub-area'), { button: 0, pointerType: 'mouse' });
+    });
+    await act(async () => {
+      firePointerMove({ x: 10 });
+      firePointerMove({ x: 10 });
+      firePointerMove({ x: 10 });
+      fireEvent.pointerUp(window, { pointerType: 'mouse' });
+    });
+    expect(screen.getByRole('textbox')).toHaveValue('35');
+    expect(onValueCommit).toHaveBeenCalledTimes(1);
+    expect(onValueCommit.mock.lastCall?.[0]).toBe(35);
+  });
+
+  it('does not commit when released without a change', async () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root defaultValue={5} onValueCommit={onValueCommit}>
+        <NumberField.ScrubArea data-testid="scrub-area" />
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const scrubArea = screen.getByTestId('scrub-area');
+
+    await act(async () => {
+      fireEvent.pointerDown(scrubArea, { button: 0, pointerType: 'mouse' });
+    });
+    await act(async () => {
+      fireEvent.pointerUp(window, { pointerType: 'mouse' });
+    });
+    expect(onValueCommit).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.pointerDown(scrubArea, { button: 0, pointerType: 'mouse' });
+    });
+    firePointerMove({ x: 10 });
+    firePointerMove({ x: -10 });
+    await act(async () => {
+      fireEvent.pointerUp(window, { pointerType: 'mouse' });
+    });
+    expect(screen.getByRole('textbox')).toHaveValue('5');
+    expect(onValueCommit).not.toHaveBeenCalled();
+  });
+
+  it('does not commit when released if a controlled parent refuses the value', async () => {
+    const onValueChange = vi.fn();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root value={5} onValueChange={onValueChange} onValueCommit={onValueCommit}>
+        <NumberField.ScrubArea data-testid="scrub-area" />
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId('scrub-area'), { button: 0, pointerType: 'mouse' });
+    });
+    firePointerMove({ x: 10 });
+    await act(async () => {
+      fireEvent.pointerUp(window, { pointerType: 'mouse' });
+    });
+    expect(onValueChange.mock.calls).toEqual([[15]]);
+    expect(onValueCommit).not.toHaveBeenCalled();
+  });
+
+  it('leaves the typed value to be committed on blur when released without moving', async () => {
+    const user = userEvent.setup();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root defaultValue={5} onValueCommit={onValueCommit}>
+        <NumberField.ScrubArea data-testid="scrub-area" />
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    await user.type(screen.getByRole('textbox'), '7');
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId('scrub-area'), { button: 0, pointerType: 'mouse' });
+    });
+    await act(async () => {
+      fireEvent.pointerUp(window, { pointerType: 'mouse' });
+    });
+    expect(onValueCommit).not.toHaveBeenCalled();
+
+    await user.tab();
+    expect(onValueCommit.mock.calls).toEqual([[57]]);
+  });
+
+  it('increases the value when dragged up with a vertical orientation', async () => {
+    render(
+      <NumberField.Root defaultValue={5}>
+        <NumberField.ScrubArea data-testid="scrub-area" orientation="vertical" />
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const scrubArea = screen.getByTestId('scrub-area');
+    expect(scrubArea).toHaveAttribute('data-orientation', 'vertical');
+
+    await act(async () => {
+      fireEvent.pointerDown(scrubArea, { button: 0, pointerType: 'mouse' });
+    });
+    firePointerMove({ x: 10 });
+    expect(screen.getByRole('textbox')).toHaveValue('5');
+    firePointerMove({ y: -10 });
+    expect(screen.getByRole('textbox')).toHaveValue('15');
+  });
+
+  it('only changes the value once the pointer moves by `pixelSensitivity`', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root defaultValue={5} onValueChange={onValueChange}>
+        <NumberField.ScrubArea data-testid="scrub-area" pixelSensitivity={10} />
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId('scrub-area'), { button: 0, pointerType: 'mouse' });
+    });
+    firePointerMove({ x: 6 });
+    expect(onValueChange).not.toHaveBeenCalled();
+    firePointerMove({ x: 6 });
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('portals the cursor into a custom container', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    render(
+      <NumberField.Root defaultValue={5}>
+        <NumberField.ScrubArea data-testid="scrub-area">
+          <NumberField.ScrubAreaCursor data-testid="cursor" container={container} />
+        </NumberField.ScrubArea>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    expect(container).toBeEmptyDOMElement();
+
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId('scrub-area'), { button: 0, pointerType: 'mouse' });
+    });
+    expect(screen.getByTestId('cursor').parentElement).toBe(container);
+    expect(screen.getByTestId('cursor')).not.toHaveAttribute('container');
+
+    await act(async () => {
+      fireEvent.pointerUp(window, { pointerType: 'mouse' });
+    });
+    expect(container).toBeEmptyDOMElement();
+    container.remove();
+  });
+
+  it('portals the cursor into the container of a `Portal.Provider`', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    render(
+      <Portal.Provider container={container}>
+        <NumberField.Root defaultValue={5}>
+          <NumberField.ScrubArea data-testid="scrub-area">
+            <NumberField.ScrubAreaCursor data-testid="cursor" />
+          </NumberField.ScrubArea>
+          <NumberField.Input />
+        </NumberField.Root>
+      </Portal.Provider>,
+    );
+
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId('scrub-area'), { button: 0, pointerType: 'mouse' });
+    });
+    expect(screen.getByTestId('cursor').parentElement).toBe(container);
+
+    await act(async () => {
+      fireEvent.pointerUp(window, { pointerType: 'mouse' });
+    });
+    container.remove();
+  });
+
+  it('does not render the cursor if the pointer cannot be locked', async () => {
+    requestPointerLock.mockRejectedValue(new Error('Denied'));
+    render(
+      <NumberField.Root defaultValue={5}>
+        <NumberField.ScrubArea data-testid="scrub-area">
+          <NumberField.ScrubAreaCursor data-testid="cursor" />
+        </NumberField.ScrubArea>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId('scrub-area'), { button: 0, pointerType: 'mouse' });
+    });
+    expect(screen.queryByTestId('cursor')).not.toBeInTheDocument();
+
+    firePointerMove({ x: 10 });
+    expect(screen.getByRole('textbox')).toHaveValue('15');
+  });
+
+  it('does not scrub while the field is disabled or read-only', async () => {
+    const { rerender } = render(
+      <NumberField.Root defaultValue={5} disabled>
+        <NumberField.ScrubArea data-testid="scrub-area" />
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId('scrub-area'), { button: 0, pointerType: 'mouse' });
+    });
+    firePointerMove({ x: 10 });
+    expect(screen.getByRole('textbox')).toHaveValue('5');
+
+    rerender(
+      <NumberField.Root defaultValue={5} readOnly>
+        <NumberField.ScrubArea data-testid="scrub-area" />
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId('scrub-area'), { button: 0, pointerType: 'mouse' });
+    });
+    firePointerMove({ x: 10 });
+    expect(screen.getByRole('textbox')).toHaveValue('5');
+    expect(requestPointerLock).not.toHaveBeenCalled();
+  });
+});
+
+describe('NumberField.HiddenInput', () => {
+  afterEach(cleanup);
+
+  it('is not rendered by default, so the value is not submitted', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <form data-testid="form" onChange={onChange}>
+        <NumberField.Root name="amount" defaultValue={5}>
+          <NumberField.Input />
+        </NumberField.Root>
+      </form>,
+    );
+
+    expect(getHiddenInput()).toBe(null);
+    const form = screen.getByTestId<HTMLFormElement>('form');
+    expect(Array.from(new FormData(form))).toEqual([]);
+
+    // The visible input still notifies the form, like any other input
+    await user.type(screen.getByRole('textbox'), '6');
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('spreads props it does not consume onto the element it renders', () => {
+    const ref = React.createRef<HTMLInputElement>();
+    render(
+      <NumberField.Root>
+        <NumberField.Input />
+        <NumberField.HiddenInput ref={ref} className="custom-class" data-testid="hidden-input" />
+      </NumberField.Root>,
+    );
+
+    const hiddenInput = screen.getByTestId('hidden-input');
+    expect(hiddenInput).toHaveAttribute('data-radix-number-field-hidden-input', '');
+    expect(hiddenInput).toHaveAttribute('type', 'number');
+    expect(hiddenInput).toHaveAttribute('aria-hidden', 'true');
+    expect(hiddenInput).toHaveAttribute('tabindex', '-1');
+    expect(hiddenInput).toHaveClass('custom-class');
+    expect(ref.current).toBe(hiddenInput);
+  });
+
+  it('does not allow a consumer to override `data-radix-number-field-hidden-input`', () => {
+    render(
+      <NumberField.Root>
+        <NumberField.Input />
+        <NumberField.HiddenInput
+          data-testid="hidden-input"
+          data-radix-number-field-hidden-input="overridden"
+        />
+      </NumberField.Root>,
+    );
+
+    expect(screen.getByTestId('hidden-input')).toHaveAttribute(
+      'data-radix-number-field-hidden-input',
+      '',
+    );
+  });
+
+  it('is configured by the props of the root', () => {
+    render(
+      <NumberField.Root
+        name="amount"
+        form="external-form"
+        defaultValue={5}
+        min={0}
+        max={10}
+        step={1}
+        required
+        readOnly
+        disabled
+      >
+        <NumberField.Input />
+        <NumberField.HiddenInput />
+      </NumberField.Root>,
+    );
+
+    const hiddenInput = getHiddenInput()!;
+    expect(hiddenInput).toHaveValue(5);
+    expect(hiddenInput).toHaveAttribute('name', 'amount');
+    expect(hiddenInput).toHaveAttribute('form', 'external-form');
+    expect(hiddenInput).toHaveAttribute('min', '0');
+    expect(hiddenInput).toHaveAttribute('max', '10');
+    expect(hiddenInput).toHaveAttribute('step', '1');
+    expect(hiddenInput).toHaveAttribute('readonly');
+    expect(hiddenInput).toBeRequired();
+    expect(hiddenInput).toBeDisabled();
+  });
+
+  it('submits the value instead of the formatted text', () => {
+    render(
+      <form data-testid="form">
+        <NumberField.Root
+          name="amount"
+          defaultValue={1234.5}
+          locale="en-US"
+          format={{ style: 'currency', currency: 'USD' }}
+        >
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+
+    expect(screen.getByRole('textbox')).toHaveValue('$1,234.50');
+    const form = screen.getByTestId<HTMLFormElement>('form');
+    expect(new FormData(form).getAll('amount')).toEqual(['1234.5']);
+  });
+
+  it('is not submitted while the field is disabled', () => {
+    render(
+      <form data-testid="form">
+        <NumberField.Root name="amount" defaultValue={5} disabled>
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+
+    expect(getHiddenInput()).toBeDisabled();
+    expect(getFormValue(screen.getByTestId<HTMLFormElement>('form'), 'amount')).toBe(null);
+  });
+
+  it('focuses the visible input when it is focused', () => {
+    render(
+      <form>
+        <NumberField.Root name="amount" required>
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+
+    act(() => getHiddenInput()!.focus());
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
+  it('notifies the form once per change, after its data is updated', async () => {
+    const user = userEvent.setup();
+    const values: Array<FormDataEntryValue | null> = [];
+    render(
+      <form onChange={(event) => values.push(getFormValue(event.currentTarget, 'amount'))}>
+        <NumberField.Root name="amount">
+          <NumberField.Input />
+          <NumberField.Increment />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '12');
+    expect(values).toEqual(['1', '12']);
+
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    expect(values).toEqual(['1', '12', '13']);
+
+    fireEvent.click(screen.getByLabelText('Increase'));
+    expect(values).toEqual(['1', '12', '13', '14']);
+
+    await user.clear(input);
+    expect(values).toEqual(['1', '12', '13', '14', '']);
+  });
+
+  it('does not notify the form when the value is changed programmatically', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <form data-testid="form" onChange={onChange}>
+        <NumberField.Root name="amount" value={5}>
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+
+    rerender(
+      <form data-testid="form" onChange={onChange}>
+        <NumberField.Root name="amount" value={6}>
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+
+    expect(getFormValue(screen.getByTestId<HTMLFormElement>('form'), 'amount')).toBe('6');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('notifies the form of the value that a controlled parent applies', () => {
+    const values: Array<FormDataEntryValue | null> = [];
+    function ControlledField() {
+      const [value, setValue] = React.useState<number | null>(5);
+      return (
+        <form onChange={(event) => values.push(getFormValue(event.currentTarget, 'amount'))}>
+          <NumberField.Root
+            name="amount"
+            value={value}
+            onValueChange={(nextValue) => setValue(nextValue === null ? null : nextValue * 10)}
+          >
+            <NumberField.Input />
+            <NumberField.Increment />
+            <NumberField.HiddenInput />
+          </NumberField.Root>
+        </form>
+      );
+    }
+    render(<ControlledField />);
+
+    fireEvent.click(screen.getByLabelText('Increase'));
+    expect(values).toEqual(['60']);
+  });
+
+  it('notifies the form once a controlled parent applies the value later', async () => {
+    const values: Array<FormDataEntryValue | null> = [];
+    let applyValue = () => {};
+    function ControlledField() {
+      const [value, setValue] = React.useState<number | null>(5);
+      return (
+        <form onChange={(event) => values.push(getFormValue(event.currentTarget, 'amount'))}>
+          <NumberField.Root
+            name="amount"
+            value={value}
+            onValueChange={(nextValue) => {
+              applyValue = () => setValue(nextValue);
+            }}
+          >
+            <NumberField.Input />
+            <NumberField.Increment />
+            <NumberField.HiddenInput />
+          </NumberField.Root>
+        </form>
+      );
+    }
+    render(<ControlledField />);
+
+    fireEvent.click(screen.getByLabelText('Increase'));
+    expect(values).toEqual([]);
+
+    await act(async () => applyValue());
+    expect(values).toEqual(['6']);
+  });
+
+  it('does not notify the form when the consumer stops the propagation', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <form data-testid="form" onChange={onChange}>
+        <NumberField.Root name="amount">
+          <NumberField.Input onChange={(event) => event.stopPropagation()} />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+
+    await user.type(screen.getByRole('textbox'), '5');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(getFormValue(screen.getByTestId<HTMLFormElement>('form'), 'amount')).toBe('5');
+  });
+
+  it('applies a value that the browser autofills', () => {
+    const onValueChange = vi.fn();
+    const onChange = vi.fn();
+    render(
+      <form onChange={onChange}>
+        <NumberField.Root name="amount" onValueChange={onValueChange}>
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+
+    fireEvent.change(getHiddenInput()!, { target: { value: '12' } });
+
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange.mock.lastCall?.[0]).toBe(12);
+    expect(screen.getByRole('textbox')).toHaveValue('12');
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores the value when the field is read-only', () => {
+    render(
+      <form>
+        <NumberField.Root name="amount" defaultValue={5} readOnly>
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+
+    fireEvent.change(getHiddenInput()!, { target: { value: '12' } });
+    expect(getHiddenInput()).toHaveValue(5);
+    expect(screen.getByRole('textbox')).toHaveValue('5');
+  });
+
+  it('only validates the step relative to an explicit `min`', () => {
+    const { unmount } = render(
+      <form data-testid="form">
+        <NumberField.Root name="amount" defaultValue={4} step={2} max={5}>
+          <NumberField.Input />
+          <NumberField.Increment />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    fireEvent.click(screen.getByLabelText('Increase'));
+    expect(getHiddenInput()).toHaveValue(5);
+    expect(screen.getByTestId<HTMLFormElement>('form').checkValidity()).toBe(true);
+    unmount();
+
+    render(
+      <form data-testid="form">
+        <NumberField.Root name="amount" defaultValue={4} step={2} min={0} max={5}>
+          <NumberField.Input />
+          <NumberField.Increment />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    fireEvent.click(screen.getByLabelText('Increase'));
+    expect(getHiddenInput()!.validity.stepMismatch).toBe(true);
+    expect(screen.getByTestId<HTMLFormElement>('form').checkValidity()).toBe(false);
+  });
+
+  it('works with `Form.Control`', async () => {
+    const user = userEvent.setup();
+    render(
+      <Form.Root data-testid="form">
+        <Form.Field name="amount">
+          <Form.Label>Amount</Form.Label>
+          <NumberField.Root name="amount" locale="en-US">
+            <Form.Control asChild>
+              <NumberField.Input />
+            </Form.Control>
+            <NumberField.Increment />
+            <NumberField.HiddenInput />
+          </NumberField.Root>
+        </Form.Field>
+      </Form.Root>,
+    );
+
+    const input = screen.getByLabelText('Amount');
+    expect(screen.getByLabelText('Increase')).toHaveAttribute('aria-controls', input.id);
+
+    await user.type(input, '1234');
+    await user.tab();
+    expect(input).toHaveValue('1,234');
+    const form = screen.getByTestId<HTMLFormElement>('form');
+    expect(new FormData(form).getAll('amount')).toEqual(['1234']);
+  });
+});
+
+describe('resetting the form', () => {
+  afterEach(cleanup);
+
+  it('restores the default value of an uncontrolled field', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <form data-testid="form">
+        <NumberField.Root name="amount" defaultValue={5} onValueChange={onValueChange}>
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    const form = screen.getByTestId<HTMLFormElement>('form');
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '6');
+    expect(input).toHaveValue('56');
+
+    await act(async () => form.reset());
+    expect(input).toHaveValue('5');
+    expect(getFormValue(form, 'amount')).toBe('5');
+    expect(onValueChange.mock.lastCall?.[0]).toBe(5);
+  });
+
+  it('restores the default value without a `NumberField.HiddenInput`', async () => {
+    const user = userEvent.setup();
+    render(
+      <form data-testid="form">
+        <NumberField.Root defaultValue={5}>
+          <NumberField.Input />
+        </NumberField.Root>
+      </form>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '6');
+    expect(input).toHaveValue('56');
+
+    await act(async () => screen.getByTestId<HTMLFormElement>('form').reset());
+    expect(input).toHaveValue('5');
+  });
+
+  it('restores text that could not be parsed', async () => {
+    const user = userEvent.setup();
+    render(
+      <form data-testid="form">
+        <NumberField.Root name="amount">
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '-');
+    expect(input).toHaveValue('-');
+
+    await act(async () => screen.getByTestId<HTMLFormElement>('form').reset());
+    expect(input).toHaveValue('');
+  });
+
+  it('requests the initial value from a controlled parent', async () => {
+    function ControlledField() {
+      const [value, setValue] = React.useState<number | null>(5);
+      return (
+        <NumberField.Root name="amount" value={value} onValueChange={setValue}>
+          <NumberField.Input />
+          <NumberField.Increment />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      );
+    }
+    render(
+      <form data-testid="form">
+        <ControlledField />
+      </form>,
+    );
+    const form = screen.getByTestId<HTMLFormElement>('form');
+
+    fireEvent.click(screen.getByLabelText('Increase'));
+    expect(getFormValue(form, 'amount')).toBe('6');
+
+    await act(async () => form.reset());
+    expect(screen.getByRole('textbox')).toHaveValue('5');
+    expect(getFormValue(form, 'amount')).toBe('5');
+  });
+
+  it('keeps the value when a controlled parent ignores the reset', async () => {
+    const { rerender } = render(
+      <form data-testid="form">
+        <NumberField.Root name="amount" value={5}>
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    rerender(
+      <form data-testid="form">
+        <NumberField.Root name="amount" value={6}>
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    const form = screen.getByTestId<HTMLFormElement>('form');
+
+    await act(async () => form.reset());
+    expect(screen.getByRole('textbox')).toHaveValue('6');
+    expect(getFormValue(form, 'amount')).toBe('6');
+  });
+
+  it('does not notify the form when the restored value was refused before', async () => {
+    const onChange = vi.fn();
+    let isRefusingChanges = false;
+    function ControlledField() {
+      const [value, setValue] = React.useState<number | null>(5);
+      return (
+        <NumberField.Root
+          name="amount"
+          value={value}
+          onValueChange={(nextValue) => {
+            if (!isRefusingChanges) {
+              setValue(nextValue);
+            }
+          }}
+        >
+          <NumberField.Input />
+          <NumberField.Increment />
+          <NumberField.Decrement />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      );
+    }
+    render(
+      <form data-testid="form" onChange={onChange}>
+        <ControlledField />
+      </form>,
+    );
+    const form = screen.getByTestId<HTMLFormElement>('form');
+
+    fireEvent.click(screen.getByLabelText('Increase'));
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    isRefusingChanges = true;
+    fireEvent.click(screen.getByLabelText('Decrease'));
+    expect(getFormValue(form, 'amount')).toBe('6');
+
+    isRefusingChanges = false;
+    await act(async () => form.reset());
+    expect(getFormValue(form, 'amount')).toBe('5');
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    // Changes after the reset still notify the form
+    fireEvent.click(screen.getByLabelText('Increase'));
+    expect(getFormValue(form, 'amount')).toBe('6');
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('submits the restored value when submitted right after', async () => {
+    let submittedValue: FormDataEntryValue | null = null;
+    render(
+      <form
+        data-testid="form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submittedValue = getFormValue(event.currentTarget, 'amount');
+        }}
+      >
+        <NumberField.Root name="amount" defaultValue={5}>
+          <NumberField.Input />
+          <NumberField.Increment />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    const form = screen.getByTestId<HTMLFormElement>('form');
+    fireEvent.click(screen.getByLabelText('Increase'));
+
+    await act(async () => {
+      form.reset();
+      form.requestSubmit();
+    });
+    expect(submittedValue).toBe('5');
+  });
+});
+
+describe('server rendering', () => {
+  afterEach(cleanup);
+
+  it('renders the value before hydration and hydrates without errors', async () => {
+    const onRecoverableError = vi.fn();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const element = (
+      <NumberField.Root name="amount" defaultValue={1234.5}>
+        <NumberField.Input />
+        <NumberField.Increment />
+        <NumberField.HiddenInput />
+      </NumberField.Root>
+    );
+
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(element);
+    document.body.append(container);
+    expect(getHiddenInput(container)).toHaveValue(1234.5);
+    expect(container.querySelector('input[type="text"]')).toHaveValue('1,234.5');
+
+    const root = await act(async () => hydrateRoot(container, element, { onRecoverableError }));
+    expect(getHiddenInput(container)).toHaveValue(1234.5);
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(consoleError).not.toHaveBeenCalled();
+
+    await act(async () => root.unmount());
+    container.remove();
+    consoleError.mockRestore();
+  });
+});
