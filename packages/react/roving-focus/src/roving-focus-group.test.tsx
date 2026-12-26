@@ -464,6 +464,285 @@ describe('RovingFocusGroup.Item', () => {
   });
 });
 
+// Regression tests for https://github.com/radix-ui/primitives/issues/4136
+describe('keys pressed before a deferred focus move runs', () => {
+  function KeyGroup(props: React.ComponentProps<typeof RovingFocusGroup.Root>) {
+    return (
+      <RovingFocusGroup.Root {...props}>
+        <RovingFocusGroup.Item asChild>
+          <button type="button">One</button>
+        </RovingFocusGroup.Item>
+        <RovingFocusGroup.Item asChild>
+          <button type="button">Two</button>
+        </RovingFocusGroup.Item>
+        <RovingFocusGroup.Item asChild focusable={false}>
+          <button type="button" disabled>
+            Three
+          </button>
+        </RovingFocusGroup.Item>
+        <RovingFocusGroup.Item asChild>
+          <button type="button">Four</button>
+        </RovingFocusGroup.Item>
+      </RovingFocusGroup.Root>
+    );
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it.each([
+    { from: 'One', keys: ['ArrowRight', 'ArrowRight'], to: 'Four' },
+    { from: 'Four', keys: ['ArrowLeft', 'ArrowLeft'], to: 'One' },
+    { from: 'One', keys: ['ArrowDown', 'ArrowDown'], to: 'Four' },
+    { from: 'Four', keys: ['ArrowUp', 'ArrowUp'], to: 'One' },
+    { from: 'Two', keys: ['ArrowRight', 'ArrowLeft'], to: 'Two' },
+    { from: 'One', keys: ['End', 'ArrowLeft'], to: 'Two' },
+    { from: 'Four', keys: ['Home', 'ArrowRight'], to: 'Two' },
+    { from: 'One', keys: ['ArrowDown', 'End'], to: 'Four' },
+    { from: 'One', keys: ['ArrowRight', 'ArrowRight', 'ArrowRight'], to: 'Four' },
+    { from: 'One', keys: ['ArrowRight', 'ArrowRight', 'ArrowRight'], to: 'One', loop: true },
+    { from: 'One', keys: ['ArrowLeft', 'ArrowLeft'], to: 'Two', loop: true },
+    { from: 'One', keys: ['ArrowLeft', 'ArrowLeft'], to: 'Four', dir: 'rtl' as const },
+  ])('should apply $keys in order from $from (loop: $loop, dir: $dir)', (testCase) => {
+    render(<KeyGroup loop={testCase.loop} dir={testCase.dir} />);
+    const origin = getItem(testCase.from);
+
+    act(() => origin.focus());
+    act(() => {
+      for (const key of testCase.keys) {
+        fireEvent.keyDown(origin, { key });
+      }
+      vi.runAllTimers();
+    });
+
+    expect(getItem(testCase.to)).toHaveFocus();
+  });
+
+  it('should apply consecutive keys when the tab stop is controlled and does not change', () => {
+    render(<KeyGroup currentTabStopId="fixed" />);
+
+    act(() => getItem('One').focus());
+    act(() => {
+      fireEvent.keyDown(getItem('One'), { key: 'ArrowRight' });
+      fireEvent.keyDown(getItem('One'), { key: 'ArrowRight' });
+      vi.runAllTimers();
+    });
+
+    expect(getItem('Four')).toHaveFocus();
+  });
+
+  it('should apply consecutive keys inside an open shadow root', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    const container = document.createElement('div');
+    shadowRoot.appendChild(container);
+
+    try {
+      render(<KeyGroup />, { container });
+      const items = Array.from(shadowRoot.querySelectorAll('button'));
+
+      act(() => items[0]!.focus());
+      act(() => {
+        fireEvent.keyDown(items[0]!, { key: 'ArrowRight' });
+        fireEvent.keyDown(items[0]!, { key: 'ArrowRight' });
+        vi.runAllTimers();
+      });
+
+      expect(shadowRoot.activeElement).toBe(items[3]);
+    } finally {
+      cleanup();
+      host.remove();
+    }
+  });
+
+  it('should reach an item that refused focus on an earlier key press', () => {
+    render(<KeyGroup />);
+    const four = getItem('Four');
+    // jsdom allows `.focus()` on `display: none` and `disabled` elements with `tabindex`,
+    // so simulate a browser refusing focus on the first attempt.
+    const focusSpy = vi.spyOn(four, 'focus').mockImplementationOnce(() => {});
+
+    act(() => getItem('Two').focus());
+    act(() => {
+      fireEvent.keyDown(getItem('Two'), { key: 'ArrowRight' });
+      vi.runAllTimers();
+    });
+    expect(focusSpy).toHaveBeenCalledTimes(1);
+    expect(getItem('Two')).toHaveFocus();
+
+    act(() => {
+      fireEvent.keyDown(getItem('Two'), { key: 'ArrowRight' });
+      vi.runAllTimers();
+    });
+    expect(four).toHaveFocus();
+  });
+
+  it('should apply a key pressed in a microtask between two deferred moves (looping)', async () => {
+    vi.useRealTimers();
+    render(<KeyGroup orientation="vertical" loop />);
+    const one = getItem('One');
+    const two = getItem('Two');
+    const four = getItem('Four');
+    const focused: string[] = [];
+
+    act(() => one.focus());
+    two.addEventListener(
+      'focus',
+      () => queueMicrotask(() => fireEvent.keyDown(two, { key: 'ArrowDown' })),
+      { once: true },
+    );
+    for (const item of [one, two, four]) {
+      item.addEventListener('focus', () => focused.push(item.textContent!));
+    }
+
+    await act(async () => {
+      fireEvent.keyDown(one, { key: 'ArrowDown' });
+      fireEvent.keyDown(one, { key: 'ArrowDown' });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(focused).toEqual(['Two', 'Four', 'One']);
+    expect(one).toHaveFocus();
+  });
+
+  it('should apply a key pressed in a microtask between two deferred moves (non-looping)', async () => {
+    vi.useRealTimers();
+    render(<KeyGroup orientation="vertical" />);
+    const one = getItem('One');
+    const two = getItem('Two');
+    const four = getItem('Four');
+    const focused: string[] = [];
+
+    act(() => one.focus());
+    two.addEventListener(
+      'focus',
+      () => queueMicrotask(() => fireEvent.keyDown(two, { key: 'ArrowDown' })),
+      { once: true },
+    );
+    for (const item of [one, two, four]) {
+      item.addEventListener('focus', () => focused.push(item.textContent!));
+    }
+
+    await act(async () => {
+      fireEvent.keyDown(one, { key: 'ArrowDown' });
+      fireEvent.keyDown(one, { key: 'ArrowDown' });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(focused).toEqual(['Two', 'Four']);
+    expect(four).toHaveFocus();
+  });
+
+  it('should move from the pressed item when focus moves externally before the deferred move', () => {
+    render(<KeyGroup />);
+
+    act(() => getItem('One').focus());
+    act(() => {
+      fireEvent.keyDown(getItem('One'), { key: 'ArrowRight' });
+      getItem('Four').focus();
+      vi.runAllTimers();
+    });
+
+    expect(getItem('Two')).toHaveFocus();
+  });
+
+  it('should move from the externally focused item on the next key press', () => {
+    render(<KeyGroup />);
+
+    act(() => getItem('One').focus());
+    act(() => {
+      fireEvent.keyDown(getItem('One'), { key: 'ArrowRight' });
+      vi.runAllTimers();
+    });
+    act(() => getItem('Four').focus());
+    act(() => {
+      fireEvent.keyDown(getItem('Four'), { key: 'ArrowLeft' });
+      fireEvent.keyDown(getItem('Four'), { key: 'ArrowLeft' });
+      vi.runAllTimers();
+    });
+
+    expect(getItem('One')).toHaveFocus();
+  });
+
+  it('should continue from the item a consumer `onFocus` redirects to', () => {
+    render(
+      <RovingFocusGroup.Root>
+        <RovingFocusGroup.Item asChild>
+          <button type="button">One</button>
+        </RovingFocusGroup.Item>
+        <RovingFocusGroup.Item asChild onFocus={() => getItem('Three').focus()}>
+          <button type="button">Two</button>
+        </RovingFocusGroup.Item>
+        <RovingFocusGroup.Item asChild>
+          <button type="button">Three</button>
+        </RovingFocusGroup.Item>
+        <RovingFocusGroup.Item asChild>
+          <button type="button">Four</button>
+        </RovingFocusGroup.Item>
+      </RovingFocusGroup.Root>,
+    );
+
+    act(() => getItem('One').focus());
+    act(() => {
+      fireEvent.keyDown(getItem('One'), { key: 'ArrowRight' });
+      fireEvent.keyDown(getItem('One'), { key: 'ArrowRight' });
+      vi.runAllTimers();
+    });
+
+    expect(getItem('Four')).toHaveFocus();
+  });
+
+  it('should cancel pending deferred moves when Shift+Tab wraps out inside a FocusScope', () => {
+    render(
+      <FocusScope.Root asChild loop trapped>
+        <div>
+          <KeyGroup orientation="vertical" />
+          <button type="button">Submit</button>
+        </div>
+      </FocusScope.Root>,
+    );
+
+    const one = getItem('One');
+    const submit = getItem('Submit');
+
+    act(() => one.focus());
+    act(() => {
+      fireEvent.keyDown(one, { key: 'ArrowDown' });
+      fireEvent.keyDown(one, { key: 'Tab', shiftKey: true, keyCode: 9 });
+      vi.runAllTimers();
+    });
+
+    expect(submit).toHaveFocus();
+  });
+
+  it('should cancel pending deferred moves when the group unmounts', () => {
+    const { rerender } = render(
+      <>
+        <button type="button">Outside</button>
+        <KeyGroup />
+      </>,
+    );
+    const twoFocusSpy = vi.spyOn(getItem('Two'), 'focus');
+
+    act(() => getItem('One').focus());
+    fireEvent.keyDown(getItem('One'), { key: 'ArrowRight' });
+    fireEvent.keyDown(getItem('One'), { key: 'ArrowRight' });
+    rerender(<button type="button">Outside</button>);
+    act(() => getItem('Outside').focus());
+
+    expect(() => vi.runAllTimers()).not.toThrow();
+    expect(twoFocusSpy).not.toHaveBeenCalled();
+    expect(getItem('Outside')).toHaveFocus();
+  });
+});
+
 describe('RovingFocusGroup', () => {
   afterEach(cleanup);
 

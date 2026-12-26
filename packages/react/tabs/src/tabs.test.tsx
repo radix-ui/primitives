@@ -71,6 +71,35 @@ describe('tab activation', () => {
     });
   });
 
+  // Regression test for https://github.com/radix-ui/primitives/issues/4136
+  it('activates each tab in turn when arrow keys are pressed before focus moves', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <Tabs.Root defaultValue="one" onValueChange={onValueChange}>
+        <Tabs.List>
+          <Tabs.Trigger value="one">One</Tabs.Trigger>
+          <Tabs.Trigger value="two">Two</Tabs.Trigger>
+          <Tabs.Trigger value="three">Three</Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Content value="one">One content</Tabs.Content>
+        <Tabs.Content value="two">Two content</Tabs.Content>
+        <Tabs.Content value="three">Three content</Tabs.Content>
+      </Tabs.Root>,
+    );
+
+    const firstTab = screen.getByRole('tab', { name: 'One' });
+    const lastTab = screen.getByRole('tab', { name: 'Three' });
+    act(() => firstTab.focus());
+    fireEvent.keyDown(firstTab, { key: 'ArrowRight' });
+    fireEvent.keyDown(firstTab, { key: 'ArrowRight' });
+
+    await waitFor(() => expect(lastTab).toHaveFocus());
+    expect(lastTab).toHaveAttribute('aria-selected', 'true');
+    expect(lastTab).toHaveAttribute('data-state', 'active');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Three content');
+    expect(onValueChange.mock.calls).toEqual([['two'], ['three']]);
+  });
+
   it.each(['{Enter}', '[Space]'])('activates a focused manual tab with %s', async (key) => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();
