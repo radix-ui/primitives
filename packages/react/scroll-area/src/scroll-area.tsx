@@ -947,7 +947,11 @@ const ScrollAreaThumbImpl = /* @__PURE__ */ React.forwardRef<
         };
         onThumbPositionChange();
         viewport.addEventListener('scroll', handleScroll);
-        return () => viewport.removeEventListener('scroll', handleScroll);
+        return () => {
+          viewport.removeEventListener('scroll', handleScroll);
+          removeUnlinkedScrollListenerRef.current?.();
+          removeUnlinkedScrollListenerRef.current = undefined;
+        };
       }
     }, [scrollAreaContext.viewport, debounceScrollEnd, onThumbPositionChange]);
 
