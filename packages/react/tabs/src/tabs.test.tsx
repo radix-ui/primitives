@@ -1,7 +1,7 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as Tabs from './tabs';
 
@@ -178,6 +178,39 @@ describe('tab activation', () => {
 
     expect(screen.getByRole('tab', { name: 'Two' })).toHaveAttribute('aria-selected', 'true');
     expect(onValueChange).toHaveBeenCalledExactlyOnceWith('two');
+  });
+
+  it('activates a tab on a virtual click on its child in an iframe', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    try {
+      const iframeBody = iframe.contentDocument!.body;
+      const { unmount } = render(
+        ReactDOM.createPortal(
+          <Tabs.Root defaultValue="one">
+            <Tabs.List>
+              <Tabs.Trigger value="one">One</Tabs.Trigger>
+              <Tabs.Trigger value="two">
+                <span>Two</span>
+              </Tabs.Trigger>
+            </Tabs.List>
+          </Tabs.Root>,
+          iframeBody,
+        ),
+      );
+
+      const child = within(iframeBody).getByText('Two');
+      expect(child).not.toBeInstanceOf(Node);
+      fireEvent.click(child, { detail: 0 });
+
+      expect(within(iframeBody).getByRole('tab', { name: 'Two' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      unmount();
+    } finally {
+      iframe.remove();
+    }
   });
 
   it('does not activate a tab when a virtual click is prevented', () => {

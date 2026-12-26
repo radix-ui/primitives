@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, isNode } from '@radix-ui/utils/dom';
 import { createContextScope } from '@radix-ui/react-context';
 import { createRovingFocusGroupScope } from '@radix-ui/react-roving-focus';
 import { Presence } from '@radix-ui/react-presence';
@@ -259,7 +259,7 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
               event.detail === 0 &&
               event.button === 0 &&
               !event.ctrlKey &&
-              event.target instanceof Node &&
+              isNode(event.target) &&
               event.currentTarget.contains(event.target)
             ) {
               event.currentTarget.focus({ focusVisible: false });
