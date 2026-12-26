@@ -490,8 +490,6 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
     const lastPointerRef = React.useRef<Point | null>(null);
     const verticalDeltaRef = React.useRef(0);
     const pendingGraceActionRef = React.useRef<(() => void) | null>(null);
-    const isOpenRef = React.useRef(context.open);
-    isOpenRef.current = context.open;
     const shards = React.useMemo(
       () =>
         disableOutsideScroll ? [contentRef, ...branchNodes.map((node) => ({ current: node }))] : [],
@@ -541,6 +539,16 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
       pointerGraceIntentRef.current = null;
       pendingGraceActionRef.current = null;
     }, []);
+
+    const handlePointerGraceEnd = useCallbackRef(() => {
+      pointerGraceTimerRef.current = 0;
+      pointerGraceIntentRef.current = null;
+      const pendingAction = pendingGraceActionRef.current;
+      pendingGraceActionRef.current = null;
+      if (context.open && !rootContext.isUsingKeyboardRef.current) {
+        pendingAction?.();
+      }
+    });
 
     const handleOpenAutoFocus = useCallbackRef(
       composeEventHandlers(onOpenAutoFocus, (event) => {
@@ -704,17 +712,9 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
             if (!lastPointerRef.current && intent.exitedTowardSubmenu) {
               pointerDirRef.current = intent.side;
             }
-            pointerGraceTimerRef.current = window.setTimeout(() => {
-              pointerGraceTimerRef.current = 0;
-              pointerGraceIntentRef.current = null;
-              const pendingAction = pendingGraceActionRef.current;
-              pendingGraceActionRef.current = null;
-              if (isOpenRef.current && !rootContext.isUsingKeyboardRef.current) {
-                pendingAction?.();
-              }
-            }, 300);
+            pointerGraceTimerRef.current = window.setTimeout(handlePointerGraceEnd, 300);
           },
-          [clearPointerGrace, rootContext.isUsingKeyboardRef],
+          [clearPointerGrace, handlePointerGraceEnd],
         )}
       >
         <FocusScopeBranchProvider registry={isModal ? branchRegistry : null}>
@@ -1298,12 +1298,7 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
     const triggerRef = React.useRef<MenuSubTriggerElement>(null);
     const { onPointerGraceIntentChange } = contentContext;
     const scope = { __scopeMenu: props.__scopeMenu };
-    const disabledRef = React.useRef(props.disabled);
-    disabledRef.current = props.disabled;
-    const isOpenRef = React.useRef(context.open);
-    isOpenRef.current = context.open;
-    const onOpenChangeRef = React.useRef(context.onOpenChange);
-    onOpenChangeRef.current = context.onOpenChange;
+    const handleOpenChange = useCallbackRef(context.onOpenChange);
 
     const clearOpenTimer = React.useCallback(() => {
       if (openTimerRef.current) {
@@ -1312,14 +1307,14 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
       openTimerRef.current = null;
     }, []);
 
-    const scheduleOpen = React.useCallback(() => {
-      if (!disabledRef.current && !isOpenRef.current && !openTimerRef.current) {
+    const scheduleOpen = useCallbackRef(() => {
+      if (!props.disabled && !context.open && !openTimerRef.current) {
         openTimerRef.current = window.setTimeout(() => {
-          onOpenChangeRef.current(true);
+          handleOpenChange(true);
           clearOpenTimer();
         }, 100);
       }
-    }, [clearOpenTimer]);
+    });
 
     React.useEffect(() => clearOpenTimer, [clearOpenTimer]);
 
