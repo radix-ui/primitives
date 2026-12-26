@@ -7,7 +7,12 @@ import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useDirection } from '@radix-ui/react-direction';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { composeEventHandlers, getOwnerDocument, getOwnerWindow } from '@radix-ui/utils/dom';
+import {
+  composeEventHandlers,
+  getOwnerDocument,
+  getOwnerWindow,
+  getRadixDataAttributes,
+} from '@radix-ui/utils/dom';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { clamp } from '@radix-ui/utils/math';
 import { warning } from '@radix-ui/utils/warning';
@@ -133,6 +138,7 @@ const ScrollArea = /* @__PURE__ */ React.forwardRef<ScrollAreaElement, ScrollAre
         <Primitive.div
           dir={direction}
           {...scrollAreaProps}
+          {...getRadixDataAttributes('scroll-area', 'root')}
           ref={composedRefs}
           style={{
             position: 'relative',
@@ -166,6 +172,11 @@ interface ScrollAreaViewportProps extends PrimitiveDivProps {
    * release.
    */
   disableImplicitContentElement?: boolean | undefined;
+  /**
+   * Disables implicit rendering of a style element that hides native
+   * scrollbars. When `true`, a style element will not be rendered.
+   */
+  disableImplicitStyleElement?: boolean | undefined;
 }
 
 const ScrollAreaViewport = /* @__PURE__ */ React.forwardRef<
@@ -174,8 +185,14 @@ const ScrollAreaViewport = /* @__PURE__ */ React.forwardRef<
 >(
   // blank line to reduce diff noise
   function ScrollAreaViewport(props: ScopedProps<ScrollAreaViewportProps>, forwardedRef) {
-    const { __scopeScrollArea, children, nonce, disableImplicitContentElement, ...viewportProps } =
-      props;
+    const {
+      __scopeScrollArea,
+      children,
+      nonce,
+      disableImplicitContentElement,
+      disableImplicitStyleElement,
+      ...viewportProps
+    } = props;
     const context = useScrollAreaContext(VIEWPORT_NAME, __scopeScrollArea);
     const ref = React.useRef<ScrollAreaViewportElement>(null);
     const composedRefs = useComposedRefs(forwardedRef, ref, context.onViewportChange);
@@ -201,65 +218,71 @@ const ScrollAreaViewport = /* @__PURE__ */ React.forwardRef<
     }
     // oxlint-enable react-hooks/rules-of-hooks
 
-    return (
-      <>
-        <ScrollAreaViewportStyle nonce={nonce} />
-        <Primitive.div
-          data-radix-scroll-area-viewport=""
-          {...viewportProps}
-          ref={composedRefs}
-          style={{
-            /**
-             * We don't support `visible` because the intention is to have at least one scrollbar
-             * if this component is used and `visible` will behave like `auto` in that case
-             * https://developer.mozilla.org/en-US/docs/Web/CSS/overflow#description
-             *
-             * We don't handle `auto` because the intention is for the native implementation
-             * to be hidden if using this component. We just want to ensure the node is scrollable
-             * so could have used either `scroll` or `auto` here. We picked `scroll` to prevent
-             * the browser from having to work out whether to render native scrollbars or not,
-             * we tell it to with the intention of hiding them in CSS.
-             */
-            overflowX: context.scrollbarXEnabled ? 'scroll' : 'hidden',
-            overflowY: context.scrollbarYEnabled ? 'scroll' : 'hidden',
-            ...props.style,
-          }}
-        >
-          {/*
-           * Nested `Slottable` keeps the content-measuring wrapper inside the
-           * slotted element when `asChild` is set. Without it, `Slot` would
-           * target that wrapper and drop every prop on the consumer's element.
+    const viewport = (
+      <Primitive.div
+        {...viewportProps}
+        {...getRadixDataAttributes('scroll-area', 'viewport')}
+        ref={composedRefs}
+        style={{
+          /**
+           * We don't support `visible` because the intention is to have at least one scrollbar
+           * if this component is used and `visible` will behave like `auto` in that case
+           * https://developer.mozilla.org/en-US/docs/Web/CSS/overflow#description
            *
-           * See: https://github.com/radix-ui/primitives/issues/1666.
-           */}
-          {disableImplicitContentElement ? (
-            children
-          ) : canSlotOntoChildren ? (
-            <Slottable child={children}>
-              {(slottable) => (
-                <ScrollAreaContent
-                  // @ts-expect-error
-                  __scopeScrollArea={__scopeScrollArea}
-                >
-                  {slottable}
-                </ScrollAreaContent>
-              )}
-            </Slottable>
-          ) : (
-            // When `children` isn't a single element there is nothing for
-            // `Slot` to redirect onto, so target the wrapper. This mirrors the
-            // old [incorrect] behavior, but it's better than throwing on a
-            // patch update.
-            <Slottable>
+           * We don't handle `auto` because the intention is for the native implementation
+           * to be hidden if using this component. We just want to ensure the node is scrollable
+           * so could have used either `scroll` or `auto` here. We picked `scroll` to prevent
+           * the browser from having to work out whether to render native scrollbars or not,
+           * we tell it to with the intention of hiding them in CSS.
+           */
+          overflowX: context.scrollbarXEnabled ? 'scroll' : 'hidden',
+          overflowY: context.scrollbarYEnabled ? 'scroll' : 'hidden',
+          ...props.style,
+        }}
+      >
+        {/*
+         * Nested `Slottable` keeps the content-measuring wrapper inside the
+         * slotted element when `asChild` is set. Without it, `Slot` would
+         * target that wrapper and drop every prop on the consumer's element.
+         *
+         * See: https://github.com/radix-ui/primitives/issues/1666.
+         */}
+        {disableImplicitContentElement ? (
+          children
+        ) : canSlotOntoChildren ? (
+          <Slottable child={children}>
+            {(slottable) => (
               <ScrollAreaContent
                 // @ts-expect-error
                 __scopeScrollArea={__scopeScrollArea}
               >
-                {children}
+                {slottable}
               </ScrollAreaContent>
-            </Slottable>
-          )}
-        </Primitive.div>
+            )}
+          </Slottable>
+        ) : (
+          // When `children` isn't a single element there is nothing for
+          // `Slot` to redirect onto, so target the wrapper. This mirrors the
+          // old [incorrect] behavior, but it's better than throwing on a
+          // patch update.
+          <Slottable>
+            <ScrollAreaContent
+              // @ts-expect-error
+              __scopeScrollArea={__scopeScrollArea}
+            >
+              {children}
+            </ScrollAreaContent>
+          </Slottable>
+        )}
+      </Primitive.div>
+    );
+
+    return disableImplicitStyleElement ? (
+      viewport
+    ) : (
+      <>
+        <ScrollAreaViewportStyle nonce={nonce} />
+        {viewport}
       </>
     );
   },
@@ -306,6 +329,7 @@ const ScrollAreaContent = /* @__PURE__ */ React.forwardRef<
     <Primitive.div
       role="presentation"
       {...contentProps}
+      {...getRadixDataAttributes('scroll-area', 'content')}
       ref={composedRefs}
       style={{ minWidth: '100%', display: 'table', ...props.style }}
     >
@@ -343,14 +367,19 @@ const ScrollAreaScrollbar = /* @__PURE__ */ React.forwardRef<
       };
     }, [isHorizontal, onScrollbarXEnabledChange, onScrollbarYEnabledChange]);
 
+    const domProps = {
+      ...scrollbarProps,
+      ...getRadixDataAttributes('scroll-area', 'scrollbar'),
+    };
+
     return context.type === ScrollAreaType.Hover ? (
-      <ScrollAreaScrollbarHover {...scrollbarProps} ref={forwardedRef} forceMount={forceMount} />
+      <ScrollAreaScrollbarHover {...domProps} ref={forwardedRef} forceMount={forceMount} />
     ) : context.type === ScrollAreaType.Scroll ? (
-      <ScrollAreaScrollbarScroll {...scrollbarProps} ref={forwardedRef} forceMount={forceMount} />
+      <ScrollAreaScrollbarScroll {...domProps} ref={forwardedRef} forceMount={forceMount} />
     ) : context.type === ScrollAreaType.Auto ? (
-      <ScrollAreaScrollbarAuto {...scrollbarProps} ref={forwardedRef} forceMount={forceMount} />
+      <ScrollAreaScrollbarAuto {...domProps} ref={forwardedRef} forceMount={forceMount} />
     ) : context.type === ScrollAreaType.Always ? (
-      <ScrollAreaScrollbarVisible {...scrollbarProps} ref={forwardedRef} data-state="visible" />
+      <ScrollAreaScrollbarVisible {...domProps} ref={forwardedRef} data-state="visible" />
     ) : null;
   },
 );
@@ -899,7 +928,11 @@ const ScrollAreaThumb = /* @__PURE__ */ React.forwardRef<
     const scrollbarContext = useScrollbarContext(THUMB_NAME, props.__scopeScrollArea);
     return (
       <Presence present={forceMount || scrollbarContext.hasThumb}>
-        <ScrollAreaThumbImpl ref={forwardedRef} {...thumbProps} />
+        <ScrollAreaThumbImpl
+          ref={forwardedRef}
+          {...thumbProps}
+          {...getRadixDataAttributes('scroll-area', 'thumb')}
+        />
       </Presence>
     );
   },
@@ -992,7 +1025,13 @@ const ScrollAreaCorner = /* @__PURE__ */ React.forwardRef<
     const context = useScrollAreaContext(CORNER_NAME, props.__scopeScrollArea);
     const hasBothScrollbarsVisible = Boolean(context.scrollbarX && context.scrollbarY);
     const hasCorner = context.type !== ScrollAreaType.Scroll && hasBothScrollbarsVisible;
-    return hasCorner ? <ScrollAreaCornerImpl {...props} ref={forwardedRef} /> : null;
+    return hasCorner ? (
+      <ScrollAreaCornerImpl
+        {...props}
+        {...getRadixDataAttributes('scroll-area', 'corner')}
+        ref={forwardedRef}
+      />
+    ) : null;
   },
 );
 
