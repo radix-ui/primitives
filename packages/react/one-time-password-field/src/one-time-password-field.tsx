@@ -306,6 +306,10 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
     // Update function *specifically* for event handlers.
     const dispatch = React.useCallback<Dispatcher>(
       (action) => {
+        if (readOnly) {
+          return;
+        }
+
         resetValueToSkipRef.current = null;
         const value = latestValueRef.current;
         switch (action.type) {
@@ -405,7 +409,7 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
           }
         }
       },
-      [collection, sanitizeValue, setValue, validation],
+      [collection, readOnly, sanitizeValue, setValue, validation],
     );
 
     // re-validate when the validation type changes

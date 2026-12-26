@@ -136,6 +136,55 @@ function getInputValues(inputs: HTMLInputElement[]) {
   return inputs.map((input) => input.value).join(',');
 }
 
+describe('given a read-only OneTimePasswordField', () => {
+  let user: UserEvent;
+  let inputs: HTMLInputElement[];
+  let hiddenInput: HTMLInputElement;
+  const onValueChange = vi.fn();
+
+  afterEach(() => {
+    cleanup();
+    onValueChange.mockClear();
+  });
+
+  beforeEach(() => {
+    user = userEvent.setup();
+    const rendered = render(
+      <OneTimePasswordField.Root defaultValue="123" readOnly onValueChange={onValueChange}>
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.HiddenInput name="code" />
+      </OneTimePasswordField.Root>,
+    );
+    inputs = screen.getAllByRole<HTMLInputElement>('textbox');
+    hiddenInput = rendered.container.querySelector<HTMLInputElement>('input[type="hidden"]')!;
+  });
+
+  it('should keep its value when pasting', async () => {
+    await user.click(inputs[0]!);
+    await act(async () => await user.paste('4567'));
+    expect(hiddenInput.value).toBe('123');
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('should keep its value when typing with the caret after a character', async () => {
+    await user.click(inputs[0]!);
+    inputs[0]!.setSelectionRange(1, 1);
+    await user.keyboard('9');
+    expect(hiddenInput.value).toBe('123');
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('should keep its value when clearing from an empty input', async () => {
+    await user.click(inputs[3]!);
+    await user.keyboard('{Control>}{Backspace}{/Control}');
+    expect(hiddenInput.value).toBe('123');
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+});
+
 describe('given an uncontrolled OneTimePasswordField in a form that is reset', () => {
   afterEach(cleanup);
 
