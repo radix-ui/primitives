@@ -741,6 +741,212 @@ describe('keys pressed before a deferred focus move runs', () => {
     expect(twoFocusSpy).not.toHaveBeenCalled();
     expect(getItem('Outside')).toHaveFocus();
   });
+
+  it.each([
+    { key: 'ArrowRight', mutation: 'removed', expected: 'C' },
+    { key: 'ArrowRight', mutation: 'disabled', expected: 'C' },
+    { key: 'ArrowLeft', mutation: 'removed', expected: 'A' },
+    { key: 'ArrowLeft', mutation: 'disabled', expected: 'A' },
+  ] as const)(
+    'should move to $expected when pressing $key on B and B is $mutation before the timer runs',
+    ({ key, mutation, expected }) => {
+      function FourItemGroup({
+        hideB = false,
+        disableB = false,
+      }: {
+        hideB?: boolean;
+        disableB?: boolean;
+      }) {
+        return (
+          <RovingFocusGroup.Root>
+            <RovingFocusGroup.Item asChild>
+              <button type="button">A</button>
+            </RovingFocusGroup.Item>
+            {!hideB && (
+              <RovingFocusGroup.Item asChild focusable={!disableB}>
+                <button type="button" disabled={disableB}>
+                  B
+                </button>
+              </RovingFocusGroup.Item>
+            )}
+            <RovingFocusGroup.Item asChild>
+              <button type="button">C</button>
+            </RovingFocusGroup.Item>
+            <RovingFocusGroup.Item asChild>
+              <button type="button">D</button>
+            </RovingFocusGroup.Item>
+          </RovingFocusGroup.Root>
+        );
+      }
+
+      const { rerender } = render(<FourItemGroup />);
+
+      act(() => getItem('B').focus());
+      act(() => {
+        fireEvent.keyDown(getItem('B'), { key });
+      });
+      rerender(<FourItemGroup hideB={mutation === 'removed'} disableB={mutation === 'disabled'} />);
+      act(() => {
+        vi.runAllTimers();
+      });
+
+      expect(getItem(expected)).toHaveFocus();
+    },
+  );
+
+  it('should not use an uncommitted concurrent transition `loop` value before commit', async () => {
+    vi.useRealTimers();
+    let resolveSuspense!: () => void;
+    let isPending = false;
+    const suspensePromise = new Promise<void>((resolve) => {
+      resolveSuspense = () => {
+        isPending = false;
+        resolve();
+      };
+    });
+
+    function Suspendable({ suspend }: { suspend: boolean }) {
+      if (suspend && isPending) {
+        throw suspensePromise;
+      }
+      return <span>Ready</span>;
+    }
+
+    function TransitionGroup() {
+      const [loop, setLoop] = React.useState(false);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              isPending = true;
+              React.startTransition(() => {
+                setLoop(true);
+              });
+            }}
+          >
+            Enable loop
+          </button>
+          <RovingFocusGroup.Root loop={loop}>
+            <RovingFocusGroup.Item asChild>
+              <button type="button">A</button>
+            </RovingFocusGroup.Item>
+            <RovingFocusGroup.Item asChild>
+              <button type="button">B</button>
+            </RovingFocusGroup.Item>
+            <RovingFocusGroup.Item asChild>
+              <button type="button">C</button>
+            </RovingFocusGroup.Item>
+            <RovingFocusGroup.Item asChild>
+              <button type="button">D</button>
+            </RovingFocusGroup.Item>
+          </RovingFocusGroup.Root>
+          <React.Suspense fallback={<span>Loading</span>}>
+            <Suspendable suspend={loop} />
+          </React.Suspense>
+        </>
+      );
+    }
+
+    render(<TransitionGroup />);
+    const itemD = getItem('D');
+
+    act(() => itemD.focus());
+    // Start a concurrent transition to `loop={true}` that suspends before committing.
+    act(() => {
+      fireEvent.click(getItem('Enable loop'));
+    });
+
+    await act(async () => {
+      fireEvent.keyDown(itemD, { key: 'ArrowRight' });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(itemD).toHaveFocus();
+
+    // Once the transition commits, `loop={true}` takes effect.
+    await act(async () => {
+      resolveSuspense();
+      await suspensePromise;
+    });
+    await act(async () => {
+      fireEvent.keyDown(itemD, { key: 'ArrowRight' });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(getItem('A')).toHaveFocus();
+  });
+
+  it('should cancel remaining deferred moves when a pointer clicks another item between timers', async () => {
+    vi.useRealTimers();
+    render(
+      <RovingFocusGroup.Root loop>
+        <RovingFocusGroup.Item asChild>
+          <button type="button">A</button>
+        </RovingFocusGroup.Item>
+        <RovingFocusGroup.Item asChild>
+          <button type="button">B</button>
+        </RovingFocusGroup.Item>
+        <RovingFocusGroup.Item asChild>
+          <button type="button">C</button>
+        </RovingFocusGroup.Item>
+        <RovingFocusGroup.Item asChild>
+          <button type="button">D</button>
+        </RovingFocusGroup.Item>
+      </RovingFocusGroup.Root>,
+    );
+
+    const itemB = getItem('B');
+    const itemC = getItem('C');
+    const itemD = getItem('D');
+
+    act(() => itemB.focus());
+    itemC.addEventListener(
+      'focus',
+      () =>
+        queueMicrotask(() => {
+          fireEvent.mouseDown(itemD, { button: 0 });
+          itemD.focus();
+        }),
+      { once: true },
+    );
+
+    await act(async () => {
+      fireEvent.keyDown(itemB, { key: 'ArrowRight' });
+      fireEvent.keyDown(itemB, { key: 'ArrowRight' });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(itemD).toHaveFocus();
+  });
+
+  it('should not cancel pending deferred moves on right-click or prevented mousedown', () => {
+    render(
+      <RovingFocusGroup.Root>
+        <RovingFocusGroup.Item asChild>
+          <button type="button">A</button>
+        </RovingFocusGroup.Item>
+        <RovingFocusGroup.Item asChild>
+          <button type="button">B</button>
+        </RovingFocusGroup.Item>
+        <RovingFocusGroup.Item asChild onMouseDown={(event) => event.preventDefault()}>
+          <button type="button">C</button>
+        </RovingFocusGroup.Item>
+      </RovingFocusGroup.Root>,
+    );
+
+    act(() => getItem('A').focus());
+    act(() => {
+      fireEvent.keyDown(getItem('A'), { key: 'ArrowRight' });
+      fireEvent.mouseDown(getItem('B'), { button: 2 });
+      vi.runAllTimers();
+    });
+    expect(getItem('B')).toHaveFocus();
+
+    act(() => {
+      fireEvent.keyDown(getItem('B'), { key: 'ArrowRight' });
+      fireEvent.mouseDown(getItem('C'), { button: 0 });
+      vi.runAllTimers();
+    });
+    expect(getItem('C')).toHaveFocus();
+  });
 });
 
 describe('RovingFocusGroup', () => {

@@ -153,7 +153,10 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
   const pendingTimersRef = React.useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const focusMoveCountRef = React.useRef(0);
   const loopRef = React.useRef(loop);
-  loopRef.current = loop;
+
+  useLayoutEffect(() => {
+    loopRef.current = loop;
+  }, [loop]);
 
   const clearPendingFocusMoves = React.useCallback(() => {
     for (const timerId of pendingTimersRef.current) {
@@ -167,6 +170,17 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
   const scheduleFocusMove = React.useCallback(
     (origin: HTMLElement, intent: FocusIntent) => {
       const scheduledAtMoveCount = focusMoveCountRef.current;
+      // Snapshot directional candidates at keydown so removing or disabling `origin`
+      // before the timer fires still advances in the pressed direction.
+      const fallbackCandidates =
+        intent === 'prev' || intent === 'next'
+          ? (getDirectionalCandidates(
+              getFocusableNodes(getItems()),
+              intent,
+              origin,
+              loopRef.current,
+            ) ?? [])
+          : null;
 
       /**
        * Imperative focus during keydown is risky so we prevent React's batching updates
@@ -175,37 +189,44 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
       const timerId = setTimeout(() => {
         pendingTimersRef.current.delete(timerId);
 
-        const items = getItems().filter((item) => item.focusable);
-        let candidateNodes = items
-          .map((item) => item.ref.current)
-          .filter((node): node is HTMLElement => node !== null);
+        const liveNodes = getFocusableNodes(getItems());
+        let candidateNodes: HTMLElement[] = [];
 
         switch (intent) {
           case 'first': {
+            candidateNodes = liveNodes;
             break;
           }
           case 'last': {
-            candidateNodes.reverse();
+            candidateNodes = [...liveNodes].reverse();
             break;
           }
           case 'prev':
           case 'next': {
-            if (intent === 'prev') {
-              candidateNodes.reverse();
-            }
             // If an earlier deferred move already shifted focus, continue from the live
             // active item so rapid key presses chain instead of repeating the same step.
             const activeElement =
               focusMoveCountRef.current !== scheduledAtMoveCount
                 ? getRootActiveElement(ref.current ?? origin)
                 : null;
-            const activeIndex = activeElement
-              ? candidateNodes.indexOf(activeElement as HTMLElement)
-              : -1;
-            const currentIndex = activeIndex !== -1 ? activeIndex : candidateNodes.indexOf(origin);
-            candidateNodes = loopRef.current
-              ? wrapArray(candidateNodes, currentIndex + 1)
-              : candidateNodes.slice(currentIndex + 1);
+            const resolvedFromActive = activeElement
+              ? getDirectionalCandidates(
+                  liveNodes,
+                  intent,
+                  activeElement as HTMLElement,
+                  loopRef.current,
+                )
+              : null;
+            const resolved =
+              resolvedFromActive ??
+              getDirectionalCandidates(liveNodes, intent, origin, loopRef.current);
+
+            if (resolved !== null) {
+              candidateNodes = resolved;
+            } else {
+              const liveNodeSet = new Set(liveNodes);
+              candidateNodes = (fallbackCandidates ?? []).filter((node) => liveNodeSet.has(node));
+            }
             break;
           }
           default: {
@@ -304,6 +325,8 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
           (event) => {
             if (event.defaultPrevented) {
               isClickFocusRef.current = false;
+            } else if (event.button === 0) {
+              clearPendingFocusMoves();
             }
           },
           { checkForDefaultPrevented: false },
@@ -511,6 +534,29 @@ function getFocusIntent(event: React.KeyboardEvent, orientation?: Orientation, d
     return undefined;
   }
   return MAP_KEY_TO_FOCUS_INTENT[key];
+}
+
+function getFocusableNodes(
+  items: Array<{ focusable: boolean; ref: React.RefObject<HTMLElement | null> }>,
+) {
+  return items
+    .filter((item) => item.focusable)
+    .map((item) => item.ref.current)
+    .filter((node): node is HTMLElement => node !== null);
+}
+
+function getDirectionalCandidates(
+  focusableNodes: HTMLElement[],
+  intent: 'prev' | 'next',
+  currentNode: HTMLElement,
+  loop: boolean,
+): HTMLElement[] | null {
+  const orderedNodes = intent === 'prev' ? [...focusableNodes].reverse() : focusableNodes;
+  const currentIndex = orderedNodes.indexOf(currentNode);
+  if (currentIndex === -1) {
+    return null;
+  }
+  return loop ? wrapArray(orderedNodes, currentIndex + 1) : orderedNodes.slice(currentIndex + 1);
 }
 
 function focusFirst(
