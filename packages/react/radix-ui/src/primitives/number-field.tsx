@@ -1584,7 +1584,8 @@ const NumberFieldScrubArea = /* @__PURE__ */ React.forwardRef<
         {...getRadixDataAttributes('number-field', 'scrub-area')}
         ref={composedRefs}
         style={{
-          touchAction: 'none',
+          // Touch browsers otherwise take over a drag to scroll the page
+          touchAction: disabled || readOnly ? undefined : 'none',
           WebkitUserSelect: 'none',
           userSelect: 'none',
           ...props.style,

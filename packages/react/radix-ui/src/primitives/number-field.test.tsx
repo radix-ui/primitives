@@ -2502,6 +2502,36 @@ describe('NumberField.ScrubArea', () => {
     expect(screen.getByRole('textbox')).toHaveValue('15');
   });
 
+  it('only sets `touch-action: none` while the field can be scrubbed', () => {
+    const { rerender } = render(
+      <NumberField.Root>
+        <NumberField.ScrubArea data-testid="scrub-area" />
+      </NumberField.Root>,
+    );
+    expect(screen.getByTestId('scrub-area').style.touchAction).toBe('none');
+
+    rerender(
+      <NumberField.Root disabled>
+        <NumberField.ScrubArea data-testid="scrub-area" />
+      </NumberField.Root>,
+    );
+    expect(screen.getByTestId('scrub-area').style.touchAction).toBe('');
+
+    rerender(
+      <NumberField.Root readOnly>
+        <NumberField.ScrubArea data-testid="scrub-area" />
+      </NumberField.Root>,
+    );
+    expect(screen.getByTestId('scrub-area').style.touchAction).toBe('');
+
+    rerender(
+      <NumberField.Root>
+        <NumberField.ScrubArea data-testid="scrub-area" style={{ touchAction: 'pan-y' }} />
+      </NumberField.Root>,
+    );
+    expect(screen.getByTestId('scrub-area').style.touchAction).toBe('pan-y');
+  });
+
   it('does not scrub while the field is disabled or read-only', async () => {
     const { rerender } = render(
       <NumberField.Root defaultValue={5} disabled>
