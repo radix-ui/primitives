@@ -451,6 +451,7 @@ type RadixComponentName =
   | 'hover-card'
   | 'label'
   | 'menubar'
+  | 'meter'
   | 'navigation-menu'
   | 'one-time-password-field'
   | 'password-toggle-field'
