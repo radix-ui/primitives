@@ -371,3 +371,46 @@
       250ms ease;
   }
 }
+
+.belowTriggerRoot {
+  position: relative;
+  display: flex;
+  flex: 1;
+  justify-content: center;
+}
+
+.belowTriggerWrapper {
+  position: absolute;
+  top: 100%;
+  right: 40px;
+  width: 720px;
+  border: 2px solid transparent;
+}
+
+.belowTriggerViewport {
+  position: absolute;
+  top: calc(
+    var(--radix-navigation-menu-trigger-top) + var(--radix-navigation-menu-trigger-height) + 10px
+  );
+  left: clamp(
+    0px,
+    var(--radix-navigation-menu-trigger-left) +
+      (var(--radix-navigation-menu-trigger-width) - var(--radix-navigation-menu-viewport-width)) / 2,
+    100% - var(--radix-navigation-menu-viewport-width)
+  );
+  width: var(--radix-navigation-menu-viewport-width);
+  height: var(--radix-navigation-menu-viewport-height);
+  background-color: white;
+  border-radius: 8px;
+  overflow: hidden;
+  transition:
+    left 300ms ease,
+    width 300ms ease,
+    height 300ms ease;
+}
+
+.belowTriggerContent {
+  position: absolute;
+  top: 0;
+  left: 0;
+}

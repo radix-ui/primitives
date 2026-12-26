@@ -885,44 +885,11 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
       });
     }
   });
-  useResizeObserver(context.indicatorTrack, handlePositionChange, { observeItems: true });
-
-  useLayoutEffect(() => {
-    const observedElements = getIndicatorResizeTargets(activeTrigger, context.indicatorTrack);
-    const cleanup = observeResize(observedElements, handlePositionChange);
-    if (!cleanup && activeTrigger) {
-      handlePositionChange();
-    }
-    return cleanup;
-  }, [activeTrigger, context.indicatorTrack, handlePositionChange]);
+  useTriggerPositionObserver(activeTrigger, context.indicatorTrack, handlePositionChange);
 
   useLayoutEffect(() => {
     handlePositionChange();
   }, [isHorizontal, handlePositionChange]);
-
-  useLayoutEffect(() => {
-    const indicatorTrack = context.indicatorTrack;
-    if (!indicatorTrack || !activeTrigger) {
-      return;
-    }
-
-    const handleScroll = (event: Event) => {
-      const target = event.target as Node | null;
-      if (
-        target &&
-        target !== indicatorTrack &&
-        target !== activeTrigger &&
-        target.contains(activeTrigger)
-      ) {
-        handlePositionChange();
-      }
-    };
-
-    indicatorTrack.addEventListener('scroll', handleScroll, { capture: true, passive: true });
-    return () => {
-      indicatorTrack.removeEventListener('scroll', handleScroll, { capture: true });
-    };
-  }, [context.indicatorTrack, activeTrigger, handlePositionChange]);
 
   // Apply and restore clipped hiding imperatively on the committed DOM node
   // rather than injecting `visibility` / `pointerEvents` into React's `style`
@@ -1370,6 +1337,8 @@ const NavigationMenuViewportImpl = /* @__PURE__ */ React.forwardRef<
   };
   useResizeObserver(content, handleSizeChange);
 
+  const triggerPosition = useViewportTriggerPosition(context, __scopeNavigationMenu);
+
   return (
     <Primitive.div
       data-state={getOpenState(open)}
@@ -1381,6 +1350,12 @@ const NavigationMenuViewportImpl = /* @__PURE__ */ React.forwardRef<
         pointerEvents: !open && context.isRootMenu ? 'none' : undefined,
         '--radix-navigation-menu-viewport-width': viewportWidth,
         '--radix-navigation-menu-viewport-height': viewportHeight,
+        ...(triggerPosition && {
+          '--radix-navigation-menu-trigger-left': `${triggerPosition.left}px`,
+          '--radix-navigation-menu-trigger-top': `${triggerPosition.top}px`,
+          '--radix-navigation-menu-trigger-width': `${triggerPosition.width}px`,
+          '--radix-navigation-menu-trigger-height': `${triggerPosition.height}px`,
+        }),
         ...viewportImplProps.style,
       }}
       onPointerEnter={composeEventHandlers(props.onPointerEnter, context.onContentEnter)}
@@ -1869,6 +1844,125 @@ function useResizeObserver(
       return observeResize([element], handleResize, { observeItems });
     }
   }, [element, handleResize, observeItems]);
+}
+
+/**
+ * Calls `onChange` when the trigger, a sibling, the list or an ancestor in between can have moved
+ * the trigger inside the indicator track.
+ */
+function useTriggerPositionObserver(
+  trigger: HTMLElement | null,
+  indicatorTrack: HTMLElement | null,
+  onChange: () => void,
+) {
+  const handleChange = useCallbackRef(onChange);
+  useResizeObserver(indicatorTrack, handleChange, { observeItems: true });
+
+  useLayoutEffect(() => {
+    const observedElements = getIndicatorResizeTargets(trigger, indicatorTrack);
+    const cleanup = observeResize(observedElements, handleChange);
+    if (!cleanup && trigger) {
+      handleChange();
+    }
+    return cleanup;
+  }, [trigger, indicatorTrack, handleChange]);
+
+  useLayoutEffect(() => {
+    if (!indicatorTrack || !trigger) {
+      return;
+    }
+
+    const handleScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target && target !== indicatorTrack && target !== trigger && target.contains(trigger)) {
+        handleChange();
+      }
+    };
+
+    indicatorTrack.addEventListener('scroll', handleScroll, { capture: true, passive: true });
+    return () => {
+      indicatorTrack.removeEventListener('scroll', handleScroll, { capture: true });
+    };
+  }, [indicatorTrack, trigger, handleChange]);
+}
+
+type TriggerPosition = { left: number; top: number; width: number; height: number };
+
+function useViewportTriggerPosition(context: NavigationMenuContextValue, scope: Scope) {
+  const { value, viewport, indicatorTrack, rootNavigationMenu, dir, orientation } = context;
+  const open = Boolean(value);
+  const getItems = useCollection(scope);
+  const [trigger, setTrigger] = React.useState<NavigationMenuTriggerElement | null>(null);
+  const [position, setPosition] = React.useState<TriggerPosition | null>(null);
+
+  // The last trigger stays while the viewport animates out
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- An item can register without a change of any dependency.
+  useLayoutEffect(() => {
+    const triggerNode = getItems().find((item) => item.value === value)?.ref.current;
+    if (triggerNode && triggerNode !== trigger) {
+      setTrigger(triggerNode);
+    }
+  });
+
+  const updatePosition = useCallbackRef(() => {
+    const container = viewport?.offsetParent;
+    // Without an offset parent, a removed trigger or a hidden viewport would get a wrong position
+    if (!trigger?.offsetParent || !container) {
+      return;
+    }
+    const next = getTriggerPosition(trigger, container as HTMLElement);
+    setPosition((prev) =>
+      prev &&
+      prev.left === next.left &&
+      prev.top === next.top &&
+      prev.width === next.width &&
+      prev.height === next.height
+        ? prev
+        : next,
+    );
+  });
+  useTriggerPositionObserver(trigger, indicatorTrack, updatePosition);
+
+  useLayoutEffect(updatePosition, [updatePosition, trigger, viewport, open, dir, orientation]);
+
+  useLayoutEffect(() => {
+    if (open && viewport) {
+      const containers = [viewport.offsetParent, rootNavigationMenu].filter(
+        (node) => node !== null,
+      );
+      return observeResize(containers as HTMLElement[], updatePosition);
+    }
+  }, [viewport, rootNavigationMenu, open, updatePosition]);
+
+  return position;
+}
+
+/**
+ * Returns the position of the trigger in the offset parent of the viewport.
+ */
+function getTriggerPosition(trigger: HTMLElement, container: HTMLElement): TriggerPosition {
+  const { body } = container.ownerDocument;
+  // The container is often a wrapper next to the list, so it does not contain the trigger
+  let ancestor = container;
+  while (ancestor !== body && !ancestor.contains(trigger)) {
+    ancestor = (ancestor.offsetParent ?? body) as HTMLElement;
+  }
+
+  const getOffset = (isHorizontal: boolean) => {
+    const offset = getOffsetRelativeToTrack(trigger, ancestor, isHorizontal);
+    if (ancestor === container) {
+      return offset;
+    }
+    const border = isHorizontal ? container.clientLeft : container.clientTop;
+    return offset - getOffsetRelativeToTrack(container, ancestor, isHorizontal) - border;
+  };
+
+  return {
+    left: getOffset(true),
+    top: getOffset(false),
+    width: trigger.offsetWidth,
+    height: trigger.offsetHeight,
+  };
 }
 
 function getOpenState(open: boolean) {

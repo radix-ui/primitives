@@ -24,3 +24,64 @@ for (const orientation of ['horizontal', 'vertical']) {
     await expect.poll(() => position(indicator)).toBeCloseTo(end, 0);
   });
 }
+
+for (const layout of ['next to the list', 'in a wrapper']) {
+  for (const direction of ['left-to-right', 'right-to-left']) {
+    test(`a viewport ${layout} knows the position of the active trigger, ${direction}`, async ({
+      page,
+    }) => {
+      await visitStory(page, 'navigationmenu--viewport-below-trigger');
+      await page.getByLabel('Wrap viewport').setChecked(layout === 'in a wrapper');
+      await page.getByLabel('Right-to-left').setChecked(direction === 'right-to-left');
+
+      const viewport = page.getByTestId('viewport');
+      const largestError = async (trigger: Locator) =>
+        viewport.evaluate(
+          (viewport: HTMLElement, trigger) => {
+            const container = viewport.offsetParent!;
+            const origin = container.getBoundingClientRect();
+            const rect = trigger!.getBoundingClientRect();
+            const errorOf = (name: string, expected: number) => {
+              const property = `--radix-navigation-menu-trigger-${name}`;
+              const actual = getComputedStyle(viewport).getPropertyValue(property);
+              return Math.abs(parseFloat(actual) - expected);
+            };
+            return Math.max(
+              errorOf('left', rect.left - origin.left - container.clientLeft),
+              errorOf('top', rect.top - origin.top - container.clientTop),
+              errorOf('width', rect.width),
+              errorOf('height', rect.height),
+            );
+          },
+          await trigger.elementHandle(),
+        );
+
+      // Not with the mouse: its move opens the item, and then the click closes it
+      const products = page.getByRole('button', { name: 'Products' });
+      await products.press('Enter');
+      expect(await largestError(products)).toBeLessThan(1);
+
+      const company = page.getByRole('button', { name: 'Company' });
+      await company.press('Enter');
+      expect(await largestError(company)).toBeLessThan(1);
+
+      // The observers also measure when they start, so wait for the end of the size transition
+      await expect.poll(async () => (await viewport.boundingBox())!.width).toBe(120);
+      const { x } = (await company.boundingBox())!;
+      await page.setViewportSize({ width: 1200, height: 768 });
+      await expect.poll(async () => (await company.boundingBox())!.x).not.toBeCloseTo(x, 0);
+      await expect.poll(() => largestError(company)).toBeLessThan(1);
+
+      await products.evaluate((node) => (node.style.paddingInline = '40px'));
+      await expect.poll(() => largestError(company)).toBeLessThan(1);
+
+      await company.evaluate((node) => (node.style.padding = '20px 30px'));
+      await expect.poll(() => largestError(company)).toBeLessThan(1);
+
+      await viewport.evaluate((node: HTMLElement) => {
+        (node.offsetParent as HTMLElement).style.width = '600px';
+      });
+      await expect.poll(() => largestError(company)).toBeLessThan(1);
+    });
+  }
+}
