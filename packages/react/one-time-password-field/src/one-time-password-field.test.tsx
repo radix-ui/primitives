@@ -63,7 +63,7 @@ describe('given a default OneTimePasswordField', () => {
       </OneTimePasswordField.Root>,
     );
 
-    const inputs = rendered.container.querySelectorAll('input:not([type="hidden"])');
+    const inputs = rendered.container.querySelectorAll('input');
     inputs.forEach((input) => {
       expect(input).toBeDisabled();
     });
@@ -684,6 +684,65 @@ describe('OneTimePasswordField.HiddenInput', () => {
       'data-radix-one-time-password-field-hidden-input',
       '',
     );
+  });
+
+  it('omits values from FormData while disabled and includes them once enabled', async () => {
+    const user = userEvent.setup();
+    function CodeForm({ disabled }: { disabled: boolean }) {
+      return (
+        <form>
+          <OneTimePasswordField.Root name="code" defaultValue="12" disabled={disabled}>
+            <OneTimePasswordField.Input />
+            <OneTimePasswordField.Input />
+            <OneTimePasswordField.HiddenInput />
+          </OneTimePasswordField.Root>
+        </form>
+      );
+    }
+
+    const { rerender, container } = render(<CodeForm disabled={true} />);
+    const form = container.querySelector('form')!;
+
+    expect(new FormData(form).get('code')).toBeNull();
+
+    rerender(<CodeForm disabled={false} />);
+    expect(new FormData(form).get('code')).toBe('12');
+
+    const inputs = screen.getAllByRole('textbox');
+    await user.click(inputs[0]!);
+    await user.keyboard('9');
+    expect(new FormData(form).get('code')).toBe('92');
+
+    rerender(<CodeForm disabled={true} />);
+    expect(new FormData(form).get('code')).toBeNull();
+  });
+
+  it('associates with an external form via `form` and omits values while disabled', () => {
+    function ExternalCodeForm({ disabled }: { disabled: boolean }) {
+      return (
+        <>
+          <form id="external-code-form" />
+          <OneTimePasswordField.Root
+            form="external-code-form"
+            name="code"
+            defaultValue="12"
+            disabled={disabled}
+          >
+            <OneTimePasswordField.Input />
+            <OneTimePasswordField.Input />
+            <OneTimePasswordField.HiddenInput />
+          </OneTimePasswordField.Root>
+        </>
+      );
+    }
+
+    const { rerender, container } = render(<ExternalCodeForm disabled={true} />);
+    const form = container.querySelector('form')!;
+
+    expect(new FormData(form).get('code')).toBeNull();
+
+    rerender(<ExternalCodeForm disabled={false} />);
+    expect(new FormData(form).get('code')).toBe('12');
   });
 });
 

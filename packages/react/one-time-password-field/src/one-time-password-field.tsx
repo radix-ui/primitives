@@ -564,7 +564,7 @@ const OneTimePasswordFieldHiddenInput = /* @__PURE__ */ React.forwardRef<
   { __scopeOneTimePasswordField, ...props }: ScopedProps<OneTimePasswordFieldHiddenInputProps>,
   forwardedRef,
 ) {
-  const { value, hiddenInputRef, name } = useOneTimePasswordFieldContext(
+  const { value, hiddenInputRef, name, disabled, form } = useOneTimePasswordFieldContext(
     'OneTimePasswordFieldHiddenInput',
     __scopeOneTimePasswordField,
   );
@@ -573,6 +573,8 @@ const OneTimePasswordFieldHiddenInput = /* @__PURE__ */ React.forwardRef<
     <input
       ref={ref}
       name={name}
+      form={form}
+      disabled={disabled}
       value={value.join('').trim()}
       autoComplete="off"
       autoFocus={false}
