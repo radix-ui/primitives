@@ -2165,7 +2165,7 @@ describe('Slider', () => {
       fireEvent.pointerDown(firstThumb!, { pointerId: 1, clientX: 21 });
 
       // The form is reset while the first thumb is still held.
-      act(() => (screen.getByTestId('form') as HTMLFormElement).reset());
+      await act(async () => (screen.getByTestId('form') as HTMLFormElement).reset());
       expect(getThumbValues()).toEqual([20, 60]);
       expect(firstThumb).toHaveFocus();
 
@@ -2201,7 +2201,7 @@ describe('Slider', () => {
       expect(getThumbValue()).toBe(20);
     });
 
-    it('should restore its `defaultValue` when rendered into a document from another window', () => {
+    it('should restore its `defaultValue` when rendered into a document from another window', async () => {
       const iframe = document.createElement('iframe');
       document.body.append(iframe);
       const iframeBody = iframe.contentDocument!.body;
@@ -2236,7 +2236,9 @@ describe('Slider', () => {
       fireEvent.keyDown(thumb, { key: 'ArrowRight' });
       expect(thumb).toHaveAttribute('aria-valuenow', '21');
 
-      fireEvent.click(within(iframeBody).getByRole('button', { name: 'Reset' }));
+      await act(async () =>
+        fireEvent.click(within(iframeBody).getByRole('button', { name: 'Reset' })),
+      );
       expect(thumb).toHaveAttribute('aria-valuenow', '20');
 
       unmount();
@@ -3560,3 +3562,30 @@ function shimOffsetSize(element: HTMLElement, size: { width: number; height: num
   Object.defineProperty(element, 'offsetWidth', { configurable: true, value: size.width });
   Object.defineProperty(element, 'offsetHeight', { configurable: true, value: size.height });
 }
+
+describe('canceled form reset', () => {
+  afterEach(cleanup);
+  it('keeps slider value and form data when reset is canceled', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const { container } = render(
+      <form onReset={(event) => event.preventDefault()}>
+        <Slider.Root name="range" defaultValue={[20]} onValueChange={onValueChange}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>
+      </form>,
+    );
+    screen.getByRole('slider').focus();
+    await user.keyboard('{ArrowRight}');
+    expect(getThumbValue()).toBe(21);
+    onValueChange.mockClear();
+    const form = container.querySelector('form')!;
+    await act(async () => form.reset());
+    expect(getThumbValue()).toBe(21);
+    expect(new FormData(form).get('range')).toBe('21');
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+});

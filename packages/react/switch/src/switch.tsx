@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { addFormResetListener } from '@radix-ui/utils/react/add-form-reset-listener';
 import {
   composeEventHandlers,
   getOwnerDocument,
@@ -168,8 +169,7 @@ const SwitchTrigger = /* @__PURE__ */ React.forwardRef<HTMLButtonElement, Switch
       const associatedForm =
         form && control ? getOwnerDocument(control).getElementById(form) : control?.form;
       if (isFormElement(associatedForm)) {
-        associatedForm.addEventListener('reset', handleReset);
-        return () => associatedForm.removeEventListener('reset', handleReset);
+        return addFormResetListener(associatedForm, handleReset);
       }
     }, [control, form, handleReset]);
 

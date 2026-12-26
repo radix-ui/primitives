@@ -15,6 +15,7 @@ import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
 import { createRovingFocusGroupScope } from '@radix-ui/react-roving-focus';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
 import * as React from 'react';
+import { addFormResetListener } from '@radix-ui/utils/react/add-form-reset-listener';
 import { flushSync } from 'react-dom';
 import type { Scope } from '@radix-ui/react-context';
 import { createContextScope } from '@radix-ui/react-context';
@@ -465,8 +466,7 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
     React.useEffect(() => {
       const form = locateForm();
       if (form) {
-        form.addEventListener('reset', handleReset);
-        return () => form.removeEventListener('reset', handleReset);
+        return addFormResetListener(form, handleReset);
       }
     }, [handleReset, locateForm]);
 

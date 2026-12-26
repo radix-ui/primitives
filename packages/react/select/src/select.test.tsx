@@ -436,7 +436,7 @@ describe('given a Select in a form that is reset', () => {
       expect(banana).toHaveAttribute('data-state', 'checked');
       expect(apple).toHaveAttribute('data-state', 'unchecked');
 
-      act(() => fireEvent.click(screen.getByText('Reset')));
+      await act(async () => fireEvent.click(screen.getByText('Reset')));
       expect(apple).toHaveAttribute('data-state', 'checked');
       expect(banana).toHaveAttribute('data-state', 'unchecked');
     });
@@ -460,7 +460,9 @@ describe('given a Select in a form that is reset', () => {
       expect(banana).toHaveAttribute('data-state', 'checked');
       expect(trigger).not.toHaveTextContent(PLACEHOLDER_TEXT);
 
-      act(() => fireEvent.click(screen.getByRole('button', { name: 'Reset', hidden: true })));
+      await act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: 'Reset', hidden: true })),
+      );
       expect(banana).toHaveAttribute('data-state', 'unchecked');
       expect(trigger).toHaveTextContent(PLACEHOLDER_TEXT);
     });
@@ -495,7 +497,7 @@ describe('given a Select in a form that is reset', () => {
       expect(banana).toHaveAttribute('data-state', 'checked');
       expect(apple).toHaveAttribute('data-state', 'unchecked');
 
-      act(() => fireEvent.click(screen.getByText('Reset')));
+      await act(async () => fireEvent.click(screen.getByText('Reset')));
       expect(apple).toHaveAttribute('data-state', 'checked');
       expect(banana).toHaveAttribute('data-state', 'unchecked');
     });
@@ -526,7 +528,9 @@ describe('given a Select in a form that is reset', () => {
       act(() => fireEvent.click(banana));
       expect(banana).toHaveAttribute('data-state', 'checked');
 
-      act(() => fireEvent.click(screen.getByRole('button', { name: 'Reset', hidden: true })));
+      await act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: 'Reset', hidden: true })),
+      );
       expect(apple).toHaveAttribute('data-state', 'checked');
       expect(banana).toHaveAttribute('data-state', 'unchecked');
     });
@@ -561,7 +565,9 @@ describe('given a Select in a form that is reset', () => {
       act(() => fireEvent.click(banana));
       expect(banana).toHaveAttribute('data-state', 'checked');
 
-      act(() => fireEvent.click(screen.getByRole('button', { name: 'Reset', hidden: true })));
+      await act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: 'Reset', hidden: true })),
+      );
       expect(apple).toHaveAttribute('data-state', 'checked');
       expect(banana).toHaveAttribute('data-state', 'unchecked');
     });
@@ -1105,7 +1111,7 @@ describe('given a Select rendered into a document from another window', () => {
     act(() => fireEvent.click(banana));
     expect(banana).toHaveAttribute('data-state', 'checked');
 
-    act(() =>
+    await act(async () =>
       fireEvent.click(within(iframeBody).getByRole('button', { name: 'Reset', hidden: true })),
     );
     expect(apple).toHaveAttribute('data-state', 'checked');
@@ -3062,5 +3068,33 @@ describe('touch interactions on Select.Trigger (#4274)', () => {
 
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+describe('canceled form reset', () => {
+  afterEach(cleanup);
+  it('keeps the selected option and form data when reset is canceled', async () => {
+    const onValueChange = vi.fn();
+    const { container } = render(
+      <form onReset={(event) => event.preventDefault()}>
+        <SelectTest
+          name="fruit"
+          defaultValue="apple"
+          open
+          onOpenChange={() => {}}
+          onValueChange={onValueChange}
+        />
+      </form>,
+    );
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+    await act(async () => fireEvent.click(banana));
+    expect(banana).toHaveAttribute('data-state', 'checked');
+    onValueChange.mockClear();
+    const form = container.querySelector('form')!;
+    await act(async () => form.reset());
+    expect(banana).toHaveAttribute('data-state', 'checked');
+    expect(new FormData(form).get('fruit')).toBe('banana');
+    expect(onValueChange).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { addFormResetListener } from '@radix-ui/utils/react/add-form-reset-listener';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { composeEventHandlers, getOwnerWindow } from '@radix-ui/utils/dom';
@@ -173,8 +174,7 @@ const CheckboxTrigger = /* @__PURE__ */ React.forwardRef<HTMLButtonElement, Chec
       // The bubble input's form owner resolves a `form` id within its own tree
       const associatedForm = bubbleInput ? bubbleInput.form : control?.form;
       if (associatedForm) {
-        associatedForm.addEventListener('reset', handleReset);
-        return () => associatedForm.removeEventListener('reset', handleReset);
+        return addFormResetListener(associatedForm, handleReset);
       }
     }, [bubbleInput, control, form, handleReset]);
 

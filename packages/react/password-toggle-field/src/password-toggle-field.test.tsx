@@ -512,3 +512,21 @@ describe('PasswordToggleField.Icon', () => {
     expect(onClick).toHaveBeenCalled();
   });
 });
+
+describe('canceled form reset', () => {
+  afterEach(cleanup);
+  it('keeps input visibility when the reset is canceled', async () => {
+    const { container } = render(
+      <form onReset={(event) => event.preventDefault()}>
+        <PasswordToggleField.Root defaultVisible>
+          <PasswordToggleField.Input aria-label="Password" />
+        </PasswordToggleField.Root>
+      </form>,
+    );
+    const input = screen.getByLabelText<HTMLInputElement>('Password');
+    expect(input.type).toBe('text');
+    const form = container.querySelector('form')!;
+    await act(async () => form.reset());
+    expect(input.type).toBe('text');
+  });
+});

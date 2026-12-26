@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { flushSync } from 'react-dom';
+import { addFormResetListener, flushPendingFormResets } from './add-form-reset-listener.js';
 
 type FormControl = HTMLInputElement | HTMLSelectElement;
 
@@ -40,13 +41,15 @@ export function useSyncAfterFormReset(
 
     let timerId: number | undefined;
 
-    const handleReset = () => {
+    const handleReset = (_event: Event, submitting: boolean) => {
       lastResetCountRef.current += 1;
       setResetCount(lastResetCountRef.current);
 
-      // A script's `form.reset()` is done by the next microtask, but a reset by
-      // the user is only done after each listener's microtasks run
-      queueMicrotask(syncControl);
+      // The reset is now complete. A same-task submit will flush all reset
+      // state changes before syncing the control.
+      if (!submitting) {
+        syncControl();
+      }
       window.clearTimeout(timerId);
       timerId = window.setTimeout(() => {
         timerId = undefined;
@@ -58,6 +61,7 @@ export function useSyncAfterFormReset(
     // reset. Whether a controlled parent accepts the reset is only known once it
     // renders, so that has to happen before the form's values are read.
     const handleSubmit = () => {
+      flushPendingFormResets(associatedForm);
       const isResetPending = timerId !== undefined;
       if (!isResetPending) {
         return;
@@ -70,11 +74,11 @@ export function useSyncAfterFormReset(
       }
     };
 
-    associatedForm.addEventListener('reset', handleReset);
+    const removeResetListener = addFormResetListener(associatedForm, handleReset);
     // Capture so that it runs before any listener that reads the form's values
     associatedForm.addEventListener('submit', handleSubmit, { capture: true });
     return () => {
-      associatedForm.removeEventListener('reset', handleReset);
+      removeResetListener();
       associatedForm.removeEventListener('submit', handleSubmit, { capture: true });
       window.clearTimeout(timerId);
     };

@@ -637,6 +637,43 @@ describe('Checkbox', () => {
     });
   });
 
+  describe('given a canceled form reset', () => {
+    it('keeps the checked value, form data, and change callback unchanged when React cancels reset', async () => {
+      const onCheckedChange = vi.fn();
+      const { container } = render(
+        <form onReset={(event) => event.preventDefault()}>
+          <Checkbox.Root name="accept" aria-label="accept" onCheckedChange={onCheckedChange} />
+          <button type="reset">Reset</button>
+        </form>,
+      );
+      const checkbox = screen.getByRole(CHECKBOX_ROLE);
+      await act(async () => fireEvent.click(checkbox));
+      expect(checkbox).toHaveAttribute('aria-checked', 'true');
+      onCheckedChange.mockClear();
+      await act(async () => fireEvent.click(screen.getByText('Reset')));
+      expect(checkbox).toHaveAttribute('aria-checked', 'true');
+      expect(new FormData(container.querySelector('form')!).get('accept')).toBe('on');
+      expect(onCheckedChange).not.toHaveBeenCalled();
+    });
+    it('keeps state when React 19 automatically resets after a form action and onReset cancels it', async () => {
+      const onCheckedChange = vi.fn();
+      const { container } = render(
+        <form action={() => {}} onReset={(event) => event.preventDefault()}>
+          <Checkbox.Root name="accept" aria-label="accept" onCheckedChange={onCheckedChange} />
+          <button type="submit">Save</button>
+        </form>,
+      );
+      const checkbox = screen.getByRole(CHECKBOX_ROLE);
+      await act(async () => fireEvent.click(checkbox));
+      expect(checkbox).toHaveAttribute('aria-checked', 'true');
+      onCheckedChange.mockClear();
+      await act(async () => fireEvent.click(screen.getByText('Save')));
+      expect(checkbox).toHaveAttribute('aria-checked', 'true');
+      expect(new FormData(container.querySelector('form')!).get('accept')).toBe('on');
+      expect(onCheckedChange).not.toHaveBeenCalled();
+    });
+  });
+
   describe('given a controlled Checkbox in a form that is submitted right after it resets', () => {
     it('should submit the checked state when the parent ignores the reset', async () => {
       const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {

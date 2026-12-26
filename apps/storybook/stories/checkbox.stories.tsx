@@ -513,3 +513,72 @@ export const LegacyChromatic = () => (
 LegacyChromatic.parameters = { chromatic: { disable: false } };
 
 const Label = (props: any) => <LabelPrimitive.Root {...props} className={styles.label} />;
+
+export const CanceledReset = () => {
+  const [checked, setChecked] = React.useState(false);
+  const [changeCount, setChangeCount] = React.useState(0);
+  const [cancelReset, setCancelReset] = React.useState(true);
+  const [submitted, setSubmitted] = React.useState('');
+  const formRef = React.useRef<HTMLFormElement>(null);
+
+  return (
+    <>
+      <label>
+        <input
+          type="checkbox"
+          checked={cancelReset}
+          onChange={(e) => setCancelReset(e.target.checked)}
+        />
+        Cancel reset
+      </label>
+      <form
+        ref={formRef}
+        onReset={(event) => {
+          if (cancelReset) {
+            event.preventDefault();
+          }
+        }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSubmitted(JSON.stringify(Object.fromEntries(new FormData(event.currentTarget))));
+        }}
+      >
+        <label>
+          Native <input name="native" defaultValue="initial" />
+        </label>
+        <Checkbox.Root
+          name="controlled"
+          aria-label="Controlled checkbox"
+          className={styles.root}
+          checked={checked}
+          onCheckedChange={(nextChecked) => {
+            setChecked(nextChecked === true);
+            setChangeCount((count) => count + 1);
+          }}
+        >
+          <Checkbox.Indicator className={styles.indicator} />
+        </Checkbox.Root>
+        <Checkbox.Root
+          name="uncontrolled"
+          aria-label="Uncontrolled checkbox"
+          className={styles.root}
+        >
+          <Checkbox.Indicator className={styles.indicator} />
+        </Checkbox.Root>
+        <output aria-label="Changes">{changeCount}</output>
+        <button type="reset">Reset</button>
+        <button type="submit">Submit</button>
+        <button
+          type="button"
+          onClick={() => {
+            formRef.current?.reset();
+            formRef.current?.requestSubmit();
+          }}
+        >
+          Reset and submit
+        </button>
+        <output aria-label="Submitted values">{submitted}</output>
+      </form>
+    </>
+  );
+};

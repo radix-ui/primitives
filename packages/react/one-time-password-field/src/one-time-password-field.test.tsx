@@ -849,3 +849,29 @@ describe('given a OneTimePasswordField in a disabled fieldset', () => {
     inputs.forEach((input) => expect(input).toBeEnabled());
   });
 });
+
+describe('canceled form reset', () => {
+  afterEach(cleanup);
+  it('keeps the entered code when reset is canceled', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <form onReset={(event) => event.preventDefault()}>
+        <OneTimePasswordField.Root name="code">
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.HiddenInput />
+        </OneTimePasswordField.Root>
+      </form>,
+    );
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox');
+    await user.click(inputs[0]!);
+    await user.keyboard('12');
+    expect(getInputValues(inputs)).toBe('1,2,,');
+    const form = container.querySelector('form')!;
+    await act(async () => form.reset());
+    expect(getInputValues(inputs)).toBe('1,2,,');
+    expect(new FormData(form).get('code')).toBe('12');
+  });
+});

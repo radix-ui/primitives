@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { addFormResetListener } from '@radix-ui/utils/react/add-form-reset-listener';
 import * as ReactDOM from 'react-dom';
 import { wrapArray } from '@radix-ui/utils/array';
 import {
@@ -247,8 +248,7 @@ function SelectProvider(props: ScopedProps<SelectProviderProps>) {
     const associatedForm =
       form && trigger ? getOwnerDocument(trigger).getElementById(form) : trigger?.form;
     if (isFormElement(associatedForm)) {
-      associatedForm.addEventListener('reset', handleReset);
-      return () => associatedForm.removeEventListener('reset', handleReset);
+      return addFormResetListener(associatedForm, handleReset);
     }
   }, [form, trigger, handleReset]);
 
@@ -1953,10 +1953,12 @@ const SelectBubbleInput = /* @__PURE__ */ React.forwardRef<
       if (!select) {
         return;
       }
+      const currentValue = select.value;
       const resetSelectValue = resetValue ?? '';
       for (const option of Array.from(select.options)) {
         option.defaultSelected = option.value === resetSelectValue;
       }
+      select.value = currentValue;
     });
 
     React.useEffect(() => {

@@ -34,7 +34,7 @@ describe('given a Switch in a form', () => {
   afterEach(cleanup);
 
   describe('uncontrolled', () => {
-    it('should restore its `defaultChecked` value when the form is reset', () => {
+    it('should restore its `defaultChecked` value when the form is reset', async () => {
       render(
         <form>
           <Switch.Root name="notifications" defaultChecked>
@@ -50,13 +50,13 @@ describe('given a Switch in a form', () => {
       act(() => fireEvent.click(switchControl));
       expect(switchControl).toHaveAttribute('aria-checked', 'false');
 
-      act(() => fireEvent.click(screen.getByText('Reset')));
+      await act(async () => fireEvent.click(screen.getByText('Reset')));
       expect(switchControl).toHaveAttribute('aria-checked', 'true');
     });
   });
 
   describe('controlled', () => {
-    it('should restore its initial `checked` value when the form is reset', () => {
+    it('should restore its initial `checked` value when the form is reset', async () => {
       function ControlledSwitch() {
         const [checked, setChecked] = React.useState(true);
         return (
@@ -77,7 +77,7 @@ describe('given a Switch in a form', () => {
       act(() => fireEvent.click(switchControl));
       expect(switchControl).toHaveAttribute('aria-checked', 'false');
 
-      act(() => fireEvent.click(screen.getByText('Reset')));
+      await act(async () => fireEvent.click(screen.getByText('Reset')));
       expect(switchControl).toHaveAttribute('aria-checked', 'true');
     });
   });
@@ -87,7 +87,7 @@ describe('given a Switch with external form association', () => {
   afterEach(cleanup);
 
   describe('uncontrolled', () => {
-    it('should restore its `defaultChecked` value when the external form is reset', () => {
+    it('should restore its `defaultChecked` value when the external form is reset', async () => {
       render(
         <>
           <form id="switch-reset-form">
@@ -105,13 +105,13 @@ describe('given a Switch with external form association', () => {
       act(() => fireEvent.click(switchControl));
       expect(switchControl).toHaveAttribute('aria-checked', 'false');
 
-      act(() => fireEvent.click(screen.getByRole('button', { name: 'Reset' })));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Reset' })));
       expect(switchControl).toHaveAttribute('aria-checked', 'true');
     });
   });
 
   describe('controlled', () => {
-    it('should restore its initial `checked` value when the external form is reset', () => {
+    it('should restore its initial `checked` value when the external form is reset', async () => {
       function ControlledSwitch() {
         const [checked, setChecked] = React.useState(true);
         return (
@@ -139,7 +139,7 @@ describe('given a Switch with external form association', () => {
       act(() => fireEvent.click(switchControl));
       expect(switchControl).toHaveAttribute('aria-checked', 'false');
 
-      act(() => fireEvent.click(screen.getByRole('button', { name: 'Reset' })));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Reset' })));
       expect(switchControl).toHaveAttribute('aria-checked', 'true');
     });
   });
@@ -148,7 +148,7 @@ describe('given a Switch with external form association', () => {
 describe('given a Switch rendered into a document from another window', () => {
   afterEach(cleanup);
 
-  it('should restore its `defaultChecked` value when the external form is reset', () => {
+  it('should restore its `defaultChecked` value when the external form is reset', async () => {
     const iframe = document.createElement('iframe');
     document.body.append(iframe);
     const iframeBody = iframe.contentDocument!.body;
@@ -173,7 +173,9 @@ describe('given a Switch rendered into a document from another window', () => {
     act(() => fireEvent.click(switchControl));
     expect(switchControl).toHaveAttribute('aria-checked', 'false');
 
-    act(() => fireEvent.click(within(iframeBody).getByRole('button', { name: 'Reset' })));
+    await act(async () =>
+      fireEvent.click(within(iframeBody).getByRole('button', { name: 'Reset' })),
+    );
     expect(switchControl).toHaveAttribute('aria-checked', 'true');
 
     unmount();
@@ -1039,5 +1041,28 @@ describe('given a Switch in a disabled fieldset', () => {
     expect(thumb).not.toHaveAttribute('data-disabled');
     fireEvent.click(switchControl);
     expect(switchControl).toHaveAttribute('aria-checked', 'true');
+  });
+});
+
+describe('canceled form reset', () => {
+  afterEach(cleanup);
+  it('keeps state and form data when reset is canceled', async () => {
+    const onCheckedChange = vi.fn();
+    const { container } = render(
+      <form onReset={(event) => event.preventDefault()}>
+        <Switch.Root name="notifications" onCheckedChange={onCheckedChange}>
+          <Switch.Thumb />
+        </Switch.Root>
+      </form>,
+    );
+    const control = screen.getByRole(SWITCH_ROLE);
+    await act(async () => fireEvent.click(control));
+    expect(control).toHaveAttribute('aria-checked', 'true');
+    onCheckedChange.mockClear();
+    const form = container.querySelector('form')!;
+    await act(async () => form.reset());
+    expect(control).toHaveAttribute('aria-checked', 'true');
+    expect(new FormData(form).get('notifications')).toBe('on');
+    expect(onCheckedChange).not.toHaveBeenCalled();
   });
 });

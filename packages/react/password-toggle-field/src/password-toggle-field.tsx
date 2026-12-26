@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { addFormResetListener } from '@radix-ui/utils/react/add-form-reset-listener';
 import { flushSync } from 'react-dom';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { warning } from '@radix-ui/utils/warning';
@@ -189,15 +190,7 @@ const PasswordToggleFieldInput = /* @__PURE__ */ React.forwardRef<
       }
 
       const controller = new AbortController();
-      form.addEventListener(
-        'reset',
-        (event) => {
-          if (!event.defaultPrevented) {
-            _setVisible(false);
-          }
-        },
-        { signal: controller.signal },
-      );
+      const removeResetListener = addFormResetListener(form, () => _setVisible(false));
       form.addEventListener(
         'submit',
         () => {
@@ -208,6 +201,7 @@ const PasswordToggleFieldInput = /* @__PURE__ */ React.forwardRef<
         { signal: controller.signal },
       );
       return () => {
+        removeResetListener();
         controller.abort();
       };
     }, [inputRef]);
