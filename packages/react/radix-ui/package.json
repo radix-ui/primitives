@@ -2,12 +2,12 @@
   "name": "radix-ui",
   "version": "1.10.0",
   "license": "MIT",
-  "source": "./src/index.ts",
-  "main": "./src/index.ts",
-  "module": "./src/index.ts",
+  "source": "./src/index.tsx",
+  "main": "./src/index.tsx",
+  "module": "./src/index.tsx",
   "exports": {
-    ".": "./src/index.ts",
-    "./*": "./src/*.ts"
+    ".": "./src/index.tsx",
+    "./*": "./src/*.tsx"
   },
   "publishConfig": {
     "main": "./dist/index.js",

@@ -40,7 +40,9 @@ function collectPackages(): PackageEntry[] {
     for (const dirName of fs.readdirSync(groupDir)) {
       const packageDir = path.join(groupDir, dirName);
       const packageJsonPath = path.join(packageDir, 'package.json');
-      const entryPath = path.join(packageDir, 'src', 'index.ts');
+      const tsEntryPath = path.join(packageDir, 'src', 'index.ts');
+      const tsxEntryPath = path.join(packageDir, 'src', 'index.tsx');
+      const entryPath = fs.existsSync(tsEntryPath) ? tsEntryPath : tsxEntryPath;
       if (!fs.existsSync(packageJsonPath) || !fs.existsSync(entryPath)) {
         continue;
       }

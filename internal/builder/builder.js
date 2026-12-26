@@ -32,7 +32,7 @@ export async function build(relativePath) {
 
   const tasks = [];
   const pkg = packageJson.name;
-  const files = ['index.ts'];
+  const files = [getIndexEntryFile(relativePath)];
 
   const PACKAGES_WITH_SUBPATH_EXPORTS = new Set(['radix-ui', '@radix-ui/utils']);
   const bundle = !PACKAGES_WITH_SUBPATH_EXPORTS.has(pkg);
@@ -176,7 +176,7 @@ function isPathInside(filePath, directoryPath) {
 }
 
 /**
- * Source imports use a `.js` extension so TypeScript can resolve them to `.ts`.
+ * Source imports use a `.js` extension so TypeScript can resolve them to `.ts` or `.tsx`.
  * Published ESM files are `.mjs`, next to the CommonJS `.js` build, so those
  * relative specifiers are rewritten to `.mjs`. Otherwise `react.mjs` would
  * load the CommonJS sibling. Bundling is enabled only to perform that rewrite
@@ -297,7 +297,7 @@ async function createEsmDeclarationFile(declarationFilePath) {
 
 /**
  * Source modules exposed as subpath entry points, relative to `src`.
- * `index.ts` is added separately by the caller.
+ * The package index entry is added separately by the caller.
  * @param {string} relativePath
  */
 function listAdditionalSourceEntryFiles(relativePath) {
@@ -305,8 +305,20 @@ function listAdditionalSourceEntryFiles(relativePath) {
   return fs
     .readdirSync(sourceDirectory, { recursive: true })
     .map((entry) => entry.toString().split(path.sep).join('/'))
-    .filter((file) => isSourceEntryFile(file) && file !== 'index.ts')
+    .filter((file) => isSourceEntryFile(file) && file !== 'index.ts' && file !== 'index.tsx')
     .sort();
+}
+
+/**
+ * @param {string} relativePath
+ * @returns {string}
+ */
+function getIndexEntryFile(relativePath) {
+  const sourceDirectory = path.resolve(relativePath || '.', 'src');
+  if (fs.existsSync(path.join(sourceDirectory, 'index.tsx'))) {
+    return 'index.tsx';
+  }
+  return 'index.ts';
 }
 
 /**
