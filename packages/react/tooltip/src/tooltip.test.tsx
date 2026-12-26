@@ -988,6 +988,272 @@ describe('Tooltip behavior', () => {
       vi.useRealTimers();
     }
   });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4299
+  it('keeps the delay of other tooltips when a controlled tooltip refuses to open', () => {
+    vi.useFakeTimers();
+    try {
+      const onOpenChange = vi.fn();
+      render(
+        <Tooltip.Provider delayDuration={100} skipDelayDuration={300}>
+          <Tooltip.Root open={false} onOpenChange={onOpenChange}>
+            <Tooltip.Trigger>Trigger A</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Content A</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+          <Tooltip.Root>
+            <Tooltip.Trigger>Trigger B</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Content B</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+        </Tooltip.Provider>,
+      );
+      const triggerA = screen.getByText('Trigger A');
+      const triggerB = screen.getByText('Trigger B');
+
+      act(() => void fireEvent.pointerMove(triggerA));
+      act(() => void vi.advanceTimersByTime(100));
+      expect(onOpenChange).toHaveBeenCalledWith(true);
+      expect(triggerA).toHaveAttribute('data-state', 'closed');
+
+      act(() => void fireEvent.pointerMove(triggerB));
+      expect(triggerB).toHaveAttribute('data-state', 'closed');
+      act(() => void vi.advanceTimersByTime(100));
+      expect(triggerB).toHaveAttribute('data-state', 'delayed-open');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4299
+  it('keeps another tooltip open when a controlled tooltip refuses to open', () => {
+    vi.useFakeTimers();
+    try {
+      const onOpenChange = vi.fn();
+      render(
+        <Tooltip.Provider delayDuration={100} skipDelayDuration={300}>
+          <Tooltip.Root>
+            <Tooltip.Trigger>Trigger A</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Content A</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+          <Tooltip.Root open={false} onOpenChange={onOpenChange}>
+            <Tooltip.Trigger>Trigger B</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Content B</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+        </Tooltip.Provider>,
+      );
+      const triggerA = screen.getByText('Trigger A');
+      const triggerB = screen.getByText('Trigger B');
+
+      act(() => triggerA.focus());
+      expect(triggerA).toHaveAttribute('data-state', 'instant-open');
+
+      act(() => void fireEvent.pointerMove(triggerB));
+      act(() => void vi.advanceTimersByTime(100));
+      expect(onOpenChange).toHaveBeenCalledWith(true);
+      expect(triggerA).toHaveAttribute('data-state', 'instant-open');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('closes the open tooltip when a controlled tooltip accepts the request to open', () => {
+    vi.useFakeTimers();
+    try {
+      function ControlledTooltip() {
+        const [open, setOpen] = React.useState(false);
+        return (
+          <Tooltip.Root open={open} onOpenChange={setOpen}>
+            <Tooltip.Trigger>Trigger B</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Content B</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+        );
+      }
+
+      render(
+        <Tooltip.Provider delayDuration={100} skipDelayDuration={300}>
+          <Tooltip.Root>
+            <Tooltip.Trigger>Trigger A</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Content A</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+          <ControlledTooltip />
+        </Tooltip.Provider>,
+      );
+      const triggerA = screen.getByText('Trigger A');
+      const triggerB = screen.getByText('Trigger B');
+
+      act(() => triggerA.focus());
+      expect(triggerA).toHaveAttribute('data-state', 'instant-open');
+
+      act(() => void fireEvent.pointerMove(triggerB));
+      act(() => void vi.advanceTimersByTime(100));
+      expect(triggerB).toHaveAttribute('data-state', 'instant-open');
+      expect(triggerA).toHaveAttribute('data-state', 'closed');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not close other tooltips when `open` is set without a request', () => {
+    vi.useFakeTimers();
+    try {
+      const onOpenChange = vi.fn();
+      const renderTooltips = (open: boolean) => (
+        <Tooltip.Provider>
+          <Tooltip.Root open onOpenChange={onOpenChange}>
+            <Tooltip.Trigger>Trigger A</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Content A</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+          <Tooltip.Root open={open}>
+            <Tooltip.Trigger>Trigger B</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Content B</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+        </Tooltip.Provider>
+      );
+      const { rerender } = render(renderTooltips(false));
+      rerender(renderTooltips(true));
+
+      expect(screen.getByText('Trigger B')).toHaveAttribute('data-state', 'instant-open');
+      expect(onOpenChange).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['hover', 'pointerMove', 'pointerLeave'],
+    ['focus', 'focus', 'blur'],
+  ] as const)(
+    'does not close other tooltips when `open` is set after a refused %s ends',
+    (_, startEvent, endEvent) => {
+      vi.useFakeTimers();
+      try {
+        const onOpenChangeA = vi.fn();
+        const onOpenChangeB = vi.fn();
+        const renderTooltips = (open: boolean) => (
+          <Tooltip.Provider delayDuration={100}>
+            <Tooltip.Root open onOpenChange={onOpenChangeA}>
+              <Tooltip.Trigger>Trigger A</Tooltip.Trigger>
+              <Tooltip.Portal>
+                <Tooltip.Content>Content A</Tooltip.Content>
+              </Tooltip.Portal>
+            </Tooltip.Root>
+            <Tooltip.Root open={open} onOpenChange={onOpenChangeB}>
+              <Tooltip.Trigger>Trigger B</Tooltip.Trigger>
+              <Tooltip.Portal>
+                <Tooltip.Content>Content B</Tooltip.Content>
+              </Tooltip.Portal>
+            </Tooltip.Root>
+          </Tooltip.Provider>
+        );
+        const { rerender } = render(renderTooltips(false));
+        const triggerB = screen.getByText('Trigger B');
+
+        act(() => void fireEvent[startEvent](triggerB));
+        act(() => void vi.advanceTimersByTime(100));
+        expect(onOpenChangeB).toHaveBeenCalledWith(true);
+        act(() => void fireEvent[endEvent](triggerB));
+        act(() => void vi.advanceTimersByTime(100));
+
+        rerender(renderTooltips(true));
+        expect(triggerB).not.toHaveAttribute('data-state', 'closed');
+        expect(onOpenChangeA).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('restores the delay after an open tooltip unmounts', () => {
+    vi.useFakeTimers();
+    try {
+      const renderTooltips = (showA: boolean) => (
+        <Tooltip.Provider delayDuration={100} skipDelayDuration={300}>
+          {showA ? (
+            <Tooltip.Root>
+              <Tooltip.Trigger>Trigger A</Tooltip.Trigger>
+              <Tooltip.Portal>
+                <Tooltip.Content>Content A</Tooltip.Content>
+              </Tooltip.Portal>
+            </Tooltip.Root>
+          ) : null}
+          <Tooltip.Root>
+            <Tooltip.Trigger>Trigger B</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Content B</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+        </Tooltip.Provider>
+      );
+      const { rerender } = render(renderTooltips(true));
+      act(() => void fireEvent.pointerMove(screen.getByText('Trigger A')));
+      act(() => void vi.advanceTimersByTime(100));
+      expect(screen.getByText('Trigger A')).toHaveAttribute('data-state', 'delayed-open');
+
+      rerender(renderTooltips(false));
+      act(() => void vi.advanceTimersByTime(300));
+
+      act(() => void fireEvent.pointerMove(screen.getByText('Trigger B')));
+      expect(screen.getByText('Trigger B')).toHaveAttribute('data-state', 'closed');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps skipping the delay when one tooltip closes as an earlier one opens', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <Tooltip.Provider delayDuration={100} skipDelayDuration={300}>
+          <Tooltip.Root>
+            <Tooltip.Trigger>Trigger A</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Content A</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+          <Tooltip.Root>
+            <Tooltip.Trigger>Trigger B</Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>Content B</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
+        </Tooltip.Provider>,
+      );
+      const triggerA = screen.getByText('Trigger A');
+      const triggerB = screen.getByText('Trigger B');
+
+      act(() => void fireEvent.pointerMove(triggerB));
+      act(() => void vi.advanceTimersByTime(100));
+      expect(triggerB).toHaveAttribute('data-state', 'delayed-open');
+
+      act(() => {
+        fireEvent.pointerMove(triggerA);
+        fireEvent.blur(triggerB);
+      });
+      expect(triggerA).toHaveAttribute('data-state', 'instant-open');
+      expect(triggerB).toHaveAttribute('data-state', 'closed');
+
+      act(() => void vi.advanceTimersByTime(400));
+      act(() => void fireEvent.pointerMove(triggerB));
+      expect(triggerB).toHaveAttribute('data-state', 'instant-open');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('Tooltip focus handling', () => {
