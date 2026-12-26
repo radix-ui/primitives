@@ -119,6 +119,10 @@ const TooltipProvider: React.FC<TooltipProviderProps> = (
   const isOpenDelayedRef = React.useRef(true);
   const isPointerInTransitRef = React.useRef(false);
   const skipDelayTimerRef = React.useRef(0);
+  const skipDelayDurationRef = React.useRef(skipDelayDuration);
+  useLayoutEffect(() => {
+    skipDelayDurationRef.current = skipDelayDuration;
+  }, [skipDelayDuration]);
 
   React.useEffect(() => {
     return () => window.clearTimeout(skipDelayTimerRef.current);
@@ -132,18 +136,18 @@ const TooltipProvider: React.FC<TooltipProviderProps> = (
       isOpenDelayedRef={isOpenDelayedRef}
       delayDuration={delayDuration}
       onOpen={React.useCallback(() => {
-        if (skipDelayDuration <= 0) return;
+        if (skipDelayDurationRef.current <= 0) return;
         window.clearTimeout(skipDelayTimerRef.current);
         isOpenDelayedRef.current = false;
-      }, [skipDelayDuration])}
+      }, [])}
       onClose={React.useCallback(() => {
-        if (skipDelayDuration <= 0) return;
+        if (skipDelayDurationRef.current <= 0) return;
         window.clearTimeout(skipDelayTimerRef.current);
         skipDelayTimerRef.current = window.setTimeout(
           () => (isOpenDelayedRef.current = true),
-          skipDelayDuration,
+          skipDelayDurationRef.current,
         );
-      }, [skipDelayDuration])}
+      }, [])}
       isPointerInTransitRef={isPointerInTransitRef}
       onPointerInTransitChange={React.useCallback((inTransit: boolean) => {
         isPointerInTransitRef.current = inTransit;
@@ -246,21 +250,34 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
   const [open, setOpen] = useControllableState({
     prop: openProp,
     defaultProp: defaultOpen ?? false,
-    onChange: (open) => {
-      if (open) {
-        providerContext.onOpen();
-
-        // as `onChange` is called within a lifecycle method we
-        // avoid dispatching via `dispatchDiscreteCustomEvent`.
-        // oxlint-disable-next-line radix/no-global-dom -- Shared cross-tooltip event bus across all Tooltip instances.
-        document.dispatchEvent(new CustomEvent(TOOLTIP_OPEN, { detail: contentId }));
-      } else {
-        providerContext.onClose();
-      }
-      onOpenChange?.(open);
-    },
+    onChange: onOpenChange,
     caller: TOOLTIP_NAME,
   });
+
+  // A controlled tooltip can refuse a request to open, so only notify the provider and the other
+  // tooltips once it has opened. Opening without a request (eg. setting `open`) doesn't notify.
+  const isOpenRequestedRef = React.useRef(false);
+  const contentIdRef = React.useRef(contentId);
+  useLayoutEffect(() => {
+    contentIdRef.current = contentId;
+  }, [contentId]);
+  const { onOpen: onProviderOpen, onClose: onProviderClose } = providerContext;
+  useLayoutEffect(() => {
+    if (!open || !isOpenRequestedRef.current) {
+      return;
+    }
+    isOpenRequestedRef.current = false;
+    onProviderOpen();
+
+    // as this runs within a lifecycle method we
+    // avoid dispatching via `dispatchDiscreteCustomEvent`.
+    // oxlint-disable-next-line radix/no-global-dom -- Shared cross-tooltip event bus across all Tooltip instances.
+    document.dispatchEvent(new CustomEvent(TOOLTIP_OPEN, { detail: contentIdRef.current }));
+
+    // Closing in the cleanup keeps it ahead of any tooltip that opens in the same commit.
+    return () => onProviderClose();
+  }, [open, onProviderOpen, onProviderClose]);
+
   const stateAttribute = React.useMemo(() => {
     return open ? (wasOpenDelayedRef.current ? 'delayed-open' : 'instant-open') : 'closed';
   }, [open]);
@@ -269,6 +286,7 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
     window.clearTimeout(openTimerRef.current);
     openTimerRef.current = 0;
     wasOpenDelayedRef.current = false;
+    isOpenRequestedRef.current = true;
     setOpen(true);
   }, [setOpen]);
 
@@ -282,6 +300,7 @@ const Tooltip: React.FC<TooltipProps> = (props: ScopedProps<TooltipProps>) => {
     window.clearTimeout(openTimerRef.current);
     openTimerRef.current = window.setTimeout(() => {
       wasOpenDelayedRef.current = true;
+      isOpenRequestedRef.current = true;
       setOpen(true);
       openTimerRef.current = 0;
     }, delayDuration);
