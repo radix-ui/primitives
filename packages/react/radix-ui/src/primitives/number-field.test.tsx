@@ -1238,6 +1238,170 @@ describe('NumberField.Decrement', () => {
   });
 });
 
+describe('changing the controlled value while text is being entered', () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('clears the text when the form clears the value after it is submitted', async () => {
+    const onValueCommit = vi.fn();
+    function Example() {
+      const [value, setValue] = React.useState<number | null>(5);
+      return (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            setValue(null);
+          }}
+        >
+          <NumberField.Root
+            name="amount"
+            value={value}
+            onValueChange={setValue}
+            onValueCommit={onValueCommit}
+          >
+            <NumberField.Input />
+            <NumberField.HiddenInput />
+          </NumberField.Root>
+          <button>Submit</button>
+        </form>
+      );
+    }
+    render(<Example />);
+    const input = screen.getByRole('textbox');
+
+    await userEvent.clear(input);
+    await userEvent.type(input, '25');
+    fireEvent.submit(input.closest('form')!);
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('');
+
+    // The user didn't clear the value, so there is nothing to commit
+    await userEvent.tab();
+    expect(input).toHaveValue('');
+    expect(onValueCommit).not.toHaveBeenCalled();
+  });
+
+  it('replaces the text, and commits what is typed after', async () => {
+    const onValueCommit = vi.fn();
+    function Example() {
+      const [value, setValue] = React.useState<number | null>(5);
+      return (
+        <>
+          <NumberField.Root value={value} onValueChange={setValue} onValueCommit={onValueCommit}>
+            <NumberField.Input />
+          </NumberField.Root>
+          <button onClick={() => setValue(1000)}>Set</button>
+        </>
+      );
+    }
+    render(<Example />);
+    const input = screen.getByRole('textbox');
+
+    await userEvent.type(input, '0');
+    fireEvent.click(screen.getByText('Set'));
+    expect(input).toHaveValue('1,000');
+
+    await userEvent.type(input, '5');
+    expect(input).toHaveValue('1,0005');
+    await userEvent.tab();
+    expect(input).toHaveValue('10,005');
+    expect(onValueCommit.mock.calls).toEqual([[10005]]);
+  });
+
+  it('replaces text that is not a number', async () => {
+    const { rerender } = render(
+      <NumberField.Root value={5}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+    await userEvent.clear(input);
+    await userEvent.type(input, '-');
+    expect(input).toHaveValue('-');
+
+    rerender(
+      <NumberField.Root value={10}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    expect(input).toHaveValue('10');
+  });
+
+  it('replaces text that was refused before', async () => {
+    const { rerender } = render(
+      <NumberField.Root value={5}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+    await userEvent.type(input, '7');
+    expect(input).toHaveValue('57');
+
+    rerender(
+      <NumberField.Root value={null}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    expect(input).toHaveValue('');
+  });
+
+  it('keeps the text when the parent adjusts the typed value', async () => {
+    function Example() {
+      const [value, setValue] = React.useState<number | null>(null);
+      return (
+        <NumberField.Root
+          value={value}
+          onValueChange={(value) => setValue(value === null ? null : Math.max(value, 10))}
+        >
+          <NumberField.Input />
+        </NumberField.Root>
+      );
+    }
+    render(<Example />);
+    const input = screen.getByRole('textbox');
+
+    await userEvent.type(input, '2');
+    expect(input).toHaveValue('2');
+    await userEvent.type(input, '5');
+    expect(input).toHaveValue('25');
+  });
+
+  it('keeps the text when the parent applies typed values later', () => {
+    vi.useFakeTimers();
+    function Example() {
+      const [value, setValue] = React.useState<number | null>(null);
+      return (
+        <>
+          <NumberField.Root
+            value={value}
+            onValueChange={(value) => setTimeout(() => setValue(value), 300)}
+          >
+            <NumberField.Input />
+          </NumberField.Root>
+          <output>{value}</output>
+        </>
+      );
+    }
+    render(<Example />);
+    const input = screen.getByRole('textbox');
+
+    fireEvent.change(input, { target: { value: '2' } });
+    act(() => vi.advanceTimersByTime(100));
+    fireEvent.change(input, { target: { value: '25' } });
+
+    // The first value is applied after the second one was typed
+    act(() => vi.advanceTimersByTime(200));
+    expect(screen.getByRole('status')).toHaveTextContent('2');
+    expect(input).toHaveValue('25');
+
+    act(() => vi.advanceTimersByTime(100));
+    expect(screen.getByRole('status')).toHaveTextContent('25');
+    expect(input).toHaveValue('25');
+  });
+});
+
 describe('text that is not a number when the input loses focus', () => {
   afterEach(cleanup);
 

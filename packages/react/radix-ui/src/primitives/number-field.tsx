@@ -90,6 +90,17 @@ interface Draft {
    * It differs from the value of the field if a controlled parent refused it.
    */
   reportedValue?: number | null | undefined;
+  /**
+   * The values that `onValueChange` was called with for this draft that haven't
+   * been applied. A controlled parent can apply them later, or refuse them.
+   */
+  unappliedValues?: Array<number | null> | undefined;
+  /**
+   * Whether `onValueChange` was called for this draft since the last render. A
+   * controlled parent may apply a different value in response, e.g. to round
+   * it.
+   */
+  isAwaitingRender?: boolean | undefined;
 }
 
 interface KeptText {
@@ -389,6 +400,8 @@ const NumberField = /* @__PURE__ */ React.forwardRef<HTMLDivElement, NumberField
         if (hasChanged) {
           if (draft) {
             draft.reportedValue = nextValue;
+            draft.unappliedValues = [...(draft.unappliedValues ?? []), nextValue];
+            draft.isAwaitingRender = true;
           }
           if (!valueBeforeChangeRef.current) {
             valueBeforeChangeRef.current = { value };
@@ -481,11 +494,31 @@ const NumberField = /* @__PURE__ */ React.forwardRef<HTMLDivElement, NumberField
     // Keep the text in sync when `value`, `format` or `locale` change, or when a
     // controlled parent ignores a change. This has no dependencies because
     // the text can be outdated even if none of them changed.
+    const prevValueRef = React.useRef(value);
     // oxlint-disable-next-line react-hooks/exhaustive-deps
     useLayoutEffect(() => {
-      if (draftRef.current) {
-        return;
+      const hasValueChanged = !Object.is(value, prevValueRef.current);
+      prevValueRef.current = value;
+
+      const draft = draftRef.current;
+      if (draft) {
+        // Text that is being entered is kept, unless a controlled parent changed
+        // the value for another reason, e.g. to clear it after a form is submitted
+        const { unappliedValues = [], isAwaitingRender = false } = draft;
+        const appliedIndex = unappliedValues.indexOf(value);
+        const isReplaced = hasValueChanged && !isAwaitingRender && appliedIndex === -1;
+        if (!isReplaced) {
+          draft.isAwaitingRender = false;
+          if (hasValueChanged) {
+            draft.unappliedValues =
+              appliedIndex === -1 ? [] : unappliedValues.slice(appliedIndex + 1);
+          }
+          return;
+        }
+        draftRef.current = null;
+        valueBeforeChangeRef.current = null;
       }
+
       const keptText = keptTextRef.current;
       if (keptText?.text === inputValue && keptText.value === value) {
         return;
