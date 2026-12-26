@@ -795,6 +795,7 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
   const selectionGuardRef = React.useRef<{
     ownerDocument: Document;
     handler: (event: Event) => void;
+    releaseHandler: (event: Event) => void;
   } | null>(null);
   const activePointerIdRef = React.useRef<number | null>(null);
   const viewport = context.viewport;
@@ -818,14 +819,24 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
 
   /**
    * Idempotent cleanup for the drag started in `pointerdown`. It runs on
-   * `pointerup`, `pointercancel`, `lostpointercapture` and unmount, so the
-   * selection guard can never outlive the drag even when pointer capture is
-   * lost or released externally mid-drag.
+   * `pointerup`, `pointercancel`, `lostpointercapture` and unmount — including
+   * events aimed straight at the owner document when the captured element was
+   * removed mid-drag — so the selection guard can never outlive the drag even
+   * when pointer capture is lost or released externally mid-drag.
    */
   const releaseSelectionGuard = React.useCallback(() => {
     const guard = selectionGuardRef.current;
     if (guard) {
       guard.ownerDocument.removeEventListener('selectstart', guard.handler, { capture: true });
+      guard.ownerDocument.removeEventListener('pointerup', guard.releaseHandler, {
+        capture: true,
+      });
+      guard.ownerDocument.removeEventListener('pointercancel', guard.releaseHandler, {
+        capture: true,
+      });
+      guard.ownerDocument.removeEventListener('lostpointercapture', guard.releaseHandler, {
+        capture: true,
+      });
       selectionGuardRef.current = null;
     }
     activePointerIdRef.current = null;
@@ -909,11 +920,29 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
             // inherited style on <body> invalidates style for the entire document and
             // forces a full style recalculation, which stalls the main thread on large DOMs.
             const ownerDocument = getOwnerDocument(element);
-            selectionGuardRef.current = {
+            const selectionGuard = {
               ownerDocument,
-              handler: (guardEvent) => guardEvent.preventDefault(),
+              handler: (guardEvent: Event) => guardEvent.preventDefault(),
+              // pointer events aimed straight at the owner document (because
+              // the captured element was removed mid-drag) never bubble through
+              // the scrollbar, so the drag must be releasable from the document
+              releaseHandler: (releaseEvent: Event) => {
+                if (activePointerIdRef.current === (releaseEvent as PointerEvent).pointerId) {
+                  releaseSelectionGuard();
+                }
+              },
             };
-            ownerDocument.addEventListener('selectstart', selectionGuardRef.current.handler, {
+            selectionGuardRef.current = selectionGuard;
+            ownerDocument.addEventListener('selectstart', selectionGuard.handler, {
+              capture: true,
+            });
+            ownerDocument.addEventListener('pointerup', selectionGuard.releaseHandler, {
+              capture: true,
+            });
+            ownerDocument.addEventListener('pointercancel', selectionGuard.releaseHandler, {
+              capture: true,
+            });
+            ownerDocument.addEventListener('lostpointercapture', selectionGuard.releaseHandler, {
               capture: true,
             });
             if (context.viewport) context.viewport.style.scrollBehavior = 'auto';

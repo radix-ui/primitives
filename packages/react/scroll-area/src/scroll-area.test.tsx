@@ -714,6 +714,33 @@ describe('ScrollArea.Scrollbar drag', () => {
     fireEvent.pointerUp(scrollbar, { pointerId: 2 });
   });
 
+  it('ends the drag when pointer events bypass the scrollbar', () => {
+    renderDraggableScrollArea();
+    const scrollbar = screen.getByTestId('scrollbar');
+
+    fireEvent.pointerDown(scrollbar, { button: 0, pointerId: 1 });
+
+    const duringDrag = new Event('selectstart', { bubbles: true, cancelable: true });
+    document.dispatchEvent(duringDrag);
+    expect(duringDrag.defaultPrevented).toBe(true);
+
+    // the captured thumb was removed mid-drag, so the release events target
+    // the document directly and never bubble through the scrollbar
+    fireEvent.pointerUp(document, { pointerId: 1 });
+
+    const afterRelease = new Event('selectstart', { bubbles: true, cancelable: true });
+    document.dispatchEvent(afterRelease);
+    expect(afterRelease.defaultPrevented).toBe(false);
+
+    // the drag state was cleared, so a new drag can start and guard again
+    fireEvent.pointerDown(scrollbar, { button: 0, pointerId: 2 });
+    const secondDrag = new Event('selectstart', { bubbles: true, cancelable: true });
+    document.dispatchEvent(secondDrag);
+    expect(secondDrag.defaultPrevented).toBe(true);
+
+    fireEvent.pointerUp(scrollbar, { pointerId: 2 });
+  });
+
   it('restores the viewport scrollBehavior when unmounted mid-drag', () => {
     const { unmount } = renderDraggableScrollArea();
     const scrollbar = screen.getByTestId('scrollbar');
