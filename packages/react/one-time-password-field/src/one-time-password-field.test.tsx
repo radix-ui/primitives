@@ -158,6 +158,51 @@ function getInputValues(inputs: HTMLInputElement[]) {
   return inputs.map((input) => input.value).join(',');
 }
 
+describe('given an alphanumeric OneTimePasswordField', () => {
+  let inputs: HTMLInputElement[];
+
+  beforeEach(async () => {
+    render(
+      <OneTimePasswordField.Root validationType="alphanumeric" defaultValue="vab">
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+      </OneTimePasswordField.Root>,
+    );
+    inputs = screen.getAllByRole<HTMLInputElement>('textbox');
+    await userEvent.click(inputs[0]!);
+  });
+
+  afterEach(cleanup);
+
+  it.each(['ctrlKey', 'metaKey'])(
+    'should allow the paste shortcut with %s when the input contains v',
+    (modifier) => {
+      const firstInput = inputs[0]!;
+      expect(fireEvent.keyDown(firstInput, { key: 'v', [modifier]: true })).toBe(true);
+      expect(firstInput).toHaveFocus();
+    },
+  );
+
+  it('should not enter a shortcut key when the caret is after the character', () => {
+    const firstInput = inputs[0]!;
+    firstInput.setSelectionRange(1, 1);
+    fireEvent.keyDown(firstInput, { key: 'c', ctrlKey: true });
+    expect(getInputValues(inputs)).toBe('v,a,b');
+    expect(firstInput).toHaveFocus();
+  });
+
+  it('should still advance when typing the same character', () => {
+    fireEvent.keyDown(inputs[0]!, { key: 'v' });
+    expect(inputs[1]).toHaveFocus();
+  });
+
+  it('should still advance when the same character is entered with AltGr', () => {
+    fireEvent.keyDown(inputs[0]!, { key: 'v', ctrlKey: true, altKey: true });
+    expect(inputs[1]).toHaveFocus();
+  });
+});
+
 describe('given a read-only OneTimePasswordField', () => {
   let user: UserEvent;
   let inputs: HTMLInputElement[];
