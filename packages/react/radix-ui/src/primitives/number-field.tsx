@@ -39,7 +39,7 @@ type InvalidTextStrategy = 'restore' | 'keep' | 'clear';
 
 /**
  * - `'text'`: The user typed, pasted or cleared the value, or it was applied when
- *   the input lost focus.
+ *   the user finished editing.
  * - `'autofill'`: The browser filled in the hidden input.
  * - `'step'`: The value was stepped, or set to a bound with Home or End.
  */
@@ -147,7 +147,8 @@ interface NumberFieldContextValue {
   draftRef: React.RefObject<Draft | null>;
   invalidTextStrategy: InvalidTextStrategy;
   /**
-   * Set while the input shows text that isn't a number after it lost focus.
+   * Set while the input shows text that isn't a number after the user finished
+   * editing it.
    */
   keptTextRef: React.RefObject<KeptText | null>;
   setValue(value: number | null, source: ValueSource, options?: SetValueOptions): ValueChangeResult;
@@ -192,10 +193,10 @@ interface NumberFieldOwnProps {
     | undefined;
   /**
    * The callback that fires when the user finishes changing the value. After
-   * typing, this is when the input loses focus. After scrubbing or pressing a
-   * button, this is when the pointer is released. Steps from the keyboard or
-   * mouse wheel are committed immediately. It doesn't fire if the value ends up
-   * the same as before.
+   * typing, this is when the input loses focus or Enter is pressed. After
+   * scrubbing or pressing a button, this is when the pointer is released. Steps
+   * from the keyboard or mouse wheel are committed immediately. It doesn't fire
+   * if the value ends up the same as before.
    */
   onValueCommit?:
     | {
@@ -215,7 +216,7 @@ interface NumberFieldOwnProps {
   allowOutOfRange?: boolean | undefined;
   /**
    * What happens to text that isn't a number, such as `-`, when the input loses
-   * focus.
+   * focus or Enter is pressed.
    *
    * - `'restore'`: The text is replaced with the current value.
    * - `'keep'`: The text stays in the input until it is edited or the value
@@ -414,7 +415,7 @@ const NumberField = /* @__PURE__ */ React.forwardRef<HTMLDivElement, NumberField
           }
         }
 
-        // Text that is being entered isn't formatted until the input loses focus.
+        // Text that is being entered isn't formatted until the user is done.
         // If the number was reported before, the parent may have refused it.
         if (!draftRef.current) {
           setInputValue(formatNumber(hasChanged ? nextValue : value, locale, format));
@@ -933,63 +934,9 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
       // browser.
       suppressHydrationWarning
       onBlur={composeEventHandlers(props.onBlur, () => {
-        if (disabled || readOnly) {
-          return;
+        if (!disabled && !readOnly) {
+          finishEditing();
         }
-
-        const draft = draftRef.current;
-        draftRef.current = null;
-
-        // The value can be more precise than its formatted text, so it's left
-        // as it is unless the user edited the text.
-        if (!draft) {
-          const isTextKept = keptTextRef.current?.text === inputValue;
-          if (!isTextKept) {
-            commitValue();
-          }
-          return;
-        }
-
-        if (inputValue.trim() === '') {
-          applyText(null, draft);
-          return;
-        }
-
-        let nextValue = parseNumber(inputValue, locale, format);
-        if (nextValue === null) {
-          switch (invalidTextStrategy) {
-            case 'restore': {
-              setInputValue(formatNumber(value, locale, format));
-              commitValue();
-              break;
-            }
-            case 'keep': {
-              keptTextRef.current = { text: inputValue, value };
-              commitValue();
-              break;
-            }
-            case 'clear': {
-              applyText(null, draft);
-              break;
-            }
-            default: {
-              invalidTextStrategy satisfies never;
-            }
-          }
-          return;
-        }
-
-        if (hasRoundingOptions(format)) {
-          nextValue = removeFloatingPointError(nextValue, format);
-        }
-
-        if (nextValue === value || Number.isNaN(nextValue)) {
-          setInputValue(formatNumber(nextValue, locale, format));
-          commitValue();
-          return;
-        }
-
-        applyText(nextValue, draft);
       })}
       onInput={composeEventHandlers(props.onInput, (event) => {
         if (hiddenInput) {
@@ -1052,6 +999,13 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
         // `isComposing` is not reliable in Safari
         // https://bugs.webkit.org/show_bug.cgi?id=165004
         const isComposing = event.which === 229;
+        if (key === 'Enter' && !isComposing) {
+          // Flushed so that the form is up to date by the time that the browser, or
+          // a parent that handles this event, submits it.
+          ReactDOM.flushSync(() => finishEditing());
+          return;
+        }
+
         if (
           isComposing ||
           event.ctrlKey ||
@@ -1128,6 +1082,65 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
       })}
     />
   );
+
+  /**
+   * Applies, formats and commits the text that is being entered, if any.
+   */
+  function finishEditing() {
+    const draft = draftRef.current;
+    draftRef.current = null;
+
+    // The value can be more precise than its formatted text, so it's left as it
+    // is unless the user edited the text.
+    if (!draft) {
+      const isTextKept = keptTextRef.current?.text === inputValue;
+      if (!isTextKept) {
+        commitValue();
+      }
+      return;
+    }
+
+    if (inputValue.trim() === '') {
+      applyText(null, draft);
+      return;
+    }
+
+    let nextValue = parseNumber(inputValue, locale, format);
+    if (nextValue === null) {
+      switch (invalidTextStrategy) {
+        case 'restore': {
+          setInputValue(formatNumber(value, locale, format));
+          commitValue();
+          break;
+        }
+        case 'keep': {
+          keptTextRef.current = { text: inputValue, value };
+          commitValue();
+          break;
+        }
+        case 'clear': {
+          applyText(null, draft);
+          break;
+        }
+        default: {
+          invalidTextStrategy satisfies never;
+        }
+      }
+      return;
+    }
+
+    if (hasRoundingOptions(format)) {
+      nextValue = removeFloatingPointError(nextValue, format);
+    }
+
+    if (nextValue === value || Number.isNaN(nextValue)) {
+      setInputValue(formatNumber(nextValue, locale, format));
+      commitValue();
+      return;
+    }
+
+    applyText(nextValue, draft);
+  }
 
   function applyText(nextValue: number | null, draft: Draft | null) {
     const result = setValue(nextValue, 'text', { draft });

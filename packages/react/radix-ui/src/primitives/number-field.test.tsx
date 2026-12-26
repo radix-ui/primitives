@@ -1299,6 +1299,189 @@ describe('NumberField.Decrement', () => {
   });
 });
 
+describe('pressing Enter while text is being entered', () => {
+  afterEach(cleanup);
+
+  it('applies and commits the text before the form is submitted', async () => {
+    const calls: unknown[] = [];
+    render(
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          calls.push(['submit', getFormValue(event.currentTarget, 'amount')]);
+        }}
+      >
+        <NumberField.Root
+          name="amount"
+          max={10}
+          onValueCommit={(value) => calls.push(['commit', value])}
+        >
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+        <button>Submit</button>
+      </form>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await userEvent.type(input, '2555');
+    expect(input).toHaveValue('2555');
+    await userEvent.keyboard('{Enter}');
+    expect(input).toHaveValue('10');
+    expect(input).toHaveFocus();
+    expect(calls).toEqual([
+      ['commit', 10],
+      ['submit', '10'],
+    ]);
+
+    // There is nothing left to commit
+    await userEvent.tab();
+    expect(calls).toHaveLength(2);
+  });
+
+  it('commits each edit when the user keeps typing', async () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root onValueCommit={onValueCommit}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await userEvent.type(input, '1234{Enter}');
+    expect(input).toHaveValue('1,234');
+    await userEvent.type(input, '5{Enter}');
+    expect(input).toHaveValue('12,345');
+    expect(onValueCommit.mock.calls).toEqual([[1234], [12345]]);
+  });
+
+  it('applies `invalidTextStrategy` to text that is not a number', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      return getFormValue(event.currentTarget, 'amount');
+    });
+    const { unmount: unmountRestore } = render(
+      <form onSubmit={onSubmit}>
+        <NumberField.Root name="amount" defaultValue={5}>
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+        <button>Submit</button>
+      </form>,
+    );
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '-' } });
+    await userEvent.type(screen.getByRole('textbox'), '{Enter}');
+    expect(screen.getByRole('textbox')).toHaveValue('5');
+    expect(onSubmit).toHaveLastReturnedWith('5');
+    unmountRestore();
+
+    const { unmount: unmountKeep } = render(
+      <form onSubmit={onSubmit}>
+        <NumberField.Root name="amount" defaultValue={5} invalidTextStrategy="keep">
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+        <button>Submit</button>
+      </form>,
+    );
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '-' } });
+    await userEvent.type(screen.getByRole('textbox'), '{Enter}');
+    expect(screen.getByRole('textbox')).toHaveValue('-');
+    expect(onSubmit).toHaveLastReturnedWith('5');
+    unmountKeep();
+
+    render(
+      <form onSubmit={onSubmit}>
+        <NumberField.Root name="amount" defaultValue={5} invalidTextStrategy="clear">
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+        <button>Submit</button>
+      </form>,
+    );
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '-' } });
+    await userEvent.type(screen.getByRole('textbox'), '{Enter}');
+    expect(screen.getByRole('textbox')).toHaveValue('');
+    expect(onSubmit).toHaveLastReturnedWith('');
+    expect(onSubmit).toHaveBeenCalledTimes(3);
+  });
+
+  it('updates the form data before parents handle the key', async () => {
+    const values: Array<FormDataEntryValue | null> = [];
+    render(
+      <form onKeyDown={(event) => values.push(getFormValue(event.currentTarget, 'amount'))}>
+        <NumberField.Root name="amount" defaultValue={5} invalidTextStrategy="clear">
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: '-' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(values).toEqual(['']);
+  });
+
+  it('commits when the field is removed', async () => {
+    const onValueCommit = vi.fn();
+    function InlineEditor() {
+      const [isEditing, setIsEditing] = React.useState(true);
+      return isEditing ? (
+        <NumberField.Root defaultValue={5} onValueCommit={onValueCommit}>
+          <NumberField.Input
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                setIsEditing(false);
+              }
+            }}
+          />
+        </NumberField.Root>
+      ) : null;
+    }
+    render(<InlineEditor />);
+
+    await userEvent.type(screen.getByRole('textbox'), '0{Enter}');
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(onValueCommit.mock.calls).toEqual([[50]]);
+  });
+
+  it('does not apply the text when Enter confirms an IME composition', () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root max={10} onValueCommit={onValueCommit}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: '２５' } });
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229, which: 229 });
+    expect(input).toHaveValue('２５');
+    expect(onValueCommit).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 13, which: 13 });
+    expect(input).toHaveValue('10');
+    expect(onValueCommit.mock.calls).toEqual([[10]]);
+  });
+
+  it('does not apply the text when the consumer prevents the event', async () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root max={10} onValueCommit={onValueCommit}>
+        <NumberField.Input
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+            }
+          }}
+        />
+      </NumberField.Root>,
+    );
+    await userEvent.type(screen.getByRole('textbox'), '25{Enter}');
+    expect(screen.getByRole('textbox')).toHaveValue('25');
+    expect(onValueCommit).not.toHaveBeenCalled();
+  });
+});
+
 describe('changing the controlled value while text is being entered', () => {
   afterEach(() => {
     cleanup();
