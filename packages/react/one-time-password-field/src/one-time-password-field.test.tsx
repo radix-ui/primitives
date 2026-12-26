@@ -130,6 +130,28 @@ describe('given a default OneTimePasswordField', () => {
     await act(async () => await user.paste('123456789'));
     expect(getInputValues(inputs)).toBe('1,2,3,4,5,6');
   });
+
+  it('should keep its value and focus when nothing in the pasted text is valid', async () => {
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox', {
+      hidden: false,
+    });
+    await user.click(inputs[0]!);
+    await user.keyboard('123');
+    await user.click(inputs[1]!);
+    await act(async () => await user.paste('abc'));
+    expect(getInputValues(inputs)).toBe('1,2,3,,,');
+    expect(inputs[1]).toHaveFocus();
+  });
+
+  it('should keep its value when nothing in the autofilled text is valid', async () => {
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox', {
+      hidden: false,
+    });
+    await user.click(inputs[0]!);
+    await user.keyboard('123');
+    fireEvent.input(inputs[1]!, { target: { value: 'abc' } });
+    expect(getInputValues(inputs)).toBe('1,2,3,,,');
+  });
 });
 
 function getInputValues(inputs: HTMLInputElement[]) {
