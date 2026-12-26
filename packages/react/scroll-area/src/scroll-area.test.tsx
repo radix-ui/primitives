@@ -753,4 +753,27 @@ describe('ScrollArea.Scrollbar drag', () => {
 
     expect(viewport.style.scrollBehavior).toBe('');
   });
+
+  it('restores the previous viewport scrollBehavior after a drag', () => {
+    renderDraggableScrollArea();
+    const scrollbar = screen.getByTestId('scrollbar');
+    const viewport = document.querySelector('[data-radix-scroll-area-viewport]') as HTMLElement;
+    viewport.style.scrollBehavior = 'smooth';
+
+    fireEvent.pointerDown(scrollbar, { button: 0, pointerId: 1 });
+    expect(viewport.style.scrollBehavior).toBe('auto');
+
+    fireEvent.pointerUp(scrollbar, { pointerId: 1 });
+    expect(viewport.style.scrollBehavior).toBe('smooth');
+  });
+
+  it('leaves the viewport scrollBehavior untouched when unmounted without dragging', () => {
+    const { unmount } = renderDraggableScrollArea();
+    const viewport = document.querySelector('[data-radix-scroll-area-viewport]') as HTMLElement;
+    viewport.style.scrollBehavior = 'smooth';
+
+    unmount();
+
+    expect(viewport.style.scrollBehavior).toBe('smooth');
+  });
 });

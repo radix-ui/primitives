@@ -798,6 +798,7 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
     releaseHandler: (event: Event) => void;
   } | null>(null);
   const activePointerIdRef = React.useRef<number | null>(null);
+  const previousScrollBehaviorRef = React.useRef<string | null>(null);
   const viewport = context.viewport;
   const maxScrollPos = sizes.content - sizes.viewport;
   const handleWheelScroll = useCallbackRef(onWheelScroll);
@@ -840,7 +841,13 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
       selectionGuardRef.current = null;
     }
     activePointerIdRef.current = null;
-    if (viewport) viewport.style.scrollBehavior = '';
+    // only write back the value this drag saved: an idle scrollbar never
+    // touched the viewport, and another axis may have changed it in the meantime
+    const previousScrollBehavior = previousScrollBehaviorRef.current;
+    if (previousScrollBehavior !== null && viewport && viewport.style.scrollBehavior === 'auto') {
+      viewport.style.scrollBehavior = previousScrollBehavior;
+    }
+    previousScrollBehaviorRef.current = null;
     rectRef.current = null;
   }, [viewport]);
 
@@ -945,7 +952,10 @@ const ScrollAreaScrollbarImpl = /* @__PURE__ */ React.forwardRef<
             ownerDocument.addEventListener('lostpointercapture', selectionGuard.releaseHandler, {
               capture: true,
             });
-            if (context.viewport) context.viewport.style.scrollBehavior = 'auto';
+            if (context.viewport) {
+              previousScrollBehaviorRef.current = context.viewport.style.scrollBehavior;
+              context.viewport.style.scrollBehavior = 'auto';
+            }
             handleDragScroll(event);
           }
         })}
