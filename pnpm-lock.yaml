@@ -1926,6 +1926,9 @@ importers:
       '@radix-ui/react-hover-card':
         specifier: workspace:*
         version: link:../hover-card
+      '@radix-ui/react-id':
+        specifier: workspace:*
+        version: link:../id
       '@radix-ui/react-label':
         specifier: workspace:*
         version: link:../label
