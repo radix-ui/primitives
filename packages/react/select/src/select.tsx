@@ -227,13 +227,16 @@ function SelectProvider(props: ScopedProps<SelectProviderProps>) {
   //
   // See https://github.com/radix-ui/primitives/issues/4102
   const [userSelection, setUserSelection] = React.useState<SelectUserSelection | null>(null);
-  const handleUserSelect = (nextValue: string) => {
-    setUserSelection({
-      value: nextValue,
-      hasConsumerStoppedPropagation: hasConsumerStoppedPropagationRef.current,
-    });
-    setValue(nextValue);
-  };
+  const handleUserSelect = React.useCallback(
+    (nextValue: string) => {
+      setUserSelection({
+        value: nextValue,
+        hasConsumerStoppedPropagation: hasConsumerStoppedPropagationRef.current,
+      });
+      setValue(nextValue);
+    },
+    [setValue],
+  );
 
   // An uncontrolled select resets to its current `defaultValue`, like a native
   // select
