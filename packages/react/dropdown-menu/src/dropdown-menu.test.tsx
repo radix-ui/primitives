@@ -1355,6 +1355,10 @@ describe('DropdownMenu.SubTrigger', () => {
       });
 
       const subContent1 = rendered.getByTestId('sub-content-1');
+      // Let the submenu's dismissable layer finish mounting after the open timer commits.
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
       subContent1.dataset.side = 'right';
       vi.spyOn(subContent1, 'getBoundingClientRect').mockReturnValue({
         x: 200,
