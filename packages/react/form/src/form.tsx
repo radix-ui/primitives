@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { concatAriaDescribedby } from '@radix-ui/utils/aria';
-import { composeEventHandlers, isHTMLElement } from '@radix-ui/utils/dom';
+import { addFormResetListener, composeEventHandlers, isHTMLElement } from '@radix-ui/utils/dom';
 import { isPromiseLike } from '@radix-ui/utils/type-checking';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -427,12 +427,10 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
     React.useEffect(() => {
       const form = ref.current?.form;
       if (form) {
-        const handleReset = (event: Event) => {
+        return addFormResetListener(form, (event) => {
           validationRunRef.current++;
           resetControlValidity(event);
-        };
-        form.addEventListener('reset', handleReset);
-        return () => form.removeEventListener('reset', handleReset);
+        });
       }
     }, [resetControlValidity]);
 

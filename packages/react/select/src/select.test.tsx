@@ -413,6 +413,43 @@ describe('Select ref stability', () => {
   });
 });
 
+describe('given a Select in a form that cancels its reset', () => {
+  afterEach(cleanup);
+
+  it('should keep its value', async () => {
+    const onValueChange = vi.fn();
+    const { container } = render(
+      <form onReset={(event) => event.preventDefault()}>
+        {/* Keep the content open so the items (and their selection state) stay mounted. */}
+        <SelectTest
+          name="fruit"
+          defaultValue="apple"
+          onValueChange={onValueChange}
+          open
+          onOpenChange={() => {}}
+        />
+        <button type="reset">Reset</button>
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+    const select = container.querySelector('select')!;
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+
+    await act(async () => fireEvent.click(banana));
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+
+    await act(async () => fireEvent.click(screen.getByText('Reset')));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(apple).toHaveAttribute('data-state', 'unchecked');
+    expect(banana).toHaveAttribute('data-state', 'checked');
+    expect(select.value).toBe('banana');
+    expect(new FormData(form).get('fruit')).toBe('banana');
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('given a Select in a form that is reset', () => {
   afterEach(cleanup);
 

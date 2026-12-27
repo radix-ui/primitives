@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { visitStory } from './helpers';
 
 test.describe('Form', () => {
@@ -250,6 +250,91 @@ test.describe('Form', () => {
       await page.getByLabel(/email/i).pressSequentially('john.doe@gmail.com');
       await page.getByLabel(/email/i).press('Enter');
       await expect(page.getByLabel(/email/i)).toBeFocused();
+    });
+  });
+});
+
+test.describe('Form controls in a form that is reset', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'form--canceled-reset');
+
+    await page.getByLabel('Username').fill('taken');
+    await page.getByRole('checkbox', { name: 'Checkbox' }).click();
+    await page.getByRole('switch', { name: 'Switch' }).click();
+    await page.getByRole('radio', { name: 'Two' }).click();
+    await page.getByRole('combobox', { name: 'Select' }).click();
+    await page.getByRole('option', { name: 'Banana' }).click();
+    await page.getByRole('slider', { name: 'Slider' }).press('ArrowRight');
+    await page.getByRole('textbox', { name: 'Character 1 of 2' }).press('1');
+    await page.getByRole('textbox', { name: 'Password', exact: true }).fill('secret');
+    await page.getByRole('button', { name: 'Show' }).click();
+    await expect(page.getByText('Username is taken')).toBeVisible();
+  });
+
+  function getFormData(page: Page) {
+    return page.locator('form').evaluate((form: HTMLFormElement) => {
+      return Object.fromEntries(new FormData(form)) as Record<string, string>;
+    });
+  }
+
+  // This needs a real click. Browsers run microtasks between the `reset`
+  // listeners in that case, which doesn't happen when a script resets the form.
+  test('should keep their state when the reset is canceled', async ({ page }) => {
+    const editedData = {
+      username: 'taken',
+      checkbox: 'on',
+      switch: 'on',
+      radio: 'Two',
+      select: 'banana',
+      slider: '51',
+      code: '1',
+      password: 'secret',
+    };
+    expect(await getFormData(page)).toEqual(editedData);
+
+    await page.getByRole('button', { name: 'Reset' }).click();
+    // Wait for any work that is scheduled by the reset
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(await getFormData(page)).toEqual(editedData);
+    await expect(page.getByRole('checkbox', { name: 'Checkbox' })).toBeChecked();
+    await expect(page.getByRole('switch', { name: 'Switch' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Two' })).toBeChecked();
+    await expect(page.getByRole('combobox', { name: 'Select' })).toHaveText(/Banana/);
+    await expect(page.getByRole('slider', { name: 'Slider' })).toHaveAttribute(
+      'aria-valuenow',
+      '51',
+    );
+    await expect(page.getByRole('textbox', { name: 'Character 1 of 2' })).toHaveValue('1');
+    await expect(page.getByRole('textbox', { name: 'Password', exact: true })).toHaveAttribute(
+      'type',
+      'text',
+    );
+    await expect(page.getByText('Username is taken')).toBeVisible();
+  });
+
+  test('should restore their default state when the reset is not canceled', async ({ page }) => {
+    await page.getByLabel('Cancel reset').click();
+    await page.getByRole('button', { name: 'Reset' }).click();
+
+    await expect(page.getByRole('checkbox', { name: 'Checkbox' })).not.toBeChecked();
+    await expect(page.getByRole('switch', { name: 'Switch' })).not.toBeChecked();
+    await expect(page.getByRole('radio', { name: 'One' })).toBeChecked();
+    await expect(page.getByRole('combobox', { name: 'Select' })).toHaveText(/Apple/);
+    await expect(page.getByRole('slider', { name: 'Slider' })).toHaveAttribute(
+      'aria-valuenow',
+      '50',
+    );
+    await expect(page.getByRole('textbox', { name: 'Character 1 of 2' })).toHaveValue('');
+    await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password');
+    await expect(page.getByText('Username is taken')).toBeHidden();
+    expect(await getFormData(page)).toEqual({
+      username: '',
+      radio: 'One',
+      select: 'apple',
+      slider: '50',
+      code: '',
+      password: '',
     });
   });
 });

@@ -2,7 +2,12 @@ import * as React from 'react';
 import { flushSync } from 'react-dom';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { warning } from '@radix-ui/utils/warning';
-import { composeEventHandlers, getOwnerWindow, getRootActiveElement } from '@radix-ui/utils/dom';
+import {
+  addFormResetListener,
+  composeEventHandlers,
+  getOwnerWindow,
+  getRootActiveElement,
+} from '@radix-ui/utils/dom';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { Primitive, type PrimitivePropsWithRef } from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -188,27 +193,14 @@ const PasswordToggleFieldInput = /* @__PURE__ */ React.forwardRef<
         return;
       }
 
-      const controller = new AbortController();
-      form.addEventListener(
-        'reset',
-        (event) => {
-          if (!event.defaultPrevented) {
-            _setVisible(false);
-          }
-        },
-        { signal: controller.signal },
-      );
-      form.addEventListener(
-        'submit',
-        () => {
-          // always reset the visibility on submit regardless of whether the
-          // default action is prevented
-          _setVisible(false);
-        },
-        { signal: controller.signal },
-      );
+      const removeResetListener = addFormResetListener(form, () => _setVisible(false));
+      // always reset the visibility on submit regardless of whether the default
+      // action is prevented
+      const handleSubmit = () => _setVisible(false);
+      form.addEventListener('submit', handleSubmit);
       return () => {
-        controller.abort();
+        removeResetListener();
+        form.removeEventListener('submit', handleSubmit);
       };
     }, [inputRef]);
 

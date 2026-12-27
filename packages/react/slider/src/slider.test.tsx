@@ -2146,6 +2146,34 @@ describe('Slider', () => {
       expect(getThumbValue()).toBe(20);
     });
 
+    it('should keep its value when the form cancels the reset', async () => {
+      const onValueChange = vi.fn();
+      const user = userEvent.setup();
+      const { container } = render(
+        <form onReset={(event) => event.preventDefault()}>
+          <Slider.Root name="volume" defaultValue={[20]} onValueChange={onValueChange}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+          <button type="reset">Reset</button>
+        </form>,
+      );
+      const form = container.querySelector('form')!;
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValue()).toBe(21);
+      expect(onValueChange).toHaveBeenCalledTimes(1);
+
+      await user.click(screen.getByText('Reset'));
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+      expect(getThumbValue()).toBe(21);
+      expect(new FormData(form).get('volume')).toBe('21');
+      expect(onValueChange).toHaveBeenCalledTimes(1);
+    });
+
     it('should not move focus to the thumb when the form is reset (uncontrolled)', async () => {
       const user = userEvent.setup();
       renderSliderInForm({ name: 'volume', defaultValue: [20], min: 0, max: 100 });

@@ -83,6 +83,35 @@ describe('given a Switch in a form', () => {
   });
 });
 
+describe('given a Switch in a form that cancels its reset', () => {
+  afterEach(cleanup);
+
+  it('should keep its state', async () => {
+    const onCheckedChange = vi.fn();
+    const { container } = render(
+      <form onReset={(event) => event.preventDefault()}>
+        <Switch.Root name="notifications" onCheckedChange={onCheckedChange}>
+          <Switch.Thumb />
+        </Switch.Root>
+        <button type="reset">Reset</button>
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+    const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    const switchControl = screen.getByRole(SWITCH_ROLE);
+
+    await act(async () => fireEvent.click(switchControl));
+    expect(onCheckedChange).toHaveBeenCalledTimes(1);
+
+    await act(async () => fireEvent.click(screen.getByText('Reset')));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(switchControl).toHaveAttribute('aria-checked', 'true');
+    expect(input.checked).toBe(true);
+    expect(new FormData(form).get('notifications')).toBe('on');
+    expect(onCheckedChange).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('given a Switch with external form association', () => {
   afterEach(cleanup);
 

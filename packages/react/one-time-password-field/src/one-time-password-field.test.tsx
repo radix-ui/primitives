@@ -306,6 +306,39 @@ describe('given an uncontrolled OneTimePasswordField in a form that is reset', (
   });
 });
 
+describe('given a OneTimePasswordField in a form that cancels its reset', () => {
+  afterEach(cleanup);
+
+  it('should keep its value', async () => {
+    const onValueChange = vi.fn();
+    const user = userEvent.setup();
+    const { container } = render(
+      <form onReset={(event) => event.preventDefault()}>
+        <OneTimePasswordField.Root name="code" defaultValue="12" onValueChange={onValueChange}>
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.HiddenInput />
+        </OneTimePasswordField.Root>
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox');
+
+    await user.click(inputs[0]!);
+    await user.keyboard('9');
+    expect(getInputValues(inputs)).toBe('9,2,,');
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+
+    await act(async () => form.reset());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(getInputValues(inputs)).toBe('9,2,,');
+    expect(new FormData(form).get('code')).toBe('92');
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('given an uncontrolled OneTimePasswordField in a form with an action', () => {
   afterEach(cleanup);
 

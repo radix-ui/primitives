@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  addFormResetListener,
   findVisible,
   getNextTabbableCandidates,
   getOwnerDocument,
@@ -452,6 +453,151 @@ describe('getRootActiveElement', () => {
 
     expect(shadowRoot.activeElement).toBe(null);
     expect(getRootActiveElement(trigger)).toBe(outside);
+  });
+});
+
+describe('addFormResetListener', () => {
+  let removeListener: (() => void) | undefined;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    document.body.innerHTML = `
+      <div id="container">
+        <form id="form"><input id="input" value="initial" /></form>
+        <form id="other-form"></form>
+      </div>
+    `;
+  });
+
+  afterEach(() => {
+    removeListener?.();
+    removeListener = undefined;
+    document.body.innerHTML = '';
+    vi.useRealTimers();
+  });
+
+  it('calls the listener once, before native controls are reset', () => {
+    const form = document.getElementById('form') as HTMLFormElement;
+    const input = document.getElementById('input') as HTMLInputElement;
+    const valuesDuringReset: string[] = [];
+    removeListener = addFormResetListener(form, () => valuesDuringReset.push(input.value));
+
+    input.value = 'edited';
+    form.reset();
+    expect(valuesDuringReset).toEqual(['edited']);
+    expect(input.value).toBe('initial');
+
+    vi.runAllTimers();
+    expect(valuesDuringReset).toEqual(['edited']);
+  });
+
+  it('does not call the listener when the form cancels the event', () => {
+    const form = document.getElementById('form') as HTMLFormElement;
+    const onReset = vi.fn();
+    removeListener = addFormResetListener(form, onReset);
+    form.addEventListener('reset', (event) => event.preventDefault());
+
+    form.reset();
+    vi.runAllTimers();
+    expect(onReset).not.toHaveBeenCalled();
+  });
+
+  it('does not call the listener when an ancestor cancels the event', () => {
+    const form = document.getElementById('form') as HTMLFormElement;
+    const container = document.getElementById('container')!;
+    const onReset = vi.fn();
+    removeListener = addFormResetListener(form, onReset);
+    container.addEventListener('reset', (event) => event.preventDefault());
+
+    form.reset();
+    vi.runAllTimers();
+    expect(onReset).not.toHaveBeenCalled();
+  });
+
+  it('calls the listener when the propagation of the event is stopped', () => {
+    const form = document.getElementById('form') as HTMLFormElement;
+    const container = document.getElementById('container')!;
+    const onReset = vi.fn();
+    removeListener = addFormResetListener(form, onReset);
+    container.addEventListener('reset', (event) => event.stopPropagation());
+
+    form.reset();
+    vi.runAllTimers();
+    expect(onReset).toHaveBeenCalledTimes(1);
+
+    form.reset();
+    form.reset();
+    vi.runAllTimers();
+    expect(onReset).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not call the listener when the event is canceled and its propagation is stopped', () => {
+    const form = document.getElementById('form') as HTMLFormElement;
+    const container = document.getElementById('container')!;
+    const onReset = vi.fn();
+    removeListener = addFormResetListener(form, onReset);
+    container.addEventListener('reset', (event) => {
+      event.stopPropagation();
+      event.preventDefault();
+    });
+
+    form.reset();
+    vi.runAllTimers();
+    expect(onReset).not.toHaveBeenCalled();
+  });
+
+  it('does not call the listener when the event is canceled after another form resets', () => {
+    const form = document.getElementById('form') as HTMLFormElement;
+    const otherForm = document.getElementById('other-form') as HTMLFormElement;
+    const container = document.getElementById('container')!;
+    const onReset = vi.fn();
+    removeListener = addFormResetListener(form, onReset);
+    container.addEventListener('reset', (event) => {
+      if (event.target === form) {
+        otherForm.reset();
+        event.preventDefault();
+      }
+    });
+
+    form.reset();
+    vi.runAllTimers();
+    expect(onReset).not.toHaveBeenCalled();
+  });
+
+  it('checks whether the event is canceled in a shadow root', () => {
+    const shadowRoot = document.getElementById('container')!.attachShadow({ mode: 'open' });
+    shadowRoot.innerHTML = `<div><form></form></div>`;
+    const form = shadowRoot.querySelector('form')!;
+    let isCanceled = true;
+    const onReset = vi.fn();
+    removeListener = addFormResetListener(form, onReset);
+    shadowRoot.querySelector('div')!.addEventListener('reset', (event) => {
+      if (isCanceled) {
+        event.preventDefault();
+      }
+    });
+
+    form.reset();
+    vi.runAllTimers();
+    expect(onReset).not.toHaveBeenCalled();
+
+    isCanceled = false;
+    form.reset();
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call the listener once it is removed', () => {
+    const form = document.getElementById('form') as HTMLFormElement;
+    const container = document.getElementById('container')!;
+    const onReset = vi.fn();
+    removeListener = addFormResetListener(form, onReset);
+    // Removed while the event is still being dispatched
+    container.addEventListener('reset', () => removeListener?.());
+
+    form.reset();
+    form.reset();
+    vi.runAllTimers();
+    expect(onReset).not.toHaveBeenCalled();
   });
 });
 

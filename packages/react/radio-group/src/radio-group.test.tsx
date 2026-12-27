@@ -1119,6 +1119,30 @@ describe('RadioGroup', () => {
     });
   });
 
+  describe('given a RadioGroup in a form that cancels its reset', () => {
+    it('should keep its selection', async () => {
+      const onValueChange = vi.fn();
+      const { container } = render(
+        <form onReset={(event) => event.preventDefault()}>
+          <ClassicRadioGroup name="pet" defaultValue="1" onValueChange={onValueChange} />
+          <button type="reset">Reset</button>
+        </form>,
+      );
+      const form = container.querySelector('form')!;
+      const radios = screen.getAllByRole(RADIO_ROLE);
+
+      await act(async () => fireEvent.click(radios[1]!));
+      expect(onValueChange).toHaveBeenCalledTimes(1);
+
+      await act(async () => fireEvent.click(screen.getByText('Reset')));
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+      expect(radios[0]).toHaveAttribute('aria-checked', 'false');
+      expect(radios[1]).toHaveAttribute('aria-checked', 'true');
+      expect(new FormData(form).get('pet')).toBe('2');
+      expect(onValueChange).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('given a RadioGroup in a form that is reset', () => {
     describe('uncontrolled', () => {
       it('should restore its `defaultValue` selection when the form is reset', () => {

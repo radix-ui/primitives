@@ -550,6 +550,31 @@ describe('Form.Control', () => {
     expect(match).not.toHaveBeenCalled();
   });
 
+  it('keeps a custom error when the form cancels the reset', async () => {
+    render(
+      <Form.Root onReset={(event) => event.preventDefault()}>
+        <Form.Field name="word">
+          <Form.Control />
+          <Form.Message match={(value) => value === 'taken'}>Choose another word</Form.Message>
+        </Form.Field>
+        <button type="reset">Reset</button>
+      </Form.Root>,
+    );
+    const control = screen.getByRole<HTMLInputElement>('textbox');
+    fireEvent.focus(control);
+    fireEvent.input(control, { target: { value: 'taken' } });
+    fireEvent.blur(control);
+    expect(control.validity.customError).toBe(true);
+    expect(screen.getByText('Choose another word')).toBeVisible();
+
+    await act(async () => fireEvent.click(screen.getByText('Reset')));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(control.value).toBe('taken');
+    expect(control.validity.customError).toBe(true);
+    expect(control.form!.checkValidity()).toBe(false);
+    expect(screen.getByText('Choose another word')).toBeVisible();
+  });
+
   it('spreads props it does not consume onto the element it renders', () => {
     const ref = React.createRef<HTMLInputElement>();
     const onClick = vi.fn();
