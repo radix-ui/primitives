@@ -2562,9 +2562,9 @@ describe('NumberField.ScrubArea', () => {
     expect(cursor.parentElement).toBe(document.body);
 
     firePointerMove({ x: 10 });
-    expect(input).toHaveValue('15');
+    expect(input).toHaveValue('10');
     firePointerMove({ x: -4 });
-    expect(input).toHaveValue('11');
+    expect(input).toHaveValue('8');
     expect(onValueCommit).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -2574,10 +2574,10 @@ describe('NumberField.ScrubArea', () => {
     expect(root).not.toHaveAttribute('data-scrubbing');
     expect(screen.queryByTestId('cursor')).not.toBeInTheDocument();
     expect(onValueCommit).toHaveBeenCalledTimes(1);
-    expect(onValueCommit.mock.lastCall?.[0]).toBe(11);
+    expect(onValueCommit.mock.lastCall?.[0]).toBe(8);
 
     firePointerMove({ x: 10 });
-    expect(input).toHaveValue('11');
+    expect(input).toHaveValue('8');
   });
 
   it('steps for every movement dispatched before React renders', async () => {
@@ -2598,9 +2598,9 @@ describe('NumberField.ScrubArea', () => {
       firePointerMove({ x: 10 });
       fireEvent.pointerUp(window, { pointerType: 'mouse' });
     });
-    expect(screen.getByRole('textbox')).toHaveValue('35');
+    expect(screen.getByRole('textbox')).toHaveValue('20');
     expect(onValueCommit).toHaveBeenCalledTimes(1);
-    expect(onValueCommit.mock.lastCall?.[0]).toBe(35);
+    expect(onValueCommit.mock.lastCall?.[0]).toBe(20);
   });
 
   it('does not commit when released without a change', async () => {
@@ -2650,7 +2650,7 @@ describe('NumberField.ScrubArea', () => {
     await act(async () => {
       fireEvent.pointerUp(window, { pointerType: 'mouse' });
     });
-    expect(onValueChange.mock.calls).toEqual([[15]]);
+    expect(onValueChange.mock.calls).toEqual([[10]]);
     expect(onValueCommit).not.toHaveBeenCalled();
   });
 
@@ -2693,10 +2693,10 @@ describe('NumberField.ScrubArea', () => {
     firePointerMove({ x: 10 });
     expect(screen.getByRole('textbox')).toHaveValue('5');
     firePointerMove({ y: -10 });
-    expect(screen.getByRole('textbox')).toHaveValue('15');
+    expect(screen.getByRole('textbox')).toHaveValue('10');
   });
 
-  it('only changes the value once the pointer moves by `pixelSensitivity`', async () => {
+  it('changes the value by one step each time the pointer moves by `pixelSensitivity`', async () => {
     const onValueChange = vi.fn();
     render(
       <NumberField.Root defaultValue={5} onValueChange={onValueChange}>
@@ -2709,9 +2709,148 @@ describe('NumberField.ScrubArea', () => {
       fireEvent.pointerDown(screen.getByTestId('scrub-area'), { button: 0, pointerType: 'mouse' });
     });
     firePointerMove({ x: 6 });
-    expect(onValueChange).not.toHaveBeenCalled();
+    expect(onValueChange.mock.calls).toEqual([]);
     firePointerMove({ x: 6 });
-    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange.mock.calls).toEqual([[6]]);
+    // The 2 pixels left over from the last step count towards this one
+    firePointerMove({ x: 8 });
+    expect(onValueChange.mock.calls).toEqual([[6], [7]]);
+    firePointerMove({ x: 35 });
+    expect(onValueChange.mock.calls).toEqual([[6], [7], [10]]);
+    firePointerMove({ x: -55 });
+    expect(onValueChange.mock.calls).toEqual([[6], [7], [10], [5]]);
+  });
+
+  it('changes the value by the same amount no matter how the movement is split', async () => {
+    for (const movements of [[41], [1, 40], [20, 21], [3, 3, 3, 5, 7, 9, 11], Array(41).fill(1)]) {
+      render(
+        <NumberField.Root defaultValue={100}>
+          <NumberField.ScrubArea data-testid="scrub-area" />
+          <NumberField.Input />
+        </NumberField.Root>,
+      );
+      await act(async () => {
+        fireEvent.pointerDown(screen.getByTestId('scrub-area'), {
+          button: 0,
+          pointerType: 'mouse',
+        });
+      });
+      for (const movement of movements) {
+        firePointerMove({ x: movement });
+      }
+      expect(screen.getByRole('textbox')).toHaveValue('120');
+      cleanup();
+    }
+  });
+
+  it('does not carry leftover movement into the next drag', async () => {
+    render(
+      <NumberField.Root defaultValue={5}>
+        <NumberField.ScrubArea data-testid="scrub-area" pixelSensitivity={10} />
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const scrubArea = screen.getByTestId('scrub-area');
+
+    await act(async () => {
+      fireEvent.pointerDown(scrubArea, { button: 0, pointerType: 'mouse' });
+    });
+    firePointerMove({ x: 9 });
+    await act(async () => {
+      fireEvent.pointerUp(window, { pointerType: 'mouse' });
+    });
+
+    await act(async () => {
+      fireEvent.pointerDown(scrubArea, { button: 0, pointerType: 'mouse' });
+    });
+    firePointerMove({ x: 9 });
+    expect(screen.getByRole('textbox')).toHaveValue('5');
+    firePointerMove({ x: 1 });
+    expect(screen.getByRole('textbox')).toHaveValue('6');
+  });
+
+  it('changes the value by one step per pixel if `pixelSensitivity` is not positive', async () => {
+    render(
+      <NumberField.Root defaultValue={5}>
+        <NumberField.ScrubArea data-testid="scrub-area" pixelSensitivity={0} />
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId('scrub-area'), { button: 0, pointerType: 'mouse' });
+    });
+    firePointerMove({ x: 3 });
+    expect(screen.getByRole('textbox')).toHaveValue('8');
+  });
+
+  it('measures touches by their position', async () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root defaultValue={5} onValueCommit={onValueCommit}>
+        <NumberField.ScrubArea data-testid="scrub-area" />
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    // Some browsers don't report `movementX` for touch, or scale it
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId('scrub-area'), {
+        button: 0,
+        pointerType: 'touch',
+        pointerId: 2,
+        clientX: 200,
+      });
+    });
+    expect(requestPointerLock).not.toHaveBeenCalled();
+    fireEvent.pointerMove(window, { pointerType: 'touch', pointerId: 2, clientX: 210 });
+    expect(input).toHaveValue('10');
+    fireEvent.pointerMove(window, { pointerType: 'touch', pointerId: 2, clientX: 206 });
+    expect(input).toHaveValue('8');
+
+    await act(async () => {
+      fireEvent.pointerUp(window, { pointerType: 'touch', pointerId: 2, clientX: 206 });
+    });
+    expect(onValueCommit.mock.calls).toEqual([[8]]);
+  });
+
+  it('ignores other touches while scrubbing', async () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root data-testid="root" defaultValue={5} onValueCommit={onValueCommit}>
+        <NumberField.ScrubArea data-testid="scrub-area" />
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId('scrub-area'), {
+        button: 0,
+        pointerType: 'touch',
+        pointerId: 2,
+        clientX: 200,
+      });
+    });
+    fireEvent.pointerMove(window, { pointerType: 'touch', pointerId: 2, clientX: 210 });
+    expect(input).toHaveValue('10');
+
+    fireEvent.pointerMove(window, { pointerType: 'touch', pointerId: 3, clientX: 500 });
+    expect(input).toHaveValue('10');
+    await act(async () => {
+      fireEvent.pointerUp(window, { pointerType: 'touch', pointerId: 3, clientX: 500 });
+    });
+    expect(screen.getByTestId('root')).toHaveAttribute('data-scrubbing', '');
+    expect(onValueCommit).not.toHaveBeenCalled();
+
+    fireEvent.pointerMove(window, { pointerType: 'touch', pointerId: 2, clientX: 214 });
+    expect(input).toHaveValue('12');
+    await act(async () => {
+      fireEvent.pointerUp(window, { pointerType: 'touch', pointerId: 2, clientX: 214 });
+    });
+    expect(screen.getByTestId('root')).not.toHaveAttribute('data-scrubbing');
+    expect(onValueCommit.mock.calls).toEqual([[12]]);
   });
 
   it('portals the cursor into a custom container', async () => {
@@ -2782,7 +2921,7 @@ describe('NumberField.ScrubArea', () => {
     expect(screen.queryByTestId('cursor')).not.toBeInTheDocument();
 
     firePointerMove({ x: 10 });
-    expect(screen.getByRole('textbox')).toHaveValue('15');
+    expect(screen.getByRole('textbox')).toHaveValue('10');
   });
 
   it('only sets `touch-action: none` while the field can be scrubbed', () => {

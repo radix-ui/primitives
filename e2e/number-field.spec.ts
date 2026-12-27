@@ -1,7 +1,83 @@
 import { expect, test } from '@playwright/test';
-import { visitStory } from './helpers';
+import { boundingBoxOf, touchSwipe, visitStory } from './helpers';
 
 test.describe('NumberField', () => {
+  test.describe('given a field with a scrub area', () => {
+    // The number of events that a browser dispatches depends on how fast the
+    // pointer moves
+    for (const pixelsPerMove of [1, 4, 40]) {
+      test(`should change the value by the distance dragged when moving ${pixelsPerMove}px at a time`, async ({
+        page,
+      }) => {
+        await visitStory(page, 'numberfield--styled');
+        const input = page.getByRole('textbox', { name: /amount/i });
+        await expect(input).toHaveValue('100');
+        const label = await boundingBoxOf(page.getByText('Amount'));
+        const x = Math.round(label.x + 5);
+        const y = Math.round(label.y + label.height / 2);
+
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 40, y, { steps: 40 / pixelsPerMove });
+        await expect(input).toHaveValue('120');
+        await page.mouse.move(x, y, { steps: 40 / pixelsPerMove });
+        await expect(input).toHaveValue('100');
+        await page.mouse.up();
+        await expect(input).toHaveValue('100');
+      });
+    }
+
+    test('should be able to reach every value', async ({ page }) => {
+      await visitStory(page, 'numberfield--styled');
+      const input = page.getByRole('textbox', { name: /amount/i });
+      await expect(input).toHaveValue('100');
+      const label = await boundingBoxOf(page.getByText('Amount'));
+      const x = Math.round(label.x + 5);
+      const y = Math.round(label.y + label.height / 2);
+
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 1, y);
+      await expect(input).toHaveValue('100');
+      await page.mouse.move(x + 2, y);
+      await expect(input).toHaveValue('101');
+      await page.mouse.move(x + 3, y);
+      await expect(input).toHaveValue('101');
+      await page.mouse.move(x + 4, y);
+      await expect(input).toHaveValue('102');
+      await page.mouse.up();
+      await expect(input).toHaveValue('102');
+    });
+
+    test('should change the value less when `pixelSensitivity` is higher', async ({ page }) => {
+      await visitStory(page, 'numberfield--vertical-scrub-area');
+      const input = page.getByRole('textbox', { name: /drag up or down/i });
+      await expect(input).toHaveValue('50');
+      const label = await boundingBoxOf(page.getByText('Drag up or down'));
+      const x = Math.round(label.x + 5);
+      const y = Math.round(label.y + label.height / 2);
+
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + 40, { steps: 7 });
+      await expect(input).toHaveValue('40');
+      await page.mouse.up();
+      await expect(input).toHaveValue('40');
+    });
+
+    test('should change the value when dragged by touch', async ({ page }) => {
+      await visitStory(page, 'numberfield--styled');
+      const input = page.getByRole('textbox', { name: /amount/i });
+      await expect(input).toHaveValue('100');
+
+      // The extra pixel keeps rounding from affecting the last step
+      await touchSwipe(page, page.getByText('Amount'), 'toRight', 41);
+      await expect(input).toHaveValue('120');
+      await touchSwipe(page, page.getByText('Amount'), 'toLeft', 21);
+      await expect(input).toHaveValue('110');
+    });
+  });
+
   test.describe('given a field within `Form`', () => {
     test.beforeEach(async ({ page }) => {
       await visitStory(page, 'numberfield--with-form-control');

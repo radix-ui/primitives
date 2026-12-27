@@ -1395,8 +1395,8 @@ interface NumberFieldScrubAreaProps extends PrimitiveSpanProps {
    */
   orientation?: 'horizontal' | 'vertical' | undefined;
   /**
-   * Distance in pixels that the pointer must move before the value changes.
-   * Increase this to make scrubbing less sensitive.
+   * Distance in pixels that the pointer must move to change the value by one
+   * step. Increase this to make scrubbing less sensitive.
    * @defaultValue 2
    */
   pixelSensitivity?: number | undefined;
@@ -1436,9 +1436,11 @@ const NumberFieldScrubArea = /* @__PURE__ */ React.forwardRef<
   const cursorRef = React.useRef<HTMLSpanElement>(null);
   const cursorPositionRef = React.useRef({ x: 0, y: 0 });
 
-  // The distance moved since the value last changed
+  // The distance moved that hasn't changed the value yet
   const movedDistanceRef = React.useRef(0);
 
+  const pointerIdRef = React.useRef<number | null>(null);
+  const pointerPositionRef = React.useRef({ x: 0, y: 0 });
   const hasMovedRef = React.useRef(false);
   const pressedTargetRef = React.useRef<EventTarget | null>(null);
   const hasReceivedClickRef = React.useRef(false);
@@ -1496,15 +1498,30 @@ const NumberFieldScrubArea = /* @__PURE__ */ React.forwardRef<
     }
   }
 
+  function getMovement(event: PointerEvent) {
+    // The position of a locked pointer doesn't change
+    if (event.pointerType !== 'touch') {
+      return { movementX: event.movementX, movementY: event.movementY };
+    }
+
+    // Chrome on Android doesn't report `movementX` and `movementY` reliably
+    const previousPosition = pointerPositionRef.current;
+    pointerPositionRef.current = { x: event.clientX, y: event.clientY };
+    return {
+      movementX: event.clientX - previousPosition.x,
+      movementY: event.clientY - previousPosition.y,
+    };
+  }
+
   const handlePointerMove = useCallbackRef((event: PointerEvent) => {
-    if (!isScrubbingRef.current) {
+    if (!isScrubbingRef.current || event.pointerId !== pointerIdRef.current) {
       return;
     }
 
     // Prevents text from being selected
     event.preventDefault();
 
-    const { movementX, movementY } = event;
+    const { movementX, movementY } = getMovement(event);
     const cursor = cursorRef.current;
     if (cursor && scrubArea) {
       const bounds = getCursorBounds(scrubArea, teleportDistance);
@@ -1516,26 +1533,26 @@ const NumberFieldScrubArea = /* @__PURE__ */ React.forwardRef<
       );
     }
 
-    const isVertical = orientation === 'vertical';
-    movedDistanceRef.current += isVertical ? movementY : movementX;
-    if (Math.abs(movedDistanceRef.current) < pixelSensitivity) {
+    // The remaining distance is kept so that the value doesn't depend on how many
+    // events the browser splits the movement into
+    const pixelsPerStep = pixelSensitivity > 0 ? pixelSensitivity : 1;
+    movedDistanceRef.current += orientation === 'vertical' ? -movementY : movementX;
+    const stepCount = Math.trunc(movedDistanceRef.current / pixelsPerStep);
+    if (stepCount === 0) {
       return;
     }
 
-    movedDistanceRef.current = 0;
+    movedDistanceRef.current -= stepCount * pixelsPerStep;
     hasMovedRef.current = true;
-    const delta = isVertical ? -movementY : movementX;
-    if (delta !== 0) {
-      // Flushed so that the next event steps from the new value, since several
-      // can be dispatched before React renders.
-      ReactDOM.flushSync(() =>
-        stepValue({
-          direction: delta > 0 ? 1 : -1,
-          count: Math.abs(delta),
-          event,
-        }),
-      );
-    }
+    // Flushed so that the next event steps from the new value, since several
+    // can be dispatched before React renders.
+    ReactDOM.flushSync(() =>
+      stepValue({
+        direction: stepCount > 0 ? 1 : -1,
+        count: Math.abs(stepCount),
+        event,
+      }),
+    );
   });
 
   const handleRelease = useCallbackRef((event: PointerEvent) => {
@@ -1561,7 +1578,7 @@ const NumberFieldScrubArea = /* @__PURE__ */ React.forwardRef<
   });
 
   const handlePointerUp = useCallbackRef((event: PointerEvent) => {
-    if (!isScrubbingRef.current) {
+    if (!isScrubbingRef.current || event.pointerId !== pointerIdRef.current) {
       return;
     }
     if (platform.engine.gecko) {
@@ -1575,7 +1592,11 @@ const NumberFieldScrubArea = /* @__PURE__ */ React.forwardRef<
 
   // The browser can take over a touch, in which case it's never released
   const handlePointerCancel = useCallbackRef((event: PointerEvent) => {
-    if (isScrubbingRef.current && event.pointerType === 'touch') {
+    if (
+      isScrubbingRef.current &&
+      event.pointerId === pointerIdRef.current &&
+      event.pointerType === 'touch'
+    ) {
       handleRelease(event);
     }
   });
@@ -1584,7 +1605,6 @@ const NumberFieldScrubArea = /* @__PURE__ */ React.forwardRef<
     if (!isScrubbing || !scrubArea) {
       return;
     }
-    movedDistanceRef.current = 0;
     const ownerWindow = getOwnerWindow(scrubArea);
     ownerWindow.addEventListener('pointermove', handlePointerMove, true);
     ownerWindow.addEventListener('pointerup', handlePointerUp, true);
@@ -1663,6 +1683,9 @@ const NumberFieldScrubArea = /* @__PURE__ */ React.forwardRef<
           window.clearTimeout(clickTimerRef.current);
           window.clearTimeout(releaseTimerRef.current);
           isScrubbingRef.current = true;
+          pointerIdRef.current = event.pointerId;
+          pointerPositionRef.current = { x: event.clientX, y: event.clientY };
+          movedDistanceRef.current = 0;
           hasMovedRef.current = false;
           hasReceivedClickRef.current = false;
           pressedTargetRef.current = event.nativeEvent.composedPath()[0] ?? event.target;
