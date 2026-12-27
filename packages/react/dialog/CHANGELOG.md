@@ -1,5 +1,9 @@
 # @radix-ui/react-dialog
 
+## 1.3.8
+
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-dismissable-layer@1.3.1`, `@radix-ui/react-focus-guards@1.2.4`, `@radix-ui/react-focus-scope@1.4.1`, `@radix-ui/react-portal@1.3.3`, `@radix-ui/react-presence@1.1.17`, `@radix-ui/react-slot@1.5.6`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-use-layout-effect@1.1.8`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-id@1.1.9`
+
 ## 1.3.7
 
 - Fixed layers not dismissing when focus moves outside after an outside touch is canceled.

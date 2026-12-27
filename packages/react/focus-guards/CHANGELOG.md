@@ -1,5 +1,9 @@
 # @radix-ui/react-focus-guards
 
+## 1.2.4
+
+- Updated dependencies: `@radix-ui/utils@0.0.8`
+
 ## 1.2.3
 
 - Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.

@@ -1,5 +1,11 @@
 # @radix-ui/react-roving-focus
 
+## 1.3.1
+
+- Fixed consecutive arrow keys pressed before a deferred focus move completes in `RovingFocusGroup` from being swallowed.
+- Fixed Shift+Tab from an item of a `RovingFocusGroup` not wrapping to the last tabbable element when the group is the first tabbable inside a `FocusScope`.
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-collection@1.2.6`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-use-layout-effect@1.1.8`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-id@1.1.9`, `@radix-ui/react-use-callback-ref@1.1.9`
+
 ## 1.3.0
 
 - Added an optional `onRovingFocus` prop to `RovingFocusGroup.Item`.

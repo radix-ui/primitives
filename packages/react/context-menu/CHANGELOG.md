@@ -1,5 +1,9 @@
 # @radix-ui/react-context-menu
 
+## 2.5.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-menu@2.3.3`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-primitive@2.2.6`
+
 ## 2.5.2
 
 - Fixed selected text being cleared when opening a `ContextMenu` and choosing an item.

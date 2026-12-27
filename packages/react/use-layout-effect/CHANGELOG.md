@@ -1,5 +1,9 @@
 # @radix-ui/react-use-layout-effect
 
+## 1.1.8
+
+- Updated dependencies: `@radix-ui/utils@0.0.8`
+
 ## 1.1.7
 
 - Updated dependencies: `@radix-ui/utils@0.0.7`
