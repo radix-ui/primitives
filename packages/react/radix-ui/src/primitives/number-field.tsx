@@ -374,11 +374,14 @@ const NumberField = /* @__PURE__ */ React.forwardRef<HTMLDivElement, NumberField
     // The value before the user's first change since the last commit, if any
     const valueBeforeChangeRef = React.useRef<{ value: number | null } | null>(null);
 
+    const allowNegative = minWithDefault < 0 || allowOutOfRange;
+
     // The numeric keyboard on iOS has no minus or decimal keys, and the decimal
-    // keyboard has no minus key.
+    // keyboard has no minus key. Common numeric keyboards on Android have both,
+    // but Samsung's decimal keyboard has no minus key.
     let inputMode: NumberFieldContextValue['inputMode'] = 'numeric';
     if (isHydrated && platform.os.ios) {
-      inputMode = minWithDefault >= 0 ? 'decimal' : 'text';
+      inputMode = allowNegative ? 'text' : 'decimal';
     }
 
     const setValue = useCallbackRef(
@@ -623,7 +626,7 @@ const NumberField = /* @__PURE__ */ React.forwardRef<HTMLDivElement, NumberField
       step,
       isAtMin: value !== null && value <= minWithDefault,
       isAtMax: value !== null && value >= maxWithDefault,
-      allowNegative: minWithDefault < 0 || allowOutOfRange,
+      allowNegative,
       format,
       locale,
       disabled,
