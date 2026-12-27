@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Fixed `ScrollAreaThumb` leaking its `requestAnimationFrame` scroll loop when unmounted while scrolling.
+Fixed `ScrollArea.Thumb` leaking its `requestAnimationFrame` scroll loop when unmounted while scrolling.

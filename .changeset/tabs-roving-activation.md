@@ -3,4 +3,4 @@
 "radix-ui": patch
 ---
 
-Fixed `Tabs` so moving focus with a screen reader does not change the selected tab.
+Fixed `Tabs` changing the selected tab when a trigger is focused programmatically.

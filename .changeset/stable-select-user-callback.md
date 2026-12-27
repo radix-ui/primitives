@@ -3,4 +3,4 @@
 "radix-ui": patch
 ---
 
-Stabilized `onUserSelect` callback to stabilize the context provider.
+Reduced unnecessary re-renders of `Select` parts.

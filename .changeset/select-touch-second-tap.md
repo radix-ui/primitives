@@ -4,4 +4,4 @@
 "radix-ui": patch
 ---
 
-Fixed `Select` reopening on a second touch tap over the trigger.
+Fixed outside touch and pen taps dismissing layers before the tap completes, which could reopen a `Select` when tapping its trigger.

@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Fixed `Select.Content` closing on the press of an outside pointer.
+Fixed `Select` closing as soon as an outside press starts instead of when it is released, so the press can be canceled.
