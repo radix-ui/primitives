@@ -3366,6 +3366,7 @@ describe('given a closed Select with a label', () => {
 
   it('focuses the trigger without opening when the label is clicked', () => {
     render(
+      // oxlint-disable-next-line jsx-a11y/label-has-associated-control -- the rule doesn't know that the trigger is a control
       <label>
         Fruit
         <Select.Root>
@@ -3422,6 +3423,7 @@ describe('given a closed Select with a label', () => {
 
   it('opens on a click with no pointer press after the label was clicked', () => {
     render(
+      // oxlint-disable-next-line jsx-a11y/label-has-associated-control -- the rule doesn't know that the trigger is a control
       <label>
         Fruit
         <Select.Root>
