@@ -425,6 +425,140 @@ describe('NumberField.Input', () => {
     expect(input).toHaveValue('12.34');
   });
 
+  it('allows a sign in both the number and its exponent', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="en-US"
+        format={{ notation: 'scientific' }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+
+    await user.click(input);
+    await user.keyboard('-1.5E-3');
+    expect(input).toHaveValue('-1.5E-3');
+    expect(onValueChange).toHaveBeenLastCalledWith(-0.0015);
+
+    // There can only be one in each
+    await user.keyboard('-');
+    expect(input).toHaveValue('-1.5E-3');
+    input.setSelectionRange(0, 0);
+    await user.keyboard('-');
+    expect(input).toHaveValue('-1.5E-3');
+
+    await user.clear(input);
+    await user.keyboard('--1.5E--3');
+    expect(input).toHaveValue('-1.5E-3');
+
+    // The number's sign can be entered last
+    await user.clear(input);
+    await user.keyboard('2.5E-3');
+    input.setSelectionRange(0, 0);
+    await user.keyboard('-');
+    expect(input).toHaveValue('-2.5E-3');
+    expect(onValueChange).toHaveBeenLastCalledWith(-0.0025);
+
+    await user.clear(input);
+    await user.keyboard('-3.5e-3');
+    expect(input).toHaveValue('-3.5e-3');
+    expect(onValueChange).toHaveBeenLastCalledWith(-0.0035);
+    await user.tab();
+    expect(input).toHaveValue('-3.5E-3');
+  });
+
+  it('allows a sign in an exponent that is not separated by a letter', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="sv"
+        format={{ notation: 'scientific' }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.click(input);
+    await user.keyboard('-1,5×10^-3');
+    expect(input).toHaveValue('-1,5×10^-3');
+    expect(onValueChange).toHaveBeenLastCalledWith(-0.0015);
+  });
+
+  it('allows a decimal after a currency that includes a dot', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="es-PA"
+        format={{ style: 'currency', currency: 'PAB' }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+
+    await user.click(input);
+    await user.keyboard('B/.1.50');
+    expect(input).toHaveValue('B/.1.50');
+    expect(onValueChange).toHaveBeenLastCalledWith(1.5);
+
+    // There can only be one decimal
+    await user.keyboard('.');
+    expect(input).toHaveValue('B/.1.50');
+    await user.clear(input);
+    await user.keyboard('1.5.5');
+    expect(input).toHaveValue('1.55');
+
+    // The currency can be entered last
+    await user.clear(input);
+    await user.keyboard('2.5');
+    input.setSelectionRange(0, 0);
+    await user.keyboard('B/.');
+    expect(input).toHaveValue('B/.2.5');
+    expect(onValueChange).toHaveBeenLastCalledWith(2.5);
+  });
+
+  it('allows a label that includes signs or dots after the number', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const { unmount } = render(
+      <NumberField.Root
+        locale="de"
+        format={{ style: 'currency', currency: 'USD', currencyDisplay: 'name' }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    await user.click(screen.getByRole('textbox'));
+    await user.keyboard('-5 US-Dollar');
+    expect(screen.getByRole('textbox')).toHaveValue('-5 US-Dollar');
+    expect(onValueChange).toHaveBeenLastCalledWith(-5);
+    unmount();
+
+    render(
+      <NumberField.Root
+        locale="cy"
+        format={{ style: 'unit', unit: 'mile-per-hour' }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    await user.click(screen.getByRole('textbox'));
+    await user.keyboard('1.5 m.y.a.');
+    expect(screen.getByRole('textbox')).toHaveValue('1.5 m.y.a.');
+    expect(onValueChange).toHaveBeenLastCalledWith(1.5);
+  });
+
   it('sets the value to `null` when it is cleared', async () => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();
@@ -1469,6 +1603,25 @@ describe('entering text in compact notation', () => {
     await userEvent.click(screen.getByRole('textbox'));
     await userEvent.paste('1.2万');
     expect(onValueChange).toHaveBeenLastCalledWith(12000);
+  });
+
+  it('can be typed after a decimal when the suffix includes a dot', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="de-CH"
+        format={{ notation: 'compact' }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    await user.click(screen.getByRole('textbox'));
+    await user.keyboard('1.2 Mio.');
+    expect(screen.getByRole('textbox')).toHaveValue('1.2 Mio.');
+    expect(onValueChange).toHaveBeenLastCalledWith(1200000);
   });
 
   it('tells the suffix apart from a currency with the same symbol', async () => {

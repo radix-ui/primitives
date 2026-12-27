@@ -1212,33 +1212,52 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
       return false;
     }
 
-    // There can only be one of these, so another one is only allowed if it
-    // replaces the current one.
-    const { decimal, currency, percentSign, compactExponents } = getLocaleDetails(locale, format);
+    const { decimal, currency, percentSign, exponentSeparator, labels, compactExponents } =
+      getLocaleDetails(locale, format);
     const isSign = SIGN_REGEX.test(key);
     if (!isSign && ![decimal, currency, percentSign].includes(key)) {
       return true;
     }
-    const currentIndex = isSign ? inputValue.search(SIGN_REGEX) : inputValue.indexOf(key);
-    if (currentIndex === -1) {
-      return true;
-    }
-    const { selectionStart, selectionEnd } = element;
-    if (selectionStart === null || selectionEnd === null) {
-      return false;
+
+    function hasSymbol(text: string) {
+      return isSign ? SIGN_REGEX.test(text) : text.includes(key);
     }
 
-    if (selectionStart <= currentIndex && currentIndex < selectionEnd) {
+    // There can only be one of these, so another one is only allowed if it
+    // replaces the current one.
+    const selectionStart = element.selectionStart ?? inputValue.length;
+    const selectionEnd = element.selectionEnd ?? inputValue.length;
+    let textBefore = inputValue.slice(0, selectionStart);
+    let textAfter = inputValue.slice(selectionEnd);
+    const isReplaced = hasSymbol(inputValue.slice(selectionStart, selectionEnd));
+    if (isReplaced || !hasSymbol(textBefore + textAfter)) {
       return true;
     }
 
     // A compact label can have the same symbol as the currency, e.g. `K1.2K` in
     // Zambia. Where each one goes depends on the locale.
     if (key === currency && compactExponents.has(key)) {
-      const text = inputValue.slice(0, selectionStart) + key + inputValue.slice(selectionEnd);
-      return parseNumber(text, locale, format) !== null;
+      return parseNumber(textBefore + key + textAfter, locale, format) !== null;
     }
-    return false;
+
+    // The exponent has its own sign, e.g. `-1.5E-3`
+    if (isSign && exponentSeparator) {
+      const separator = exponentSeparator.toLowerCase();
+      textBefore = textBefore.toLowerCase().split(separator).pop() ?? '';
+      textAfter = textAfter.toLowerCase().split(separator)[0] ?? '';
+    }
+
+    // Labels can include a sign or dot as well, e.g. `B/.1.50` in Panama
+    const isInLabel = labels.some((label) => label !== key && hasSymbol(label));
+    if (isInLabel && (isSign || key === decimal)) {
+      if (LABEL_END_REGEX.test(textBefore)) {
+        return true;
+      }
+
+      textBefore = textBefore.replace(LABEL_PUNCTUATION_GLOBAL_REGEX, '');
+      textAfter = textAfter.replace(LABEL_PUNCTUATION_GLOBAL_REGEX, '');
+    }
+    return !hasSymbol(textBefore + textAfter);
   }
 });
 
@@ -2135,6 +2154,9 @@ const APOSTROPHE_REGEX = /['’]/;
 // left-to-right mark
 const FORMAT_CONTROL_REGEX = /\p{Cf}/u;
 const FORMAT_CONTROL_GLOBAL_REGEX = /\p{Cf}/gu;
+// Punctuation in a label follows a letter, or a slash in `B/.`
+const LABEL_END_REGEX = /[\p{L}\p{M}/]$/u;
+const LABEL_PUNCTUATION_GLOBAL_REGEX = /[\p{L}\p{M}/][-−－‒–—﹣+＋﹢.,٫]/gu;
 const COMPLETE_NUMBER_REGEX = /^(\d+|\d*\.\d+)(e[+-]?\d+)?$/i;
 
 function isNumeral(character: string) {
@@ -2294,6 +2316,7 @@ function readLocaleDetails(
     }
   }
   characters += Array.from(compactExponents.keys()).join('');
+  characters += symbols.exponentSeparator?.toLowerCase() ?? '';
 
   const sampleParts = formatter.formatToParts(1).map(({ type }) => type);
   const currencyIndex = sampleParts.indexOf('currency');
