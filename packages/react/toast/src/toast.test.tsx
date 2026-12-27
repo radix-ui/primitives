@@ -83,7 +83,7 @@ describe('changing duration', () => {
     vi.useRealTimers();
   });
 
-  it('cancels the pending close when duration changes to Infinity', () => {
+  it.each([Infinity, -Infinity])('cancels the pending close for duration %s', (nextDuration) => {
     const onOpenChange = vi.fn();
 
     function renderToast(duration: number) {
@@ -100,7 +100,7 @@ describe('changing duration', () => {
     const { rerender } = render(renderToast(2000));
     act(() => void vi.advanceTimersByTime(1000));
 
-    rerender(renderToast(Infinity));
+    rerender(renderToast(nextDuration));
     act(() => void vi.advanceTimersByTime(3000));
     expect(onOpenChange).not.toHaveBeenCalled();
 
