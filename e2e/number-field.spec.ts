@@ -3,6 +3,15 @@ import { boundingBoxOf, touchSwipe, visitStory } from './helpers';
 
 test.describe('NumberField', () => {
   test.describe('given a field with a scrub area', () => {
+    // While the pointer is locked, headless Chromium on Linux follows each
+    // simulated move with an opposite one, so the distance is always 0. Headless
+    // Chromium on macOS can't lock it at all.
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(() => {
+        Element.prototype.requestPointerLock = () => Promise.reject(new Error('Denied'));
+      });
+    });
+
     // The number of events that a browser dispatches depends on how fast the
     // pointer moves
     for (const pixelsPerMove of [1, 4, 40]) {
