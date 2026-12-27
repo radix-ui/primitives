@@ -609,8 +609,26 @@ describe('given a server-rendered Collapsible', () => {
       </Collapsible.Root>,
     );
 
-    // The variable is never defined, so this resolves to `none`.
-    expect(screen.getByText(CONTENT_TEXT).style.animationName).toMatch(/^var\(--[\w-]+, none\)$/);
+    expect(screen.getByText(CONTENT_TEXT).style.animationName).toBe('none');
+  });
+
+  it.each([false, true])('commits once on mount (hydrate: %s)', (hydrate) => {
+    const onRender = vi.fn();
+    const ui = (
+      <React.StrictMode>
+        <React.Profiler id="collapsible" onRender={onRender}>
+          <Collapsible.Root defaultOpen>
+            <Collapsible.Content>{CONTENT_TEXT}</Collapsible.Content>
+          </Collapsible.Root>
+        </React.Profiler>
+      </React.StrictMode>
+    );
+    if (hydrate) {
+      container.innerHTML = renderToString(ui);
+    }
+
+    render(ui, { hydrate, container });
+    expect(onRender.mock.calls.map(([, phase]) => phase)).toEqual(['mount']);
   });
 
   it.each([undefined, true] as const)(
@@ -654,7 +672,7 @@ describe('given a server-rendered Collapsible', () => {
   });
 
   it.each(['client', 'server'])(
-    'closes at once when both states share an animation (%s-rendered)',
+    'plays the first close when both states share an animation (%s-rendered)',
     async (mode) => {
       // Browsers keep the declaration returned by `getComputedStyle` live, unlike jsdom.
       const { getComputedStyle } = window;
@@ -679,6 +697,16 @@ describe('given a server-rendered Collapsible', () => {
       render(ui, { hydrate: mode === 'server', container });
       await new Promise((resolve) => requestAnimationFrame(resolve));
 
+      fireEvent.click(screen.getByText(TRIGGER_TEXT));
+      const content = screen.getByText(CONTENT_TEXT);
+      expect(content).toBeVisible();
+      act(() => {
+        content.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'fade' }));
+      });
+      expect(screen.queryByText(CONTENT_TEXT)).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText(TRIGGER_TEXT));
+      expect(screen.getByText(CONTENT_TEXT)).toBeVisible();
       fireEvent.click(screen.getByText(TRIGGER_TEXT));
       expect(screen.queryByText(CONTENT_TEXT)).not.toBeInTheDocument();
     },
@@ -730,5 +758,31 @@ describe('given a server-rendered Collapsible', () => {
 
     fireEvent.click(screen.getByText(TRIGGER_TEXT));
     expect(screen.getByTestId('content').style.animationName).toBe('none');
+  });
+
+  it.each([
+    ['animationName', 'fade-in', 'fade-out'],
+    ['animation', 'fade-in 1s', 'fade-out 2s'],
+  ] as const)('keeps the latest inline %s through measurement', (property, initial, next) => {
+    const ui = (open: boolean, style?: React.CSSProperties) => (
+      <Collapsible.Root open={open}>
+        <Collapsible.Content style={style} data-testid="content">
+          {CONTENT_TEXT}
+        </Collapsible.Content>
+      </Collapsible.Root>
+    );
+    const consoleError = vi.spyOn(console, 'error');
+    const rendered = render(ui(true), { container });
+    const content = screen.getByTestId('content');
+
+    rendered.rerender(ui(true, { [property]: initial }));
+    expect(content.style[property]).toBe(initial);
+    rendered.rerender(ui(true, { [property]: next }));
+    expect(content.style[property]).toBe(next);
+    rendered.rerender(ui(false, { [property]: next }));
+    expect(content.style[property]).toBe(next);
+    rendered.rerender(ui(true));
+    expect(content.style[property]).toBe('');
+    expect(consoleError).not.toHaveBeenCalled();
   });
 });

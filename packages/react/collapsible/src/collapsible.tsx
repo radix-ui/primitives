@@ -118,15 +118,6 @@ const contentDimensions = {
   '--radix-collapsible-content-height': 'var(--radix-collapsible-measured-height)',
   '--radix-collapsible-content-width': 'var(--radix-collapsible-measured-width)',
 };
-// Resolves to `none`, but can be told apart from a consumer's own inline `none`.
-const MOUNT_ANIMATION_NAME = 'var(--radix-collapsible-mount-animation-name, none)';
-
-function clearMountAnimationName(node: HTMLElement | null) {
-  if (node?.style.animationName === MOUNT_ANIMATION_NAME) {
-    node.style.animationName = '';
-  }
-}
-
 type CollapsibleContentElement = CollapsibleContentImplElement;
 interface CollapsibleContentProps extends Omit<CollapsibleContentImplProps, 'present'> {
   /**
@@ -168,9 +159,12 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   const { __scopeCollapsible, present, children, ...contentProps } = props;
   const context = useCollapsibleContext(CONTENT_NAME, __scopeCollapsible);
   const [isPresent, setIsPresent] = React.useState(present);
+  const [isInitialOpen, setIsInitialOpen] = React.useState(context.open);
+  if (isInitialOpen && !context.open) {
+    setIsInitialOpen(false);
+  }
   const ref = React.useRef<CollapsibleContentImplElement>(null);
-  // The forwarded ref lets `Presence` read the animation name, so it has to come second.
-  const composedRefs = useComposedRefs(clearMountAnimationName, forwardedRef, ref);
+  const composedRefs = useComposedRefs(forwardedRef, ref);
   const heightRef = React.useRef<number | undefined>(undefined);
   const height = heightRef.current;
   const widthRef = React.useRef<number | undefined>(undefined);
@@ -179,11 +173,10 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   // when closing we delay `present` to retrieve dimensions before closing
   const isOpen = context.open || isPresent;
   const isMountAnimationPreventedRef = React.useRef(isOpen);
-  // Server-rendered content would animate before hydration, so its markup has to prevent it too.
-  // This never changes, so re-renders leave the styles set by the layout effect below alone.
-  // An inline `animation` wins anyway, and React warns if it is removed next to `animationName`.
-  const [preventMountAnimation] = React.useState(context.open && !props.style?.animation);
-  const originalStylesRef = React.useRef<Record<string, string>>(undefined);
+  const animationName = props.style?.animationName;
+  const animation = props.style?.animation;
+  const preventMountAnimation = isInitialOpen && !animation;
+  const originalTransitionDurationRef = React.useRef<string>(undefined);
   const hasExitPlayedRef = React.useRef(false);
 
   React.useEffect(() => {
@@ -204,17 +197,16 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
         !present &&
         heightRef.current !== undefined &&
         getRunningAnimations(node).every((animation) => animation.currentTime);
-      originalStylesRef.current = originalStylesRef.current || {
-        transitionDuration: node.style.transitionDuration,
-        animationName: node.style.animationName,
-      };
+      const { style } = node;
+      originalTransitionDurationRef.current ??= style.transitionDuration;
+      // A shorthand or slotted child can supply animation styles not represented by animationName.
+      const inlineStyles = animation || props.asChild ? style.cssText : undefined;
       // block any animations/transitions so the element renders at its full dimensions
-      node.style.transitionDuration = '0s';
-      node.style.animationName = 'none';
+      style.transitionDuration = '0s';
+      style.animationName = 'none';
 
       // Let the stylesheet size the panel before the first measurement. Slot
       // may have replaced or explicitly cleared either reference on the target.
-      const { style } = node;
       const defaults =
         heightRef.current === undefined
           ? Object.entries(contentDimensions).filter(
@@ -228,17 +220,25 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
       const rect = node.getBoundingClientRect();
       heightRef.current = rect.height;
       widthRef.current = rect.width;
-      style.setProperty('--radix-collapsible-measured-height', `${rect.height}px`);
-      style.setProperty('--radix-collapsible-measured-width', `${rect.width}px`);
       for (const [property, value] of defaults) {
         style.setProperty(property, value);
       }
 
-      // kick off any animations/transitions that were originally set up if it isn't the initial mount
-      if (!isMountAnimationPreventedRef.current) {
-        node.style.transitionDuration = originalStylesRef.current.transitionDuration!;
-        node.style.animationName = originalStylesRef.current.animationName!;
+      if (inlineStyles !== undefined) {
+        style.cssText = inlineStyles;
+      } else {
+        const suppressAnimation =
+          preventMountAnimation || (isMountAnimationPreventedRef.current && context.open);
+        style.animationName = animationName ?? (suppressAnimation ? 'none' : '');
       }
+      if (!context.open) {
+        isMountAnimationPreventedRef.current = false;
+      }
+      if (!isMountAnimationPreventedRef.current) {
+        style.transitionDuration = originalTransitionDurationRef.current;
+      }
+      style.setProperty('--radix-collapsible-measured-height', `${rect.height}px`);
+      style.setProperty('--radix-collapsible-measured-width', `${rect.width}px`);
     }
     /**
      * depends on `context.open` because it will change to `false`
@@ -246,7 +246,7 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
      * animation end (so when close finishes). This allows us to
      * retrieve the dimensions *before* closing.
      */
-  }, [context.open, present]);
+  }, [animation, animationName, context.open, present, preventMountAnimation, props.asChild]);
 
   useLayoutEffect(() => {
     if (ref.current && isPresent !== present) {
@@ -277,7 +277,10 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
       {...contentProps}
       ref={composedRefs}
       style={{
-        ...(preventMountAnimation && { animationName: MOUNT_ANIMATION_NAME }),
+        // Clear the inactive declaration before setting the active shorthand or longhand.
+        ...(animation
+          ? { animationName: undefined }
+          : { animation: undefined, animationName: preventMountAnimation ? 'none' : '' }),
         ...contentDimensions,
         [`--radix-collapsible-measured-height` as any]:
           height !== undefined ? `${height}px` : undefined,
