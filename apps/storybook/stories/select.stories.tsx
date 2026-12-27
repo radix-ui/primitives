@@ -1322,7 +1322,7 @@ export const WithScrollArea = () => (
         <Select.Content className={styles.content} position="popper" sideOffset={5}>
           <ScrollArea.Root style={{ height: 200 }} type="auto">
             <Select.Viewport asChild>
-              <ScrollArea.Viewport className={styles.viewport}>
+              <ScrollArea.Viewport className={styles.viewport} style={{ height: '100%' }}>
                 {[
                   'Apple',
                   'Banana',

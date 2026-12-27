@@ -178,6 +178,35 @@ test.describe('Select extension overlay interactions', () => {
   });
 });
 
+test.describe('Select with a scroll area', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'select--with-scroll-area');
+    await page.getByRole('combobox').click();
+    const blueberry = page.getByRole('option', { name: 'Blueberry' });
+    await blueberry.hover();
+    await expect(blueberry).toBeFocused();
+  });
+
+  test('highlights the item scrolled under a stationary mouse', async ({ page }) => {
+    // Scroll three items without moving the mouse.
+    await page.mouse.wheel(0, 75);
+    const mango = page.getByRole('option', { name: 'Mango' });
+    await expect(mango).toBeFocused();
+    await expect(mango).toHaveAttribute('data-highlighted', '');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('combobox')).toContainText('Mango');
+  });
+
+  test('keeps keyboard focus when the list scrolls under the mouse', async ({ page }) => {
+    await page.keyboard.press('End');
+    const kiwi = page.getByRole('option', { name: 'Kiwi' });
+    await expect(kiwi).toBeInViewport({ ratio: 1 });
+    await expect(kiwi).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('combobox')).toContainText('Kiwi');
+  });
+});
+
 test.describe('Select pointer cancellation (#3146)', () => {
   test.beforeEach(async ({ page }) => {
     await visitStory(page, 'select--with-extension-overlay');
