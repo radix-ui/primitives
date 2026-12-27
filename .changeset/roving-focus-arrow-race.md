@@ -3,4 +3,4 @@
 'radix-ui': patch
 ---
 
-Fixed consecutive arrow keys pressed before a deferred focus move completes in `RovingFocusGroup` (`Tabs`, `RadioGroup`, `ToggleGroup`, `Toolbar`, `Menu`, `Menubar`) being swallowed.
+Fixed consecutive arrow keys pressed before a deferred focus move completes in `RovingFocusGroup` from being swallowed.
