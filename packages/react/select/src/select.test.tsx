@@ -3453,6 +3453,52 @@ describe('given a closed Select with a label', () => {
   });
 });
 
+describe('given a closed Select with a label in a closed shadow root', () => {
+  afterEach(cleanupModal);
+
+  it('focuses the trigger without opening when the label is clicked', () => {
+    const shadowHost = document.createElement('div');
+    document.body.append(shadowHost);
+    const shadowRoot = shadowHost.attachShadow({ mode: 'closed' });
+    const appRoot = document.createElement('div');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(appRoot, portalContainer);
+
+    try {
+      const rendered = render(
+        <>
+          <label htmlFor="fruit">Fruit</label>
+          <Select.Root>
+            <Select.Trigger id="fruit">
+              <Select.Value placeholder={PLACEHOLDER_TEXT} />
+            </Select.Trigger>
+            <Select.Portal container={portalContainer}>
+              <Select.Content>
+                <Select.Viewport>
+                  <Select.Item value="apple">
+                    <Select.ItemText>Apple</Select.ItemText>
+                  </Select.Item>
+                </Select.Viewport>
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+        </>,
+        { container: appRoot },
+      );
+      const trigger = shadowRoot.querySelector('[role="combobox"]') as HTMLElement;
+      trigger.hasPointerCapture = () => false;
+
+      fireEvent.click(shadowRoot.querySelector('label')!, { composed: true, detail: 1 });
+      expect(shadowRoot.activeElement).toBe(trigger);
+      expect(shadowRoot.querySelector('[role="listbox"]')).toBeNull();
+
+      rendered.unmount();
+    } finally {
+      shadowHost.remove();
+    }
+  });
+});
+
 describe('given a closed Select and a press on its trigger', () => {
   afterEach(cleanupModal);
 

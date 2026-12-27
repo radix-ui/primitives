@@ -7,7 +7,7 @@ type MenuTriggerPointerType = 'mouse' | 'touch' | 'pen' | 'virtual';
 interface MenuTriggerActivationDetails {
   /**
    * `virtual` is a click that no pointer press on the trigger led to: a screen
-   * reader, `element.click()`, or a click on the trigger's label.
+   * reader or `element.click()`.
    */
   pointerType: MenuTriggerPointerType;
 }
@@ -73,10 +73,12 @@ export function useMenuTrigger(options: UseMenuTriggerOptions): MenuTriggerHandl
     if (!trigger) {
       return;
     }
-    const ownerDocument = getOwnerDocument(trigger);
+    // A label and its control are in the same tree. Listening on its root also
+    // keeps the label in the event's path when that root is a closed shadow root.
+    const rootNode = trigger.getRootNode();
     const ownerWindow = getOwnerWindow(trigger);
     let timeout = 0;
-    const handleClick = (event: MouseEvent) => {
+    const handleClick = (event: Event) => {
       const currentTrigger = triggerRef.current;
       if (!currentTrigger) {
         return;
@@ -98,9 +100,9 @@ export function useMenuTrigger(options: UseMenuTriggerOptions): MenuTriggerHandl
         }
       }
     };
-    ownerDocument.addEventListener('click', handleClick, true);
+    rootNode.addEventListener('click', handleClick, true);
     return () => {
-      ownerDocument.removeEventListener('click', handleClick, true);
+      rootNode.removeEventListener('click', handleClick, true);
       ownerWindow.clearTimeout(timeout);
     };
   }, []);
