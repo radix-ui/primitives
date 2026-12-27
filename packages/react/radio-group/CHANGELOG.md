@@ -1,5 +1,10 @@
 # @radix-ui/react-radio-group
 
+## 1.5.8
+
+- Fixed `RadioGroup` resetting when its form's `reset` event is canceled.
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-roving-focus@1.3.1`, `@radix-ui/react-presence@1.1.17`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-use-callback-ref@1.1.9`, `@radix-ui/react-use-size@1.1.10`
+
 ## 1.5.7
 
 - Fixed `RadioGroup` not resetting with its form when rendered into another window's document.

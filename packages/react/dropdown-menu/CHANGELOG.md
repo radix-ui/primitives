@@ -1,5 +1,9 @@
 # @radix-ui/react-dropdown-menu
 
+## 2.3.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-menu@2.3.3`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-id@1.1.9`
+
 ## 2.3.2
 
 - Fixed arrow key navigation landing on the wrong item inside an open shadow root.

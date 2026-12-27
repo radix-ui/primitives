@@ -1,5 +1,71 @@
 # radix-ui
 
+## 1.10.1
+
+### Collapsible
+
+- Fixed `Collapsible` and `Accordion` content playing its close animation twice when its CSS sets a `display` value.
+- Fixed `Collapsible` and `Accordion` content size CSS variables not being set on the first render.
+
+### Dismissable Layer
+
+- Fixed outside touch and pen taps dismissing layers before the tap completes, which could reopen a `Select` when tapping its trigger.
+
+### Form
+
+- Fixed `Form` validation messages being cleared when the form's `reset` event is canceled.
+
+### Menu
+
+- Fixed a submenu staying open and the hovered item not being highlighted when moving the pointer away from the submenu and onto another menu item.
+
+### One Time Password Field
+
+- Fixed disabled `OneTimePasswordField` values being included in submitted `FormData`.
+- Fixed `OneTimePasswordField` clearing its value when nothing in the pasted text is valid.
+- Fixed `OneTimePasswordField.HiddenInput` not receiving the `form` attribute from `OneTimePasswordField.Root`.
+- Fixed `OneTimePasswordField` treating keyboard shortcuts like Ctrl+V and Cmd+V as typed characters.
+- Fixed read-only `OneTimePasswordField` values changing when pasting, typing, or clearing.
+
+### Password Toggle Field
+
+- Fixed `PasswordToggleField` hiding a visible password when its form's `reset` event is canceled.
+
+### Scroll Area
+
+- Fixed horizontal scrolling over an RTL `ScrollArea` scrollbar also scrolling the parent before reaching an edge.
+- Fixed `ScrollArea.Thumb` leaking its `requestAnimationFrame` scroll loop when unmounted while scrolling.
+
+### Select
+
+- Fixed `Select` closing as soon as an outside press starts instead of when it is released, so the press can be canceled.
+- Reduced unnecessary re-renders of `Select` parts.
+
+### Slider
+
+- Fixed disabled `Slider` values being included in submitted `FormData`.
+- Fixed `Slider` continuing to follow the pointer after the main mouse button is released while another button is still pressed.
+- Fixed `Slider` values changing when pressing it with the right or middle mouse button.
+
+### Tabs
+
+- Fixed `Tabs.Content` replaying its animation after being hidden and shown again by `<Activity>`.
+- Fixed `Tabs` changing the selected tab when a trigger is focused programmatically.
+
+### Toast
+
+- Fixed an open `Toast` closing on its previous timer after its `duration` changed to `Infinity`.
+
+### Tooltip
+
+- Fixed a controlled `Tooltip` that stays closed after a request to open causing other tooltips to close or skip their open delay.
+
+### Other updates
+
+- Fixed `Checkbox`, `OneTimePasswordField`, `RadioGroup`, `Select`, `Slider`, and `Switch` resetting when their form's `reset` event is canceled.
+- Fixed arrow keys being ignored in a `RovingFocusGroup` when pressed in quick succession.
+- Fixed Shift+Tab from an item of a `RovingFocusGroup` not wrapping to the last tabbable element when the group is the first tabbable inside a `FocusScope`.
+
 ## 1.10.0
 
 ### Collapsible

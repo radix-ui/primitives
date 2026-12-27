@@ -1,5 +1,9 @@
 # @radix-ui/utils
 
+## 0.0.8
+
+- Fixed form controls resetting when the form's `reset` event is canceled.
+
 ## 0.0.7
 
 - Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.

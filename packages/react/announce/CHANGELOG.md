@@ -1,5 +1,9 @@
 # @radix-ui/react-announce
 
+## 0.3.6
+
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-use-layout-effect@1.1.8`, `@radix-ui/react-primitive@2.2.6`
+
 ## 0.3.5
 
 - Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
