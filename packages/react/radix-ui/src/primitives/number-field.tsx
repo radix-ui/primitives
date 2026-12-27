@@ -1071,10 +1071,11 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
           return;
         }
 
+        // Shift selects the text up to the start or end instead
         let boundary: number | undefined;
-        if (key === 'Home') {
+        if (key === 'Home' && !event.shiftKey) {
           boundary = min;
-        } else if (key === 'End') {
+        } else if (key === 'End' && !event.shiftKey) {
           boundary = max;
         }
 

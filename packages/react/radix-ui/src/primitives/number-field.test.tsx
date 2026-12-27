@@ -1043,6 +1043,22 @@ describe('NumberField.Input', () => {
     expect(input).toHaveValue('0');
   });
 
+  it('lets the browser select text with Shift+Home and Shift+End', () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root defaultValue={5} min={0} max={10} onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    // `fireEvent` returns `false` if the event was prevented
+    expect(fireEvent.keyDown(input, { key: 'Home', shiftKey: true })).toBe(true);
+    expect(fireEvent.keyDown(input, { key: 'End', shiftKey: true })).toBe(true);
+    expect(input).toHaveValue('5');
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
   it('does not change with the keyboard while it is read-only', () => {
     const onValueChange = vi.fn();
     render(
