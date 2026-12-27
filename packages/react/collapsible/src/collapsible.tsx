@@ -224,19 +224,26 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
         style.setProperty(property, value);
       }
 
-      if (inlineStyles !== undefined) {
-        style.cssText = inlineStyles;
-      } else {
-        const suppressAnimation =
-          preventMountAnimation || (isMountAnimationPreventedRef.current && context.open);
-        style.animationName = animationName ?? (suppressAnimation ? 'none' : '');
-      }
       if (!context.open) {
         isMountAnimationPreventedRef.current = false;
       }
-      if (!isMountAnimationPreventedRef.current) {
-        style.transitionDuration = originalTransitionDurationRef.current;
+      const suppressAnimation = preventMountAnimation || isMountAnimationPreventedRef.current;
+      if (inlineStyles !== undefined) {
+        style.cssText = inlineStyles;
+        if (
+          suppressAnimation &&
+          !Array.from(style).some(
+            (property) => property === 'animation-name' || property === 'animation',
+          )
+        ) {
+          style.animationName = 'none';
+        }
+      } else {
+        style.animationName = animationName ?? (suppressAnimation ? 'none' : '');
       }
+      style.transitionDuration = isMountAnimationPreventedRef.current
+        ? '0s'
+        : originalTransitionDurationRef.current;
       style.setProperty('--radix-collapsible-measured-height', `${rect.height}px`);
       style.setProperty('--radix-collapsible-measured-width', `${rect.width}px`);
     }

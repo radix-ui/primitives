@@ -499,6 +499,49 @@ describe('Collapsible.Content', () => {
     expect(onClick).toHaveBeenCalled();
   });
 
+  it('suppresses transitions on a slotted panel until it first closes', () => {
+    render(
+      <Collapsible.Root defaultOpen>
+        <Collapsible.Trigger>{TRIGGER_TEXT}</Collapsible.Trigger>
+        <Collapsible.Content asChild forceMount>
+          <article style={{ transitionDuration: '1s' }}>{CONTENT_TEXT}</article>
+        </Collapsible.Content>
+      </Collapsible.Root>,
+    );
+
+    const content = screen.getByText(CONTENT_TEXT);
+    expect(content.style.transitionDuration).toBe('0s');
+
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    expect(content).toHaveAttribute('data-state', 'closed');
+    expect(content.style.transitionDuration).toBe('1s');
+  });
+
+  it.each([undefined, 'fade'])(
+    'respects slotted animation styles when an open panel reappears (animationName: %s)',
+    async (animationName) => {
+      const ui = (mode: 'visible' | 'hidden') => (
+        <React.Activity mode={mode}>
+          <Collapsible.Root>
+            <Collapsible.Trigger>{TRIGGER_TEXT}</Collapsible.Trigger>
+            <Collapsible.Content asChild>
+              <article style={{ animationName }}>{CONTENT_TEXT}</article>
+            </Collapsible.Content>
+          </Collapsible.Root>
+        </React.Activity>
+      );
+
+      const rendered = render(ui('visible'));
+      fireEvent.click(screen.getByText(TRIGGER_TEXT));
+      expect(screen.getByText(CONTENT_TEXT).style.animationName).toBe(animationName ?? '');
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+
+      rendered.rerender(ui('hidden'));
+      rendered.rerender(ui('visible'));
+      expect(screen.getByText(CONTENT_TEXT).style.animationName).toBe(animationName ?? 'none');
+    },
+  );
+
   // Regression test for https://github.com/radix-ui/primitives/issues/3778
   it('does not replay the open animation after an `<Activity>` hide and show', async () => {
     function Test({ mode }: { mode: 'visible' | 'hidden' }) {
