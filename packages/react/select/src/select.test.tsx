@@ -3477,6 +3477,28 @@ describe('given a closed Select and a press on its trigger', () => {
 
     fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType: 'mouse' });
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    fireEvent.pointerUp(trigger, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.click(trigger, { detail: 1 });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('opens on a click with no pointer press after a press that was not followed by a click', async () => {
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, {
+      button: 0,
+      ctrlKey: true,
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+    fireEvent.pointerUp(trigger, { button: 0, ctrlKey: true, pointerId: 1, pointerType: 'mouse' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    fireEvent.click(trigger, { detail: 0 });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
   });
 });
 

@@ -438,6 +438,9 @@ const SelectTrigger = /* @__PURE__ */ React.forwardRef<SelectTriggerElement, Sel
           onPointerDown={composeEventHandlers(
             triggerProps.onPointerDown,
             menuTrigger.onPointerDown,
+            // The trigger needs to see a press that the consumer prevented, so
+            // that the click that follows doesn't open the select either.
+            { checkForDefaultPrevented: false },
           )}
           onKeyDown={composeEventHandlers(triggerProps.onKeyDown, (event) => {
             const isTypingAhead = searchRef.current !== '';

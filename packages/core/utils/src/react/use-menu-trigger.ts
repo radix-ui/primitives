@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { getOwnerDocument } from '../dom.js';
+import { getOwnerDocument, getOwnerWindow } from '../dom.js';
 import { isVirtualPointerEvent } from '../is-virtual-pointer-event.js';
 
 type MenuTriggerPointerType = 'mouse' | 'touch' | 'pen' | 'virtual';
@@ -82,27 +82,47 @@ export function useMenuTrigger(options: UseMenuTriggerOptions): MenuTriggerHandl
       if (pointerUpEvent.pointerId !== pointerId) {
         return;
       }
-      removePressEndListenersRef.current?.();
+      removePressEndListeners();
       // A press released away from the trigger is not followed by a click on it.
       // The path is used because `target` is the host for a trigger in a shadow root.
       if (!pointerUpEvent.composedPath().includes(trigger)) {
         pressRef.current = null;
+        return;
       }
+      // The click follows the release in the same task. If none came, such as
+      // when the press opened a context menu, forget the press so that it
+      // doesn't decide what a later click does.
+      const ownerWindow = getOwnerWindow(trigger);
+      const timeout = ownerWindow.setTimeout(() => {
+        pressRef.current = null;
+        removePressEndListenersRef.current = null;
+      }, 0);
+      removePressEndListenersRef.current = () => {
+        ownerWindow.clearTimeout(timeout);
+        removePressEndListenersRef.current = null;
+      };
     };
     const handlePointerCancel = (pointerCancelEvent: PointerEvent) => {
       if (pointerCancelEvent.pointerId !== pointerId) {
         return;
       }
-      removePressEndListenersRef.current?.();
+      removePressEndListeners();
       pressRef.current = null;
     };
-    ownerDocument.addEventListener('pointerup', handlePointerUp, true);
-    ownerDocument.addEventListener('pointercancel', handlePointerCancel, true);
-    removePressEndListenersRef.current = () => {
+    const removePressEndListeners = () => {
       ownerDocument.removeEventListener('pointerup', handlePointerUp, true);
       ownerDocument.removeEventListener('pointercancel', handlePointerCancel, true);
       removePressEndListenersRef.current = null;
     };
+    ownerDocument.addEventListener('pointerup', handlePointerUp, true);
+    ownerDocument.addEventListener('pointercancel', handlePointerCancel, true);
+    removePressEndListenersRef.current = removePressEndListeners;
+
+    // A consumer that prevents the default of the press opts out of activation.
+    if (event.defaultPrevented) {
+      pressRef.current = 'ignored';
+      return;
+    }
 
     // Release implicit pointer capture so the press can move to other elements.
     // https://www.w3.org/TR/pointerevents3/#implicit-pointer-capture
