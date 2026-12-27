@@ -1485,8 +1485,36 @@ describe('given an outside pointer press (#3146)', () => {
     }
 
     expect(elementFromPoint).toHaveBeenCalledWith(10, 20);
+
+    // `DismissableLayer` reports the press on `click`, after it was released.
+    await act(async () => {
+      fireEvent.click(outside);
+    });
     expect(screen.getByRole('listbox')).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it.each(['touch', 'pen'])('closes when an outside %s press ends in a click', async (type) => {
+    const onOpenChange = vi.fn();
+    render(
+      <>
+        <SelectTest defaultOpen onOpenChange={onOpenChange} />
+        <button type="button">outside</button>
+      </>,
+    );
+    await waitForOutsidePointerListener();
+    const outside = screen.getByText('outside');
+
+    fireEvent.pointerDown(outside, { button: 0, pointerId: 1, pointerType: type });
+    fireEvent.pointerUp(outside, { button: 0, pointerId: 1, pointerType: type });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(outside);
+    });
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
   it('stays open when the press is cancelled', async () => {

@@ -882,6 +882,23 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
       return () => cancelPendingOutsidePressRef.current?.();
     }, []);
 
+    // The last pointer to be released, if it was released inside the content.
+    const releasedInsidePointerIdRef = React.useRef<number | null>(null);
+    React.useEffect(() => {
+      if (content) {
+        const ownerDocument = getOwnerDocument(content);
+        const handlePointerUp = (event: PointerEvent) => {
+          releasedInsidePointerIdRef.current = isReleaseInsideContent(event, content)
+            ? event.pointerId
+            : null;
+        };
+        ownerDocument.addEventListener('pointerup', handlePointerUp, { capture: true });
+        return () => {
+          ownerDocument.removeEventListener('pointerup', handlePointerUp, { capture: true });
+        };
+      }
+    }, [content]);
+
     const handlePointerDownOutside = (event: PointerDownOutsideEvent) => {
       onPointerDownOutside?.(event);
       if (event.defaultPrevented || !content) {
@@ -894,11 +911,20 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
         return;
       }
 
+      // `DismissableLayer` only reports touch and pen presses once they end in a `click`, so the
+      // pointer has already been released and there is no `pointerup` left to wait for.
+      if (pointerDownEvent.pointerType === 'touch' || pointerDownEvent.pointerType === 'pen') {
+        if (releasedInsidePointerIdRef.current === pointerDownEvent.pointerId) {
+          event.preventDefault();
+        }
+        return;
+      }
+
       // Stop `DismissableLayer` from dismissing on press; we decide on release instead.
       event.preventDefault();
       cancelPendingOutsidePressRef.current?.();
 
-      const ownerDocument = content.ownerDocument;
+      const ownerDocument = getOwnerDocument(content);
       const handlePointerUp = (pointerUpEvent: PointerEvent) => {
         if (pointerUpEvent.pointerId !== pointerDownEvent.pointerId) {
           return;
@@ -2163,7 +2189,7 @@ function isReleaseInsideContent(event: PointerEvent, content: HTMLElement) {
   if (event.composedPath().includes(content)) {
     return true;
   }
-  let root: DocumentOrShadowRoot | null = content.ownerDocument;
+  let root: DocumentOrShadowRoot | null = getOwnerDocument(content);
   let previousHit: Element | null = null;
   // Descend through open shadow roots, since content may be portalled into one.
   while (root && typeof root.elementFromPoint === 'function') {

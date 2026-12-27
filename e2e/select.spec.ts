@@ -271,6 +271,79 @@ test.describe('Select pointer cancellation (#3146)', () => {
     await expect(page.getByTestId('select-state')).toHaveText('closed');
   });
 
+  test('stays open without selecting when an outside pen press is released inside', async ({
+    page,
+  }) => {
+    await page.getByRole('combobox').click();
+    const option = page.getByRole('option', { name: 'One' });
+    await expect(option).toBeVisible();
+    const box = (await option.boundingBox())!;
+    const inside = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const outside = { x: 900, y: 600 };
+
+    const client = await page.context().newCDPSession(page);
+    try {
+      await client.send('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        button: 'left',
+        buttons: 1,
+        clickCount: 1,
+        pointerType: 'pen',
+        ...outside,
+      });
+      await client.send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        button: 'left',
+        buttons: 1,
+        pointerType: 'pen',
+        ...inside,
+      });
+      await client.send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        button: 'left',
+        clickCount: 1,
+        pointerType: 'pen',
+        ...inside,
+      });
+    } finally {
+      await client.detach();
+    }
+
+    await expect(page.getByTestId('select-state')).toHaveText('open');
+    await expect(page.getByRole('combobox', { includeHidden: true })).toContainText('Two');
+  });
+
+  test('closes on release of an outside pen press', async ({ page }) => {
+    await page.getByRole('combobox').click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+
+    const client = await page.context().newCDPSession(page);
+    try {
+      await client.send('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        button: 'left',
+        buttons: 1,
+        clickCount: 1,
+        pointerType: 'pen',
+        x: 900,
+        y: 600,
+      });
+      await expect(page.getByTestId('select-state')).toHaveText('open');
+      await client.send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        button: 'left',
+        clickCount: 1,
+        pointerType: 'pen',
+        x: 900,
+        y: 600,
+      });
+    } finally {
+      await client.detach();
+    }
+
+    await expect(page.getByTestId('select-state')).toHaveText('closed');
+  });
+
   test('still selects with a press, drag and release from the trigger', async ({ page }) => {
     await page.getByRole('combobox').hover();
     await page.mouse.down();
