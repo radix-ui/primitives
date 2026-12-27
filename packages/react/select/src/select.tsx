@@ -446,7 +446,11 @@ const SelectTrigger = /* @__PURE__ */ React.forwardRef<SelectTriggerElement, Sel
               context.hasConsumerStoppedPropagationRef.current = event.isPropagationStopped();
               handleTypeaheadSearch(event.key);
             }
-            if (isTypingAhead && event.key === ' ') return;
+            if (isTypingAhead && event.key === ' ') {
+              // Without this the button would click when the key is released.
+              event.preventDefault();
+              return;
+            }
             if (OPEN_KEYS.includes(event.key)) {
               handleOpen();
               event.preventDefault();

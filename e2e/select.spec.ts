@@ -96,6 +96,16 @@ test.describe('Select', () => {
     await expect(nextItem).toBeInViewport({ ratio: 1 });
   });
 
+  test('stays closed when Space is pressed during a typeahead search', async ({ page }) => {
+    const trigger = page.getByLabel(/choose a size/);
+    await trigger.focus();
+    await page.keyboard.press('l');
+    await page.keyboard.press('Space');
+
+    await expect(trigger).toContainText('Large');
+    await expect(page.getByRole('listbox')).toBeHidden();
+  });
+
   test.describe('given a select inside a form', () => {
     test('should submit and react to changes', async ({ page }) => {
       // submit without change
