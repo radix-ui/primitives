@@ -259,6 +259,33 @@ describe('given an uncontrolled OneTimePasswordField in a form that is reset', (
     expect(getInputValues(inputs)).toBe(',,,');
     expect(new FormData(form).get('code')).toBe('');
   });
+
+  it('should move focus back to the first input with ArrowLeft after the form is reset', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <form>
+        <OneTimePasswordField.Root name="code">
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.HiddenInput />
+        </OneTimePasswordField.Root>
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox');
+
+    await user.click(inputs[0]!);
+    await user.keyboard('12');
+    expect(inputs[2]).toHaveFocus();
+
+    await act(async () => form.reset());
+    expect(inputs[2]).toHaveFocus();
+
+    await user.keyboard('{ArrowLeft}');
+    await waitFor(() => expect(inputs[0]).toHaveFocus());
+  });
 });
 
 describe('given an uncontrolled OneTimePasswordField in a form with an action', () => {

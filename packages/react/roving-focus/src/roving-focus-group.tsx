@@ -171,16 +171,16 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
     (origin: HTMLElement, intent: FocusIntent) => {
       const scheduledAtMoveCount = focusMoveCountRef.current;
       // Snapshot directional candidates at keydown so removing or disabling `origin`
-      // before the timer fires still advances in the pressed direction.
-      const fallbackCandidates =
-        intent === 'prev' || intent === 'next'
-          ? (getDirectionalCandidates(
-              getFocusableNodes(getItems()),
-              intent,
-              origin,
-              loopRef.current,
-            ) ?? [])
-          : null;
+      // before the timer fires still advances in the pressed direction. When `origin`
+      // is already absent from focusable nodes, fall back to all focusable nodes in
+      // the pressed direction so navigation can recover onto a focusable item.
+      let fallbackCandidates: HTMLElement[] | null = null;
+      if (intent === 'prev' || intent === 'next') {
+        const focusableNodes = getFocusableNodes(getItems());
+        fallbackCandidates =
+          getDirectionalCandidates(focusableNodes, intent, origin, loopRef.current) ??
+          (intent === 'prev' ? [...focusableNodes].reverse() : focusableNodes);
+      }
 
       /**
        * Imperative focus during keydown is risky so we prevent React's batching updates

@@ -794,6 +794,69 @@ describe('keys pressed before a deferred focus move runs', () => {
     },
   );
 
+  it.each([
+    { key: 'ArrowRight', expected: 'A' },
+    { key: 'ArrowLeft', expected: 'D' },
+  ] as const)(
+    'should move to $expected when pressing $key on an item that is already non-focusable at keydown',
+    ({ key, expected }) => {
+      render(
+        <RovingFocusGroup.Root>
+          <RovingFocusGroup.Item asChild>
+            <button type="button">A</button>
+          </RovingFocusGroup.Item>
+          <RovingFocusGroup.Item asChild focusable={false}>
+            <button type="button">B</button>
+          </RovingFocusGroup.Item>
+          <RovingFocusGroup.Item asChild>
+            <button type="button">D</button>
+          </RovingFocusGroup.Item>
+        </RovingFocusGroup.Root>,
+      );
+
+      act(() => getItem('B').focus());
+      act(() => {
+        fireEvent.keyDown(getItem('B'), { key });
+        vi.runAllTimers();
+      });
+
+      expect(getItem(expected)).toHaveFocus();
+    },
+  );
+
+  it('should skip candidates that become non-focusable before the timer runs when origin is already non-focusable', () => {
+    function Group({ disableD = false }: { disableD?: boolean }) {
+      return (
+        <RovingFocusGroup.Root>
+          <RovingFocusGroup.Item asChild>
+            <button type="button">A</button>
+          </RovingFocusGroup.Item>
+          <RovingFocusGroup.Item asChild focusable={false}>
+            <button type="button">B</button>
+          </RovingFocusGroup.Item>
+          <RovingFocusGroup.Item asChild focusable={!disableD}>
+            <button type="button" disabled={disableD}>
+              D
+            </button>
+          </RovingFocusGroup.Item>
+        </RovingFocusGroup.Root>
+      );
+    }
+
+    const { rerender } = render(<Group />);
+
+    act(() => getItem('B').focus());
+    act(() => {
+      fireEvent.keyDown(getItem('B'), { key: 'ArrowLeft' });
+    });
+    rerender(<Group disableD />);
+    act(() => {
+      vi.runAllTimers();
+    });
+
+    expect(getItem('A')).toHaveFocus();
+  });
+
   it('should not use an uncommitted concurrent transition `loop` value before commit', async () => {
     vi.useRealTimers();
     let resolveSuspense!: () => void;
