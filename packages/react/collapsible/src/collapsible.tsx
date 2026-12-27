@@ -171,6 +171,7 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   const isOpen = context.open || isPresent;
   const isMountAnimationPreventedRef = React.useRef(isOpen);
   const originalStylesRef = React.useRef<Record<string, string>>(undefined);
+  const hasExitPlayedRef = React.useRef(false);
 
   React.useEffect(() => {
     const rAF = requestAnimationFrame(() => (isMountAnimationPreventedRef.current = false));
@@ -184,6 +185,12 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   useLayoutEffect(() => {
     const node = ref.current;
     if (node) {
+      // `Presence` does not wait for the exit animation if its name is the same as before. Then the
+      // animation has not started yet when the close finishes.
+      hasExitPlayedRef.current =
+        !present &&
+        heightRef.current !== undefined &&
+        getRunningAnimations(node).every((animation) => animation.currentTime);
       originalStylesRef.current = originalStylesRef.current || {
         transitionDuration: node.style.transitionDuration,
         animationName: node.style.animationName,
@@ -234,6 +241,20 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
     }
   }, [isPresent, present]);
 
+  useLayoutEffect(() => {
+    // The measurement at the end of a close restarts the exit animation. That is only visible if
+    // the content is still displayed (eg. `display: flex`, which overrides the `hidden` attribute),
+    // so skip to its end.
+    if (!isOpen && hasExitPlayedRef.current) {
+      for (const animation of getRunningAnimations(ref.current)) {
+        // `finish` throws if the animation is infinite
+        if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) {
+          animation.finish();
+        }
+      }
+    }
+  }, [isOpen]);
+
   return (
     <Primitive.div
       data-state={getState(context.open)}
@@ -260,6 +281,14 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
 
 function getState(open?: boolean) {
   return open ? 'open' : 'closed';
+}
+
+function getRunningAnimations(node: HTMLElement | null) {
+  // not available in jsdom
+  const animations = node?.getAnimations?.() ?? [];
+  return animations.filter(
+    (animation) => 'animationName' in animation && animation.playState === 'running',
+  );
 }
 
 export {

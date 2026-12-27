@@ -611,6 +611,13 @@ const SliderImpl = /* @__PURE__ */ React.forwardRef<SliderImplElement, SliderImp
     const context = useSliderContext(SLIDER_NAME, __scopeSlider);
     const isDragging = React.useRef(false);
 
+    function endSlide(event: React.PointerEvent) {
+      const target = event.target as HTMLElement;
+      target.releasePointerCapture(event.pointerId);
+      onSlideEnd(event);
+      isDragging.current = false;
+    }
+
     return (
       <Primitive.span
         {...sliderProps}
@@ -631,6 +638,8 @@ const SliderImpl = /* @__PURE__ */ React.forwardRef<SliderImplElement, SliderImp
           }
         })}
         onPointerDown={composeEventHandlers(props.onPointerDown, (event) => {
+          // Only the main button slides, like a native range input
+          if (event.button !== 0) return;
           const target = event.target as HTMLElement;
           target.setPointerCapture(event.pointerId);
           isDragging.current = true;
@@ -652,15 +661,19 @@ const SliderImpl = /* @__PURE__ */ React.forwardRef<SliderImplElement, SliderImp
         })}
         onPointerMove={composeEventHandlers(props.onPointerMove, (event) => {
           const target = event.target as HTMLElement;
-          if (target.hasPointerCapture(event.pointerId)) onSlideMove(event);
+          if (!target.hasPointerCapture(event.pointerId)) return;
+          // Releasing the main button while another button is still pressed is
+          // reported as a move, and `pointerup` only follows once every button
+          // is released.
+          if (event.buttons > 0 && !(event.buttons & 1)) {
+            endSlide(event);
+          } else {
+            onSlideMove(event);
+          }
         })}
         onPointerUp={composeEventHandlers(props.onPointerUp, (event) => {
           const target = event.target as HTMLElement;
-          if (target.hasPointerCapture(event.pointerId)) {
-            target.releasePointerCapture(event.pointerId);
-            onSlideEnd(event);
-            isDragging.current = false;
-          }
+          if (target.hasPointerCapture(event.pointerId)) endSlide(event);
         })}
         onLostPointerCapture={composeEventHandlers(props.onLostPointerCapture, (event) => {
           if (isDragging.current) {

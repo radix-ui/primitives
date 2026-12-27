@@ -657,11 +657,12 @@ const ScrollAreaScrollbarX = /* @__PURE__ */ React.forwardRef<
       onThumbPointerDown={(pointerPos) => props.onThumbPointerDown(pointerPos.x)}
       onDragScroll={(pointerPos) => props.onDragScroll(pointerPos.x)}
       onWheelScroll={(event, maxScrollPos) => {
-        if (context.viewport) {
+        if (context.viewport && event.deltaX !== 0) {
           const scrollPos = context.viewport.scrollLeft + event.deltaX;
           props.onWheelScroll(scrollPos);
-          // prevent window scroll when wheeling on scrollbar
-          if (isScrollingWithinScrollbarBounds(scrollPos, maxScrollPos)) {
+          // In RTL, scrollLeft decreases as we scroll away from the start.
+          const scrollOffset = context.dir === Direction.RTL ? -scrollPos : scrollPos;
+          if (isScrollingWithinScrollbarBounds(scrollOffset, maxScrollPos)) {
             event.preventDefault();
           }
         }
@@ -947,7 +948,11 @@ const ScrollAreaThumbImpl = /* @__PURE__ */ React.forwardRef<
         };
         onThumbPositionChange();
         viewport.addEventListener('scroll', handleScroll);
-        return () => viewport.removeEventListener('scroll', handleScroll);
+        return () => {
+          viewport.removeEventListener('scroll', handleScroll);
+          removeUnlinkedScrollListenerRef.current?.();
+          removeUnlinkedScrollListenerRef.current = undefined;
+        };
       }
     }, [scrollAreaContext.viewport, debounceScrollEnd, onThumbPositionChange]);
 

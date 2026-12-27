@@ -55,6 +55,16 @@ export const Basic = () => {
   );
 };
 
+export const NestedRTL = () => (
+  <div dir="rtl" style={{ width: 400, overflowX: 'auto' }}>
+    <div style={{ width: 800 }}>
+      <ScrollAreaStory dir="rtl" type="always" vertical={false}>
+        <Copy />
+      </ScrollAreaStory>
+    </div>
+  </div>
+);
+
 export const Resizable = () => (
   <div
     className={styles.root}
