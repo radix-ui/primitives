@@ -343,24 +343,29 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
         const matcherArgs: CustomMatcherArgs = [control.value, formData];
 
         //------------------------------------------------------------------------------------------
-        // 3. split sync and async custom matcher entries
+        // 3. run sync custom matchers and defer async functions until sync validation passes
 
-        const syncCustomMatcherEntries: Array<SyncCustomMatcherEntry> = [];
-        const ayncCustomMatcherEntries: Array<AsyncCustomMatcherEntry> = [];
-        customMatcherEntries.forEach((customMatcherEntry) => {
-          if (isAsyncCustomMatcherEntry(customMatcherEntry, matcherArgs)) {
-            ayncCustomMatcherEntries.push(customMatcherEntry);
-          } else if (isSyncCustomMatcherEntry(customMatcherEntry)) {
-            syncCustomMatcherEntries.push(customMatcherEntry);
+        const syncCustomErrors: Array<[string, boolean]> = [];
+        const asyncCustomMatcherEntries: AsyncCustomMatcherEntry[] = [];
+        for (const entry of customMatcherEntries) {
+          if (isAsyncFunctionEntry(entry)) {
+            asyncCustomMatcherEntries.push(entry);
+            continue;
           }
-        });
+
+          const { id, match } = entry;
+          const matches = match(...matcherArgs);
+          if (isPromiseLike(matches)) {
+            // A regular function can also return a promise. Reuse it instead of calling match again.
+            asyncCustomMatcherEntries.push({ id, match: () => matches });
+          } else {
+            syncCustomErrors.push([id, matches]);
+          }
+        }
 
         //------------------------------------------------------------------------------------------
-        // 4. run sync custom matchers and update control validity / internal validity + errors
+        // 4. update control validity / internal validity + errors
 
-        const syncCustomErrors = syncCustomMatcherEntries.map(({ id, match }) => {
-          return [id, match(...matcherArgs)] as const;
-        });
         const syncCustomErrorsById = Object.fromEntries(syncCustomErrors);
         const hasSyncCustomErrors = Object.values(syncCustomErrorsById).some(Boolean);
         const hasCustomError = hasSyncCustomErrors;
@@ -372,8 +377,8 @@ const FormControl = /* @__PURE__ */ React.forwardRef<FormControlElement, FormCon
         //------------------------------------------------------------------------------------------
         // 5. run async custom matchers and update control validity / internal validity + errors
 
-        if (!hasSyncCustomErrors && ayncCustomMatcherEntries.length > 0) {
-          const promisedCustomErrors = ayncCustomMatcherEntries.map(({ id, match }) =>
+        if (!hasSyncCustomErrors && asyncCustomMatcherEntries.length > 0) {
+          const promisedCustomErrors = asyncCustomMatcherEntries.map(({ id, match }) =>
             match(...matcherArgs).then((matches) => [id, matches] as const),
           );
           const asyncCustomErrors = await Promise.all(promisedCustomErrors);
@@ -705,7 +710,6 @@ type SyncCustomMatcher = (value: string, formData: FormData) => boolean;
 type AsyncCustomMatcher = (value: string, formData: FormData) => Promise<boolean>;
 type CustomMatcher = SyncCustomMatcher | AsyncCustomMatcher;
 type CustomMatcherEntry = { id: string; match: CustomMatcher };
-type SyncCustomMatcherEntry = { id: string; match: SyncCustomMatcher };
 type AsyncCustomMatcherEntry = { id: string; match: AsyncCustomMatcher };
 type CustomMatcherArgs = [string, FormData];
 
@@ -734,19 +738,8 @@ function getFirstInvalidControl(form: HTMLFormElement): HTMLElement | null {
   return firstInvalidControl ?? null;
 }
 
-function isAsyncCustomMatcherEntry(
-  entry: CustomMatcherEntry,
-  args: CustomMatcherArgs,
-): entry is AsyncCustomMatcherEntry {
-  return entry.match.constructor.name === 'AsyncFunction' || returnsPromise(entry.match, args);
-}
-
-function isSyncCustomMatcherEntry(entry: CustomMatcherEntry): entry is SyncCustomMatcherEntry {
-  return entry.match.constructor.name === 'Function';
-}
-
-function returnsPromise(func: Function, args: Array<unknown>) {
-  return isPromiseLike(func(...args));
+function isAsyncFunctionEntry(entry: CustomMatcherEntry): entry is AsyncCustomMatcherEntry {
+  return entry.match.constructor.name === 'AsyncFunction';
 }
 
 function hasBuiltInError(validity: ValidityState) {

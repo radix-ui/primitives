@@ -280,13 +280,12 @@ describe('given a Form used across windows', () => {
     const iframeWindow = iframe.contentWindow as Window & typeof globalThis;
     expect(iframeWindow.Promise.resolve()).not.toBeInstanceOf(Promise);
 
+    const match = vi.fn((value: string) => iframeWindow.Promise.resolve(value === 'taken'));
     render(
       <Form.Root>
         <Form.Field name="word">
           <Form.Control />
-          <Form.Message match={(value) => iframeWindow.Promise.resolve(value === 'taken')}>
-            Choose another word
-          </Form.Message>
+          <Form.Message match={match}>Choose another word</Form.Message>
         </Form.Field>
       </Form.Root>,
     );
@@ -296,12 +295,14 @@ describe('given a Form used across windows', () => {
       fireEvent.input(control, { target: { value: 'free' } });
       fireEvent.change(control);
     });
+    expect(match).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Choose another word')).not.toBeInTheDocument();
 
     await act(async () => {
       fireEvent.input(control, { target: { value: 'taken' } });
       fireEvent.change(control);
     });
+    expect(match).toHaveBeenCalledTimes(2);
     expect(await screen.findByText('Choose another word')).toBeInTheDocument();
 
     iframe.remove();
@@ -498,6 +499,27 @@ describe('Form.Label', () => {
 
 describe('Form.Control', () => {
   afterEach(cleanup);
+
+  it('runs a synchronous matcher once and skips async matchers if it fails', () => {
+    const match = vi.fn((value: string) => value === 'taken');
+    const checkAvailability = vi.fn(() => false);
+    render(
+      <Form.Root>
+        <Form.Field name="word">
+          <Form.Control />
+          <Form.Message match={async () => checkAvailability()}>Unavailable</Form.Message>
+          <Form.Message match={match}>Choose another word</Form.Message>
+        </Form.Field>
+      </Form.Root>,
+    );
+    const control = screen.getByRole('textbox');
+
+    fireEvent.input(control, { target: { value: 'taken' } });
+    fireEvent.change(control);
+    expect(match).toHaveBeenCalledTimes(1);
+    expect(checkAvailability).not.toHaveBeenCalled();
+    expect(screen.getByText('Choose another word')).toBeVisible();
+  });
 
   it('only validates a pending edit on blur', () => {
     const match = vi.fn((value: string) => value === 'equal');
