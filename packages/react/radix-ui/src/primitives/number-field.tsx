@@ -1128,7 +1128,7 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
         const text =
           inputValue.slice(0, selectionStart) + pastedText + inputValue.slice(selectionEnd);
 
-        const nextValue = parseNumber(text, locale, format);
+        const nextValue = parseNumber(text, locale, format, 'pasted');
         if (nextValue !== null) {
           draftRef.current = { ...draftRef.current, value: nextValue };
           caretPositionToRestoreRef.current = selectionStart + pastedText.length;
@@ -2101,6 +2101,7 @@ const APOSTROPHE_REGEX = /['’]/;
 // left-to-right mark
 const FORMAT_CONTROL_REGEX = /\p{Cf}/u;
 const FORMAT_CONTROL_GLOBAL_REGEX = /\p{Cf}/gu;
+const COMPLETE_NUMBER_REGEX = /^(\d+|\d*\.\d+)(e[+-]?\d+)?$/i;
 
 function isNumeral(character: string) {
   return NUMERAL_REGEX.test(character);
@@ -2336,11 +2337,16 @@ function getLocaleDetails(
 /**
  * Parses text that was formatted or that is being entered by the user. Returns
  * `null` if it isn't a number.
+ *
+ * Typed text can end with other characters, since part of a label is left while
+ * the user deletes it. Pasted text can't, because it could be something else
+ * that starts with a number, such as a date or an amount in another unit.
  */
 function parseNumber(
   formattedText: string,
   locale: Intl.LocalesArgument | undefined,
   options: Intl.NumberFormatOptions | undefined,
+  source: 'typed' | 'pasted' = 'typed',
 ): number | null {
   let text = formattedText.replace(FORMAT_CONTROL_GLOBAL_REGEX, '').trim();
 
@@ -2378,7 +2384,8 @@ function parseNumber(
 
     const labelExponent = compactExponents.get(label);
     if (labelExponent === undefined) {
-      text = text.replaceAll(label, '');
+      // A label that is repeated can be a different one, e.g. `mm` in meters
+      text = source === 'pasted' ? text.replace(label, '') : text.replaceAll(label, '');
       continue;
     }
 
@@ -2428,7 +2435,7 @@ function parseNumber(
 
   if (options?.currencySign === 'accounting') {
     // The closing parenthesis may not have been entered yet
-    text = text.replace(/^\s*\(/, '-');
+    text = text.replace(/^\s*\(/, '-').replace(/\)\s*$/, '');
   }
 
   // The sign can be at either end. A trailing one that follows a letter belongs
@@ -2506,6 +2513,10 @@ function parseNumber(
     .trim()
     // Only the last dot can be the decimal
     .replace(/\.(?=[^.]*\.)/g, '');
+
+  if (source === 'pasted' && !COMPLETE_NUMBER_REGEX.test(text)) {
+    return null;
+  }
 
   let value = shiftDecimal(parseFloat((isNegative ? '-' : '') + text), compactExponent);
   const isPercentUnit = options?.style === 'unit' && options.unit === 'percent';

@@ -895,6 +895,160 @@ describe('NumberField.Input', () => {
     expect(screen.getByRole('textbox')).toHaveValue('');
   });
 
+  it('ignores pasted text that is only partly a number', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root locale="en-US" defaultValue={5} onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+
+    await user.click(input);
+    for (const text of [
+      '123apples',
+      '12abc34',
+      '12.5 kg',
+      '12:30',
+      '10/12/2024',
+      '555-1234',
+      "1'234",
+      '1_000',
+      '1.5e',
+      '1\n2\n3',
+      '1\t2',
+    ]) {
+      input.select();
+      await user.paste(text);
+      expect(input).toHaveValue('5');
+    }
+
+    // The text around the caret counts as well
+    input.setSelectionRange(1, 1);
+    await user.paste(' apples');
+    expect(input).toHaveValue('5');
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('parses pasted numbers that cannot be typed', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root locale="en-US" onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+
+    await user.click(input);
+    // Spreadsheets add a line break or tab after the number
+    await user.paste('123\r\n');
+    expect(onValueChange.mock.lastCall?.[0]).toBe(123);
+    expect(input).toHaveValue('123');
+    input.select();
+    await user.paste('\t456\t');
+    expect(onValueChange.mock.lastCall?.[0]).toBe(456);
+    input.select();
+    await user.paste('1 234,56');
+    expect(onValueChange.mock.lastCall?.[0]).toBe(1234.56);
+    input.select();
+    await user.paste('1.23E+5');
+    expect(onValueChange.mock.lastCall?.[0]).toBe(123000);
+    input.select();
+    await user.paste('1.5e-3');
+    expect(onValueChange.mock.lastCall?.[0]).toBe(0.0015);
+    input.select();
+    await user.paste('5-');
+    expect(onValueChange.mock.lastCall?.[0]).toBe(-5);
+    input.select();
+    await user.paste('12%');
+    expect(onValueChange.mock.lastCall?.[0]).toBe(0.12);
+  });
+
+  it('ignores pasted text with a different unit or currency', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const { rerender } = render(
+      <NumberField.Root
+        key="kilogram"
+        locale="en-US"
+        format={{ style: 'unit', unit: 'kilogram' }}
+        defaultValue={5}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    let input = screen.getByRole<HTMLInputElement>('textbox');
+    expect(input).toHaveValue('5 kg');
+
+    await user.click(input);
+    input.select();
+    await user.paste('6 g');
+    input.select();
+    await user.paste('6 lb');
+    expect(input).toHaveValue('5 kg');
+    expect(onValueChange).not.toHaveBeenCalled();
+
+    input.select();
+    await user.paste('6 kg');
+    expect(onValueChange.mock.calls).toEqual([[6]]);
+    input.setSelectionRange(0, 1);
+    await user.paste('7');
+    expect(input).toHaveValue('7 kg');
+    expect(onValueChange.mock.calls).toEqual([[6], [7]]);
+
+    // Part of the unit can still be deleted
+    await user.type(input, '{Backspace}', { initialSelectionStart: 4, initialSelectionEnd: 4 });
+    expect(input).toHaveValue('7 k');
+    await user.tab();
+    expect(input).toHaveValue('7 kg');
+    expect(onValueChange.mock.calls).toEqual([[6], [7]]);
+
+    onValueChange.mockClear();
+    rerender(
+      <NumberField.Root
+        key="meter"
+        locale="en-US"
+        format={{ style: 'unit', unit: 'meter' }}
+        defaultValue={5}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    input = screen.getByRole<HTMLInputElement>('textbox');
+    await user.click(input);
+    input.select();
+    await user.paste('6 mm');
+    input.select();
+    await user.paste('6 km');
+    expect(input).toHaveValue('5 m');
+    expect(onValueChange).not.toHaveBeenCalled();
+
+    rerender(
+      <NumberField.Root
+        key="dollar"
+        locale="en-US"
+        format={{ style: 'currency', currency: 'USD', currencySign: 'accounting' }}
+        defaultValue={5}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    input = screen.getByRole<HTMLInputElement>('textbox');
+    await user.click(input);
+    input.select();
+    await user.paste('12 EUR');
+    expect(input).toHaveValue('$5.00');
+    expect(onValueChange).not.toHaveBeenCalled();
+    input.select();
+    await user.paste('($12.50)');
+    expect(onValueChange.mock.calls).toEqual([[-12.5]]);
+  });
+
   it('steps with the arrow keys', () => {
     const onValueCommit = vi.fn();
     render(
