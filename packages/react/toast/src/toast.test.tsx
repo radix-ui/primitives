@@ -73,8 +73,7 @@ describe('escape key removal', () => {
   });
 });
 
-// Regression test for https://github.com/radix-ui/primitives/issues/2233
-describe('pause/resume with changing duration', () => {
+describe('changing duration', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -84,6 +83,35 @@ describe('pause/resume with changing duration', () => {
     vi.useRealTimers();
   });
 
+  it.each([Infinity, -Infinity])('cancels the pending close for duration %s', (nextDuration) => {
+    const onOpenChange = vi.fn();
+
+    function renderToast(duration: number) {
+      return (
+        <Toast.Provider>
+          <Toast.Root open duration={duration} onOpenChange={onOpenChange}>
+            <Toast.Title>Title</Toast.Title>
+          </Toast.Root>
+          <Toast.Viewport />
+        </Toast.Provider>
+      );
+    }
+
+    const { rerender } = render(renderToast(2000));
+    act(() => void vi.advanceTimersByTime(1000));
+
+    rerender(renderToast(nextDuration));
+    act(() => void vi.advanceTimersByTime(3000));
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    rerender(renderToast(2000));
+    act(() => void vi.advanceTimersByTime(1999));
+    expect(onOpenChange).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(1));
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/2233
   it('closes after resume when duration changes from Infinity to a finite value while paused', () => {
     const onOpenChange = vi.fn();
 
