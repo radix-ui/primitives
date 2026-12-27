@@ -3408,6 +3408,66 @@ describe('resetting the form', () => {
     expect(getFormValue(form, 'amount')).toBe('6');
   });
 
+  it('keeps the value when the form cancels the reset', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <form data-testid="form" onReset={(event) => event.preventDefault()}>
+        <NumberField.Root name="amount" defaultValue={5} onValueChange={onValueChange}>
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+        <button type="reset">Reset</button>
+      </form>,
+    );
+    const form = screen.getByTestId<HTMLFormElement>('form');
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '6');
+    expect(input).toHaveValue('56');
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByText('Reset'));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(input).toHaveValue('56');
+    expect(getFormValue(form, 'amount')).toBe('56');
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the text being entered when the form cancels the reset', async () => {
+    const user = userEvent.setup();
+    const onValueCommit = vi.fn();
+    render(
+      <form data-testid="form" onReset={(event) => event.preventDefault()}>
+        <NumberField.Root
+          name="amount"
+          locale="en-US"
+          defaultValue={5}
+          onValueCommit={onValueCommit}
+        >
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    const form = screen.getByTestId<HTMLFormElement>('form');
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '000');
+    expect(input).toHaveValue('5000');
+
+    await act(async () => form.reset());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(input).toHaveValue('5000');
+    expect(onValueCommit).not.toHaveBeenCalled();
+
+    await user.tab();
+    expect(input).toHaveValue('5,000');
+    expect(getFormValue(form, 'amount')).toBe('5000');
+    expect(onValueCommit).toHaveBeenCalledTimes(1);
+    expect(onValueCommit.mock.lastCall?.[0]).toBe(5000);
+  });
+
   it('does not notify the form when the restored value was refused before', async () => {
     const onChange = vi.fn();
     let isRefusingChanges = false;

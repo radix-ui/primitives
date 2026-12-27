@@ -17,6 +17,7 @@ import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
 import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import { VISUALLY_HIDDEN_STYLES } from '@radix-ui/react-visually-hidden';
 import {
+  addFormResetListener,
   composeEventHandlers,
   getOwnerDocument,
   getOwnerWindow,
@@ -597,8 +598,7 @@ const NumberField = /* @__PURE__ */ React.forwardRef<HTMLDivElement, NumberField
       // The hidden input's form owner resolves a `form` id within its own tree
       const associatedForm = hiddenInput ? hiddenInput.form : input?.form;
       if (associatedForm) {
-        associatedForm.addEventListener('reset', handleReset);
-        return () => associatedForm.removeEventListener('reset', handleReset);
+        return addFormResetListener(associatedForm, handleReset);
       }
     }, [hiddenInput, input, form, handleReset]);
 

@@ -265,6 +265,7 @@ test.describe('Form controls in a form that is reset', () => {
     await page.getByRole('combobox', { name: 'Select' }).click();
     await page.getByRole('option', { name: 'Banana' }).click();
     await page.getByRole('slider', { name: 'Slider' }).press('ArrowRight');
+    await page.getByRole('textbox', { name: 'Number' }).fill('25');
     await page.getByRole('textbox', { name: 'Character 1 of 2' }).press('1');
     await page.getByRole('textbox', { name: 'Password', exact: true }).fill('secret');
     await page.getByRole('button', { name: 'Show' }).click();
@@ -287,6 +288,7 @@ test.describe('Form controls in a form that is reset', () => {
       radio: 'Two',
       select: 'banana',
       slider: '51',
+      number: '25',
       code: '1',
       password: 'secret',
     };
@@ -305,6 +307,7 @@ test.describe('Form controls in a form that is reset', () => {
       'aria-valuenow',
       '51',
     );
+    await expect(page.getByRole('textbox', { name: 'Number' })).toHaveValue('25');
     await expect(page.getByRole('textbox', { name: 'Character 1 of 2' })).toHaveValue('1');
     await expect(page.getByRole('textbox', { name: 'Password', exact: true })).toHaveAttribute(
       'type',
@@ -325,6 +328,7 @@ test.describe('Form controls in a form that is reset', () => {
       'aria-valuenow',
       '50',
     );
+    await expect(page.getByRole('textbox', { name: 'Number' })).toHaveValue('1');
     await expect(page.getByRole('textbox', { name: 'Character 1 of 2' })).toHaveValue('');
     await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password');
     await expect(page.getByText('Username is taken')).toBeHidden();
@@ -333,6 +337,7 @@ test.describe('Form controls in a form that is reset', () => {
       radio: 'One',
       select: 'apple',
       slider: '50',
+      number: '1',
       code: '',
       password: '',
     });
