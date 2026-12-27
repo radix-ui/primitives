@@ -173,6 +173,7 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   // when closing we delay `present` to retrieve dimensions before closing
   const isOpen = context.open || isPresent;
   const isMountAnimationPreventedRef = React.useRef(isOpen);
+  const suppressedAnimationNodeRef = React.useRef<CollapsibleContentImplElement>(null);
   const animationName = props.style?.animationName;
   const animation = props.style?.animation;
   const preventMountAnimation = isInitialOpen && !animation;
@@ -191,13 +192,23 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   useLayoutEffect(() => {
     const node = ref.current;
     if (node) {
+      const { style } = node;
+      if (
+        suppressedAnimationNodeRef.current === node &&
+        style.animationName === 'none' &&
+        !animation &&
+        animationName !== 'none'
+      ) {
+        style.animationName = '';
+      }
+      suppressedAnimationNodeRef.current = null;
+
       // `Presence` does not wait for the exit animation if its name is the same as before. Then the
       // animation has not started yet when the close finishes.
       hasExitPlayedRef.current =
         !present &&
         heightRef.current !== undefined &&
         getRunningAnimations(node).every((animation) => animation.currentTime);
-      const { style } = node;
       originalTransitionDurationRef.current ??= style.transitionDuration;
       // A shorthand or slotted child can supply animation styles not represented by animationName.
       const inlineStyles = animation || props.asChild ? style.cssText : undefined;
@@ -237,6 +248,7 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
           )
         ) {
           style.animationName = 'none';
+          suppressedAnimationNodeRef.current = node;
         }
       } else {
         style.animationName = animationName ?? (suppressAnimation ? 'none' : '');

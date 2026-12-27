@@ -524,7 +524,7 @@ describe('Collapsible.Content', () => {
         <React.Activity mode={mode}>
           <Collapsible.Root>
             <Collapsible.Trigger>{TRIGGER_TEXT}</Collapsible.Trigger>
-            <Collapsible.Content asChild>
+            <Collapsible.Content asChild forceMount>
               <article style={{ animationName }}>{CONTENT_TEXT}</article>
             </Collapsible.Content>
           </Collapsible.Root>
@@ -539,6 +539,13 @@ describe('Collapsible.Content', () => {
       rendered.rerender(ui('hidden'));
       rendered.rerender(ui('visible'));
       expect(screen.getByText(CONTENT_TEXT).style.animationName).toBe(animationName ?? 'none');
+
+      fireEvent.click(screen.getByText(TRIGGER_TEXT));
+      expect(screen.getByText(CONTENT_TEXT)).toHaveAttribute('data-state', 'closed');
+      expect(screen.getByText(CONTENT_TEXT).style.animationName).toBe(animationName ?? '');
+
+      fireEvent.click(screen.getByText(TRIGGER_TEXT));
+      expect(screen.getByText(CONTENT_TEXT).style.animationName).toBe(animationName ?? '');
     },
   );
 
