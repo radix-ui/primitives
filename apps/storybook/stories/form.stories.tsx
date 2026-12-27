@@ -96,6 +96,7 @@ export const AsyncValidationLifecycle = () => {
   const [showControl, setShowControl] = React.useState(true);
   const [pending, setPending] = React.useState(false);
   const [nativeChanges, setNativeChanges] = React.useState(0);
+  const [matcherCalls, setMatcherCalls] = React.useState(0);
 
   React.useEffect(() => {
     const form = formRef.current;
@@ -104,7 +105,8 @@ export const AsyncValidationLifecycle = () => {
     return () => form?.removeEventListener('change', handleChange);
   }, []);
 
-  const match = React.useCallback(async () => {
+  const match = React.useCallback(() => {
+    setMatcherCalls((count) => count + 1);
     if (!pendingValidation.current) {
       pendingValidation.current = new Promise<boolean>((resolve) => {
         resolveValidation.current = resolve;
@@ -151,6 +153,7 @@ export const AsyncValidationLifecycle = () => {
       </Form.Root>
       <p role="status">{pending ? 'Validation pending' : 'No validation pending'}</p>
       <output>Native change events: {nativeChanges}</output>
+      <output>Matcher calls: {matcherCalls}</output>
     </>
   );
 };
