@@ -71,6 +71,83 @@ describe('tab activation', () => {
     });
   });
 
+  // Regression test for https://github.com/radix-ui/primitives/issues/4136
+  it('activates each tab in turn when arrow keys are pressed before focus moves', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <Tabs.Root defaultValue="one" onValueChange={onValueChange}>
+        <Tabs.List>
+          <Tabs.Trigger value="one">One</Tabs.Trigger>
+          <Tabs.Trigger value="two">Two</Tabs.Trigger>
+          <Tabs.Trigger value="three">Three</Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Content value="one">One content</Tabs.Content>
+        <Tabs.Content value="two">Two content</Tabs.Content>
+        <Tabs.Content value="three">Three content</Tabs.Content>
+      </Tabs.Root>,
+    );
+
+    const firstTab = screen.getByRole('tab', { name: 'One' });
+    const lastTab = screen.getByRole('tab', { name: 'Three' });
+    act(() => firstTab.focus());
+    fireEvent.keyDown(firstTab, { key: 'ArrowRight' });
+    fireEvent.keyDown(firstTab, { key: 'ArrowRight' });
+
+    await waitFor(() => expect(lastTab).toHaveFocus());
+    expect(lastTab).toHaveAttribute('aria-selected', 'true');
+    expect(lastTab).toHaveAttribute('data-state', 'active');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Three content');
+    expect(onValueChange.mock.calls).toEqual([['two'], ['three']]);
+  });
+
+  it.each([
+    { key: 'ArrowRight', mutation: 'removed', expectedName: 'Three', expectedValue: 'three' },
+    { key: 'ArrowRight', mutation: 'disabled', expectedName: 'Three', expectedValue: 'three' },
+    { key: 'ArrowLeft', mutation: 'removed', expectedName: 'One', expectedValue: 'one' },
+    { key: 'ArrowLeft', mutation: 'disabled', expectedName: 'One', expectedValue: 'one' },
+  ] as const)(
+    'selects $expectedName when pressing $key on Two and Two is $mutation before focus moves',
+    async ({ key, mutation, expectedName, expectedValue }) => {
+      const onValueChange = vi.fn();
+
+      function DynamicTabs({
+        hideTwo = false,
+        disableTwo = false,
+      }: {
+        hideTwo?: boolean;
+        disableTwo?: boolean;
+      }) {
+        return (
+          <Tabs.Root defaultValue="two" onValueChange={onValueChange}>
+            <Tabs.List>
+              <Tabs.Trigger value="one">One</Tabs.Trigger>
+              {!hideTwo && (
+                <Tabs.Trigger value="two" disabled={disableTwo}>
+                  Two
+                </Tabs.Trigger>
+              )}
+              <Tabs.Trigger value="three">Three</Tabs.Trigger>
+              <Tabs.Trigger value="four">Four</Tabs.Trigger>
+            </Tabs.List>
+          </Tabs.Root>
+        );
+      }
+
+      const { rerender } = render(<DynamicTabs />);
+      const tabTwo = screen.getByRole('tab', { name: 'Two' });
+      act(() => tabTwo.focus());
+      fireEvent.keyDown(tabTwo, { key });
+      rerender(
+        <DynamicTabs hideTwo={mutation === 'removed'} disableTwo={mutation === 'disabled'} />,
+      );
+
+      const expectedTab = screen.getByRole('tab', { name: expectedName });
+      await waitFor(() => expect(expectedTab).toHaveFocus());
+      expect(expectedTab).toHaveAttribute('aria-selected', 'true');
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith(expectedValue);
+    },
+  );
+
   it.each(['{Enter}', '[Space]'])('activates a focused manual tab with %s', async (key) => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();
