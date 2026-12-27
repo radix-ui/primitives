@@ -84,7 +84,8 @@ export function useMenuTrigger(options: UseMenuTriggerOptions): MenuTriggerHandl
       }
       removePressEndListenersRef.current?.();
       // A press released away from the trigger is not followed by a click on it.
-      if (!trigger.contains(pointerUpEvent.target as Node | null)) {
+      // The path is used because `target` is the host for a trigger in a shadow root.
+      if (!pointerUpEvent.composedPath().includes(trigger)) {
         pressRef.current = null;
       }
     };

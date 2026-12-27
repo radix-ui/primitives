@@ -3479,3 +3479,59 @@ describe('given a closed Select and a press on its trigger', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 });
+
+describe('given a closed Select in a shadow root', () => {
+  afterEach(cleanupModal);
+
+  it('does not open on a click of a mouse while the control key is held', () => {
+    const shadowHost = document.createElement('div');
+    document.body.append(shadowHost);
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const appRoot = document.createElement('div');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(appRoot, portalContainer);
+
+    try {
+      const rendered = render(
+        <Select.Root>
+          <Select.Trigger>
+            <Select.Value placeholder="Pick a fruit" />
+          </Select.Trigger>
+          <Select.Portal container={portalContainer}>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+        { container: appRoot },
+      );
+      const trigger = shadowRoot.querySelector('[role="combobox"]') as HTMLElement;
+      trigger.hasPointerCapture = () => false;
+
+      fireEvent.pointerDown(trigger, {
+        button: 0,
+        composed: true,
+        ctrlKey: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+      });
+      fireEvent.pointerUp(trigger, {
+        button: 0,
+        composed: true,
+        ctrlKey: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+      });
+      fireEvent.click(trigger, { composed: true, ctrlKey: true, detail: 1 });
+      expect(shadowRoot.querySelector('[role="listbox"]')).toBeNull();
+
+      rendered.unmount();
+    } finally {
+      shadowHost.remove();
+    }
+  });
+});
