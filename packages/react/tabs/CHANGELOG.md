@@ -1,5 +1,11 @@
 # @radix-ui/react-tabs
 
+## 1.2.8
+
+- Fixed `Tabs.Content` replaying its animation after being hidden and shown again by `<Activity>`.
+- Fixed `Tabs` changing the selected tab when a trigger is focused programmatically.
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-roving-focus@1.3.1`, `@radix-ui/react-presence@1.1.17`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-id@1.1.9`
+
 ## 1.2.7
 
 - Fixed arrow key navigation landing on the wrong item inside an open shadow root.

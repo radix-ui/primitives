@@ -1,5 +1,9 @@
 # @radix-ui/react-use-callback-ref
 
+## 1.1.9
+
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.8`
+
 ## 1.1.8
 
 - Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.7`

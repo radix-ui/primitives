@@ -1,5 +1,9 @@
 # @radix-ui/react-primitive
 
+## 2.2.6
+
+- Updated dependencies: `@radix-ui/react-slot@1.5.6`
+
 ## 2.2.5
 
 - Updated dependencies: `@radix-ui/react-slot@1.5.5`

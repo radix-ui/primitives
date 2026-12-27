@@ -1,5 +1,10 @@
 # @radix-ui/react-toast
 
+## 1.3.8
+
+- Fixed an open `Toast` closing on its previous timer after its `duration` changed to `Infinity`.
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-collection@1.2.6`, `@radix-ui/react-dismissable-layer@1.3.1`, `@radix-ui/react-portal@1.3.3`, `@radix-ui/react-presence@1.1.17`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-use-layout-effect@1.1.8`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-use-callback-ref@1.1.9`, `@radix-ui/react-visually-hidden@1.2.19`
+
 ## 1.3.7
 
 - Fixed `Tab` handling around native radio groups, which are now treated as a single tab stop. Previously `Tab` could leave a looping focus scope from a group at its edge. Focus also moves to the checked radio rather than the first one when a focus scope mounts.

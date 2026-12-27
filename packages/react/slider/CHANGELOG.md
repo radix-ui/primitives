@@ -1,5 +1,13 @@
 # @radix-ui/react-slider
 
+## 1.7.3
+
+- Fixed `Slider` resetting when its form's `reset` event is canceled.
+- Fixed disabled `Slider` values being included in submitted `FormData`.
+- Fixed `Slider` continuing to follow the pointer after the main mouse button is released while another button is still pressed.
+- Fixed `Slider` values changing when pressing it with the right or middle mouse button.
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-collection@1.2.6`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-use-layout-effect@1.1.8`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-use-callback-ref@1.1.9`, `@radix-ui/react-use-size@1.1.10`
+
 ## 1.7.2
 
 - Fixed `Slider` not resetting with its form when rendered into another window's document.

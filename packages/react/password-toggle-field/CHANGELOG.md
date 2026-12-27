@@ -1,5 +1,10 @@
 # @radix-ui/react-password-toggle-field
 
+## 0.2.8
+
+- Fixed `PasswordToggleField` hiding a visible password when its form's `reset` event is canceled.
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-id@1.1.9`, `@radix-ui/react-use-effect-event@0.0.9`
+
 ## 0.2.7
 
 - Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.

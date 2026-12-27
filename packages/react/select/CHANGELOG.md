@@ -1,5 +1,13 @@
 # @radix-ui/react-select
 
+## 2.5.3
+
+- Fixed `Select` resetting when its form's `reset` event is canceled.
+- Fixed `Select` closing as soon as an outside press starts instead of when it is released, so the press can be canceled.
+- Fixed `Select` reopening when its trigger is tapped to close it with touch or a pen.
+- Reduced unnecessary re-renders of `Select` parts.
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-collection@1.2.6`, `@radix-ui/react-dismissable-layer@1.3.1`, `@radix-ui/react-focus-guards@1.2.4`, `@radix-ui/react-focus-scope@1.4.1`, `@radix-ui/react-popper@1.5.3`, `@radix-ui/react-portal@1.3.3`, `@radix-ui/react-presence@1.1.17`, `@radix-ui/react-slot@1.5.6`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-use-layout-effect@1.1.8`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-id@1.1.9`, `@radix-ui/react-use-callback-ref@1.1.9`, `@radix-ui/react-visually-hidden@1.2.19`
+
 ## 2.5.2
 
 - Fixed `Select` not resetting with its form when rendered into another window's document.

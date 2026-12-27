@@ -1,5 +1,9 @@
 # @radix-ui/react-popper
 
+## 1.5.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-use-layout-effect@1.1.8`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-use-callback-ref@1.1.9`, `@radix-ui/react-use-size@1.1.10`, `@radix-ui/react-arrow@1.1.23`
+
 ## 1.5.2
 
 - Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.

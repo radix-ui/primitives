@@ -1,5 +1,9 @@
 # @radix-ui/react-toggle-group
 
+## 1.2.8
+
+- Updated dependencies: `@radix-ui/react-roving-focus@1.3.1`, `@radix-ui/react-toggle@1.2.7`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-primitive@2.2.6`
+
 ## 1.2.7
 
 - Fixed arrow key navigation landing on the wrong item inside an open shadow root.

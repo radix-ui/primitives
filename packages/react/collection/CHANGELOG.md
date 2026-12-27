@@ -1,5 +1,10 @@
 # @radix-ui/react-collection
 
+## 1.2.6
+
+- Fixed `unstable_createCollection` items briefly rendering with their previous positions after being reordered.
+- Updated dependencies: `@radix-ui/react-slot@1.5.6`, `@radix-ui/react-use-layout-effect@1.1.8`, `@radix-ui/react-primitive@2.2.6`
+
 ## 1.2.5
 
 - Improved the performance of adding and removing collection items.

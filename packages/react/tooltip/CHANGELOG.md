@@ -1,5 +1,10 @@
 # @radix-ui/react-tooltip
 
+## 1.5.3
+
+- Fixed a controlled `Tooltip` that stays closed after a request to open causing other tooltips to close or skip their open delay.
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-dismissable-layer@1.3.1`, `@radix-ui/react-focus-scope@1.4.1`, `@radix-ui/react-popper@1.5.3`, `@radix-ui/react-portal@1.3.3`, `@radix-ui/react-presence@1.1.17`, `@radix-ui/react-slot@1.5.6`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-use-layout-effect@1.1.8`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-id@1.1.9`, `@radix-ui/react-visually-hidden@1.2.19`
+
 ## 1.5.2
 
 - Fixed `Tooltip.Provider` leaving its skip-delay timer running after unmount.

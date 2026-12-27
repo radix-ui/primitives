@@ -1,5 +1,9 @@
 # @radix-ui/react-hover-card
 
+## 1.3.3
+
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-dismissable-layer@1.3.1`, `@radix-ui/react-focus-scope@1.4.1`, `@radix-ui/react-popper@1.5.3`, `@radix-ui/react-portal@1.3.3`, `@radix-ui/react-presence@1.1.17`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-primitive@2.2.6`
+
 ## 1.3.2
 
 - Fixed `HoverCard` leaving an open or close timer running after unmount when the trigger received multiple events in quick succession.

@@ -1,5 +1,9 @@
 # @radix-ui/primitive
 
+## 1.2.6
+
+- Updated dependencies: `@radix-ui/utils@0.0.8`
+
 ## 1.2.5
 
 - Updated dependencies: `@radix-ui/utils@0.0.7`
