@@ -1100,6 +1100,130 @@ describe('NumberField.Input', () => {
     expect(onValueChange.mock.lastCall?.[0]).toBe(0.12);
   });
 
+  it('replaces the currency when an amount is pasted over the digits', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="en-US"
+        format={{ style: 'currency', currency: 'USD' }}
+        defaultValue={5}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+    expect(input).toHaveValue('$5.00');
+
+    await user.click(input);
+    input.setSelectionRange(1, 5);
+    await user.paste('$12.50');
+    expect(input).toHaveValue('$12.50');
+    expect(input.selectionStart).toBe(6);
+    expect(onValueChange.mock.calls).toEqual([[12.5]]);
+
+    input.setSelectionRange(1, 6);
+    await user.paste('13.50');
+    expect(input).toHaveValue('$13.50');
+    expect(onValueChange).toHaveBeenLastCalledWith(13.5);
+
+    // The digits can be deleted first
+    input.setSelectionRange(1, 6);
+    await user.keyboard('{Backspace}');
+    expect(input).toHaveValue('$');
+    await user.paste('$14.50');
+    expect(input).toHaveValue('$14.50');
+    expect(onValueChange).toHaveBeenLastCalledWith(14.5);
+
+    onValueChange.mockClear();
+    input.setSelectionRange(1, 6);
+    await user.paste('$$15.50');
+    input.setSelectionRange(1, 6);
+    await user.paste('15.50 EUR');
+    // Some of the digits are left
+    input.setSelectionRange(2, 3);
+    await user.paste('$15.50');
+    expect(input).toHaveValue('$14.50');
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('replaces the unit when an amount is pasted over the digits', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="en-US"
+        format={{ style: 'unit', unit: 'kilogram' }}
+        defaultValue={5}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+    expect(input).toHaveValue('5 kg');
+
+    await user.click(input);
+    input.setSelectionRange(0, 1);
+    await user.paste('12 kg');
+    expect(input).toHaveValue('12 kg');
+    expect(onValueChange.mock.calls).toEqual([[12]]);
+
+    input.setSelectionRange(0, 2);
+    await user.paste('13 lb');
+    expect(input).toHaveValue('12 kg');
+    expect(onValueChange.mock.calls).toEqual([[12]]);
+  });
+
+  it('replaces the sign when a signed number is pasted over the digits', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const { unmount } = render(
+      <NumberField.Root
+        locale="en-US"
+        format={{ style: 'currency', currency: 'USD' }}
+        defaultValue={-5}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    let input = screen.getByRole<HTMLInputElement>('textbox');
+    expect(input).toHaveValue('-$5.00');
+
+    await user.click(input);
+    input.setSelectionRange(2, 6);
+    await user.paste('-$12.50');
+    expect(input).toHaveValue('-$12.50');
+    expect(onValueChange).toHaveBeenLastCalledWith(-12.5);
+
+    // The sign wasn't selected, so it's kept if there isn't another one
+    input.setSelectionRange(2, 7);
+    await user.paste('$13.50');
+    expect(input).toHaveValue('-$13.50');
+    expect(onValueChange).toHaveBeenLastCalledWith(-13.5);
+    unmount();
+
+    render(
+      <NumberField.Root
+        locale="en-US"
+        format={{ style: 'currency', currency: 'USD', currencySign: 'accounting' }}
+        defaultValue={-5}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    input = screen.getByRole<HTMLInputElement>('textbox');
+    expect(input).toHaveValue('($5.00)');
+    await user.click(input);
+    input.setSelectionRange(2, 6);
+    await user.paste('($14.50)');
+    expect(input).toHaveValue('($14.50)');
+    expect(onValueChange).toHaveBeenLastCalledWith(-14.5);
+  });
+
   it('ignores pasted text with a different unit or currency', async () => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();
@@ -1603,6 +1727,81 @@ describe('entering text in compact notation', () => {
     await userEvent.click(screen.getByRole('textbox'));
     await userEvent.paste('1.2万');
     expect(onValueChange).toHaveBeenLastCalledWith(12000);
+  });
+
+  it('is replaced when a number with a suffix is pasted over the digits', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="en-US"
+        format={{ notation: 'compact' }}
+        defaultValue={1200}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+    expect(input).toHaveValue('1.2K');
+
+    await user.click(input);
+    input.setSelectionRange(0, 3);
+    await user.paste('3M');
+    expect(input).toHaveValue('3M');
+    expect(onValueChange).toHaveBeenLastCalledWith(3000000);
+
+    input.setSelectionRange(0, 1);
+    await user.paste('4M');
+    expect(input).toHaveValue('4M');
+    expect(onValueChange).toHaveBeenLastCalledWith(4000000);
+
+    input.setSelectionRange(0, 1);
+    await user.paste('5');
+    expect(input).toHaveValue('5M');
+    expect(onValueChange).toHaveBeenLastCalledWith(5000000);
+  });
+
+  it('is removed when an amount with a currency is pasted over the digits', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const { unmount } = render(
+      <NumberField.Root
+        locale="en-US"
+        format={{ notation: 'compact', style: 'currency', currency: 'USD' }}
+        defaultValue={1200}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    let input = screen.getByRole<HTMLInputElement>('textbox');
+    expect(input).toHaveValue('$1.2K');
+    await user.click(input);
+    input.setSelectionRange(1, 4);
+    await user.paste('$3');
+    expect(input).toHaveValue('$3');
+    expect(onValueChange).toHaveBeenLastCalledWith(3);
+    unmount();
+
+    // The suffix is between the number and the currency
+    render(
+      <NumberField.Root
+        locale="de"
+        format={{ notation: 'compact', style: 'currency', currency: 'EUR' }}
+        defaultValue={3400000}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    input = screen.getByRole<HTMLInputElement>('textbox');
+    expect(input.value).toMatch(/^3,4\sMio\.\s€$/);
+    await user.click(input);
+    input.setSelectionRange(0, 3);
+    await user.paste('1200 €');
+    expect(input).toHaveValue('1200 €');
+    expect(onValueChange).toHaveBeenLastCalledWith(1200);
   });
 
   it('can be typed after a decimal when the suffix includes a dot', async () => {

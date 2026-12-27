@@ -1125,13 +1125,19 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
         event.preventDefault();
         const selectionStart = event.currentTarget.selectionStart ?? inputValue.length;
         const selectionEnd = event.currentTarget.selectionEnd ?? inputValue.length;
-        const text =
-          inputValue.slice(0, selectionStart) + pastedText + inputValue.slice(selectionEnd);
+        let textBefore = inputValue.slice(0, selectionStart);
+        let textAfter = inputValue.slice(selectionEnd);
+        const isNumberReplaced = !DIGIT_REGEX.test(textBefore + textAfter);
+        if (isNumberReplaced) {
+          textBefore = removeReplacedSymbols(textBefore, pastedText, locale, format);
+          textAfter = removeReplacedSymbols(textAfter, pastedText, locale, format);
+        }
 
+        const text = textBefore + pastedText + textAfter;
         const nextValue = parseNumber(text, locale, format, 'pasted');
         if (nextValue !== null) {
           draftRef.current = { ...draftRef.current, value: nextValue };
-          caretPositionToRestoreRef.current = selectionStart + pastedText.length;
+          caretPositionToRestoreRef.current = textBefore.length + pastedText.length;
           setValue(nextValue, 'text');
           setInputValue(text);
         }
@@ -2585,6 +2591,44 @@ function parseNumber(
     value = shiftDecimal(value, -2);
   }
   return Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Removes the sign and labels that were next to a number, if the text that is
+ * pasted over that number has its own. Otherwise pasting `$12` over the digits of
+ * `$5` would repeat the currency.
+ */
+function removeReplacedSymbols(
+  text: string,
+  pastedText: string,
+  locale: Intl.LocalesArgument | undefined,
+  options: Intl.NumberFormatOptions | undefined,
+) {
+  const { labels, compactExponents, isUnitLabel } = getLocaleDetails(locale, options);
+  const originalText = text.replace(FORMAT_CONTROL_GLOBAL_REGEX, '');
+  let remainingText = originalText;
+  let pastedNumber = pastedText.replace(FORMAT_CONTROL_GLOBAL_REGEX, '');
+
+  const pastedLabels = labels.filter((label) => pastedNumber.includes(label));
+  const hasUnit = pastedLabels.some((label) => isUnitLabel(label));
+  // An amount with a unit or currency is complete, so `$3` doesn't become `$3K`
+  const hasMagnitude = hasUnit || pastedLabels.some((label) => compactExponents.has(label));
+  for (const label of labels) {
+    if ((hasUnit && isUnitLabel(label)) || (hasMagnitude && compactExponents.has(label))) {
+      remainingText = remainingText.replaceAll(label, '');
+    }
+    // Labels can include a minus sign
+    pastedNumber = pastedNumber.replaceAll(label, '');
+  }
+
+  if (PERCENT_REGEX.test(pastedNumber) || PERMILLE_REGEX.test(pastedNumber)) {
+    remainingText = remainingText.replace(/[%٪％﹪‰؉]/g, '');
+  }
+  // Negative numbers are in parentheses in accounting formats
+  if (/^\s*[-−－‒–—﹣+＋﹢(]|[-−－‒–—﹣+＋﹢)]\s*$/.test(pastedNumber)) {
+    remainingText = remainingText.replace(/[-−－‒–—﹣+＋﹢()]/g, '');
+  }
+  return remainingText === originalText ? text : remainingText.trim();
 }
 
 function toAsciiDigits(text: string, localeDigits: string[]) {
