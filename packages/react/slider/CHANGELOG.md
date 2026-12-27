@@ -2,7 +2,7 @@
 
 ## 1.7.3
 
-- Fixed form controls resetting when the form's `reset` event is canceled.
+- Fixed `Slider` resetting when its form's `reset` event is canceled.
 - Fixed disabled `Slider` values being included in submitted `FormData`.
 - Fixed `Slider` continuing to follow the pointer after the main mouse button is released while another button is still pressed.
 - Fixed `Slider` values changing when pressing it with the right or middle mouse button.

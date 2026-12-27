@@ -2,7 +2,7 @@
 
 ## 0.3.7
 
-- Fixed form controls resetting when the form's `reset` event is canceled.
+- Fixed `Form` validation messages being cleared when the form's `reset` event is canceled.
 - Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-id@1.1.9`, `@radix-ui/react-label@2.1.23`
 
 ## 0.3.6

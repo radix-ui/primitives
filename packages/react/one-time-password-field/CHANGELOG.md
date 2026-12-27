@@ -2,12 +2,12 @@
 
 ## 0.3.1
 
-- Fixed form controls resetting when the form's `reset` event is canceled.
+- Fixed `OneTimePasswordField` resetting when its form's `reset` event is canceled.
 - Fixed disabled `OneTimePasswordField` values being included in submitted `FormData`.
 - Fixed `OneTimePasswordField` clearing its value when nothing in the pasted text is valid.
 - Fixed `OneTimePasswordField.HiddenInput` not receiving the `form` attribute from `OneTimePasswordField.Root`.
 - Fixed `OneTimePasswordField` treating keyboard shortcuts like Ctrl+V and Cmd+V as typed characters.
-- Fixed read-only `OneTimePasswordField` values changing when pasting, typing or clearing.
+- Fixed read-only `OneTimePasswordField` values changing when pasting, typing, or clearing.
 - Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-collection@1.2.6`, `@radix-ui/react-roving-focus@1.3.1`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-use-layout-effect@1.1.8`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-use-callback-ref@1.1.9`, `@radix-ui/react-use-effect-event@0.0.9`
 
 ## 0.3.0

@@ -2,30 +2,69 @@
 
 ## 1.10.1
 
-- Fixed form controls resetting when the form's `reset` event is canceled.
+### Collapsible
+
 - Fixed `Collapsible` and `Accordion` content playing its close animation twice when its CSS sets a `display` value.
-- Fixed a bug where moving the pointer away from an open submenu and onto another menu item could leave the submenu open and the hovered item un-highlighted.
+- Fixed `Collapsible` and `Accordion` content size CSS variables not being set on the first render.
+
+### Dismissable Layer
+
+- Fixed outside touch and pen taps dismissing layers before the tap completes, which could reopen a `Select` when tapping its trigger.
+
+### Form
+
+- Fixed `Form` validation messages being cleared when the form's `reset` event is canceled.
+
+### Menu
+
+- Fixed a submenu staying open and the hovered item not being highlighted when moving the pointer away from the submenu and onto another menu item.
+
+### One Time Password Field
+
 - Fixed disabled `OneTimePasswordField` values being included in submitted `FormData`.
 - Fixed `OneTimePasswordField` clearing its value when nothing in the pasted text is valid.
 - Fixed `OneTimePasswordField.HiddenInput` not receiving the `form` attribute from `OneTimePasswordField.Root`.
 - Fixed `OneTimePasswordField` treating keyboard shortcuts like Ctrl+V and Cmd+V as typed characters.
-- Fixed read-only `OneTimePasswordField` values changing when pasting, typing or clearing.
-- Fixed `Collapsible` and `Accordion` content size CSS variables not being set on the first render.
-- Fixed consecutive arrow keys pressed before a deferred focus move completes in `RovingFocusGroup` from being swallowed.
-- Fixed Shift+Tab from an item of a `RovingFocusGroup` not wrapping to the last tabbable element when the group is the first tabbable inside a `FocusScope`.
-- Fixed horizontal scrolling over an RTL `ScrollArea` scrollbar so the parent only scrolls at the edges.
+- Fixed read-only `OneTimePasswordField` values changing when pasting, typing, or clearing.
+
+### Password Toggle Field
+
+- Fixed `PasswordToggleField` hiding a visible password when its form's `reset` event is canceled.
+
+### Scroll Area
+
+- Fixed horizontal scrolling over an RTL `ScrollArea` scrollbar also scrolling the parent before reaching an edge.
 - Fixed `ScrollArea.Thumb` leaking its `requestAnimationFrame` scroll loop when unmounted while scrolling.
+
+### Select
+
 - Fixed `Select` closing as soon as an outside press starts instead of when it is released, so the press can be canceled.
-- Fixed outside touch and pen taps dismissing layers before the tap completes, which could reopen a `Select` when tapping its trigger.
+- Reduced unnecessary re-renders of `Select` parts.
+
+### Slider
+
 - Fixed disabled `Slider` values being included in submitted `FormData`.
 - Fixed `Slider` continuing to follow the pointer after the main mouse button is released while another button is still pressed.
 - Fixed `Slider` values changing when pressing it with the right or middle mouse button.
-- Reduced unnecessary re-renders of `Select` parts.
-- Fixed `Tabs.Content` replaying its animation after being hidden and shown again by `Activity`.
+
+### Tabs
+
+- Fixed `Tabs.Content` replaying its animation after being hidden and shown again by `<Activity>`.
 - Fixed `Tabs` changing the selected tab when a trigger is focused programmatically.
+
+### Toast
+
 - Fixed an open `Toast` closing on its previous timer after its `duration` changed to `Infinity`.
+
+### Tooltip
+
 - Fixed a controlled `Tooltip` that stays closed after a request to open causing other tooltips to close or skip their open delay.
-- Updated dependencies: `@radix-ui/react-one-time-password-field@0.3.1`, `@radix-ui/react-password-toggle-field@0.2.8`, `@radix-ui/react-radio-group@1.5.8`, `@radix-ui/react-checkbox@1.4.8`, `@radix-ui/react-select@2.5.3`, `@radix-ui/react-slider@1.7.3`, `@radix-ui/react-switch@1.4.8`, `@radix-ui/react-form@0.3.7`, `@radix-ui/utils@0.0.8`, `@radix-ui/react-collapsible@1.2.8`, `@radix-ui/react-collection@1.2.6`, `@radix-ui/react-menu@2.3.3`, `@radix-ui/react-roving-focus@1.3.1`, `@radix-ui/react-scroll-area@1.4.7`, `@radix-ui/react-dismissable-layer@1.3.1`, `@radix-ui/react-tabs@1.2.8`, `@radix-ui/react-toast@1.3.8`, `@radix-ui/react-tooltip@1.5.3`, `@radix-ui/react-accessible-icon@1.2.7`, `@radix-ui/react-accordion@1.3.8`, `@radix-ui/react-alert-dialog@1.2.8`, `@radix-ui/react-avatar@1.3.7`, `@radix-ui/react-context-menu@2.5.3`, `@radix-ui/react-dialog@1.3.8`, `@radix-ui/react-dropdown-menu@2.3.3`, `@radix-ui/react-focus-guards@1.2.4`, `@radix-ui/react-focus-scope@1.4.1`, `@radix-ui/react-hover-card@1.3.3`, `@radix-ui/react-menubar@1.3.3`, `@radix-ui/react-navigation-menu@1.4.8`, `@radix-ui/react-popover@1.5.1`, `@radix-ui/react-popper@1.5.3`, `@radix-ui/react-portal@1.3.3`, `@radix-ui/react-presence@1.1.17`, `@radix-ui/react-slot@1.5.6`, `@radix-ui/react-toggle@1.2.7`, `@radix-ui/react-toolbar@1.2.8`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-use-escape-keydown@1.1.10`, `@radix-ui/react-use-layout-effect@1.1.8`, `@radix-ui/react-toggle-group@1.2.8`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-id@1.1.9`, `@radix-ui/react-use-callback-ref@1.1.9`, `@radix-ui/react-use-effect-event@0.0.9`, `@radix-ui/react-use-size@1.1.10`, `@radix-ui/react-arrow@1.1.23`, `@radix-ui/react-aspect-ratio@1.2.6`, `@radix-ui/react-label@2.1.23`, `@radix-ui/react-progress@1.2.7`, `@radix-ui/react-separator@1.2.6`, `@radix-ui/react-visually-hidden@1.2.19`
+
+### Other updates
+
+- Fixed `Checkbox`, `OneTimePasswordField`, `RadioGroup`, `Select`, `Slider`, and `Switch` resetting when their form's `reset` event is canceled.
+- Fixed arrow keys being ignored in a `RovingFocusGroup` when pressed in quick succession.
+- Fixed Shift+Tab from an item of a `RovingFocusGroup` not wrapping to the last tabbable element when the group is the first tabbable inside a `FocusScope`.
 
 ## 1.10.0
 

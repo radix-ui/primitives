@@ -2,7 +2,7 @@
 
 ## 2.3.3
 
-- Fixed a bug where moving the pointer away from an open submenu and onto another menu item could leave the submenu open and the hovered item un-highlighted.
+- Fixed a submenu staying open and the hovered item not being highlighted when moving the pointer away from the submenu and onto another menu item.
 - Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-collection@1.2.6`, `@radix-ui/react-roving-focus@1.3.1`, `@radix-ui/react-dismissable-layer@1.3.1`, `@radix-ui/react-focus-guards@1.2.4`, `@radix-ui/react-focus-scope@1.4.1`, `@radix-ui/react-popper@1.5.3`, `@radix-ui/react-portal@1.3.3`, `@radix-ui/react-presence@1.1.17`, `@radix-ui/react-slot@1.5.6`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-id@1.1.9`, `@radix-ui/react-use-callback-ref@1.1.9`
 
 ## 2.3.2

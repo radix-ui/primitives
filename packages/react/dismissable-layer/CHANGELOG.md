@@ -2,7 +2,7 @@
 
 ## 1.3.1
 
-- Fixed outside touch and pen taps dismissing layers before the tap completes, which could reopen a `Select` when tapping its trigger.
+- Fixed outside touch and pen taps dismissing layers before the tap completes.
 - Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-use-callback-ref@1.1.9`, `@radix-ui/react-use-effect-event@0.0.9`
 
 ## 1.3.0
