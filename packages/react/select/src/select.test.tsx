@@ -3360,3 +3360,122 @@ describe('touch interactions on Select.Trigger (#4274)', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 });
+
+describe('given a closed Select and a press on its trigger', () => {
+  afterEach(cleanupModal);
+
+  it('opens on the press of a mouse', () => {
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('does not open on the press of a mouse while the control key is held', () => {
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, {
+      button: 0,
+      ctrlKey: true,
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+    fireEvent.pointerUp(trigger, { button: 0, ctrlKey: true, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.click(trigger, { ctrlKey: true, detail: 1 });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it.each(['touch', 'pen'])('opens on the click that ends a %s press', (pointerType) => {
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    fireEvent.pointerUp(trigger, { button: 0, pointerId: 1, pointerType });
+    fireEvent.click(trigger, { detail: 1 });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it.each(['touch', 'pen'])('does not open when a %s press is canceled', (pointerType) => {
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType });
+    fireEvent.pointerCancel(trigger, { pointerId: 1, pointerType });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('opens on a click with no pointer press', () => {
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.click(trigger, { detail: 0 });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('opens on a click with no pointer press after it was opened and closed with a mouse', async () => {
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.pointerUp(trigger, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.click(trigger, { detail: 1 });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+
+    fireEvent.click(trigger, { detail: 0 });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('waits for the click when a screen reader sends a pointer press with no size', () => {
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, {
+      button: 0,
+      height: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      width: 0,
+    });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    fireEvent.click(trigger, { detail: 1 });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('does not open when the consumer prevents the default of the press', () => {
+    render(
+      <Select.Root>
+        <Select.Trigger aria-label="Choice" onPointerDown={(event) => event.preventDefault()}>
+          <Select.Value placeholder={PLACEHOLDER_TEXT} />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content>
+            <Select.Viewport>
+              <Select.Item value="apple">
+                <Select.ItemText>Apple</Select.ItemText>
+              </Select.Item>
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+});
