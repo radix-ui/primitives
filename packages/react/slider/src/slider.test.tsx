@@ -825,6 +825,47 @@ describe('Slider', () => {
     });
   });
 
+  describe('when pressing a button other than the main one', () => {
+    it.each([
+      ['middle', 1],
+      ['right', 2],
+    ])('does not slide with the %s button', (_name, button) => {
+      const handleValueChange = vi.fn();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root
+          data-testid="slider"
+          defaultValue={[20]}
+          onValueChange={handleValueChange}
+          onValueCommit={handleValueCommit}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+      const slider = screen.getByTestId('slider');
+      const thumb = screen.getByRole('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+
+      for (const target of [slider, thumb]) {
+        shimPointerCapture(target);
+        // As in browsers, the pointer is only captured once requested
+        const setPointerCapture = vi.fn();
+        target.setPointerCapture = setPointerCapture;
+        target.hasPointerCapture = () => setPointerCapture.mock.calls.length > 0;
+        fireEvent.pointerDown(target, { button, pointerId: 1, clientX: 60 });
+        fireEvent.pointerMove(target, { pointerId: 1, clientX: 80 });
+        fireEvent.pointerUp(target, { button, pointerId: 1, clientX: 80 });
+      }
+
+      expect(getThumbValue()).toBe(20);
+      expect(handleValueChange).not.toHaveBeenCalled();
+      expect(handleValueCommit).not.toHaveBeenCalled();
+    });
+  });
+
   describe('thumbAlignment', () => {
     it('maps the pointer across the whole slider with the default `edge-proportional`', () => {
       render(

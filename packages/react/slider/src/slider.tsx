@@ -638,6 +638,8 @@ const SliderImpl = /* @__PURE__ */ React.forwardRef<SliderImplElement, SliderImp
           }
         })}
         onPointerDown={composeEventHandlers(props.onPointerDown, (event) => {
+          // Only the main button slides, like a native range input
+          if (event.button !== 0) return;
           const target = event.target as HTMLElement;
           target.setPointerCapture(event.pointerId);
           isDragging.current = true;
