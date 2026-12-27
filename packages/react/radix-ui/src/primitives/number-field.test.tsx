@@ -1495,6 +1495,96 @@ describe('entering text in compact notation', () => {
     await userEvent.clear(input);
     await userEvent.paste('1.3K');
     expect(onValueChange).toHaveBeenLastCalledWith(1300);
+
+    onValueChange.mockClear();
+    await userEvent.tripleClick(input);
+    await userEvent.paste('KK1.2');
+    expect(input).toHaveValue('1.3K');
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('can be typed after a currency with the same symbol', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="en-ZM"
+        format={{ notation: 'compact', style: 'currency', currency: 'ZMW' }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+
+    await user.click(input);
+    await user.keyboard('K1.2K');
+    expect(input).toHaveValue('K1.2K');
+    expect(onValueChange).toHaveBeenLastCalledWith(1200);
+
+    // There can only be one suffix
+    await user.keyboard('K');
+    expect(input).toHaveValue('K1.2K');
+
+    await user.keyboard('{Backspace}');
+    expect(input).toHaveValue('K1.2');
+    expect(onValueChange).toHaveBeenLastCalledWith(1.2);
+    await user.keyboard('K');
+    expect(input).toHaveValue('K1.2K');
+    expect(onValueChange).toHaveBeenLastCalledWith(1200);
+
+    input.setSelectionRange(4, 5);
+    await user.keyboard('K');
+    expect(input).toHaveValue('K1.2K');
+
+    // The currency can be entered last
+    await user.clear(input);
+    await user.keyboard('1.3K');
+    input.setSelectionRange(0, 0);
+    await user.keyboard('K');
+    expect(input).toHaveValue('K1.3K');
+    expect(onValueChange).toHaveBeenLastCalledWith(1300);
+
+    // There can only be one currency
+    input.setSelectionRange(0, 0);
+    await user.keyboard('K');
+    expect(input).toHaveValue('K1.3K');
+    await user.clear(input);
+    await user.keyboard('KK1.4');
+    expect(input).toHaveValue('K1.4');
+    expect(onValueChange).toHaveBeenLastCalledWith(1.4);
+    input.setSelectionRange(0, 0);
+    await user.keyboard('K');
+    expect(input).toHaveValue('K1.4');
+  });
+
+  it('can be typed before a currency with the same symbol', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="it"
+        format={{
+          notation: 'compact',
+          style: 'currency',
+          currency: 'MMK',
+          currencyDisplay: 'narrowSymbol',
+        }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await user.click(input);
+    await user.keyboard('1,2K');
+    expect(onValueChange).toHaveBeenLastCalledWith(1.2);
+    await user.keyboard(' K');
+    expect(input).toHaveValue('1,2K K');
+    expect(onValueChange).toHaveBeenLastCalledWith(1200);
+    await user.keyboard('K');
+    expect(input).toHaveValue('1,2K K');
   });
 });
 

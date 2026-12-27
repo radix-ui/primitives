@@ -1214,20 +1214,31 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
 
     // There can only be one of these, so another one is only allowed if it
     // replaces the current one.
-    const { decimal, currency, percentSign } = getLocaleDetails(locale, format);
+    const { decimal, currency, percentSign, compactExponents } = getLocaleDetails(locale, format);
     const isSign = SIGN_REGEX.test(key);
     if (!isSign && ![decimal, currency, percentSign].includes(key)) {
       return true;
     }
     const currentIndex = isSign ? inputValue.search(SIGN_REGEX) : inputValue.indexOf(key);
+    if (currentIndex === -1) {
+      return true;
+    }
     const { selectionStart, selectionEnd } = element;
-    return (
-      currentIndex === -1 ||
-      (selectionStart !== null &&
-        selectionEnd !== null &&
-        selectionStart <= currentIndex &&
-        currentIndex < selectionEnd)
-    );
+    if (selectionStart === null || selectionEnd === null) {
+      return false;
+    }
+
+    if (selectionStart <= currentIndex && currentIndex < selectionEnd) {
+      return true;
+    }
+
+    // A compact label can have the same symbol as the currency, e.g. `K1.2K` in
+    // Zambia. Where each one goes depends on the locale.
+    if (key === currency && compactExponents.has(key)) {
+      const text = inputValue.slice(0, selectionStart) + key + inputValue.slice(selectionEnd);
+      return parseNumber(text, locale, format) !== null;
+    }
+    return false;
   }
 });
 
@@ -2425,7 +2436,9 @@ function parseNumber(
 
     const [textBefore = '', textAfter = '', ...rest] = text.split(label);
     const isWithinNumber = DIGIT_REGEX.test(textBefore) && DIGIT_REGEX.test(textAfter);
-    if (labelExponent === null || isWithinNumber || rest.length > 0) {
+    // The currency is already removed, so this would be a second one
+    const isRepeatedCurrency = isUnitLabel(label) && !DIGIT_REGEX.test(textBefore);
+    if (labelExponent === null || isWithinNumber || isRepeatedCurrency || rest.length > 0) {
       return null;
     }
     text = textBefore + textAfter;
