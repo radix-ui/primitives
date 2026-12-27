@@ -1666,6 +1666,18 @@ const SelectItem = /* @__PURE__ */ React.forwardRef<SelectItemElement, SelectIte
             onPointerDown={composeEventHandlers(itemProps.onPointerDown, (event) => {
               pointerTypeRef.current = event.pointerType;
             })}
+            onPointerEnter={composeEventHandlers(itemProps.onPointerEnter, (event) => {
+              // Scrolling can move an item under the mouse without a pointermove.
+              // Only take focus left on the content by onItemLeave. Keyboard navigation
+              // can also scroll the list, but should keep focus on the item it chose.
+              if (
+                event.pointerType === 'mouse' &&
+                !disabled &&
+                getRootActiveElement(event.currentTarget) === contentContext.content
+              ) {
+                event.currentTarget.focus({ preventScroll: true });
+              }
+            })}
             onPointerMove={composeEventHandlers(itemProps.onPointerMove, (event) => {
               // Remember pointer type when sliding over to this item from another one
               pointerTypeRef.current = event.pointerType;
