@@ -232,7 +232,7 @@ export const WithFormControl = () => {
             <NumberField.Input
               id="amount"
               className={styles.input}
-              aria-describedby="amount-missing amount-range amount-step"
+              aria-describedby="amount-missing amount-range amount-step amount-taken"
             />
             <NumberField.Increment className={styles.button}>+</NumberField.Increment>
           </NumberField.Group>
@@ -248,6 +248,9 @@ export const WithFormControl = () => {
         </Form.Message>
         <Form.Message id="amount-step" match="stepMismatch">
           Enter a multiple of 50
+        </Form.Message>
+        <Form.Message id="amount-taken" match={(value) => value === '2000'}>
+          2,000 is already taken
         </Form.Message>
       </Form.Field>
       <br />

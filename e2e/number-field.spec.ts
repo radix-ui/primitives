@@ -72,6 +72,53 @@ test.describe('NumberField', () => {
       await expect(page.getByText(/submitted/i)).toContainText('{"amount":"1050"}');
     });
 
+    test('should handle custom validity', async ({ page }) => {
+      const input = page.getByRole('textbox', { name: /amount/i });
+      await input.pressSequentially('2000');
+      await input.press('Enter');
+      await expect(input).toBeFocused();
+      await expect(input).toHaveAccessibleDescription('2,000 is already taken');
+      await expect(page.getByText(/submitted/i)).not.toContainText('amount');
+
+      await page.getByRole('button', { name: 'Increase' }).click();
+      await expect(page.getByText('2,000 is already taken')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Submit' }).click();
+      await expect(page.getByText(/submitted/i)).toContainText('{"amount":"2050"}');
+    });
+
+    test('should validate when the input loses focus', async ({ page }) => {
+      const input = page.getByRole('textbox', { name: /amount/i });
+      await input.pressSequentially('50');
+      await expect(input).toHaveAccessibleDescription('');
+      await input.press('Tab');
+      await expect(input).toHaveAccessibleDescription('Enter at least 1,000');
+
+      await input.fill('2000');
+      await expect(input).toHaveAccessibleDescription('');
+      await input.press('Tab');
+      await expect(input).toHaveAccessibleDescription('2,000 is already taken');
+    });
+
+    test('should restore a custom error when an edit ends at the original value', async ({
+      page,
+    }) => {
+      const input = page.getByRole('textbox', { name: /amount/i });
+      await input.fill('2000');
+      await input.press('Tab');
+      await expect(input).toHaveAccessibleDescription('2,000 is already taken');
+
+      await input.press('End');
+      await input.press('0');
+      await input.press('Backspace');
+      await expect(input).toHaveAccessibleDescription('');
+      await input.press('Tab');
+      await expect(input).toHaveAccessibleDescription('2,000 is already taken');
+
+      await input.press('Enter');
+      await expect(input).toBeFocused();
+      await expect(page.getByText(/submitted/i)).not.toContainText('amount');
+    });
+
     test('should clear the value and message when the form is reset', async ({ page }) => {
       const input = page.getByRole('textbox', { name: /amount/i });
       await input.pressSequentially('50');

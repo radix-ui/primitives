@@ -2818,6 +2818,137 @@ describe('NumberField.HiddenInput', () => {
     expect(getFormValue(screen.getByTestId<HTMLFormElement>('form'), 'amount')).toBe('5');
   });
 
+  it('dispatches a native `change` event when the user finishes typing', async () => {
+    const user = userEvent.setup();
+    const events: string[] = [];
+    render(
+      <form>
+        <NumberField.Root name="amount" max={20}>
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+        <button type="submit">Submit</button>
+      </form>,
+    );
+    const hiddenInput = getHiddenInput()!;
+    hiddenInput.addEventListener('input', () => events.push(`input ${hiddenInput.value}`));
+    hiddenInput.addEventListener('change', () => events.push(`change ${hiddenInput.value}`));
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '12');
+    expect(events).toEqual(['input 1', 'input 12']);
+
+    await user.tab();
+    expect(events).toEqual(['input 1', 'input 12', 'change 12']);
+
+    // Nothing changed since
+    await user.click(input);
+    await user.tab();
+    expect(events).toEqual(['input 1', 'input 12', 'change 12']);
+  });
+
+  it('dispatches a native `change` event after every step that is committed', () => {
+    const events: string[] = [];
+    render(
+      <form>
+        <NumberField.Root name="amount" defaultValue={5}>
+          <NumberField.Input />
+          <NumberField.Increment />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    const hiddenInput = getHiddenInput()!;
+    hiddenInput.addEventListener('input', () => events.push(`input ${hiddenInput.value}`));
+    hiddenInput.addEventListener('change', () => events.push(`change ${hiddenInput.value}`));
+
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'ArrowUp' });
+    expect(events).toEqual(['input 6', 'change 6']);
+
+    fireEvent.click(screen.getByLabelText('Increase'));
+    expect(events).toEqual(['input 6', 'change 6', 'input 7', 'change 7']);
+  });
+
+  it('dispatches one native `change` event when a pressed button is released', () => {
+    vi.useFakeTimers();
+    try {
+      const events: string[] = [];
+      render(
+        <form>
+          <NumberField.Root name="amount" defaultValue={5} max={8}>
+            <NumberField.Input />
+            <NumberField.Increment />
+            <NumberField.HiddenInput />
+          </NumberField.Root>
+        </form>,
+      );
+      const hiddenInput = getHiddenInput()!;
+      hiddenInput.addEventListener('input', () => events.push(`input ${hiddenInput.value}`));
+      hiddenInput.addEventListener('change', () => events.push(`change ${hiddenInput.value}`));
+
+      fireEvent.pointerDown(screen.getByLabelText('Increase'), { button: 0, pointerType: 'mouse' });
+      act(() => vi.advanceTimersByTime(2000));
+      expect(events).toEqual(['input 6', 'input 7', 'input 8']);
+
+      fireEvent.pointerUp(window, { button: 0, pointerType: 'mouse' });
+      expect(events).toEqual(['input 6', 'input 7', 'input 8', 'change 8']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not dispatch a native `change` event when a controlled parent refuses the value', async () => {
+    const onChange = vi.fn();
+    render(
+      <form>
+        <NumberField.Root name="amount" value={5}>
+          <NumberField.Input />
+          <NumberField.Increment />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    getHiddenInput()!.addEventListener('change', onChange);
+
+    fireEvent.click(screen.getByLabelText('Increase'));
+    await userEvent.type(screen.getByRole('textbox'), '6');
+    await userEvent.tab();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('dispatches a native `change` event once a controlled parent applies the value later', async () => {
+    const events: string[] = [];
+    let applyValue = () => {};
+    function ControlledField() {
+      const [value, setValue] = React.useState<number | null>(5);
+      return (
+        <form>
+          <NumberField.Root
+            name="amount"
+            value={value}
+            onValueChange={(nextValue) => {
+              applyValue = () => setValue(nextValue);
+            }}
+          >
+            <NumberField.Input />
+            <NumberField.Increment />
+            <NumberField.HiddenInput />
+          </NumberField.Root>
+        </form>
+      );
+    }
+    render(<ControlledField />);
+    const hiddenInput = getHiddenInput()!;
+    hiddenInput.addEventListener('input', () => events.push(`input ${hiddenInput.value}`));
+    hiddenInput.addEventListener('change', () => events.push(`change ${hiddenInput.value}`));
+
+    fireEvent.click(screen.getByLabelText('Increase'));
+    expect(events).toEqual([]);
+
+    await act(async () => applyValue());
+    expect(events).toEqual(['input 6', 'change 6']);
+  });
+
   it('applies a value that the browser autofills', () => {
     const onValueChange = vi.fn();
     const onChange = vi.fn();
@@ -2943,6 +3074,201 @@ describe('NumberField.HiddenInput', () => {
     expect(screen.queryByText('Enter at least 10')).not.toBeInTheDocument();
     await userEvent.click(screen.getByText('Submit'));
     expect(onSubmit).toHaveLastReturnedWith(['50']);
+  });
+});
+
+describe('validating with a function in `Form.Message`', () => {
+  afterEach(cleanup);
+
+  it('shows the message on blur and prevents the form from being submitted', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      return new FormData(event.currentTarget).getAll('amount');
+    });
+    render(
+      <Form.Root onSubmit={onSubmit}>
+        <Form.Field name="amount">
+          <NumberField.Root>
+            <NumberField.Input />
+            <Form.Control asChild>
+              <NumberField.HiddenInput />
+            </Form.Control>
+          </NumberField.Root>
+          <Form.Message match={(value) => Number(value) > 10}>Too high</Form.Message>
+        </Form.Field>
+        <Form.Submit>Submit</Form.Submit>
+      </Form.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await userEvent.type(input, '50');
+    expect(screen.queryByText('Too high')).not.toBeInTheDocument();
+    await userEvent.tab();
+    expect(screen.getByText('Too high')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('Submit'));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(input).toHaveFocus();
+
+    await userEvent.clear(input);
+    await userEvent.type(input, '5');
+    expect(screen.queryByText('Too high')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText('Submit'));
+    expect(onSubmit).toHaveLastReturnedWith(['5']);
+  });
+
+  it('prevents the form from being submitted when Enter is pressed', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    render(
+      <Form.Root onSubmit={onSubmit}>
+        <Form.Field name="amount">
+          <NumberField.Root>
+            <NumberField.Input />
+            <Form.Control asChild>
+              <NumberField.HiddenInput />
+            </Form.Control>
+          </NumberField.Root>
+          <Form.Message match={(value) => Number(value) > 10}>Too high</Form.Message>
+        </Form.Field>
+        <Form.Submit>Submit</Form.Submit>
+      </Form.Root>,
+    );
+
+    await userEvent.type(screen.getByRole('textbox'), '50{Enter}');
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText('Too high')).toBeInTheDocument();
+  });
+
+  it('validates the rounded value when Enter is pressed', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    const match = vi.fn((value: string) => value === '1.3');
+    render(
+      <Form.Root onSubmit={onSubmit}>
+        <Form.Field name="amount">
+          <NumberField.Root locale="en-US" format={{ maximumFractionDigits: 1 }}>
+            <NumberField.Input />
+            <Form.Control asChild>
+              <NumberField.HiddenInput />
+            </Form.Control>
+          </NumberField.Root>
+          <Form.Message match={match}>Not available</Form.Message>
+        </Form.Field>
+        <Form.Submit>Submit</Form.Submit>
+      </Form.Root>,
+    );
+
+    await userEvent.type(screen.getByRole('textbox'), '1.26{Enter}');
+    expect(match.mock.lastCall?.[0]).toBe('1.3');
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText('Not available')).toBeInTheDocument();
+  });
+
+  it('validates the value when it is changed with the buttons', () => {
+    render(
+      <Form.Root>
+        <Form.Field name="amount">
+          <NumberField.Root defaultValue={10}>
+            <NumberField.Input />
+            <NumberField.Decrement />
+            <NumberField.Increment />
+            <Form.Control asChild>
+              <NumberField.HiddenInput />
+            </Form.Control>
+          </NumberField.Root>
+          <Form.Message match={(value) => Number(value) > 10}>Too high</Form.Message>
+        </Form.Field>
+      </Form.Root>,
+    );
+
+    fireEvent.click(screen.getByLabelText('Increase'));
+    expect(screen.getByText('Too high')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Decrease'));
+    expect(screen.queryByText('Too high')).not.toBeInTheDocument();
+  });
+
+  it('validates the value again when an edit ends at the original value', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    const onValueCommit = vi.fn();
+    render(
+      <Form.Root onSubmit={onSubmit}>
+        <Form.Field name="amount">
+          <NumberField.Root onValueCommit={onValueCommit}>
+            <NumberField.Input />
+            <Form.Control asChild>
+              <NumberField.HiddenInput />
+            </Form.Control>
+          </NumberField.Root>
+          <Form.Message match={(value) => Number(value) > 10}>Too high</Form.Message>
+        </Form.Field>
+        <Form.Submit>Submit</Form.Submit>
+      </Form.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await userEvent.type(input, '50');
+    await userEvent.tab();
+    expect(screen.getByText('Too high')).toBeInTheDocument();
+
+    await userEvent.type(input, '0{Backspace}');
+    expect(input).toHaveValue('50');
+    expect(screen.queryByText('Too high')).not.toBeInTheDocument();
+    await userEvent.tab();
+    expect(screen.getByText('Too high')).toBeInTheDocument();
+    expect(onValueCommit).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByText('Submit'));
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('validates the value without notifying the form when the consumer stops the propagation', async () => {
+    const onFormChange = vi.fn();
+    render(
+      <Form.Root data-testid="form">
+        <Form.Field name="amount">
+          <NumberField.Root>
+            <NumberField.Input onChange={(event) => event.stopPropagation()} />
+            <Form.Control asChild>
+              <NumberField.HiddenInput />
+            </Form.Control>
+          </NumberField.Root>
+          <Form.Message match={(value) => Number(value) > 10}>Too high</Form.Message>
+        </Form.Field>
+      </Form.Root>,
+    );
+    screen.getByTestId('form').addEventListener('change', (event) => {
+      if (event.target === getHiddenInput()) {
+        onFormChange();
+      }
+    });
+
+    await userEvent.type(screen.getByRole('textbox'), '50');
+    await userEvent.tab();
+    expect(screen.getByText('Too high')).toBeInTheDocument();
+    expect(onFormChange).not.toHaveBeenCalled();
+  });
+
+  it('does not show the message after the form is reset while text is being entered', async () => {
+    render(
+      <Form.Root data-testid="form">
+        <Form.Field name="amount">
+          <NumberField.Root>
+            <NumberField.Input />
+            <Form.Control asChild>
+              <NumberField.HiddenInput />
+            </Form.Control>
+          </NumberField.Root>
+          <Form.Message match={(value) => value === ''}>Enter an amount</Form.Message>
+        </Form.Field>
+      </Form.Root>,
+    );
+
+    await userEvent.type(screen.getByRole('textbox'), '50');
+    await act(async () => screen.getByTestId<HTMLFormElement>('form').reset());
+    expect(screen.queryByText('Enter an amount')).not.toBeInTheDocument();
+
+    await userEvent.tab();
+    expect(screen.queryByText('Enter an amount')).not.toBeInTheDocument();
   });
 });
 

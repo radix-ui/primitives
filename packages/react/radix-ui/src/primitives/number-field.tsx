@@ -117,6 +117,11 @@ interface NumberFieldContextValue {
    * The hidden input notifies the form of it once the value has changed.
    */
   userChange: UserChange | null;
+  /**
+   * Whether the user is still changing the value, e.g. while typing or holding
+   * a button. The hidden input dispatches `change` once they are done.
+   */
+  hasUncommittedChange: boolean;
   inputValue: string;
   setInputValue: React.Dispatch<React.SetStateAction<string>>;
   input: HTMLInputElement | null;
@@ -354,6 +359,7 @@ const NumberField = /* @__PURE__ */ React.forwardRef<HTMLDivElement, NumberField
     // The hidden input notifies the form of this change once it has been applied,
     // since a controlled parent can apply it later or replace it.
     const [userChange, setUserChange] = React.useState<UserChange | null>(null);
+    const [hasUncommittedChange, setHasUncommittedChange] = React.useState(false);
 
     const isHydrated = useIsHydrated();
     const formatLocale = locale ?? (isHydrated ? undefined : 'en-US');
@@ -414,6 +420,7 @@ const NumberField = /* @__PURE__ */ React.forwardRef<HTMLDivElement, NumberField
           setValueState(nextValue);
           // The browser already notified the form if it filled in the hidden input
           if (hiddenInput && source !== 'autofill') {
+            setHasUncommittedChange(true);
             setUserChange({ value: nextValue, hasConsumerStoppedPropagation });
           }
         }
@@ -456,6 +463,7 @@ const NumberField = /* @__PURE__ */ React.forwardRef<HTMLDivElement, NumberField
     );
 
     const commitValue = useCallbackRef((requestedValue: number | null = value) => {
+      setHasUncommittedChange(false);
       const valueBeforeChange = valueBeforeChangeRef.current;
       valueBeforeChangeRef.current = null;
       if (valueBeforeChange && valueBeforeChange.value !== requestedValue) {
@@ -467,6 +475,7 @@ const NumberField = /* @__PURE__ */ React.forwardRef<HTMLDivElement, NumberField
     const [, forceRender] = React.useReducer((renderCount: number) => renderCount + 1, 0);
     const commitValueAfterRender = useCallbackRef((requestedValue: number | null) => {
       commitRequestRef.current = { value: requestedValue };
+      setHasUncommittedChange(false);
       forceRender();
     });
     React.useEffect(() => {
@@ -597,6 +606,7 @@ const NumberField = /* @__PURE__ */ React.forwardRef<HTMLDivElement, NumberField
       value,
       resetValue,
       userChange,
+      hasUncommittedChange,
       inputValue,
       setInputValue,
       input,
@@ -692,7 +702,8 @@ const NumberFieldHiddenInput = /* @__PURE__ */ React.forwardRef<
   forwardedRef,
 ) {
   const context = useNumberFieldContext(HIDDEN_INPUT_NAME, __scopeNumberField);
-  const { value, resetValue, userChange, hiddenInput, disabled, readOnly } = context;
+  const { value, resetValue, userChange, hasUncommittedChange, hiddenInput, disabled, readOnly } =
+    context;
   const composedRefs = useComposedRefs(forwardedRef, context.setHiddenInput);
 
   const formValue = value === null ? '' : String(value);
@@ -701,6 +712,8 @@ const NumberFieldHiddenInput = /* @__PURE__ */ React.forwardRef<
   // The user change this input last accounted for, so each one notifies the
   // form once.
   const handledUserChangeRef = React.useRef(userChange);
+  // Whether the user changed the value since `change` was last dispatched
+  const isChangeEventPendingRef = React.useRef(false);
   const isDispatchingRef = React.useRef(false);
   // Updated whenever the browser fills in this input, so that it's synced even
   // if the value stays the same because the change was ignored.
@@ -726,9 +739,10 @@ const NumberFieldHiddenInput = /* @__PURE__ */ React.forwardRef<
       isUserDriven = isNewUserChange || (isUnhandled && userChange?.value === value);
     }
 
+    const hasConsumerStoppedPropagation = userChange?.hasConsumerStoppedPropagation ?? false;
     const inputProto = getOwnerWindow(hiddenInput).HTMLInputElement.prototype;
     const setNativeValue = Object.getOwnPropertyDescriptor(inputProto, 'value')?.set;
-    if (isUserDriven && !userChange?.hasConsumerStoppedPropagation && setNativeValue) {
+    if (isUserDriven && !hasConsumerStoppedPropagation && setNativeValue) {
       setNativeValue.call(hiddenInput, formValue);
       isDispatchingRef.current = true;
       hiddenInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -737,9 +751,23 @@ const NumberFieldHiddenInput = /* @__PURE__ */ React.forwardRef<
       // Programmatic updates don't notify the form, like native inputs
       hiddenInput.value = formValue;
     }
-  }, [hiddenInput, value, formValue, userChange, autofillCount]);
+
+    if (isUserDriven) {
+      isChangeEventPendingRef.current = true;
+    }
+
+    // `FormControl` clears its validity on `input` and validates on `change`,
+    // so this is dispatched even if the user returned to the original value.
+    if (isChangeEventPendingRef.current && !hasUncommittedChange) {
+      isChangeEventPendingRef.current = false;
+      isDispatchingRef.current = true;
+      hiddenInput.dispatchEvent(new Event('change', { bubbles: !hasConsumerStoppedPropagation }));
+      isDispatchingRef.current = false;
+    }
+  }, [hiddenInput, value, formValue, userChange, hasUncommittedChange, autofillCount]);
 
   const syncAfterReset = useCallbackRef(() => {
+    isChangeEventPendingRef.current = false;
     if (hiddenInput) {
       hiddenInput.value = formValue;
     }
