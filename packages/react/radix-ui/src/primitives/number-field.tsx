@@ -28,6 +28,14 @@ import { clamp, getDecimalCount, multiplyValues } from '@radix-ui/utils/math';
 import { platform } from '@radix-ui/utils/platform';
 import { useFieldsetDisabled } from '@radix-ui/utils/react/use-fieldset-disabled';
 import { useSyncAfterFormReset } from '@radix-ui/utils/react/use-sync-after-form-reset';
+import {
+  formatNumber,
+  getFormatter,
+  isPartialNumber,
+  parseNumber,
+  parsePastedNumber,
+  shiftDecimal,
+} from './number-field-parser.js';
 import type { Scope } from '@radix-ui/react-context';
 
 const NUMBER_FIELD_NAME = 'NumberField';
@@ -961,11 +969,6 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
     }
   });
 
-  function getAllowedCharacters() {
-    const { characters, signedCharacters } = getLocaleDetails(locale, format);
-    return context.allowNegative ? signedCharacters : characters;
-  }
-
   return (
     <Primitive.input
       id={idProp ?? context.inputId}
@@ -1021,15 +1024,7 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
           return;
         }
 
-        const allowedCharacters = getAllowedCharacters();
-        const isAllowed = Array.from(text).every(
-          (character) =>
-            isNumeral(character) ||
-            MINUS_SIGN_REGEX.test(character) ||
-            FORMAT_CONTROL_REGEX.test(character) ||
-            allowedCharacters.includes(character),
-        );
-        if (!isAllowed) {
+        if (!isTextAllowed(text)) {
           return;
         }
 
@@ -1067,9 +1062,8 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
           event.metaKey ||
           // Alt steps by `smallStep`
           (event.altKey && !isStepKey) ||
-          isNumeral(key) ||
           NATIVE_EDITING_KEYS.includes(key) ||
-          isAllowedSymbol(key, event.currentTarget)
+          isKeyAllowed(key, event.currentTarget)
         ) {
           return;
         }
@@ -1125,21 +1119,21 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
         event.preventDefault();
         const selectionStart = event.currentTarget.selectionStart ?? inputValue.length;
         const selectionEnd = event.currentTarget.selectionEnd ?? inputValue.length;
-        let textBefore = inputValue.slice(0, selectionStart);
-        let textAfter = inputValue.slice(selectionEnd);
-        const isNumberReplaced = !DIGIT_REGEX.test(textBefore + textAfter);
-        if (isNumberReplaced) {
-          textBefore = removeReplacedSymbols(textBefore, pastedText, locale, format);
-          textAfter = removeReplacedSymbols(textAfter, pastedText, locale, format);
-        }
-
-        const text = textBefore + pastedText + textAfter;
-        const nextValue = parseNumber(text, locale, format, 'pasted');
-        if (nextValue !== null) {
+        const pastedNumber = parsePastedNumber(
+          {
+            textBefore: inputValue.slice(0, selectionStart),
+            pastedText,
+            textAfter: inputValue.slice(selectionEnd),
+          },
+          locale,
+          format,
+        );
+        if (pastedNumber) {
+          const { value: nextValue, textBefore, textAfter } = pastedNumber;
           draftRef.current = { ...draftRef.current, value: nextValue };
           caretPositionToRestoreRef.current = textBefore.length + pastedText.length;
           setValue(nextValue, 'text');
-          setInputValue(text);
+          setInputValue(textBefore + pastedText + textAfter);
         }
       })}
     />
@@ -1167,7 +1161,7 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
       return;
     }
 
-    let nextValue = parseNumber(inputValue, locale, format);
+    let nextValue = draft.value;
     if (nextValue === null) {
       switch (invalidTextStrategy) {
         case 'restore': {
@@ -1213,57 +1207,37 @@ const NumberFieldInput = /* @__PURE__ */ React.forwardRef<
     }
   }
 
-  function isAllowedSymbol(key: string, element: HTMLInputElement) {
-    if (key.length !== 1 || !getAllowedCharacters().includes(key)) {
+  function isKeyAllowed(key: string, element: HTMLInputElement) {
+    if (key.length !== 1) {
       return false;
     }
+    const textBefore = inputValue.slice(0, element.selectionStart ?? inputValue.length);
+    const textAfter = inputValue.slice(element.selectionEnd ?? inputValue.length);
+    const { allowNegative: allowsNegative } = context;
+    return (
+      isPartialNumber(textBefore + key + textAfter, locale, format, { allowsNegative }) ||
+      // Anything can be entered if the text is already invalid, so that it can be
+      // corrected
+      !isPartialNumber(textBefore + textAfter, locale, format)
+    );
+  }
 
-    const { decimal, currency, percentSign, exponentSeparator, labels, compactExponents } =
-      getLocaleDetails(locale, format);
-    const isSign = SIGN_REGEX.test(key);
-    if (!isSign && ![decimal, currency, percentSign].includes(key)) {
-      return true;
+  /**
+   * Virtual keyboards don't report which key is pressed, so the text is also
+   * checked after it changes. Any part of it can be deleted.
+   */
+  function isTextAllowed(text: string) {
+    let changeStart = 0;
+    while (changeStart < text.length && text[changeStart] === inputValue[changeStart]) {
+      changeStart++;
     }
-
-    function hasSymbol(text: string) {
-      return isSign ? SIGN_REGEX.test(text) : text.includes(key);
-    }
-
-    // There can only be one of these, so another one is only allowed if it
-    // replaces the current one.
-    const selectionStart = element.selectionStart ?? inputValue.length;
-    const selectionEnd = element.selectionEnd ?? inputValue.length;
-    let textBefore = inputValue.slice(0, selectionStart);
-    let textAfter = inputValue.slice(selectionEnd);
-    const isReplaced = hasSymbol(inputValue.slice(selectionStart, selectionEnd));
-    if (isReplaced || !hasSymbol(textBefore + textAfter)) {
-      return true;
-    }
-
-    // A compact label can have the same symbol as the currency, e.g. `K1.2K` in
-    // Zambia. Where each one goes depends on the locale.
-    if (key === currency && compactExponents.has(key)) {
-      return parseNumber(textBefore + key + textAfter, locale, format) !== null;
-    }
-
-    // The exponent has its own sign, e.g. `-1.5E-3`
-    if (isSign && exponentSeparator) {
-      const separator = exponentSeparator.toLowerCase();
-      textBefore = textBefore.toLowerCase().split(separator).pop() ?? '';
-      textAfter = textAfter.toLowerCase().split(separator)[0] ?? '';
-    }
-
-    // Labels can include a sign or dot as well, e.g. `B/.1.50` in Panama
-    const isInLabel = labels.some((label) => label !== key && hasSymbol(label));
-    if (isInLabel && (isSign || key === decimal)) {
-      if (LABEL_END_REGEX.test(textBefore)) {
-        return true;
-      }
-
-      textBefore = textBefore.replace(LABEL_PUNCTUATION_GLOBAL_REGEX, '');
-      textAfter = textAfter.replace(LABEL_PUNCTUATION_GLOBAL_REGEX, '');
-    }
-    return !hasSymbol(textBefore + textAfter);
+    const isDeleted =
+      text.length < inputValue.length && inputValue.endsWith(text.slice(changeStart));
+    return (
+      isDeleted ||
+      isPartialNumber(text, locale, format) ||
+      !isPartialNumber(inputValue, locale, format)
+    );
   }
 });
 
@@ -2105,548 +2079,6 @@ function wrapPosition(position: number, size: number, [start, end]: [number, num
 }
 
 /* -------------------------------------------------------------------------------------------------
- * Formatting
- * -----------------------------------------------------------------------------------------------*/
-
-// Creating a formatter is slow, and parsing needs several of them on each keystroke
-const formatterCache = /* @__PURE__ */ new Map<string, Intl.NumberFormat>();
-
-function getFormatter(
-  locale: Intl.LocalesArgument | undefined,
-  options: Intl.NumberFormatOptions | undefined,
-) {
-  const cacheKey = JSON.stringify([String(locale ?? ''), options]);
-  let formatter = formatterCache.get(cacheKey);
-  if (!formatter) {
-    formatter = new Intl.NumberFormat(locale, options);
-    formatterCache.set(cacheKey, formatter);
-  }
-  return formatter;
-}
-
-function formatNumber(
-  value: number | null,
-  locale: Intl.LocalesArgument | undefined,
-  options: Intl.NumberFormatOptions | undefined,
-) {
-  return value === null ? '' : getFormatter(locale, options).format(value);
-}
-
-/* -------------------------------------------------------------------------------------------------
- * Parsing
- * -----------------------------------------------------------------------------------------------*/
-
-const MINUS_SIGNS = '-−－‒–—﹣';
-const PLUS_SIGNS = '+＋﹢';
-const PERCENT_SIGNS = '%٪％﹪';
-const PERMILLE_SIGNS = '‰؉';
-// Both forms of zero come first, so a digit is its index minus one
-const HAN_NUMERALS = '零〇一二三四五六七八九';
-
-const MINUS_SIGN_REGEX = /[-−－‒–—﹣]/;
-const MINUS_SIGN_GLOBAL_REGEX = /[-−－‒–—﹣]/g;
-const PLUS_SIGN_GLOBAL_REGEX = /[+＋﹢]/g;
-const SIGN_REGEX = /[-−－‒–—﹣+＋﹢]/;
-const PERCENT_REGEX = /[%٪％﹪]/;
-const PERMILLE_REGEX = /[‰؉]/;
-const NUMERAL_REGEX = /[0-9٠-٩۰-۹０-９零〇一二三四五六七八九]/;
-const ARABIC_NUMERAL_REGEX = /[٠-٩۰-۹]/;
-const HAN_NUMERAL_REGEX = /[零〇一二三四五六七八九]/;
-// Includes the digits of locales that aren't listed above
-const DIGIT_REGEX = /[\p{Nd}零〇一二三四五六七八九]/u;
-const SPACE_REGEX = /\p{Zs}/u;
-const APOSTROPHE_REGEX = /['’]/;
-// Invisible characters that some locales add around signs, such as the
-// left-to-right mark
-const FORMAT_CONTROL_REGEX = /\p{Cf}/u;
-const FORMAT_CONTROL_GLOBAL_REGEX = /\p{Cf}/gu;
-// Punctuation in a label follows a letter, or a slash in `B/.`
-const LABEL_END_REGEX = /[\p{L}\p{M}/]$/u;
-const LABEL_PUNCTUATION_GLOBAL_REGEX = /[\p{L}\p{M}/][-−－‒–—﹣+＋﹢.,٫]/gu;
-const COMPLETE_NUMBER_REGEX = /^(\d+|\d*\.\d+)(e[+-]?\d+)?$/i;
-
-function isNumeral(character: string) {
-  return NUMERAL_REGEX.test(character);
-}
-
-// The first two find the separators in locales that only group large numbers or
-// that abbreviate millions. The rest find the plural forms of units and
-// currency names.
-const SAMPLE_NUMBERS = [
-  1111111.1, 11111.1, 0, 1, 2, 3, 5, 6, 7, 11, 21, 100, 0.02, 1.01, 1.5, 1.49, 1e6,
-];
-// Has every digit once, in descending order, and a fraction
-const DIGITS_SAMPLE_NUMBER = 9876543210.1;
-// These find the plural forms of compact suffixes, and are short enough to not
-// be rounded by them.
-const COMPACT_SAMPLE_COEFFICIENTS = [1, 2, 3, 5, 6, 7, 11, 21, 100, 1.1, 1.2, 1.5];
-const MAX_COMPACT_SAMPLE_EXPONENT = 14;
-
-/**
- * Finds the labels that compact notation uses, such as `K`, and the power of 10
- * that each one stands for. This is `null` for labels with several meanings.
- */
-function readCompactExponents(
-  locale: Intl.LocalesArgument | undefined,
-  options: Intl.NumberFormatOptions | undefined,
-) {
-  const exponents = new Map<string, number | null>();
-  if (options?.notation !== 'compact') {
-    return exponents;
-  }
-
-  // Leaves out the options that round the samples. Percentages are formatted as
-  // decimals since they'd be multiplied by 100.
-  const { style, currency, currencyDisplay, unit, unitDisplay, compactDisplay } = options;
-  const formatter = getFormatter(locale, {
-    style: style === 'percent' ? 'decimal' : style,
-    currency,
-    currencyDisplay,
-    unit,
-    unitDisplay,
-    notation: 'compact',
-    compactDisplay,
-    numberingSystem: 'latn',
-    useGrouping: false,
-  });
-
-  for (let sampleExponent = 3; sampleExponent <= MAX_COMPACT_SAMPLE_EXPONENT; sampleExponent++) {
-    for (const coefficient of COMPACT_SAMPLE_COEFFICIENTS) {
-      const sample = shiftDecimal(coefficient, sampleExponent);
-      const labels: string[] = [];
-      let displayedNumber = '';
-      for (const { type, value } of formatter.formatToParts(sample)) {
-        if (type === 'compact') {
-          labels.push(value.replace(FORMAT_CONTROL_GLOBAL_REGEX, ''));
-        } else if (type === 'integer' || type === 'fraction') {
-          displayedNumber += value;
-        } else if (type === 'decimal') {
-          displayedNumber += '.';
-        }
-      }
-
-      // Burmese combines labels, which are also used separately
-      const [label] = labels;
-      if (label === undefined || labels.length > 1) {
-        continue;
-      }
-      // There is no number if the label includes it, e.g. `mille` in French
-      const exponent = Math.round(Math.log10(sample / Number(displayedNumber || 1)));
-      const isAmbiguous = exponents.has(label) && exponents.get(label) !== exponent;
-      exponents.set(label, isAmbiguous ? null : exponent);
-    }
-  }
-  return exponents;
-}
-
-/**
- * Finds the symbols a format uses by formatting sample numbers.
- */
-function readLocaleDetails(
-  formatter: Intl.NumberFormat,
-  locale: Intl.LocalesArgument | undefined,
-  options: Intl.NumberFormatOptions | undefined,
-) {
-  const symbols: Partial<Record<Intl.NumberFormatPartTypes, string>> = {};
-  const labels = new Set<string>();
-  const groups = new Set<string>();
-  const decimals = new Set<string>();
-  const digits: string[] = [];
-  let characters = '.,．，٫٬' + PLUS_SIGNS;
-
-  function readParts(source: Intl.NumberFormat, sample: number, shouldReadDigits = false) {
-    let integer = '';
-    for (const { type, value } of source.formatToParts(sample)) {
-      symbols[type] ??= value;
-
-      if (type === 'decimal') {
-        decimals.add(value);
-      } else if (type === 'group') {
-        groups.add(value);
-      } else if (
-        type === 'currency' ||
-        type === 'unit' ||
-        (type === 'literal' && /\p{L}/u.test(value))
-      ) {
-        labels.add(value.replace(FORMAT_CONTROL_GLOBAL_REGEX, ''));
-      } else if (type === 'integer' && shouldReadDigits) {
-        integer += value;
-      }
-
-      if (type === 'group' && APOSTROPHE_REGEX.test(value)) {
-        characters += "'’";
-      } else if (type !== 'compact') {
-        characters += value;
-      }
-    }
-    if (shouldReadDigits) {
-      digits.unshift(...Array.from(integer).reverse());
-    }
-  }
-
-  for (const sample of SAMPLE_NUMBERS) {
-    readParts(formatter, sample);
-  }
-  const displayGroup = symbols.group;
-
-  // Grouped and fractional numbers can be entered even if the format doesn't
-  // display them. Currencies can have their own separators, so those come first.
-  if (options?.style === 'currency') {
-    const { style, currency, currencyDisplay, numberingSystem } = options;
-    const currencyFormatter = getFormatter(locale, {
-      style,
-      currency,
-      currencyDisplay,
-      numberingSystem,
-      minimumFractionDigits: 1,
-      useGrouping: true,
-    });
-    readParts(currencyFormatter, DIGITS_SAMPLE_NUMBER);
-  }
-  if (options?.numberingSystem) {
-    const { numberingSystem } = options;
-    const numberingSystemFormatter = getFormatter(locale, { numberingSystem, useGrouping: true });
-    readParts(numberingSystemFormatter, DIGITS_SAMPLE_NUMBER, true);
-  }
-  readParts(getFormatter(locale, { useGrouping: true }), DIGITS_SAMPLE_NUMBER, true);
-
-  // Compact labels can be entered in another case, unless that could be part of
-  // a different label.
-  const compactExponents = readCompactExponents(locale, options);
-  const displayedLabels = [...labels, ...compactExponents.keys()];
-  for (const [label, exponent] of Array.from(compactExponents)) {
-    for (const variant of [label.toLowerCase(), label.toUpperCase()]) {
-      if (!displayedLabels.some((displayedLabel) => displayedLabel.includes(variant))) {
-        compactExponents.set(variant, exponent);
-      }
-    }
-  }
-  characters += Array.from(compactExponents.keys()).join('');
-  characters += symbols.exponentSeparator?.toLowerCase() ?? '';
-
-  const sampleParts = formatter.formatToParts(1).map(({ type }) => type);
-  const currencyIndex = sampleParts.indexOf('currency');
-
-  if (SPACE_REGEX.test(characters)) {
-    characters += ' ';
-  }
-  const unit = options?.style === 'unit' ? options.unit : undefined;
-  if (options?.style === 'percent' || unit === 'percent') {
-    characters += PERCENT_SIGNS;
-  }
-  if (options?.style === 'percent' || unit === 'permille') {
-    characters += PERMILLE_SIGNS;
-  }
-  // Exponents and labels can include a minus sign
-  if (MINUS_SIGN_REGEX.test(characters)) {
-    characters += MINUS_SIGNS;
-  }
-
-  return {
-    decimal: symbols.decimal ?? '.',
-    currency: symbols.currency,
-    percentSign: symbols.percentSign,
-    exponentSeparator: symbols.exponentSeparator,
-    /**
-     * The group separator that the format displays, if any.
-     */
-    displayGroup,
-    groups,
-    decimals: Array.from(decimals),
-    /**
-     * The digits from 0 to 9 in each numeral system that the format uses.
-     */
-    digits,
-    /**
-     * Units, currencies and compact labels. The longest come first, so that `g`
-     * isn't removed from `grams`.
-     */
-    labels: Array.from(new Set([...labels, ...compactExponents.keys()])).sort(
-      (a, b) => b.length - a.length,
-    ),
-    compactExponents,
-    /**
-     * Whether a label is a unit or currency, which can also be a compact label.
-     */
-    isUnitLabel: (label: string) => labels.has(label),
-    isCurrencyFirst: currencyIndex !== -1 && currencyIndex < sampleParts.indexOf('integer'),
-    /**
-     * The characters that can be entered, other than digits.
-     */
-    characters,
-    signedCharacters:
-      characters + MINUS_SIGNS + (options?.currencySign === 'accounting' ? '()' : ''),
-  };
-}
-
-const localeDetailsCache = /* @__PURE__ */ new WeakMap<
-  Intl.NumberFormat,
-  ReturnType<typeof readLocaleDetails>
->();
-
-function getLocaleDetails(
-  locale: Intl.LocalesArgument | undefined,
-  options: Intl.NumberFormatOptions | undefined,
-) {
-  const formatter = getFormatter(locale, options);
-  let localeDetails = localeDetailsCache.get(formatter);
-  if (!localeDetails) {
-    localeDetails = readLocaleDetails(formatter, locale, options);
-    localeDetailsCache.set(formatter, localeDetails);
-  }
-  return localeDetails;
-}
-
-/**
- * Parses text that was formatted or that is being entered by the user. Returns
- * `null` if it isn't a number.
- *
- * Typed text can end with other characters, since part of a label is left while
- * the user deletes it. Pasted text can't, because it could be something else
- * that starts with a number, such as a date or an amount in another unit.
- */
-function parseNumber(
-  formattedText: string,
-  locale: Intl.LocalesArgument | undefined,
-  options: Intl.NumberFormatOptions | undefined,
-  source: 'typed' | 'pasted' = 'typed',
-): number | null {
-  let text = formattedText.replace(FORMAT_CONTROL_GLOBAL_REGEX, '').trim();
-
-  let parseLocale = locale;
-  if (parseLocale === undefined) {
-    if (ARABIC_NUMERAL_REGEX.test(text)) {
-      parseLocale = 'ar';
-    } else if (HAN_NUMERAL_REGEX.test(text)) {
-      parseLocale = 'zh';
-    }
-  }
-  const {
-    decimal,
-    displayGroup,
-    groups,
-    decimals,
-    digits,
-    labels,
-    compactExponents,
-    isUnitLabel,
-    isCurrencyFirst,
-    exponentSeparator,
-  } = getLocaleDetails(parseLocale, options);
-
-  text = text.replace(MINUS_SIGN_GLOBAL_REGEX, '-').replace(PLUS_SIGN_GLOBAL_REGEX, '+');
-
-  // Labels are removed first because they can contain punctuation. A currency
-  // can also be the decimal separator, such as `12$50` in Cape Verde.
-  const textWithLabels = text;
-  let compactExponent = 0;
-  for (const label of labels) {
-    if (label === decimal || !text.includes(label)) {
-      continue;
-    }
-
-    const labelExponent = compactExponents.get(label);
-    if (labelExponent === undefined) {
-      // A label that is repeated can be a different one, e.g. `mm` in meters
-      text = source === 'pasted' ? text.replace(label, '') : text.replaceAll(label, '');
-      continue;
-    }
-
-    // A currency can have the same symbol, e.g. `K1.2K` in Zambia
-    if (isUnitLabel(label)) {
-      const isBeforeNumber = !DIGIT_REGEX.test(text.slice(0, text.indexOf(label)));
-      if (isBeforeNumber || !isCurrencyFirst) {
-        text = text.replace(label, '');
-      }
-      if (!text.includes(label)) {
-        continue;
-      }
-    }
-
-    const [textBefore = '', textAfter = '', ...rest] = text.split(label);
-    const isWithinNumber = DIGIT_REGEX.test(textBefore) && DIGIT_REGEX.test(textAfter);
-    // The currency is already removed, so this would be a second one
-    const isRepeatedCurrency = isUnitLabel(label) && !DIGIT_REGEX.test(textBefore);
-    if (labelExponent === null || isWithinNumber || isRepeatedCurrency || rest.length > 0) {
-      return null;
-    }
-    text = textBefore + textAfter;
-    // Labels can be combined, e.g. to thousands of ten millions in Burmese
-    compactExponent += labelExponent;
-  }
-
-  const isPercent = PERCENT_REGEX.test(text);
-  const isPermille = PERMILLE_REGEX.test(text);
-  // Whether the text has parts that only this format would display, which means
-  // that its punctuation is likely to be from this format as well.
-  let isDisplayText = text !== textWithLabels || isPercent || isPermille;
-  text = text.replace(/[%٪％﹪‰؉]/g, '');
-
-  if (Array.from(text).some((character) => digits.indexOf(character) >= 10)) {
-    isDisplayText = true;
-  }
-  text = toAsciiDigits(text, digits);
-
-  // The rest could be a compact label that is incomplete or from another
-  // locale, so the number alone could have the wrong magnitude.
-  if (options?.notation === 'compact' && /\p{L}/u.test(text)) {
-    return null;
-  }
-
-  if (exponentSeparator) {
-    // This can include digits, e.g. `×۱۰^` in Persian
-    text = text.replaceAll(toAsciiDigits(exponentSeparator, digits), 'e');
-  }
-
-  if (options?.currencySign === 'accounting') {
-    // The closing parenthesis may not have been entered yet
-    text = text.replace(/^\s*\(/, '-').replace(/\)\s*$/, '');
-  }
-
-  // The sign can be at either end. A trailing one that follows a letter belongs
-  // to a partial label (`US-`) or exponent (`1.3e-`) instead.
-  let isNegative = false;
-  text = text.replace(/^\s*[+-]\s*|[+-]\s*$/g, (sign, offset: number) => {
-    if (/[\p{L}\p{M}]$/u.test(text.slice(0, offset))) {
-      return sign;
-    }
-    isNegative ||= sign.includes('-');
-    return '';
-  });
-
-  // Text grouped with spaces can have another locale's decimal separator, e.g.
-  // `1 234,56` in English. It has to be replaced before groups are removed.
-  text = text
-    .replace(/(\d\p{Zs}+\d+)[.,](?=\d+(?![\d.,]))/u, (_match, integer) => integer + decimal)
-    .replace(/(\d)\p{Zs}+(?=\d)/gu, '$1');
-
-  // The separator that is certain to be a group because of where it is, even if
-  // it could also be a decimal in another locale.
-  let knownGroup: string | undefined;
-  if (isDisplayText) {
-    const firstSeparator = /^\s*\d+(\D+)/.exec(text)?.[1];
-    knownGroup =
-      displayGroup && firstSeparator === displayGroup
-        ? // This group may be incomplete because the user is editing it
-          displayGroup
-        : /^\s*[1-9]\d{0,2}(\D+)\d{3}(?!\d)/.exec(text)?.[1];
-  }
-
-  const textWithGroups = text;
-  const lastDecimalIndex = Math.max(...decimals.map((mark) => textWithGroups.lastIndexOf(mark)));
-  for (const group of groups) {
-    const index = textWithGroups.indexOf(group);
-    const isOnlyOne = index !== -1 && index === textWithGroups.lastIndexOf(group);
-    // A single dot after the last decimal separator is the actual decimal, e.g.
-    // `1,234.56` in German, unless the format displays dots as groups.
-    const isAfterDecimal = lastDecimalIndex < index && group === '.' && group !== displayGroup;
-    const isDecimal =
-      isOnlyOne &&
-      (index === lastDecimalIndex || isAfterDecimal) &&
-      (group === decimal || group !== knownGroup);
-
-    if (isDecimal) {
-      if (lastDecimalIndex >= 0 && index > lastDecimalIndex) {
-        // Keep the decimal of `100,000.` so that the comma is read as a group
-        text = text.replace(/(,\d{3})\.\s*$/, '$1.0');
-      }
-      continue;
-    }
-
-    if (SPACE_REGEX.test(group)) {
-      text = text.replace(/\p{Zs}/gu, '');
-    } else if (APOSTROPHE_REGEX.test(group)) {
-      text = text.replace(/['’]/g, '');
-    } else {
-      text = text.replaceAll(group, '');
-    }
-  }
-
-  for (const mark of decimals) {
-    text = text.replaceAll(mark, '.');
-  }
-
-  if (text.includes('∞')) {
-    return null;
-  }
-
-  text = text
-    .replace(/[．٫]/g, '.')
-    .replace(/[，٬]/g, '')
-    // Dots that aren't followed by a digit are from a partial label
-    .replace(/\.(?!\d)/g, '')
-    .trim()
-    // Only the last dot can be the decimal
-    .replace(/\.(?=[^.]*\.)/g, '');
-
-  if (source === 'pasted' && !COMPLETE_NUMBER_REGEX.test(text)) {
-    return null;
-  }
-
-  let value = shiftDecimal(parseFloat((isNegative ? '-' : '') + text), compactExponent);
-  const isPercentUnit = options?.style === 'unit' && options.unit === 'percent';
-  if (isPermille) {
-    value = shiftDecimal(value, -3);
-  } else if (!isPercentUnit && (isPercent || options?.style === 'percent')) {
-    value = shiftDecimal(value, -2);
-  }
-  return Number.isFinite(value) ? value : null;
-}
-
-/**
- * Removes the sign and labels that were next to a number, if the text that is
- * pasted over that number has its own. Otherwise pasting `$12` over the digits of
- * `$5` would repeat the currency.
- */
-function removeReplacedSymbols(
-  text: string,
-  pastedText: string,
-  locale: Intl.LocalesArgument | undefined,
-  options: Intl.NumberFormatOptions | undefined,
-) {
-  const { labels, compactExponents, isUnitLabel } = getLocaleDetails(locale, options);
-  const originalText = text.replace(FORMAT_CONTROL_GLOBAL_REGEX, '');
-  let remainingText = originalText;
-  let pastedNumber = pastedText.replace(FORMAT_CONTROL_GLOBAL_REGEX, '');
-
-  const pastedLabels = labels.filter((label) => pastedNumber.includes(label));
-  const hasUnit = pastedLabels.some((label) => isUnitLabel(label));
-  // An amount with a unit or currency is complete, so `$3` doesn't become `$3K`
-  const hasMagnitude = hasUnit || pastedLabels.some((label) => compactExponents.has(label));
-  for (const label of labels) {
-    if ((hasUnit && isUnitLabel(label)) || (hasMagnitude && compactExponents.has(label))) {
-      remainingText = remainingText.replaceAll(label, '');
-    }
-    // Labels can include a minus sign
-    pastedNumber = pastedNumber.replaceAll(label, '');
-  }
-
-  if (PERCENT_REGEX.test(pastedNumber) || PERMILLE_REGEX.test(pastedNumber)) {
-    remainingText = remainingText.replace(/[%٪％﹪‰؉]/g, '');
-  }
-  // Negative numbers are in parentheses in accounting formats
-  if (/^\s*[-−－‒–—﹣+＋﹢(]|[-−－‒–—﹣+＋﹢)]\s*$/.test(pastedNumber)) {
-    remainingText = remainingText.replace(/[-−－‒–—﹣+＋﹢()]/g, '');
-  }
-  return remainingText === originalText ? text : remainingText.trim();
-}
-
-function toAsciiDigits(text: string, localeDigits: string[]) {
-  return text.replace(/[\p{Nd}零〇一二三四五六七八九]/gu, (character) => {
-    const localeIndex = localeDigits.indexOf(character);
-    if (localeIndex !== -1) {
-      return String(localeIndex % 10);
-    }
-    const hanIndex = HAN_NUMERALS.indexOf(character);
-    if (hanIndex !== -1) {
-      return String(Math.max(hanIndex - 1, 0));
-    }
-    // The other numerals all start at a multiple of 16
-    return isNumeral(character) ? String(character.charCodeAt(0) % 16) : character;
-  });
-}
-
-/* -------------------------------------------------------------------------------------------------
  * Stepping and rounding
  * -----------------------------------------------------------------------------------------------*/
 
@@ -2857,17 +2289,6 @@ function removeFloatingPointError(value: number, format: Intl.NumberFormatOption
   return roundedValue !== null && formatter.format(roundedValue) === roundedText
     ? roundedValue
     : value;
-}
-
-/**
- * Multiplies by a power of 10 without floating-point error.
- */
-function shiftDecimal(value: number, places: number) {
-  if (places === 0) {
-    return value;
-  }
-  const [coefficient, exponent = '0'] = String(value).split('e');
-  return Number(`${coefficient}e${Number(exponent) + places}`);
 }
 
 export {

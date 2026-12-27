@@ -425,6 +425,30 @@ describe('NumberField.Input', () => {
     expect(input).toHaveValue('12.34');
   });
 
+  it('ignores characters that would make the text invalid where they are typed', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root locale="en-US" defaultValue={-5.5} onValueChange={onValueChange}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+
+    // Before the sign
+    await user.type(input, '7', { initialSelectionStart: 0, initialSelectionEnd: 0 });
+    expect(input).toHaveValue('-5.5');
+    // A second sign and decimal
+    await user.type(input, '-.', { initialSelectionStart: 4, initialSelectionEnd: 4 });
+    expect(input).toHaveValue('-5.5');
+    expect(onValueChange).not.toHaveBeenCalled();
+
+    // The same characters are allowed when they replace the others
+    await user.type(input, '7', { initialSelectionStart: 0, initialSelectionEnd: 2 });
+    expect(input).toHaveValue('7.5');
+    expect(onValueChange.mock.calls).toEqual([[7.5]]);
+  });
+
   it('allows a sign in both the number and its exponent', async () => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();
@@ -1176,6 +1200,46 @@ describe('NumberField.Input', () => {
     expect(onValueChange.mock.calls).toEqual([[12]]);
   });
 
+  it('keeps the name of the currency when a signed number is pasted over the digits', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="de-DE"
+        format={{ style: 'currency', currency: 'USD', currencyDisplay: 'name' }}
+        defaultValue={5}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+    expect(input).toHaveValue('5,00 US-Dollar');
+
+    // The hyphen in the name isn't a sign
+    await user.click(input);
+    input.setSelectionRange(0, 4);
+    await user.paste('-12');
+    expect(input).toHaveValue('-12 US-Dollar');
+    expect(onValueChange.mock.calls).toEqual([[-12]]);
+  });
+
+  it('keeps a pasted number that cannot be typed when `invalidTextStrategy` is `clear`', async () => {
+    const user = userEvent.setup();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root locale="en-US" invalidTextStrategy="clear" onValueCommit={onValueCommit}>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    await user.click(screen.getByRole('textbox'));
+    await user.paste('1.23E+5');
+    await user.tab();
+    expect(screen.getByRole('textbox')).toHaveValue('123,000');
+    expect(onValueCommit.mock.calls).toEqual([[123000]]);
+  });
+
   it('replaces the sign when a signed number is pasted over the digits', async () => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();
@@ -1802,6 +1866,34 @@ describe('entering text in compact notation', () => {
     await user.paste('1200 €');
     expect(input).toHaveValue('1200 €');
     expect(onValueChange).toHaveBeenLastCalledWith(1200);
+  });
+
+  it('is kept when it is pasted next to a currency that starts with the same letter', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="en-US"
+        format={{
+          notation: 'compact',
+          style: 'currency',
+          currency: 'GBP',
+          currencyDisplay: 'name',
+        }}
+        defaultValue={5}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+    expect(input).toHaveValue('5 British pounds');
+
+    await user.click(input);
+    input.setSelectionRange(0, 1);
+    await user.paste('3B');
+    expect(input).toHaveValue('3B British pounds');
+    expect(onValueChange.mock.calls).toEqual([[3000000000]]);
   });
 
   it('can be typed after a decimal when the suffix includes a dot', async () => {
