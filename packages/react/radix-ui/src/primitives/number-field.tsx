@@ -1435,6 +1435,7 @@ const NumberFieldScrubArea = /* @__PURE__ */ React.forwardRef<
   const [isTouch, setIsTouch] = React.useState(false);
   const [isPointerLockDenied, setIsPointerLockDenied] = React.useState(false);
   const isScrubbingRef = React.useRef(false);
+  const isPointerLockedRef = React.useRef(false);
 
   const cursorRef = React.useRef<HTMLSpanElement>(null);
   const cursorPositionRef = React.useRef({ x: 0, y: 0 });
@@ -1558,7 +1559,7 @@ const NumberFieldScrubArea = /* @__PURE__ */ React.forwardRef<
     );
   });
 
-  const handleRelease = useCallbackRef((event: PointerEvent) => {
+  const handleRelease = useCallbackRef((event: Event) => {
     stopScrubbing();
     // Text can still be edited after the scrub area is pressed without moving
     if (hasMovedRef.current) {
@@ -1604,20 +1605,40 @@ const NumberFieldScrubArea = /* @__PURE__ */ React.forwardRef<
     }
   });
 
+  // The browser unlocks the pointer if the user presses Escape or leaves the
+  // window
+  const handlePointerLockChange = useCallbackRef((event: Event) => {
+    if (getOwnerDocument(scrubArea).pointerLockElement) {
+      isPointerLockedRef.current = true;
+    } else if (isScrubbingRef.current && isPointerLockedRef.current) {
+      handleRelease(event);
+    }
+  });
+
   React.useEffect(() => {
     if (!isScrubbing || !scrubArea) {
       return;
     }
+    const ownerDocument = getOwnerDocument(scrubArea);
     const ownerWindow = getOwnerWindow(scrubArea);
+    ownerDocument.addEventListener('pointerlockchange', handlePointerLockChange);
     ownerWindow.addEventListener('pointermove', handlePointerMove, true);
     ownerWindow.addEventListener('pointerup', handlePointerUp, true);
     ownerWindow.addEventListener('pointercancel', handlePointerCancel, true);
     return () => {
+      ownerDocument.removeEventListener('pointerlockchange', handlePointerLockChange);
       ownerWindow.removeEventListener('pointermove', handlePointerMove, true);
       ownerWindow.removeEventListener('pointerup', handlePointerUp, true);
       ownerWindow.removeEventListener('pointercancel', handlePointerCancel, true);
     };
-  }, [isScrubbing, scrubArea, handlePointerMove, handlePointerUp, handlePointerCancel]);
+  }, [
+    isScrubbing,
+    scrubArea,
+    handlePointerMove,
+    handlePointerUp,
+    handlePointerCancel,
+    handlePointerLockChange,
+  ]);
 
   // Don't leave the pointer locked if the field can't be scrubbed anymore
   React.useEffect(() => {
@@ -1686,6 +1707,8 @@ const NumberFieldScrubArea = /* @__PURE__ */ React.forwardRef<
           window.clearTimeout(clickTimerRef.current);
           window.clearTimeout(releaseTimerRef.current);
           isScrubbingRef.current = true;
+          // The pointer may still be unlocking from the previous drag
+          isPointerLockedRef.current = false;
           pointerIdRef.current = event.pointerId;
           pointerPositionRef.current = { x: event.clientX, y: event.clientY };
           movedDistanceRef.current = 0;

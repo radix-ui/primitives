@@ -2634,6 +2634,7 @@ describe('NumberField.ScrubArea', () => {
     cleanup();
     Reflect.deleteProperty(document.body, 'requestPointerLock');
     Reflect.deleteProperty(document, 'exitPointerLock');
+    Reflect.deleteProperty(document, 'pointerLockElement');
   });
 
   it('spreads props it does not consume onto the element it renders', () => {
@@ -3076,6 +3077,103 @@ describe('NumberField.ScrubArea', () => {
 
     firePointerMove({ x: 10 });
     expect(screen.getByRole('textbox')).toHaveValue('10');
+  });
+
+  it('stops scrubbing and commits the value when the browser unlocks the pointer', async () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root data-testid="root" defaultValue={5} onValueCommit={onValueCommit}>
+        <NumberField.ScrubArea data-testid="scrub-area">
+          <NumberField.ScrubAreaCursor data-testid="cursor" />
+        </NumberField.ScrubArea>
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId('scrub-area'), { button: 0, pointerType: 'mouse' });
+    });
+    Object.assign(document, { pointerLockElement: document.body });
+    fireEvent(document, new Event('pointerlockchange'));
+    firePointerMove({ x: 10 });
+    expect(input).toHaveValue('10');
+    expect(screen.getByTestId('root')).toHaveAttribute('data-scrubbing', '');
+    expect(onValueCommit).not.toHaveBeenCalled();
+
+    // e.g. the user pressed Escape
+    Object.assign(document, { pointerLockElement: null });
+    fireEvent(document, new Event('pointerlockchange'));
+    expect(screen.getByTestId('root')).not.toHaveAttribute('data-scrubbing');
+    expect(screen.queryByTestId('cursor')).not.toBeInTheDocument();
+    expect(onValueCommit.mock.calls).toEqual([[10]]);
+
+    // The button is still pressed
+    firePointerMove({ x: 10 });
+    expect(input).toHaveValue('10');
+    await act(async () => {
+      fireEvent.pointerUp(window, { pointerType: 'mouse' });
+    });
+    expect(onValueCommit.mock.calls).toEqual([[10]]);
+  });
+
+  it('does not commit or click when the browser unlocks the pointer before it moves', async () => {
+    vi.useFakeTimers();
+    const onValueCommit = vi.fn();
+    const onClick = vi.fn();
+    render(
+      <NumberField.Root data-testid="root" defaultValue={5} onValueCommit={onValueCommit}>
+        <NumberField.ScrubArea data-testid="scrub-area" onClick={onClick} />
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId('scrub-area'), { button: 0, pointerType: 'mouse' });
+    });
+    Object.assign(document, { pointerLockElement: document.body });
+    fireEvent(document, new Event('pointerlockchange'));
+    Object.assign(document, { pointerLockElement: null });
+    fireEvent(document, new Event('pointerlockchange'));
+    act(() => {
+      vi.runAllTimers();
+    });
+    vi.useRealTimers();
+    expect(screen.getByTestId('root')).not.toHaveAttribute('data-scrubbing');
+    expect(onValueCommit).not.toHaveBeenCalled();
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('keeps scrubbing when the pointer is unlocked by the previous drag', async () => {
+    render(
+      <NumberField.Root data-testid="root" defaultValue={5}>
+        <NumberField.ScrubArea data-testid="scrub-area" />
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+    const scrubArea = screen.getByTestId('scrub-area');
+
+    await act(async () => {
+      fireEvent.pointerDown(scrubArea, { button: 0, pointerType: 'mouse' });
+    });
+    Object.assign(document, { pointerLockElement: document.body });
+    fireEvent(document, new Event('pointerlockchange'));
+    firePointerMove({ x: 10 });
+    await act(async () => {
+      fireEvent.pointerUp(window, { pointerType: 'mouse' });
+    });
+    expect(input).toHaveValue('10');
+
+    // The event is dispatched some time after the pointer is unlocked
+    await act(async () => {
+      fireEvent.pointerDown(scrubArea, { button: 0, pointerType: 'mouse' });
+    });
+    Object.assign(document, { pointerLockElement: null });
+    fireEvent(document, new Event('pointerlockchange'));
+    expect(screen.getByTestId('root')).toHaveAttribute('data-scrubbing', '');
+    firePointerMove({ x: 10 });
+    expect(input).toHaveValue('15');
   });
 
   it('only sets `touch-action: none` while the field can be scrubbed', () => {
