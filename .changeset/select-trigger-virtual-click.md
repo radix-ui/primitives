@@ -1,5 +1,6 @@
 ---
 '@radix-ui/react-select': patch
+'@radix-ui/utils': patch
 'radix-ui': patch
 ---
 
