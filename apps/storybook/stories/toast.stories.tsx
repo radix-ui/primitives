@@ -111,6 +111,7 @@ export const Promise = () => {
           event.preventDefault();
         }}
       >
+        <p>Click Save again while the confirmation is visible to reuse the same toast.</p>
         <button>Save</button>
         <Toast.Root
           className={styles.root}

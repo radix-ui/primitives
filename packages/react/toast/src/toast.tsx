@@ -571,8 +571,10 @@ const ToastImpl = /* @__PURE__ */ React.forwardRef<ToastImplElement, ToastImplPr
 
     const startTimer = React.useCallback(
       (duration: number) => {
-        if (!duration || duration === Infinity) return;
         window.clearTimeout(closeTimerRef.current);
+        if (!duration || duration === Infinity) {
+          return;
+        }
         closeTimerStartTimeRef.current = new Date().getTime();
         closeTimerRef.current = window.setTimeout(handleClose, duration);
       },
