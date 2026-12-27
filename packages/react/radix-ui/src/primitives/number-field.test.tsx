@@ -1151,6 +1151,183 @@ describe('NumberField.Input', () => {
   });
 });
 
+describe('entering text in compact notation', () => {
+  afterEach(cleanup);
+
+  it('submits the full value when an abbreviated number is pasted', async () => {
+    const onValueCommit = vi.fn();
+    render(
+      <form data-testid="form">
+        <NumberField.Root
+          name="amount"
+          locale="en-US"
+          format={{ notation: 'compact' }}
+          onValueCommit={onValueCommit}
+        >
+          <NumberField.Input />
+          <NumberField.HiddenInput />
+        </NumberField.Root>
+      </form>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await userEvent.click(input);
+    await userEvent.paste('1.2K');
+    await userEvent.keyboard('{Enter}');
+    expect(input).toHaveValue('1.2K');
+    expect(onValueCommit.mock.calls).toEqual([[1200]]);
+    expect(getFormValue(screen.getByTestId<HTMLFormElement>('form'), 'amount')).toBe('1200');
+  });
+
+  it('can be typed, and edited once it is formatted', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="en-US"
+        format={{ notation: 'compact', maximumFractionDigits: 2 }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await userEvent.type(input, '1.2K');
+    expect(onValueChange.mock.calls).toEqual([[1], [1.2], [1200]]);
+    await userEvent.tab();
+    expect(input).toHaveValue('1.2K');
+
+    await userEvent.type(input, '5', { initialSelectionStart: 3, initialSelectionEnd: 3 });
+    expect(input).toHaveValue('1.25K');
+    expect(onValueChange).toHaveBeenLastCalledWith(1250);
+  });
+
+  it('ignores the case of the suffix unless it is ambiguous', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="en-US"
+        format={{ notation: 'compact' }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    await userEvent.click(screen.getByRole('textbox'));
+    await userEvent.paste('1.2k');
+    expect(onValueChange.mock.calls).toEqual([[1200]]);
+    cleanup();
+
+    // `m` is the unit here
+    onValueChange.mockClear();
+    render(
+      <NumberField.Root
+        locale="en-US"
+        format={{ notation: 'compact', style: 'unit', unit: 'meter' }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    await userEvent.click(screen.getByRole('textbox'));
+    await userEvent.paste('5 m');
+    await userEvent.clear(screen.getByRole('textbox'));
+    await userEvent.paste('5M m');
+    expect(onValueChange.mock.calls).toEqual([[5], [null], [5000000]]);
+  });
+
+  it('ignores pasted text with an unknown suffix', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="en-US"
+        format={{ notation: 'compact' }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await userEvent.click(input);
+    await userEvent.paste('1.2X');
+    await userEvent.paste('1K5');
+    expect(input).toHaveValue('');
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('parses the suffixes of other locales', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="de-DE"
+        format={{ notation: 'compact', style: 'currency', currency: 'EUR' }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    await userEvent.click(screen.getByRole('textbox'));
+    await userEvent.paste('1,2 Mio. €');
+    expect(onValueChange).toHaveBeenLastCalledWith(1200000);
+    cleanup();
+
+    // Contains the suffix for thousands
+    render(
+      <NumberField.Root
+        locale="es-ES"
+        format={{ notation: 'compact', compactDisplay: 'long' }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    await userEvent.click(screen.getByRole('textbox'));
+    await userEvent.paste('2,5 mil millones');
+    expect(onValueChange).toHaveBeenLastCalledWith(2500000000);
+    cleanup();
+
+    render(
+      <NumberField.Root
+        locale="ja-JP"
+        format={{ notation: 'compact' }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    await userEvent.click(screen.getByRole('textbox'));
+    await userEvent.paste('1.2万');
+    expect(onValueChange).toHaveBeenLastCalledWith(12000);
+  });
+
+  it('tells the suffix apart from a currency with the same symbol', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberField.Root
+        locale="en-ZM"
+        format={{ notation: 'compact', style: 'currency', currency: 'ZMW' }}
+        onValueChange={onValueChange}
+      >
+        <NumberField.Input />
+      </NumberField.Root>,
+    );
+    const input = screen.getByRole('textbox');
+
+    await userEvent.click(input);
+    await userEvent.paste('K1.2K');
+    expect(onValueChange).toHaveBeenLastCalledWith(1200);
+
+    await userEvent.clear(input);
+    await userEvent.paste('K5');
+    expect(onValueChange).toHaveBeenLastCalledWith(5);
+
+    await userEvent.clear(input);
+    await userEvent.paste('1.3K');
+    expect(onValueChange).toHaveBeenLastCalledWith(1300);
+  });
+});
+
 describe('NumberField.Increment', () => {
   afterEach(cleanup);
 

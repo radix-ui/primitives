@@ -2055,6 +2055,8 @@ const PERMILLE_REGEX = /[‰؉]/;
 const NUMERAL_REGEX = /[0-9٠-٩۰-۹０-９零〇一二三四五六七八九]/;
 const ARABIC_NUMERAL_REGEX = /[٠-٩۰-۹]/;
 const HAN_NUMERAL_REGEX = /[零〇一二三四五六七八九]/;
+// Includes the digits of locales that aren't listed above
+const DIGIT_REGEX = /[\p{Nd}零〇一二三四五六七八九]/u;
 const SPACE_REGEX = /\p{Zs}/u;
 const APOSTROPHE_REGEX = /['’]/;
 // Invisible characters that some locales add around signs, such as the
@@ -2074,6 +2076,67 @@ const SAMPLE_NUMBERS = [
 ];
 // Has every digit once, in descending order, and a fraction
 const DIGITS_SAMPLE_NUMBER = 9876543210.1;
+// These find the plural forms of compact suffixes, and are short enough to not
+// be rounded by them.
+const COMPACT_SAMPLE_COEFFICIENTS = [1, 2, 3, 5, 6, 7, 11, 21, 100, 1.1, 1.2, 1.5];
+const MAX_COMPACT_SAMPLE_EXPONENT = 14;
+
+/**
+ * Finds the labels that compact notation uses, such as `K`, and the power of 10
+ * that each one stands for. This is `null` for labels with several meanings.
+ */
+function readCompactExponents(
+  locale: Intl.LocalesArgument | undefined,
+  options: Intl.NumberFormatOptions | undefined,
+) {
+  const exponents = new Map<string, number | null>();
+  if (options?.notation !== 'compact') {
+    return exponents;
+  }
+
+  // Leaves out the options that round the samples. Percentages are formatted as
+  // decimals since they'd be multiplied by 100.
+  const { style, currency, currencyDisplay, unit, unitDisplay, compactDisplay } = options;
+  const formatter = getFormatter(locale, {
+    style: style === 'percent' ? 'decimal' : style,
+    currency,
+    currencyDisplay,
+    unit,
+    unitDisplay,
+    notation: 'compact',
+    compactDisplay,
+    numberingSystem: 'latn',
+    useGrouping: false,
+  });
+
+  for (let sampleExponent = 3; sampleExponent <= MAX_COMPACT_SAMPLE_EXPONENT; sampleExponent++) {
+    for (const coefficient of COMPACT_SAMPLE_COEFFICIENTS) {
+      const sample = shiftDecimal(coefficient, sampleExponent);
+      const labels: string[] = [];
+      let displayedNumber = '';
+      for (const { type, value } of formatter.formatToParts(sample)) {
+        if (type === 'compact') {
+          labels.push(value.replace(FORMAT_CONTROL_GLOBAL_REGEX, ''));
+        } else if (type === 'integer' || type === 'fraction') {
+          displayedNumber += value;
+        } else if (type === 'decimal') {
+          displayedNumber += '.';
+        }
+      }
+
+      // Burmese combines labels, which are also used separately
+      const [label] = labels;
+      if (label === undefined || labels.length > 1) {
+        continue;
+      }
+      // There is no number if the label includes it, e.g. `mille` in French
+      const exponent = Math.round(Math.log10(sample / Number(displayedNumber || 1)));
+      const isAmbiguous = exponents.has(label) && exponents.get(label) !== exponent;
+      exponents.set(label, isAmbiguous ? null : exponent);
+    }
+  }
+  return exponents;
+}
 
 /**
  * Finds the symbols a format uses by formatting sample numbers.
@@ -2146,6 +2209,22 @@ function readLocaleDetails(
   }
   readParts(getFormatter(locale, { useGrouping: true }), DIGITS_SAMPLE_NUMBER, true);
 
+  // Compact labels can be entered in another case, unless that could be part of
+  // a different label.
+  const compactExponents = readCompactExponents(locale, options);
+  const displayedLabels = [...labels, ...compactExponents.keys()];
+  for (const [label, exponent] of Array.from(compactExponents)) {
+    for (const variant of [label.toLowerCase(), label.toUpperCase()]) {
+      if (!displayedLabels.some((displayedLabel) => displayedLabel.includes(variant))) {
+        compactExponents.set(variant, exponent);
+      }
+    }
+  }
+  characters += Array.from(compactExponents.keys()).join('');
+
+  const sampleParts = formatter.formatToParts(1).map(({ type }) => type);
+  const currencyIndex = sampleParts.indexOf('currency');
+
   if (SPACE_REGEX.test(characters)) {
     characters += ' ';
   }
@@ -2177,10 +2256,18 @@ function readLocaleDetails(
      */
     digits,
     /**
-     * Units and currencies. The longest come first, so that `g` isn't removed
-     * from `grams`.
+     * Units, currencies and compact labels. The longest come first, so that `g`
+     * isn't removed from `grams`.
      */
-    labels: Array.from(labels).sort((a, b) => b.length - a.length),
+    labels: Array.from(new Set([...labels, ...compactExponents.keys()])).sort(
+      (a, b) => b.length - a.length,
+    ),
+    compactExponents,
+    /**
+     * Whether a label is a unit or currency, which can also be a compact label.
+     */
+    isUnitLabel: (label: string) => labels.has(label),
+    isCurrencyFirst: currencyIndex !== -1 && currencyIndex < sampleParts.indexOf('integer'),
     /**
      * The characters that can be entered, other than digits.
      */
@@ -2227,18 +2314,55 @@ function parseNumber(
       parseLocale = 'zh';
     }
   }
-  const { decimal, displayGroup, groups, decimals, digits, labels, exponentSeparator } =
-    getLocaleDetails(parseLocale, options);
+  const {
+    decimal,
+    displayGroup,
+    groups,
+    decimals,
+    digits,
+    labels,
+    compactExponents,
+    isUnitLabel,
+    isCurrencyFirst,
+    exponentSeparator,
+  } = getLocaleDetails(parseLocale, options);
 
   text = text.replace(MINUS_SIGN_GLOBAL_REGEX, '-').replace(PLUS_SIGN_GLOBAL_REGEX, '+');
 
   // Labels are removed first because they can contain punctuation. A currency
   // can also be the decimal separator, such as `12$50` in Cape Verde.
   const textWithLabels = text;
+  let compactExponent = 0;
   for (const label of labels) {
-    if (label !== decimal) {
-      text = text.replaceAll(label, '');
+    if (label === decimal || !text.includes(label)) {
+      continue;
     }
+
+    const labelExponent = compactExponents.get(label);
+    if (labelExponent === undefined) {
+      text = text.replaceAll(label, '');
+      continue;
+    }
+
+    // A currency can have the same symbol, e.g. `K1.2K` in Zambia
+    if (isUnitLabel(label)) {
+      const isBeforeNumber = !DIGIT_REGEX.test(text.slice(0, text.indexOf(label)));
+      if (isBeforeNumber || !isCurrencyFirst) {
+        text = text.replace(label, '');
+      }
+      if (!text.includes(label)) {
+        continue;
+      }
+    }
+
+    const [textBefore = '', textAfter = '', ...rest] = text.split(label);
+    const isWithinNumber = DIGIT_REGEX.test(textBefore) && DIGIT_REGEX.test(textAfter);
+    if (labelExponent === null || isWithinNumber || rest.length > 0) {
+      return null;
+    }
+    text = textBefore + textAfter;
+    // Labels can be combined, e.g. to thousands of ten millions in Burmese
+    compactExponent += labelExponent;
   }
 
   const isPercent = PERCENT_REGEX.test(text);
@@ -2252,6 +2376,12 @@ function parseNumber(
     isDisplayText = true;
   }
   text = toAsciiDigits(text, digits);
+
+  // The rest could be a compact label that is incomplete or from another
+  // locale, so the number alone could have the wrong magnitude.
+  if (options?.notation === 'compact' && /\p{L}/u.test(text)) {
+    return null;
+  }
 
   if (exponentSeparator) {
     // This can include digits, e.g. `×۱۰^` in Persian
@@ -2339,7 +2469,7 @@ function parseNumber(
     // Only the last dot can be the decimal
     .replace(/\.(?=[^.]*\.)/g, '');
 
-  let value = parseFloat((isNegative ? '-' : '') + text);
+  let value = shiftDecimal(parseFloat((isNegative ? '-' : '') + text), compactExponent);
   const isPercentUnit = options?.style === 'unit' && options.unit === 'percent';
   if (isPermille) {
     value = shiftDecimal(value, -3);
