@@ -1360,8 +1360,10 @@ const NumberFieldStepper = /* @__PURE__ */ React.forwardRef<
       })}
       onPointerMove={composeEventHandlers(props.onPointerMove, pressHandlers.onPointerMove)}
       onPointerUp={composeEventHandlers(props.onPointerUp, pressHandlers.onPointerUp)}
+      onPointerCancel={composeEventHandlers(props.onPointerCancel, pressHandlers.onPointerCancel)}
       onTouchStart={composeEventHandlers(props.onTouchStart, pressHandlers.onTouchStart)}
       onTouchEnd={composeEventHandlers(props.onTouchEnd, pressHandlers.onTouchEnd)}
+      onTouchCancel={composeEventHandlers(props.onTouchCancel, pressHandlers.onTouchCancel)}
       onMouseEnter={composeEventHandlers(props.onMouseEnter, pressHandlers.onMouseEnter)}
       onMouseLeave={composeEventHandlers(props.onMouseLeave, pressHandlers.onMouseLeave)}
       onMouseUp={composeEventHandlers(props.onMouseUp, pressHandlers.onMouseUp)}
@@ -1921,10 +1923,19 @@ function usePressAndHold(options: PressAndHoldOptions) {
         isPressedRef.current = false;
       }
     },
+    // The browser can cancel a touch before it is held, e.g. to scroll
+    onPointerCancel(event: React.PointerEvent) {
+      if (isTouchLikePointer(event.pointerType)) {
+        isPressedRef.current = false;
+      }
+    },
     onTouchStart() {
       isTouchingRef.current = true;
     },
     onTouchEnd() {
+      isTouchingRef.current = false;
+    },
+    onTouchCancel() {
       isTouchingRef.current = false;
     },
     onMouseEnter(event: React.MouseEvent) {

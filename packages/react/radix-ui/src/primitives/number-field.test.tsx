@@ -2321,6 +2321,96 @@ describe('pressing and holding a button', () => {
     expect(screen.getByRole('textbox')).toHaveValue('1');
   });
 
+  it('does not step when the browser cancels a touch before it is held', () => {
+    const onValueChange = vi.fn();
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root
+        defaultValue={0}
+        onValueChange={onValueChange}
+        onValueCommit={onValueCommit}
+      >
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+    const button = screen.getByLabelText('Increase');
+
+    fireEvent.touchStart(button);
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'touch' });
+    act(() => void vi.advanceTimersByTime(20));
+    fireEvent.pointerCancel(button, { pointerType: 'touch' });
+    fireEvent.touchCancel(button);
+    act(() => void vi.advanceTimersByTime(2000));
+
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(onValueCommit).not.toHaveBeenCalled();
+  });
+
+  it('commits when the browser cancels a touch that is held', () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root defaultValue={0} onValueCommit={onValueCommit}>
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+    const button = screen.getByLabelText('Increase');
+
+    fireEvent.touchStart(button);
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'touch' });
+    act(() => void vi.advanceTimersByTime(50));
+    expect(screen.getByRole('textbox')).toHaveValue('1');
+
+    fireEvent.pointerCancel(button, { pointerType: 'touch' });
+    fireEvent.touchCancel(button);
+    act(() => void vi.advanceTimersByTime(2000));
+    expect(screen.getByRole('textbox')).toHaveValue('1');
+    expect(onValueCommit.mock.calls).toEqual([[1]]);
+  });
+
+  it('does not commit text that is being entered when a button is tapped', () => {
+    const onValueCommit = vi.fn();
+    render(
+      <NumberField.Root onValueCommit={onValueCommit}>
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+    const button = screen.getByLabelText('Increase');
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '5' } });
+    fireEvent.touchStart(button);
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'touch' });
+    fireEvent.pointerUp(button, { button: 0, pointerType: 'touch' });
+    fireEvent.touchEnd(button);
+    expect(onValueCommit).not.toHaveBeenCalled();
+
+    fireEvent.click(button, { detail: 1 });
+    expect(onValueCommit.mock.calls).toEqual([[6]]);
+  });
+
+  it('stops when the mouse leaves the button after a touch was canceled', () => {
+    render(
+      <NumberField.Root defaultValue={0}>
+        <NumberField.Input />
+        <NumberField.Increment />
+      </NumberField.Root>,
+    );
+    const button = screen.getByLabelText('Increase');
+
+    fireEvent.touchStart(button);
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'touch' });
+    fireEvent.pointerCancel(button, { pointerType: 'touch' });
+    fireEvent.touchCancel(button);
+    act(() => void vi.advanceTimersByTime(1000));
+
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'mouse' });
+    fireEvent.mouseLeave(button);
+    act(() => void vi.advanceTimersByTime(2000));
+    expect(screen.getByRole('textbox')).toHaveValue('1');
+  });
+
   it('stops when it is unmounted', () => {
     const onValueChange = vi.fn();
     const { unmount } = render(
