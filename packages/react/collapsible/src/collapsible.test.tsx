@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { axe } from 'vitest-axe';
 import type { RenderResult } from '@testing-library/react';
-import { cleanup, render, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, render, fireEvent, screen } from '@testing-library/react';
 import * as Collapsible from './collapsible';
 import { Slottable } from '../../slot/src/index';
 import { afterEach, describe, it, beforeEach, vi, expect } from 'vitest';
@@ -419,7 +419,10 @@ describe('Collapsible.Trigger', () => {
 });
 
 describe('Collapsible.Content', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
   it('defines the size variables when the measured content size is zero', () => {
     // An empty nested content measures 0x0 (as does everything in jsdom). The
@@ -515,5 +518,70 @@ describe('Collapsible.Content', () => {
     rendered.rerender(<Test mode="visible" />);
 
     expect(screen.getByText(CONTENT_TEXT).style.animationName).toBe('none');
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/2832
+  it.each([
+    {
+      name: 'skips the close animation that restarts when the close ends',
+      currentTime: 100,
+      skipped: 1,
+    },
+    { name: 'keeps a close animation that has not started yet', currentTime: null, skipped: 0 },
+  ])('$name', async ({ currentTime, skipped }) => {
+    // jsdom returns a snapshot, but `Presence` relies on the live styles that browsers return.
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(
+      (element) =>
+        ({
+          display: 'flex',
+          get animationName() {
+            return element.getAttribute('data-state') === 'open' ? 'slide-down' : 'slide-up';
+          },
+        }) as CSSStyleDeclaration,
+    );
+    const createAnimation = (props: object, endTime = 300) => ({
+      playState: 'running',
+      currentTime: 100,
+      effect: { getComputedTiming: () => ({ endTime }) },
+      finish: vi.fn(),
+      ...props,
+    });
+    const exit = createAnimation({ animationName: 'slide-up', currentTime });
+    const infinite = createAnimation({ animationName: 'pulse' }, Infinity);
+    const paused = createAnimation({ animationName: 'fade', playState: 'paused' });
+    const transition = createAnimation({ transitionProperty: 'color' });
+
+    render(
+      <Collapsible.Root defaultOpen>
+        <Collapsible.Trigger>{TRIGGER_TEXT}</Collapsible.Trigger>
+        <Collapsible.Content data-testid="content">{CONTENT_TEXT}</Collapsible.Content>
+      </Collapsible.Root>,
+    );
+    // Animations are allowed again one frame after the mount.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    const content = screen.getByTestId('content');
+    // jsdom has no `getAnimations`.
+    Object.assign(content, { getAnimations: () => [exit, infinite, paused, transition] });
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    expect(content).toHaveTextContent(CONTENT_TEXT);
+    expect(exit.finish).not.toHaveBeenCalled();
+
+    // The content grew while it was closing.
+    vi.spyOn(content, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 50, 80));
+    act(() => {
+      content.dispatchEvent(
+        Object.assign(new Event('animationend'), { animationName: 'slide-up' }),
+      );
+    });
+    expect(content).toBeEmptyDOMElement();
+    expect(content.style.getPropertyValue('--radix-collapsible-measured-height')).toBe('80px');
+    expect(exit.finish).toHaveBeenCalledTimes(skipped);
+
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    expect(exit.finish).toHaveBeenCalledTimes(skipped);
+    for (const other of [infinite, paused, transition]) {
+      expect(other.finish).not.toHaveBeenCalled();
+    }
   });
 });
