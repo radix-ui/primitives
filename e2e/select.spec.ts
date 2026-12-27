@@ -106,6 +106,17 @@ test.describe('Select', () => {
     await expect(page.getByRole('listbox')).toBeHidden();
   });
 
+  test('focuses the trigger without opening when its label is clicked', async ({ page }) => {
+    const trigger = page.getByLabel(/choose a size/);
+    await page.getByText('choose a size:').click({ position: { x: 5, y: 5 } });
+
+    await expect(trigger).toBeFocused();
+    await expect(page.getByRole('listbox')).toBeHidden();
+
+    await trigger.click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+  });
+
   test.describe('given a select inside a form', () => {
     test('should submit and react to changes', async ({ page }) => {
       // submit without change

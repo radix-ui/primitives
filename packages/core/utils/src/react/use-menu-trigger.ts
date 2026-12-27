@@ -25,6 +25,7 @@ interface UseMenuTriggerOptions {
 }
 
 interface MenuTriggerHandlers {
+  ref: React.RefCallback<HTMLElement>;
   onPointerDown: React.PointerEventHandler<HTMLElement>;
   onClick: React.MouseEventHandler<HTMLElement>;
 }
@@ -37,7 +38,9 @@ interface MenuTriggerHandlers {
  *   and release to select it.
  * - Touch and pen activate on `click`, so a press that turns into a scroll or
  *   ends away from the trigger does nothing.
- * - A click with no pointer press on the trigger activates on `click`.
+ * - A click with no pointer press on the trigger activates on `click`, unless
+ *   it was forwarded from the trigger's `<label>`, which only focuses a native
+ *   `<select>`.
  *
  * The rules follow React Aria's `usePress` and `useMenuTrigger`, without their
  * press events.
@@ -50,9 +53,55 @@ export function useMenuTrigger(options: UseMenuTriggerOptions): MenuTriggerHandl
   const pressRef = React.useRef<MenuTriggerPointerType | 'ignored' | null>(null);
   const removePressEndListenersRef = React.useRef<(() => void) | null>(null);
 
+  const triggerRef = React.useRef<HTMLElement | null>(null);
+  const ref = React.useCallback((trigger: HTMLElement | null) => {
+    triggerRef.current = trigger;
+  }, []);
+  const isLabelClickRef = React.useRef(false);
+
   React.useEffect(() => {
     return () => {
       removePressEndListenersRef.current?.();
+    };
+  }, []);
+
+  // A label forwards its click to the trigger, and nothing on that click tells
+  // it apart from a screen reader's. The click on the label comes first, so
+  // that is where it is recognized.
+  React.useEffect(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) {
+      return;
+    }
+    const ownerDocument = getOwnerDocument(trigger);
+    const ownerWindow = getOwnerWindow(trigger);
+    let timeout = 0;
+    const handleClick = (event: MouseEvent) => {
+      const currentTrigger = triggerRef.current;
+      if (!currentTrigger) {
+        return;
+      }
+      for (const eventTarget of event.composedPath()) {
+        if (eventTarget === currentTrigger) {
+          return;
+        }
+        if (isLabelElement(eventTarget)) {
+          if (eventTarget.control === currentTrigger) {
+            isLabelClickRef.current = true;
+            ownerWindow.clearTimeout(timeout);
+            // The forwarded click is sent before any timer can run.
+            timeout = ownerWindow.setTimeout(() => {
+              isLabelClickRef.current = false;
+            }, 0);
+          }
+          return;
+        }
+      }
+    };
+    ownerDocument.addEventListener('click', handleClick, true);
+    return () => {
+      ownerDocument.removeEventListener('click', handleClick, true);
+      ownerWindow.clearTimeout(timeout);
     };
   }, []);
 
@@ -162,6 +211,11 @@ export function useMenuTrigger(options: UseMenuTriggerOptions): MenuTriggerHandl
     pressRef.current = null;
     removePressEndListenersRef.current?.();
 
+    if (isLabelClickRef.current) {
+      isLabelClickRef.current = false;
+      return;
+    }
+
     switch (press) {
       case 'mouse':
       case 'ignored': {
@@ -184,5 +238,9 @@ export function useMenuTrigger(options: UseMenuTriggerOptions): MenuTriggerHandl
     }
   };
 
-  return { onPointerDown, onClick };
+  return { ref, onPointerDown, onClick };
+}
+
+function isLabelElement(eventTarget: EventTarget): eventTarget is HTMLLabelElement {
+  return (eventTarget as Partial<Element>).localName === 'label';
 }

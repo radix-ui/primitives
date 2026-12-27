@@ -3361,6 +3361,96 @@ describe('touch interactions on Select.Trigger (#4274)', () => {
   });
 });
 
+describe('given a closed Select with a label', () => {
+  afterEach(cleanupModal);
+
+  it('focuses the trigger without opening when the label is clicked', () => {
+    render(
+      <label>
+        Fruit
+        <Select.Root>
+          <Select.Trigger>
+            <Select.Value placeholder={PLACEHOLDER_TEXT} />
+          </Select.Trigger>
+          <Select.Portal>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>
+      </label>,
+    );
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.click(screen.getByText('Fruit'), { detail: 1 });
+    expect(trigger).toHaveFocus();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('focuses the trigger without opening when a label that points to it by id is clicked', () => {
+    render(
+      <>
+        <label htmlFor="fruit">Fruit</label>
+        <Select.Root>
+          <Select.Trigger id="fruit">
+            <Select.Value placeholder={PLACEHOLDER_TEXT} />
+          </Select.Trigger>
+          <Select.Portal>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>
+      </>,
+    );
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.click(screen.getByText('Fruit'), { detail: 1 });
+    expect(trigger).toHaveFocus();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('opens on a click with no pointer press after the label was clicked', () => {
+    render(
+      <label>
+        Fruit
+        <Select.Root>
+          <Select.Trigger>
+            <Select.Value placeholder={PLACEHOLDER_TEXT} />
+          </Select.Trigger>
+          <Select.Portal>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>
+      </label>,
+    );
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.click(screen.getByText('Fruit'), { detail: 1 });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    fireEvent.click(trigger, { detail: 0 });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+});
+
 describe('given a closed Select and a press on its trigger', () => {
   afterEach(cleanupModal);
 
