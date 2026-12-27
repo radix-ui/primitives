@@ -8,6 +8,7 @@ import {
   Slider,
   Switch,
   unstable_OneTimePasswordField as OneTimePasswordField,
+  unstable_PasswordToggleField as PasswordToggleField,
 } from 'radix-ui';
 import styles from './form.stories.module.css';
 import checkboxStyles from './checkbox.stories.module.css';
@@ -389,6 +390,111 @@ export const DisabledFieldset = () => {
 
       <button type="submit">Submit</button>
     </form>
+  );
+};
+
+export const CanceledReset = () => {
+  const [isCanceled, setIsCanceled] = React.useState(true);
+
+  return (
+    <>
+      <label>
+        <input
+          type="checkbox"
+          checked={isCanceled}
+          onChange={(event) => setIsCanceled(event.currentTarget.checked)}
+        />{' '}
+        Cancel reset
+      </label>
+
+      <Form.Root
+        className={styles.form}
+        style={{ display: 'grid', gap: 20, marginBlock: 20 }}
+        onSubmit={(event) => event.preventDefault()}
+        onReset={(event) => {
+          if (isCanceled) {
+            event.preventDefault();
+          }
+        }}
+      >
+        <Form.Field name="username">
+          <Form.Label>Username</Form.Label>
+          <Form.Control />
+          <Form.Message match={(value) => value === 'taken'}>Username is taken</Form.Message>
+        </Form.Field>
+
+        <Label.Root>
+          <Checkbox.Root className={checkboxStyles.root} name="checkbox">
+            <Checkbox.Indicator className={checkboxStyles.indicator} />
+          </Checkbox.Root>{' '}
+          Checkbox
+        </Label.Root>
+
+        <Label.Root>
+          <Switch.Root className={switchStyles.root} name="switch">
+            <Switch.Thumb className={switchStyles.thumb} />
+          </Switch.Root>{' '}
+          Switch
+        </Label.Root>
+
+        <RadioGroup.Root
+          className={radioGroupStyles.root}
+          aria-label="Radio group"
+          name="radio"
+          defaultValue="One"
+        >
+          {['One', 'Two'].map((value) => (
+            <Label.Root key={value}>
+              <RadioGroup.Item className={radioGroupStyles.item} value={value}>
+                <RadioGroup.Indicator className={radioGroupStyles.indicator} />
+              </RadioGroup.Item>{' '}
+              {value}
+            </Label.Root>
+          ))}
+        </RadioGroup.Root>
+
+        <Select.Root name="select" defaultValue="apple">
+          <Select.Trigger className={selectStyles.trigger} aria-label="Select">
+            <Select.Value />
+            <Select.Icon />
+          </Select.Trigger>
+          <Select.Portal>
+            <Select.Content className={selectStyles.content}>
+              <Select.Viewport className={selectStyles.viewport}>
+                <Select.Item className={selectStyles.item} value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+                <Select.Item className={selectStyles.item} value="banana">
+                  <Select.ItemText>Banana</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>
+
+        <Slider.Root className={sliderStyles.root} name="slider" defaultValue={[50]}>
+          <Slider.Track className={sliderStyles.track}>
+            <Slider.Range className={sliderStyles.range} />
+          </Slider.Track>
+          <Slider.Thumb className={sliderStyles.thumb} aria-label="Slider" />
+        </Slider.Root>
+
+        <OneTimePasswordField.Root aria-label="One-time password" name="code">
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.HiddenInput />
+        </OneTimePasswordField.Root>
+
+        <PasswordToggleField.Root>
+          <PasswordToggleField.Input name="password" aria-label="Password" />
+          <PasswordToggleField.Toggle>
+            <PasswordToggleField.Slot visible="Hide" hidden="Show" />
+          </PasswordToggleField.Toggle>
+        </PasswordToggleField.Root>
+
+        <button type="reset">Reset</button>
+      </Form.Root>
+    </>
   );
 };
 

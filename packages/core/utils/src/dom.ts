@@ -258,6 +258,61 @@ export function isFormElement(element: Element | null | undefined): element is H
   return element?.tagName === 'FORM';
 }
 
+/**
+ * Calls `onReset` each time the form resets, unless the `reset` event is
+ * canceled.
+ *
+ * React calls `onReset` props from its root container, which is after listeners
+ * on the form itself. Whether the event is canceled is only known at the end of
+ * its path, so that is where this checks. A microtask would be too early, since
+ * those run between listeners when the user resets the form.
+ *
+ * `onReset` runs before the browser resets the form's native controls, unless
+ * the event's propagation is stopped. It runs in a later task in that case.
+ *
+ * @returns A function that removes the listener.
+ */
+export function addFormResetListener(form: HTMLFormElement, onReset: (event: Event) => void) {
+  const ownerWindow = getOwnerWindow(form);
+  let pendingReset: { settle(): void; discard(): void } | null = null;
+
+  const handleReset = (event: Event) => {
+    // A form can't reset while it's already resetting, so the previous event is
+    // done by now
+    pendingReset?.settle();
+    const eventPath = event.composedPath();
+    const lastTarget = eventPath[eventPath.length - 1];
+
+    const discard = () => {
+      pendingReset = null;
+      lastTarget?.removeEventListener('reset', handlePathEnd);
+      ownerWindow.clearTimeout(timerId);
+    };
+    const settle = () => {
+      discard();
+      if (!event.defaultPrevented) {
+        onReset(event);
+      }
+    };
+    const handlePathEnd = (endEvent: Event) => {
+      // Another form can reset before this event is done
+      if (endEvent === event) {
+        settle();
+      }
+    };
+
+    lastTarget?.addEventListener('reset', handlePathEnd);
+    const timerId = ownerWindow.setTimeout(settle);
+    pendingReset = { settle, discard };
+  };
+
+  form.addEventListener('reset', handleReset);
+  return () => {
+    form.removeEventListener('reset', handleReset);
+    pendingReset?.discard();
+  };
+}
+
 export function isInputElement(element: Element): element is HTMLInputElement {
   return element.tagName === 'INPUT';
 }

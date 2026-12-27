@@ -392,6 +392,93 @@ describe('Checkbox', () => {
     });
   });
 
+  describe('given a Checkbox in a form that cancels its reset', () => {
+    it('should keep its state (uncontrolled)', async () => {
+      const onCheckedChange = vi.fn();
+      const { container } = render(
+        <form onReset={(event) => event.preventDefault()}>
+          <Checkbox.Root
+            name="accept"
+            aria-label="basic checkbox"
+            onCheckedChange={onCheckedChange}
+          />
+          <button type="reset">Reset</button>
+        </form>,
+      );
+      const form = container.querySelector('form')!;
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+      const checkbox = screen.getByRole(CHECKBOX_ROLE);
+
+      await act(async () => fireEvent.click(checkbox));
+      expect(onCheckedChange).toHaveBeenCalledTimes(1);
+
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Reset' })));
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+      expect(checkbox).toHaveAttribute('aria-checked', 'true');
+      expect(input.checked).toBe(true);
+      expect(new FormData(form).get('accept')).toBe('on');
+      expect(onCheckedChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('should keep its state (controlled)', async () => {
+      const onCheckedChange = vi.fn();
+      function ControlledCheckbox() {
+        const [checked, setChecked] = React.useState<Checkbox.CheckedState>(false);
+        return (
+          <form onReset={(event) => event.preventDefault()}>
+            <Checkbox.Root
+              name="accept"
+              aria-label="basic checkbox"
+              checked={checked}
+              onCheckedChange={(nextChecked) => {
+                onCheckedChange(nextChecked);
+                setChecked(nextChecked);
+              }}
+            />
+            <button type="reset">Reset</button>
+          </form>
+        );
+      }
+      const { container } = render(<ControlledCheckbox />);
+      const form = container.querySelector('form')!;
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+      const checkbox = screen.getByRole(CHECKBOX_ROLE);
+
+      await act(async () => fireEvent.click(checkbox));
+      expect(onCheckedChange).toHaveBeenCalledTimes(1);
+
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Reset' })));
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+      expect(checkbox).toHaveAttribute('aria-checked', 'true');
+      expect(input.checked).toBe(true);
+      expect(new FormData(form).get('accept')).toBe('on');
+      expect(onCheckedChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('should keep its state after a form action', async () => {
+      const action = vi.fn();
+      const onReset = vi.fn((event: React.FormEvent) => event.preventDefault());
+      const { container } = render(
+        <form action={action} onReset={onReset}>
+          <Checkbox.Root name="accept" aria-label="basic checkbox" />
+          <button type="submit">Submit</button>
+        </form>,
+      );
+      const form = container.querySelector('form')!;
+      const input = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+      const checkbox = screen.getByRole(CHECKBOX_ROLE);
+
+      await act(async () => fireEvent.click(checkbox));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Submit' })));
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+      expect(action).toHaveBeenCalledTimes(1);
+      expect(onReset).toHaveBeenCalledTimes(1);
+      expect(checkbox).toHaveAttribute('aria-checked', 'true');
+      expect(input.checked).toBe(true);
+      expect(new FormData(form).get('accept')).toBe('on');
+    });
+  });
+
   describe('given an uncontrolled Checkbox in a form inside an iframe', () => {
     it('should restore its `defaultChecked` value when the form is reset', async () => {
       const iframe = document.createElement('iframe');

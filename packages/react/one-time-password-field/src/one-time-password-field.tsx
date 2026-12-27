@@ -3,6 +3,7 @@ import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
 import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import {
+  addFormResetListener,
   composeEventHandlers,
   getOwnerDocument,
   getRadixDataAttributes,
@@ -465,8 +466,7 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
     React.useEffect(() => {
       const form = locateForm();
       if (form) {
-        form.addEventListener('reset', handleReset);
-        return () => form.removeEventListener('reset', handleReset);
+        return addFormResetListener(form, handleReset);
       }
     }, [handleReset, locateForm]);
 

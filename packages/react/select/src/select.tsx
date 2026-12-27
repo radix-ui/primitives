@@ -2,6 +2,7 @@ import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { wrapArray } from '@radix-ui/utils/array';
 import {
+  addFormResetListener,
   composeEventHandlers,
   getOwnerDocument,
   getOwnerWindow,
@@ -247,8 +248,7 @@ function SelectProvider(props: ScopedProps<SelectProviderProps>) {
     const associatedForm =
       form && trigger ? getOwnerDocument(trigger).getElementById(form) : trigger?.form;
     if (isFormElement(associatedForm)) {
-      associatedForm.addEventListener('reset', handleReset);
-      return () => associatedForm.removeEventListener('reset', handleReset);
+      return addFormResetListener(associatedForm, handleReset);
     }
   }, [form, trigger, handleReset]);
 
@@ -2046,8 +2046,7 @@ const SelectBubbleInput = /* @__PURE__ */ React.forwardRef<
       if (!associatedForm) {
         return;
       }
-      associatedForm.addEventListener('reset', handleReset);
-      return () => associatedForm.removeEventListener('reset', handleReset);
+      return addFormResetListener(associatedForm, handleReset);
     }, [form, handleReset]);
 
     const syncAfterReset = useCallbackRef(() => {

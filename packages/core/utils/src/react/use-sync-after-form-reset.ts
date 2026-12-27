@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { flushSync } from 'react-dom';
+import { addFormResetListener } from '../dom.js';
 
 type FormControl = HTMLInputElement | HTMLSelectElement;
 
@@ -8,7 +9,7 @@ type FormControl = HTMLInputElement | HTMLSelectElement;
  *
  * The browser resets the control after all `reset` listeners run, which can be
  * after React renders the reset, or when a controlled parent ignores it. The
- * control is re-synced once the reset is done.
+ * control is re-synced once the reset is done. A canceled reset is ignored.
  *
  * This isn't exported from `@radix-ui/utils/react` because that is also used by
  * packages that don't depend on `react-dom`.
@@ -70,11 +71,11 @@ export function useSyncAfterFormReset(
       }
     };
 
-    associatedForm.addEventListener('reset', handleReset);
+    const removeResetListener = addFormResetListener(associatedForm, handleReset);
     // Capture so that it runs before any listener that reads the form's values
     associatedForm.addEventListener('submit', handleSubmit, { capture: true });
     return () => {
-      associatedForm.removeEventListener('reset', handleReset);
+      removeResetListener();
       associatedForm.removeEventListener('submit', handleSubmit, { capture: true });
       window.clearTimeout(timerId);
     };

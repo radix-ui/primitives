@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {
+  addFormResetListener,
   composeEventHandlers,
   getOwnerDocument,
   getOwnerWindow,
@@ -233,8 +234,7 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
       const associatedForm =
         form && control ? getOwnerDocument(control).getElementById(form) : control?.closest('form');
       if (isFormElement(associatedForm)) {
-        associatedForm.addEventListener('reset', handleReset);
-        return () => associatedForm.removeEventListener('reset', handleReset);
+        return addFormResetListener(associatedForm, handleReset);
       }
     }, [control, form, handleReset]);
 

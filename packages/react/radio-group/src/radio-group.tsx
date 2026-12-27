@@ -1,5 +1,10 @@
 import * as React from 'react';
-import { composeEventHandlers, getOwnerDocument, isFormElement } from '@radix-ui/utils/dom';
+import {
+  addFormResetListener,
+  composeEventHandlers,
+  getOwnerDocument,
+  isFormElement,
+} from '@radix-ui/utils/dom';
 import { useFieldsetDisabled } from '@radix-ui/utils/react/use-fieldset-disabled';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -102,8 +107,7 @@ const RadioGroup = /* @__PURE__ */ React.forwardRef<RadioGroupElement, RadioGrou
       const associatedForm =
         form && control ? getOwnerDocument(control).getElementById(form) : control?.closest('form');
       if (isFormElement(associatedForm)) {
-        associatedForm.addEventListener('reset', handleReset);
-        return () => associatedForm.removeEventListener('reset', handleReset);
+        return addFormResetListener(associatedForm, handleReset);
       }
     }, [control, form, handleReset]);
 
