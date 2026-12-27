@@ -194,9 +194,12 @@ interface NumberFieldOwnProps {
   /**
    * The callback that fires when the user finishes changing the value. After
    * typing, this is when the input loses focus or Enter is pressed. After
-   * scrubbing or pressing a button, this is when the pointer is released. Steps
-   * from the keyboard or mouse wheel are committed immediately. It doesn't fire
-   * if the value ends up the same as before.
+   * scrubbing or pressing a button, this is when the pointer is released. It
+   * doesn't fire if the value ends up the same as before.
+   *
+   * Steps from the keyboard, the mouse wheel, a quick tap or assistive
+   * technology are committed immediately. These pass the requested value, even
+   * if a controlled parent refuses it.
    */
   onValueCommit?:
     | {
@@ -659,6 +662,27 @@ interface NumberFieldHiddenInputProps extends Omit<PrimitiveInputProps, 'default
  * `NumberFieldHiddenInput` is a visually hidden input that is validated and
  * submitted with the form. It should be rendered inside of a `NumberField` that
  * is used in a form, since the text in `NumberFieldInput` is formatted.
+ *
+ * Browsers count this as another text field in the form, so pressing Enter only
+ * submits the form if it has a submit button.
+ *
+ * To show validation messages with `Form`, wrap this part in `FormControl`
+ * rather than `NumberFieldInput`, since this is the input that is validated.
+ * Use ids to associate the label and message with `NumberFieldInput`.
+ *
+ * @example
+ * <Form.Field name="amount">
+ *   <Form.Label htmlFor="amount">Amount</Form.Label>
+ *   <NumberField.Root min={10} allowOutOfRange>
+ *     <NumberField.Input id="amount" aria-describedby="amount-message" />
+ *     <Form.Control asChild>
+ *       <NumberField.HiddenInput />
+ *     </Form.Control>
+ *   </NumberField.Root>
+ *   <Form.Message id="amount-message" match="rangeUnderflow">
+ *     Enter at least 10
+ *   </Form.Message>
+ * </Form.Field>
  */
 const NumberFieldHiddenInput = /* @__PURE__ */ React.forwardRef<
   NumberFieldHiddenInputElement,

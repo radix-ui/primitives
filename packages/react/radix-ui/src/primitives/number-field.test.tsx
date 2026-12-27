@@ -2908,6 +2908,42 @@ describe('NumberField.HiddenInput', () => {
     const form = screen.getByTestId<HTMLFormElement>('form');
     expect(new FormData(form).getAll('amount')).toEqual(['1234']);
   });
+
+  it('shows validation messages when it is wrapped in `Form.Control`', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      return new FormData(event.currentTarget).getAll('amount');
+    });
+    render(
+      <Form.Root onSubmit={onSubmit}>
+        <Form.Field name="amount">
+          <Form.Label htmlFor="amount">Amount</Form.Label>
+          <NumberField.Root min={10} allowOutOfRange>
+            <NumberField.Input id="amount" aria-describedby="amount-message" />
+            <Form.Control asChild>
+              <NumberField.HiddenInput />
+            </Form.Control>
+          </NumberField.Root>
+          <Form.Message id="amount-message" match="rangeUnderflow">
+            Enter at least 10
+          </Form.Message>
+        </Form.Field>
+        <Form.Submit>Submit</Form.Submit>
+      </Form.Root>,
+    );
+    const input = screen.getByRole('textbox', { name: 'Amount' });
+
+    await userEvent.type(input, '5');
+    await userEvent.click(screen.getByText('Submit'));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(input).toHaveFocus();
+    expect(input).toHaveAccessibleDescription('Enter at least 10');
+
+    await userEvent.type(input, '0');
+    expect(screen.queryByText('Enter at least 10')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText('Submit'));
+    expect(onSubmit).toHaveLastReturnedWith(['50']);
+  });
 });
 
 describe('resetting the form', () => {

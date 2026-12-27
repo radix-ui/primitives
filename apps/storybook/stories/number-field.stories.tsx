@@ -1,6 +1,7 @@
 import * as React from 'react';
-import { unstable_NumberField as NumberField } from 'radix-ui';
+import { Form, unstable_NumberField as NumberField } from 'radix-ui';
 import styles from './number-field.stories.module.css';
+import formStyles from './form.stories.module.css';
 
 export default {
   title: 'Components/NumberField',
@@ -200,6 +201,61 @@ export const WithinForm = () => {
       </p>
       <p>Submitted: {JSON.stringify(submittedData)}</p>
     </form>
+  );
+};
+
+export const WithFormControl = () => {
+  const [submittedData, setSubmittedData] = React.useState<Record<string, FormDataEntryValue>>();
+  return (
+    <Form.Root
+      className={formStyles.form}
+      onSubmit={(event) => {
+        event.preventDefault();
+        setSubmittedData(Object.fromEntries(new FormData(event.currentTarget)));
+      }}
+      onReset={() => setSubmittedData(undefined)}
+    >
+      <Form.Field name="amount">
+        <Form.Label className={styles.label} htmlFor="amount">
+          Amount (required, at least 1,000, multiple of 50)
+        </Form.Label>
+        <NumberField.Root
+          className={styles.root}
+          locale="en-US"
+          required
+          min={1000}
+          step={50}
+          allowOutOfRange
+        >
+          <NumberField.Group className={styles.group}>
+            <NumberField.Decrement className={styles.button}>-</NumberField.Decrement>
+            <NumberField.Input
+              id="amount"
+              className={styles.input}
+              aria-describedby="amount-missing amount-range amount-step"
+            />
+            <NumberField.Increment className={styles.button}>+</NumberField.Increment>
+          </NumberField.Group>
+          <Form.Control asChild>
+            <NumberField.HiddenInput />
+          </Form.Control>
+        </NumberField.Root>
+        <Form.Message id="amount-missing" match="valueMissing">
+          Enter an amount
+        </Form.Message>
+        <Form.Message id="amount-range" match="rangeUnderflow">
+          Enter at least 1,000
+        </Form.Message>
+        <Form.Message id="amount-step" match="stepMismatch">
+          Enter a multiple of 50
+        </Form.Message>
+      </Form.Field>
+      <br />
+
+      <Form.Submit>Submit</Form.Submit>
+      <button type="reset">Reset</button>
+      <p>Submitted: {JSON.stringify(submittedData)}</p>
+    </Form.Root>
   );
 };
 
