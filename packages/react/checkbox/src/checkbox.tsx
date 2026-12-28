@@ -110,10 +110,10 @@ function CheckboxProvider<State extends CheckedState = CheckedState>(
   });
   // The `form` prop and the bubble input can be added after the trigger mounts
   useLayoutEffect(() => {
-    if (needsControl) {
+    if (needsControl && control !== controlRef.current) {
       setControl(controlRef.current);
     }
-  }, [needsControl]);
+  }, [needsControl, control]);
 
   const isFieldsetDisabled = useFieldsetDisabled(control);
   const disabled = disabledProp || isFieldsetDisabled;
