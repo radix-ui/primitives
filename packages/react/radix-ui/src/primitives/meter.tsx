@@ -8,7 +8,7 @@ import * as React from 'react';
 import { createContext, createContextScope } from '@radix-ui/react-context';
 import { Primitive } from '@radix-ui/react-primitive';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
-import { valueToPercent } from '@radix-ui/utils/math';
+import { clamp, valueToPercent } from '@radix-ui/utils/math';
 import { formatRangeValue, isValueInRange, resolveRange } from '@radix-ui/utils/range';
 import { useId } from '@radix-ui/utils/react/use-id';
 import { useLabelId } from '@radix-ui/utils/react/use-label-id';
@@ -99,6 +99,11 @@ const Meter = /* @__PURE__ */ React.forwardRef<MeterElement, MeterProps>(functio
     console.error(getInvalidValueError(`${valueProp}`, min, max));
   }
 
+  // `role="meter"` requires `aria-valuenow`, so an invalid value falls back to
+  // the nearest one in range, or to `min` if it isn't a number.
+  const clampedValue = clamp(valueProp, [min, max]);
+  const ariaValueNow = Number.isNaN(clampedValue) ? min : clampedValue;
+
   const formattedValue = useFormattedValue({ value, min, max, format, locale });
   const ariaValueText = getAriaValueText
     ? getAriaValueText(formattedValue ?? '', value)
@@ -119,7 +124,7 @@ const Meter = /* @__PURE__ */ React.forwardRef<MeterElement, MeterProps>(functio
         aria-labelledby={labelId}
         aria-valuemax={max}
         aria-valuemin={min}
-        aria-valuenow={value ?? undefined}
+        aria-valuenow={ariaValueNow}
         aria-valuetext={ariaValueText}
         role="meter"
         data-value={value ?? undefined}

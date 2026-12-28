@@ -250,10 +250,10 @@ describe('Meter.Root', () => {
   });
 
   it.each([
-    { label: 'exceeds max', value: 150 },
-    { label: 'is below min', value: -10 },
-    { label: 'is NaN', value: Number.NaN },
-  ])('is indeterminate and logs an error when the value $label', ({ value }) => {
+    { label: 'exceeds max', value: 150, expectedValueNow: '100' },
+    { label: 'is below min', value: -10, expectedValueNow: '0' },
+    { label: 'is NaN', value: Number.NaN, expectedValueNow: '0' },
+  ])('is indeterminate and logs an error when the value $label', ({ value, expectedValueNow }) => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     render(
@@ -266,7 +266,7 @@ describe('Meter.Root', () => {
     );
 
     const meter = screen.getByRole('meter');
-    expect(meter).not.toHaveAttribute('aria-valuenow');
+    expect(meter).toHaveAttribute('aria-valuenow', expectedValueNow);
     expect(meter).not.toHaveAttribute('data-value');
     expect(meter).toHaveAttribute('aria-valuetext', 'indeterminate');
     expect(screen.getByTestId('value')).toBeEmptyDOMElement();
@@ -287,7 +287,8 @@ describe('Meter.Root', () => {
     expect(errorSpy).not.toHaveBeenCalled();
 
     rerender(<Meter.Root value={5} min={10} max={20} />);
-    expect(meter).not.toHaveAttribute('aria-valuenow');
+    expect(meter).toHaveAttribute('aria-valuenow', '10');
+    expect(meter).toHaveAttribute('aria-valuetext', 'indeterminate');
     expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();
   });
