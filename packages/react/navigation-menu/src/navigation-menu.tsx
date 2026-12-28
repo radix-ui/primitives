@@ -2065,8 +2065,8 @@ function getViewportTriggerPosition(
 
   const containerRect = container.getBoundingClientRect();
   return {
-    left: triggerRect.left - containerRect.left - container.clientLeft,
-    top: triggerRect.top - containerRect.top - container.clientTop,
+    left: triggerRect.left - containerRect.left - container.clientLeft + container.scrollLeft,
+    top: triggerRect.top - containerRect.top - container.clientTop + container.scrollTop,
     width: triggerRect.width,
     height: triggerRect.height,
   };

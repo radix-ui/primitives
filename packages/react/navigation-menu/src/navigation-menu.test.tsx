@@ -4066,6 +4066,19 @@ describe('NavigationMenu.Viewport', () => {
         expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-height')).toBe(
           '30px',
         );
+
+        Object.defineProperty(portalContainer, 'scrollLeft', { value: 12, configurable: true });
+        Object.defineProperty(portalContainer, 'scrollTop', { value: 25, configurable: true });
+        fireEvent.scroll(portalContainer);
+
+        await waitFor(() => {
+          expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-left')).toBe(
+            '90px',
+          );
+          expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-top')).toBe(
+            '62px',
+          );
+        });
       } finally {
         portalContainer.remove();
       }
