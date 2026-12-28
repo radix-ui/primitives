@@ -13,6 +13,7 @@ import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
 import { createRovingFocusGroupScope } from '@radix-ui/react-roving-focus';
 import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
 import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 import { useDirection } from '@radix-ui/react-direction';
 import {
   type Radio,
@@ -97,10 +98,29 @@ const RadioGroup = /* @__PURE__ */ React.forwardRef<RadioGroupElement, RadioGrou
     // radios
     const [initialValue] = React.useState(value);
     const resetValue = valueProp === undefined ? (defaultValue ?? null) : initialValue;
+
+    // The group is only kept in state if a form or a fieldset can affect it.
+    // Otherwise every group would render again as soon as it mounts.
+    // See: https://github.com/radix-ui/primitives/issues/4339
     const [control, setControl] = React.useState<RadioGroupElement | null>(null);
+    const controlRef = React.useRef<RadioGroupElement | null>(null);
+    const handleControlChange = useCallbackRef((element: RadioGroupElement | null) => {
+      controlRef.current = element;
+      const isInFormOrFieldset = !!element?.closest('form, fieldset');
+      if (!element || form || isInFormOrFieldset) {
+        setControl(element);
+      }
+    });
+    // The `form` prop can be added after the group mounts
+    useLayoutEffect(() => {
+      if (form) {
+        setControl(controlRef.current);
+      }
+    }, [form]);
+
     const isFieldsetDisabled = useFieldsetDisabled(control);
     const disabled = disabledProp || isFieldsetDisabled;
-    const composedRefs = useComposedRefs(forwardedRef, setControl);
+    const composedRefs = useComposedRefs(forwardedRef, handleControlChange);
 
     const handleReset = useCallbackRef(() => setValue(resetValue));
     React.useEffect(() => {

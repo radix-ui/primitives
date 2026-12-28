@@ -2093,6 +2093,76 @@ describe('RadioGroup.ItemBubbleInput', () => {
   });
 });
 
+describe('given a RadioGroup outside of a form', () => {
+  afterEach(cleanup);
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4339
+  it('should mount in a single commit', () => {
+    let commitCount = 0;
+    render(
+      <React.Profiler
+        id="radio-group"
+        onRender={() => {
+          commitCount++;
+        }}
+      >
+        <RadioGroup.Root defaultValue="1">
+          <RadioGroup.Item value="1">
+            <RadioGroup.Indicator />
+          </RadioGroup.Item>
+          <RadioGroup.Item value="2">
+            <RadioGroup.Indicator />
+          </RadioGroup.Item>
+        </RadioGroup.Root>
+      </React.Profiler>,
+    );
+    expect(commitCount).toBe(1);
+  });
+
+  it('should match the size of the trigger when an item renders a bubble input', () => {
+    const offsetWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(16);
+    const offsetHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(18);
+    render(
+      <RadioGroup.Root>
+        <RadioGroup.ItemProvider value="1">
+          <RadioGroup.ItemTrigger />
+          <RadioGroup.ItemBubbleInput data-testid="bubble-input" />
+        </RadioGroup.ItemProvider>
+      </RadioGroup.Root>,
+    );
+    const input = screen.getByTestId('bubble-input');
+    expect(input.style.width).toBe('16px');
+    expect(input.style.height).toBe('18px');
+    offsetWidth.mockRestore();
+    offsetHeight.mockRestore();
+  });
+
+  it('should submit and reset with a form it is associated with later', async () => {
+    const FormTest = ({ form }: { form?: string }) => (
+      <>
+        <form id="external-form" data-testid="form" />
+        <RadioGroup.Root name="choice" form={form} defaultValue="1">
+          <RadioGroup.Item value="1" aria-label="One" />
+          <RadioGroup.Item value="2" aria-label="Two" />
+        </RadioGroup.Root>
+      </>
+    );
+    const { rerender } = render(<FormTest />);
+    const form = screen.getByTestId<HTMLFormElement>('form');
+    fireEvent.click(screen.getByRole('radio', { name: 'Two' }));
+    expect(new FormData(form).get('choice')).toBe(null);
+
+    rerender(<FormTest form="external-form" />);
+    expect(new FormData(form).get('choice')).toBe('2');
+
+    act(() => form.reset());
+    await waitFor(() => {
+      expect(screen.getByRole('radio', { name: 'One' })).toHaveAttribute('aria-checked', 'true');
+    });
+    expect(new FormData(form).get('choice')).toBe('1');
+  });
+});
+
 describe('given a RadioGroup in a disabled fieldset', () => {
   afterEach(cleanup);
 
