@@ -9,6 +9,7 @@ export {
   NavigationMenuTrigger,
   NavigationMenuLink,
   NavigationMenuIndicator,
+  NavigationMenuPortal,
   NavigationMenuContent,
   NavigationMenuViewport,
   //
@@ -19,6 +20,7 @@ export {
   Trigger,
   Link,
   Indicator,
+  Portal,
   Content,
   Viewport,
 } from './navigation-menu.js';
@@ -30,6 +32,7 @@ export type {
   NavigationMenuTriggerProps,
   NavigationMenuLinkProps,
   NavigationMenuIndicatorProps,
+  NavigationMenuPortalProps,
   NavigationMenuContentProps,
   NavigationMenuViewportProps,
 } from './navigation-menu.js';

@@ -501,6 +501,87 @@ export const Submenus = {
   ),
 } satisfies SubmenusStory;
 
+export const WithPortal = () => {
+  const [portalContainer, setPortalContainer] = React.useState<HTMLDivElement | null>(null);
+
+  return (
+    <StoryFrame>
+      <div style={{ overflow: 'hidden', border: '1px dashed crimson', padding: 8 }}>
+        <NavigationMenu.Root>
+          <NavigationMenu.List className={styles.mainList}>
+            <NavigationMenu.Item>
+              <TriggerWithIndicator>Products</TriggerWithIndicator>
+              <NavigationMenu.Content
+                className={styles.viewportContent}
+                style={{
+                  gridTemplateColumns: '1fr 2fr',
+                  width: 600,
+                }}
+              >
+                <LinkGroup
+                  items={[
+                    'Fusce pellentesque',
+                    'Aliquam porttitor',
+                    'Pellentesque',
+                    'Fusce pellentesque',
+                    'Aliquam porttitor',
+                    'Pellentesque',
+                  ]}
+                />
+                <LinkGroup items={['Fusce pellentesque', 'Aliquam porttitor', 'Pellentesque']} />
+              </NavigationMenu.Content>
+            </NavigationMenu.Item>
+
+            <NavigationMenu.Item>
+              <TriggerWithIndicator>Company</TriggerWithIndicator>
+              <NavigationMenu.Content
+                className={styles.viewportContent}
+                style={{
+                  gridTemplateColumns: '1fr 1fr',
+                  width: 450,
+                }}
+              >
+                <LinkGroup
+                  items={[
+                    'Fusce pellentesque',
+                    'Aliquam porttitor',
+                    'Pellentesque',
+                    'Aliquam porttitor',
+                  ]}
+                />
+                <LinkGroup items={['Fusce pellentesque', 'Aliquam porttitor', 'Pellentesque']} />
+              </NavigationMenu.Content>
+            </NavigationMenu.Item>
+
+            <NavigationMenu.Item>
+              <NavigationMenu.Link href="#example" className={styles.link}>
+                Link
+              </NavigationMenu.Link>
+            </NavigationMenu.Item>
+          </NavigationMenu.List>
+
+          <NavigationMenu.Portal container={portalContainer}>
+            <div
+              data-portal-wrapper=""
+              style={{
+                position: 'fixed',
+                display: 'flex',
+                justifyContent: 'center',
+                width: '100%',
+                top: 130,
+                left: 0,
+              }}
+            >
+              <NavigationMenu.Viewport className={styles.viewportViewport} />
+            </div>
+          </NavigationMenu.Portal>
+        </NavigationMenu.Root>
+      </div>
+      <div data-portal-container="" ref={setPortalContainer} />
+    </StoryFrame>
+  );
+};
+
 /* -----------------------------------------------------------------------------------------------*/
 
 const StoryFrame: React.FC<{
