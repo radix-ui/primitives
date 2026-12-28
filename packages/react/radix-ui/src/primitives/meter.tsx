@@ -8,8 +8,8 @@ import * as React from 'react';
 import { createContext, createContextScope } from '@radix-ui/react-context';
 import { Primitive } from '@radix-ui/react-primitive';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
-import { VISUALLY_HIDDEN_STYLES } from '@radix-ui/react-visually-hidden';
-import { clamp, valueToPercent } from '@radix-ui/utils/math';
+import { valueToPercent } from '@radix-ui/utils/math';
+import { formatRangeValue, isValueInRange, resolveRange } from '@radix-ui/utils/range';
 import { useId } from '@radix-ui/utils/react/use-id';
 import { useLabelId } from '@radix-ui/utils/react/use-label-id';
 import type { Scope } from '@radix-ui/react-context';
@@ -20,16 +20,14 @@ import { getRadixDataAttributes } from '@radix-ui/utils/dom';
  * -----------------------------------------------------------------------------------------------*/
 
 const METER_NAME = 'Meter';
-const DEFAULT_MIN = 0;
-const DEFAULT_MAX = 100;
 
 type ScopedProps<P> = P & { __scopeMeter?: Scope | undefined };
 const [createMeterContext, createMeterScope] = createContextScope(METER_NAME);
 
 interface MeterContextValue {
-  value: number;
-  clampedValue: number;
-  percentageValue: number;
+  value: number | null;
+  min: number;
+  max: number;
   format: Intl.NumberFormatOptions | undefined;
   locale: Intl.LocalesArgument | undefined;
   labelId: string | undefined;
@@ -42,7 +40,7 @@ type MeterElement = React.ComponentRef<typeof Primitive.div>;
 type PrimitiveDivProps = React.ComponentPropsWithoutRef<typeof Primitive.div>;
 interface MeterProps extends PrimitiveDivProps {
   /**
-   * The current value.
+   * The current value. Must be between `min` and `max`.
    */
   value: number;
   /**
@@ -56,22 +54,24 @@ interface MeterProps extends PrimitiveDivProps {
    */
   max?: number | undefined;
   /**
-   * Options to format the value.
+   * Options to format the value. Formatted as a percentage of the range by
+   * default.
    */
   format?: Intl.NumberFormatOptions | undefined;
   /**
-   * The locale used by `Intl.NumberFormat` when formatting the value. Defaults
-   * to the user's runtime locale. When server rendering, `en-US` is used until
-   * hydration.
+   * The locale used by `Intl.NumberFormat` when formatting the value. When only
+   * `format` is set, this defaults to the user's runtime locale, and to `en-US`
+   * when server rendering until hydration.
    */
   locale?: Intl.LocalesArgument | undefined;
   /**
    * A function that returns a string value that provides a human-readable text
-   * alternative for `aria-valuenow`, the current value of the meter.
+   * alternative for `aria-valuenow`, the current value of the meter. Called with
+   * an empty string and `null` if the value is invalid.
    */
   getAriaValueText?:
     | {
-        bivarianceHack(formattedValue: string, value: number): string;
+        bivarianceHack(formattedValue: string, value: number | null): string;
       }['bivarianceHack']
     | undefined;
 }
@@ -83,37 +83,33 @@ const Meter = /* @__PURE__ */ React.forwardRef<MeterElement, MeterProps>(functio
   const {
     __scopeMeter,
     value: valueProp,
-    min = DEFAULT_MIN,
-    max = DEFAULT_MAX,
+    min: minProp,
+    max: maxProp,
     format,
     locale,
     getAriaValueText,
-    asChild,
-    children,
     ...meterProps
   } = props;
 
   const [labelId, setLabelId] = React.useState<string | undefined>(undefined);
-  const formatLocale = useFormatLocale(locale);
 
-  const percentageValue = valueToPercent(valueProp, min, max);
-  // `clamp` handles infinity, but NaN needs an explicit fallback.
-  const clampedValue = clamp(Number.isNaN(valueProp) ? min : valueProp, [min, max]);
+  const { min, max } = resolveRange(minProp, maxProp, METER_NAME);
+  const value = isValueInRange(valueProp, min, max) ? valueProp : null;
+  if (value === null) {
+    console.error(getInvalidValueError(`${valueProp}`, min, max));
+  }
 
-  // Format the clamped value so visible and accessible text stay in sync with
-  // `aria-valuenow` and the indicator fill. The raw value remains available as
-  // the second `getAriaValueText` argument.
-  const formattedValue = formatRangeValue(clampedValue, percentageValue, formatLocale, format);
+  const formattedValue = useFormattedValue({ value, min, max, format, locale });
   const ariaValueText = getAriaValueText
-    ? getAriaValueText(formattedValue, valueProp)
-    : formattedValue;
+    ? getAriaValueText(formattedValue ?? '', value)
+    : (formattedValue ?? 'indeterminate');
 
   return (
     <MeterProvider
       scope={__scopeMeter}
-      value={valueProp}
-      clampedValue={clampedValue}
-      percentageValue={percentageValue}
+      value={value}
+      min={min}
+      max={max}
       format={format}
       locale={locale}
       labelId={labelId}
@@ -123,19 +119,16 @@ const Meter = /* @__PURE__ */ React.forwardRef<MeterElement, MeterProps>(functio
         aria-labelledby={labelId}
         aria-valuemax={max}
         aria-valuemin={min}
-        aria-valuenow={clampedValue}
+        aria-valuenow={value ?? undefined}
         aria-valuetext={ariaValueText}
         role="meter"
-        data-value={clampedValue}
+        data-value={value ?? undefined}
         data-min={min}
         data-max={max}
-        asChild={asChild}
         {...meterProps}
         {...getRadixDataAttributes('meter', 'root')}
         ref={forwardedRef}
-      >
-        {getMeterChildren(children, asChild)}
-      </Primitive.div>
+      />
     </MeterProvider>
   );
 });
@@ -144,6 +137,13 @@ const Meter = /* @__PURE__ */ React.forwardRef<MeterElement, MeterProps>(functio
  * MeterTrack
  * -----------------------------------------------------------------------------------------------*/
 
+const TRACK_NAME = 'MeterTrack';
+
+const [MeterTrackProvider, useMeterTrackContext] = createMeterContext<{ isInTrack: boolean }>(
+  TRACK_NAME,
+  { isInTrack: false },
+);
+
 type MeterTrackElement = React.ComponentRef<typeof Primitive.div>;
 interface MeterTrackProps extends PrimitiveDivProps {}
 
@@ -151,11 +151,13 @@ const MeterTrack = /* @__PURE__ */ React.forwardRef<MeterTrackElement, MeterTrac
   function MeterTrack(props: ScopedProps<MeterTrackProps>, forwardedRef) {
     const { __scopeMeter, ...trackProps } = props;
     return (
-      <Primitive.div
-        {...trackProps}
-        {...getRadixDataAttributes('meter', 'track')}
-        ref={forwardedRef}
-      />
+      <MeterTrackProvider scope={__scopeMeter} isInTrack>
+        <Primitive.div
+          {...trackProps}
+          {...getRadixDataAttributes('meter', 'track')}
+          ref={forwardedRef}
+        />
+      </MeterTrackProvider>
     );
   },
 );
@@ -172,20 +174,28 @@ interface MeterIndicatorProps extends PrimitiveDivProps {}
 const MeterIndicator = /* @__PURE__ */ React.forwardRef<MeterIndicatorElement, MeterIndicatorProps>(
   function MeterIndicator(props: ScopedProps<MeterIndicatorProps>, forwardedRef) {
     const { __scopeMeter, style, ...indicatorProps } = props;
-    const context = useMeterContext(INDICATOR_NAME, __scopeMeter);
+    const { value, min, max } = useMeterContext(INDICATOR_NAME, __scopeMeter);
+    const { isInTrack } = useMeterTrackContext(INDICATOR_NAME, __scopeMeter);
+
+    // Without a track, sizing the indicator is left to the consumer.
+    const sizeStyle: React.CSSProperties | undefined =
+      isInTrack && value !== null
+        ? {
+            insetInlineStart: 0,
+            height: 'inherit',
+            width: `${valueToPercent(value, min, max)}%`,
+          }
+        : undefined;
 
     return (
       <Primitive.div
-        data-value={context.clampedValue}
+        data-value={value ?? undefined}
+        data-min={min}
+        data-max={max}
         {...indicatorProps}
         {...getRadixDataAttributes('meter', 'indicator')}
         ref={forwardedRef}
-        style={{
-          insetInlineStart: 0,
-          height: 'inherit',
-          width: `${context.percentageValue}%`,
-          ...style,
-        }}
+        style={{ ...sizeStyle, ...style }}
       />
     );
   },
@@ -198,8 +208,14 @@ const MeterIndicator = /* @__PURE__ */ React.forwardRef<MeterIndicatorElement, M
 const VALUE_NAME = 'MeterValue';
 
 interface MeterValueContextValue {
-  formattedValue: string;
-  value: number;
+  /**
+   * The formatted value, or `null` if the value is invalid.
+   */
+  formattedValue: string | null;
+  /**
+   * The current value, or `null` if it is invalid.
+   */
+  value: number | null;
 }
 
 const [MeterValueProvider, useMeterValue] = createContext<MeterValueContextValue>('MeterValue');
@@ -233,15 +249,9 @@ const MeterValue = /* @__PURE__ */ React.forwardRef<MeterValueElement, MeterValu
   function MeterValue(props: ScopedProps<MeterValueProps>, forwardedRef) {
     const { __scopeMeter, children, render, ...valueProps } = props;
     const context = useMeterContext(VALUE_NAME, __scopeMeter);
-    // Resolved here rather than in Root, since this part can hydrate later,
+    // Formatted here rather than in Root, since this part can hydrate later,
     // e.g. inside Suspense.
-    const formatLocale = useFormatLocale(context.locale);
-    const formattedValue = formatRangeValue(
-      context.clampedValue,
-      context.percentageValue,
-      formatLocale,
-      context.format,
-    );
+    const formattedValue = useFormattedValue(context);
 
     const valueContext: MeterValueContextValue = React.useMemo(
       () => ({
@@ -322,58 +332,25 @@ const MeterLabel = /* @__PURE__ */ React.forwardRef<MeterLabelElement, MeterLabe
 
 /* ---------------------------------------------------------------------------------------------- */
 
-function getMeterChildren(children: React.ReactNode, asChild: boolean | undefined) {
-  // Force NVDA to read the label https://github.com/mui/base-ui/issues/4184
-  const visuallyHiddenNvdaText = (
-    <span aria-hidden style={VISUALLY_HIDDEN_STYLES}>
-      x
-    </span>
-  );
-
-  if (asChild) {
-    if (React.isValidElement<{ children?: React.ReactNode }>(children)) {
-      return React.cloneElement(
-        children,
-        undefined,
-        children.props.children,
-        visuallyHiddenNvdaText,
-      );
-    }
-    return children;
-  }
-
-  return (
-    <>
-      {children}
-      {visuallyHiddenNvdaText}
-    </>
-  );
-}
-
-function useFormatLocale(locale: Intl.LocalesArgument | undefined) {
+function useFormattedValue({
+  value,
+  min,
+  max,
+  format,
+  locale,
+}: Pick<MeterContextValue, 'value' | 'min' | 'max' | 'format' | 'locale'>) {
   const isHydrated = useIsHydrated();
+  if (value === null) {
+    return null;
+  }
   // The server can't know the visitor's locale, so format with a fixed one
   // until hydration finishes.
-  return locale ?? (isHydrated ? undefined : 'en-US');
+  const defaultLocale = format && !isHydrated ? 'en-US' : undefined;
+  return formatRangeValue(value, { min, max, format, locale: locale ?? defaultLocale });
 }
 
-function formatRangeValue(
-  value: number,
-  percentageValue: number,
-  locale: Intl.LocalesArgument | undefined,
-  format: Intl.NumberFormatOptions | undefined,
-) {
-  return format
-    ? formatNumber(value, locale, format)
-    : formatNumber(percentageValue / 100, locale, { style: 'percent' });
-}
-
-function formatNumber(
-  value: number,
-  locale: Intl.LocalesArgument | undefined,
-  options?: Intl.NumberFormatOptions,
-) {
-  return new Intl.NumberFormat(locale, options).format(value);
+function getInvalidValueError(propValue: string, min: number, max: number) {
+  return `Invalid prop \`value\` of value \`${propValue}\` supplied to \`${METER_NAME}\`. The \`value\` prop must be a number between \`min\` (${min}) and \`max\` (${max}).`;
 }
 
 export {

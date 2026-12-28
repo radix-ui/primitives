@@ -5,7 +5,9 @@ import * as Meter from '../meter';
 import type { MeterValueContextValue } from './meter';
 
 function formatPercent(value: number, locale?: string) {
-  return value.toLocaleString(locale, { style: 'percent' });
+  return locale
+    ? value.toLocaleString(locale, { style: 'percent' })
+    : `${Math.round(value * 100)}%`;
 }
 
 describe('Meter.Root', () => {
@@ -248,40 +250,94 @@ describe('Meter.Root', () => {
   });
 
   it.each([
-    {
-      label: 'value exceeds max',
-      props: { value: 150 },
-      ariaValueNow: '100',
-      ariaValueText: formatPercent(1),
-    },
-    {
-      label: 'value is below min',
-      props: { value: -10 },
-      ariaValueNow: '0',
-      ariaValueText: formatPercent(0),
-    },
-    {
-      label: 'min equals max',
-      props: { value: 5, min: 5, max: 5 },
-      ariaValueNow: '5',
-      ariaValueText: formatPercent(0),
-    },
-    {
-      label: 'value is NaN',
-      props: { value: Number.NaN },
-      ariaValueNow: '0',
-      ariaValueText: formatPercent(0),
-    },
-  ] as const)(
-    'normalizes aria attributes when $label',
-    ({ props, ariaValueNow, ariaValueText }) => {
-      render(<Meter.Root {...props} />);
+    { label: 'exceeds max', value: 150 },
+    { label: 'is below min', value: -10 },
+    { label: 'is NaN', value: Number.NaN },
+  ])('is indeterminate and logs an error when the value $label', ({ value }) => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-      const meter = screen.getByRole('meter');
-      expect(meter).toHaveAttribute('aria-valuenow', ariaValueNow);
-      expect(meter).toHaveAttribute('aria-valuetext', ariaValueText);
-    },
-  );
+    render(
+      <Meter.Root value={value}>
+        <Meter.Value data-testid="value" />
+        <Meter.Track>
+          <Meter.Indicator data-testid="indicator" />
+        </Meter.Track>
+      </Meter.Root>,
+    );
+
+    const meter = screen.getByRole('meter');
+    expect(meter).not.toHaveAttribute('aria-valuenow');
+    expect(meter).not.toHaveAttribute('data-value');
+    expect(meter).toHaveAttribute('aria-valuetext', 'indeterminate');
+    expect(screen.getByTestId('value')).toBeEmptyDOMElement();
+    expect(screen.getByTestId('indicator')).not.toHaveAttribute('data-value');
+    expect(screen.getByTestId('indicator').style.width).toBe('');
+    expect(errorSpy).toHaveBeenCalledWith(
+      `Invalid prop \`value\` of value \`${value}\` supplied to \`Meter\`. The \`value\` prop must be a number between \`min\` (0) and \`max\` (100).`,
+    );
+    errorSpy.mockRestore();
+  });
+
+  it('validates the value against a custom min', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const { rerender } = render(<Meter.Root value={-10} min={-20} max={20} />);
+    const meter = screen.getByRole('meter');
+    expect(meter).toHaveAttribute('aria-valuenow', '-10');
+    expect(errorSpy).not.toHaveBeenCalled();
+
+    rerender(<Meter.Root value={5} min={10} max={20} />);
+    expect(meter).not.toHaveAttribute('aria-valuenow');
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it('falls back to the default range and logs an error when min equals max', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<Meter.Root value={5} min={5} max={5} />);
+
+    const meter = screen.getByRole('meter');
+    expect(meter).toHaveAttribute('aria-valuemin', '0');
+    expect(meter).toHaveAttribute('aria-valuemax', '100');
+    expect(meter).toHaveAttribute('aria-valuenow', '5');
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it('passes an empty string and `null` to getAriaValueText when the value is invalid', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const getAriaValueText = vi.fn(() => 'unknown');
+
+    render(<Meter.Root value={150} getAriaValueText={getAriaValueText} />);
+
+    expect(getAriaValueText).toHaveBeenLastCalledWith('', null);
+    expect(screen.getByRole('meter')).toHaveAttribute('aria-valuetext', 'unknown');
+    errorSpy.mockRestore();
+  });
+
+  it('only renders the children it is given', () => {
+    render(
+      <Meter.Root value={50} data-testid="root">
+        <Meter.Track />
+      </Meter.Root>,
+    );
+
+    expect(screen.getByTestId('root').childNodes).toHaveLength(1);
+  });
+
+  it('does not use `Intl` without a format or locale', () => {
+    const numberFormatSpy = vi.spyOn(Intl, 'NumberFormat');
+
+    render(
+      <Meter.Root value={30}>
+        <Meter.Value />
+      </Meter.Root>,
+    );
+
+    expect(numberFormatSpy).not.toHaveBeenCalled();
+    numberFormatSpy.mockRestore();
+  });
 
   it('formats the value with the format prop', () => {
     const format: Intl.NumberFormatOptions = {
@@ -301,33 +357,6 @@ describe('Meter.Root', () => {
 
     expect(screen.getByTestId('value').textContent).toBe(formatValue(30));
     expect(screen.getByRole('meter')).toHaveAttribute('aria-valuetext', formatValue(30));
-  });
-
-  it('formats the clamped value while clamping range attributes and indicator width', () => {
-    const format: Intl.NumberFormatOptions = {
-      style: 'currency',
-      currency: 'USD',
-    };
-    const expectedValue = new Intl.NumberFormat(undefined, format).format(100);
-    const getAriaValueText = vi.fn(
-      (formattedValue: string, rawValue: number) => `${formattedValue} (raw: ${rawValue})`,
-    );
-
-    render(
-      <Meter.Root value={150} format={format} getAriaValueText={getAriaValueText}>
-        <Meter.Value data-testid="value" />
-        <Meter.Track>
-          <Meter.Indicator data-testid="indicator" />
-        </Meter.Track>
-      </Meter.Root>,
-    );
-
-    const meter = screen.getByRole('meter');
-    expect(screen.getByTestId('value').textContent).toBe(expectedValue);
-    expect(meter).toHaveAttribute('aria-valuenow', '100');
-    expect(getAriaValueText).toHaveBeenLastCalledWith(expectedValue, 150);
-    expect(meter).toHaveAttribute('aria-valuetext', `${expectedValue} (raw: 150)`);
-    expect(screen.getByTestId('indicator').style.width).toBe('100%');
   });
 
   it('sets the locale when formatting the value', () => {
@@ -450,7 +479,6 @@ describe('Meter.Indicator', () => {
     expect(indicator).toHaveAttribute('data-radix-meter-indicator', '');
     expect(indicator).toHaveClass('custom-class');
     expect(indicator.style.outlineColor).toBe('rgb(1, 2, 3)');
-    expect(indicator.style.width).toBe('50%');
     expect(ref.current).toBe(indicator);
 
     fireEvent.click(indicator);
@@ -482,7 +510,6 @@ describe('Meter.Indicator', () => {
     expect(indicator).toHaveAttribute('data-radix-meter-indicator', '');
     expect(indicator).toHaveClass('custom-class');
     expect(indicator.style.outlineColor).toBe('rgb(1, 2, 3)');
-    expect(indicator.style.width).toBe('50%');
     expect(ref.current).toBe(indicator);
 
     fireEvent.click(indicator);
@@ -499,11 +526,27 @@ describe('Meter.Indicator', () => {
     expect(screen.getByTestId('indicator')).toHaveAttribute('data-radix-meter-indicator', '');
   });
 
-  it('clamps the width to 100% when the value exceeds max', () => {
+  it('is sized by its position within the range inside a track', () => {
     render(
-      <Meter.Root value={150}>
+      <Meter.Root value={30} min={20} max={40}>
         <Meter.Track>
           <Meter.Indicator data-testid="indicator" />
+        </Meter.Track>
+      </Meter.Root>,
+    );
+
+    const indicator = screen.getByTestId('indicator');
+    expect(indicator.style.width).toBe('50%');
+    expect(indicator).toHaveAttribute('data-value', '30');
+    expect(indicator).toHaveAttribute('data-min', '20');
+    expect(indicator).toHaveAttribute('data-max', '40');
+  });
+
+  it('allows overriding its size inside a track', () => {
+    render(
+      <Meter.Root value={30}>
+        <Meter.Track>
+          <Meter.Indicator data-testid="indicator" style={{ width: '100%' }} />
         </Meter.Track>
       </Meter.Root>,
     );
@@ -511,28 +554,17 @@ describe('Meter.Indicator', () => {
     expect(screen.getByTestId('indicator').style.width).toBe('100%');
   });
 
-  it('clamps the width to 0% when the value is below min', () => {
+  it('is not sized outside of a track', () => {
     render(
-      <Meter.Root value={-10}>
-        <Meter.Track>
-          <Meter.Indicator data-testid="indicator" />
-        </Meter.Track>
+      <Meter.Root value={30}>
+        <Meter.Indicator data-testid="indicator" style={{ transform: 'translateX(-70%)' }} />
       </Meter.Root>,
     );
 
-    expect(screen.getByTestId('indicator').style.width).toBe('0%');
-  });
-
-  it('produces a finite width when min equals max', () => {
-    render(
-      <Meter.Root value={5} min={5} max={5}>
-        <Meter.Track>
-          <Meter.Indicator data-testid="indicator" />
-        </Meter.Track>
-      </Meter.Root>,
-    );
-
-    expect(screen.getByTestId('indicator').style.width).toBe('0%');
+    const indicator = screen.getByTestId('indicator');
+    expect(indicator.style.width).toBe('');
+    expect(indicator.style.height).toBe('');
+    expect(indicator.style.transform).toBe('translateX(-70%)');
   });
 });
 
