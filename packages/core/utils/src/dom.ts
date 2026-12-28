@@ -68,7 +68,8 @@ export function getActiveElement(
   }
 
   if (isFrame(activeElement) && activeElement.contentDocument) {
-    return getActiveElement(activeElement.contentDocument.body, activeDescendant);
+    // Not its `body`: an SVG document has none, and `null` would resolve to the global document.
+    return getActiveElement(activeElement.contentDocument, activeDescendant);
   }
 
   if (activeDescendant) {

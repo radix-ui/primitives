@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addFormResetListener,
   findVisible,
+  getActiveElement,
   getNextTabbableCandidates,
   getOwnerDocument,
   getOwnerWindow,
@@ -414,6 +415,37 @@ describe('getTabbableEdges', () => {
     const container = document.getElementById('container')!;
 
     expect(getTabbableEdges(container).map((node) => node?.id)).toEqual(['first', 'last']);
+  });
+});
+
+describe('getActiveElement', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('returns the focused element inside a frame', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const input = iframe.contentDocument!.createElement('input');
+    iframe.contentDocument!.body.append(input);
+    input.focus();
+
+    expect(document.activeElement).toBe(iframe);
+    expect(getActiveElement(document)).toBe(input);
+  });
+
+  it('returns the focused element inside a frame whose document has no body', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const frameDocument = iframe.contentDocument!;
+    const svg = frameDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('tabindex', '0');
+    frameDocument.body.replaceWith(svg);
+    svg.focus();
+
+    expect(frameDocument.body).toBeNull();
+    expect(document.activeElement).toBe(iframe);
+    expect(getActiveElement(document)).toBe(svg);
   });
 });
 
