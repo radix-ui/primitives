@@ -19,7 +19,7 @@ import { useDirection } from '@radix-ui/react-direction';
 import { DismissableLayer } from '@radix-ui/react-dismissable-layer';
 import { useFocusGuards } from '@radix-ui/react-focus-guards';
 import { FocusScope } from '@radix-ui/react-focus-scope';
-import { useId } from '@radix-ui/react-id';
+import { useId } from '@radix-ui/utils/react/use-id';
 import * as PopperPrimitive from '@radix-ui/react-popper';
 import { createPopperScope } from '@radix-ui/react-popper';
 import {
@@ -30,9 +30,9 @@ import {
 import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 import { createSlot } from '@radix-ui/react-slot';
-import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 import { VISUALLY_HIDDEN_STYLES } from '@radix-ui/react-visually-hidden';
 import { hideOthers } from '@radix-ui/utils/aria-hidden';
 import { clamp } from '@radix-ui/utils/math';

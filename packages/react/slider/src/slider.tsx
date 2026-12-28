@@ -9,11 +9,11 @@ import {
 import { useFieldsetDisabled } from '@radix-ui/utils/react/use-fieldset-disabled';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
-import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
 import { useDirection } from '@radix-ui/react-direction';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { useSize, type Size } from '@radix-ui/react-use-size';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
+import { useSize, type Size } from '@radix-ui/utils/react/use-size';
 import { Primitive } from '@radix-ui/react-primitive';
 import { createCollection } from '@radix-ui/react-collection';
 import type { Scope } from '@radix-ui/react-context';

@@ -1,7 +1,7 @@
 import * as Primitive from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
-import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
 import {
   addFormResetListener,
   composeEventHandlers,

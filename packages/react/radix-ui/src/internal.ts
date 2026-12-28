@@ -11,16 +11,14 @@ export * as Popper from '@radix-ui/react-popper';
 export * as Presence from '@radix-ui/react-presence';
 export type { PrimitivePropsWithRef } from '@radix-ui/react-primitive';
 export * as RovingFocus from '@radix-ui/react-roving-focus';
-export { useCallbackRef } from '@radix-ui/react-use-callback-ref';
-export {
-  useControllableState,
-  useControllableStateReducer,
-} from '@radix-ui/react-use-controllable-state';
-export { useEffectEvent } from '@radix-ui/react-use-effect-event';
+export { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
+export { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
+export { useControllableStateReducer } from '@radix-ui/utils/react/use-controllable-state-reducer';
+export { useEffectEvent } from '@radix-ui/utils/react/use-effect-event';
 export { useEscapeKeydown } from '@radix-ui/react-use-escape-keydown';
 export { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
-export { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-export { useSize } from '@radix-ui/react-use-size';
+export { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
+export { useSize } from '@radix-ui/utils/react/use-size';
 export { composeEventHandlers } from '@radix-ui/utils/dom';
 
 const Primitive = BasePrimitive as typeof BasePrimitive & {

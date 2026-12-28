@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 import { getOwnerWindow } from '@radix-ui/utils/dom';
 import { useStateMachine } from './use-state-machine.js';
 

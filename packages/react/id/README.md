@@ -1,3 +1,4 @@
 # `react-id`
 
-View docs [here](https://radix-ui.com/primitives/docs/utilities/id-provider).
+> [!WARNING]
+> This package is deprecated and no longer maintained. Do not use it internally or externally.

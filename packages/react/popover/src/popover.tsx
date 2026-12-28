@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 import { concatAriaDescribedby } from '@radix-ui/utils/aria';
 import {
   composeEventHandlers,
@@ -26,7 +26,7 @@ import {
   useFocusScopeTabBoundary,
 } from '@radix-ui/react-focus-scope';
 import type { FocusScopeBranchRegistry } from '@radix-ui/react-focus-scope';
-import { useId } from '@radix-ui/react-id';
+import { useId } from '@radix-ui/utils/react/use-id';
 import * as PopperPrimitive from '@radix-ui/react-popper';
 import { createPopperScope } from '@radix-ui/react-popper';
 import {
@@ -37,7 +37,7 @@ import {
 import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 import { createSlot } from '@radix-ui/react-slot';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
 import * as VisuallyHiddenPrimitive from '@radix-ui/react-visually-hidden';
 import { hideOthers } from '@radix-ui/utils/aria-hidden';
 import { RemoveScroll } from 'react-remove-scroll';

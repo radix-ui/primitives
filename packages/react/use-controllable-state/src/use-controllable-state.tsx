@@ -17,6 +17,7 @@ interface UseControllableStateParams<T> {
   caller?: string | undefined;
 }
 
+/** @deprecated */
 export function useControllableState<T>({
   prop,
   defaultProp,

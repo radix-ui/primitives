@@ -23,12 +23,14 @@ interface SyncStateAction<T> {
   state: T;
 }
 
+/** @deprecated */
 export function useControllableStateReducer<T, S extends {}, A extends AnyAction>(
   reducer: (prevState: S & { state: T }, action: A) => S & { state: T },
   userArgs: UseControllableStateParams<T>,
   initialState: S,
 ): [S & { state: T }, React.Dispatch<A>];
 
+/** @deprecated */
 export function useControllableStateReducer<T, S extends {}, I, A extends AnyAction>(
   reducer: (prevState: S & { state: T }, action: A) => S & { state: T },
   userArgs: UseControllableStateParams<T>,
@@ -36,6 +38,7 @@ export function useControllableStateReducer<T, S extends {}, I, A extends AnyAct
   init: (i: I & { state: T }) => S,
 ): [S & { state: T }, React.Dispatch<A>];
 
+/** @deprecated */
 export function useControllableStateReducer<T, S extends {}, A extends AnyAction>(
   reducer: (prevState: S & { state: T }, action: A) => S & { state: T },
   userArgs: UseControllableStateParams<T>,

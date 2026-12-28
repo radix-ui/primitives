@@ -11,17 +11,17 @@ import {
 } from '@radix-ui/utils/dom';
 import { whenMouse } from '@radix-ui/utils/react';
 import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitive';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useDirection } from '@radix-ui/react-direction';
 import { Presence } from '@radix-ui/react-presence';
 import { createSlottable } from '@radix-ui/react-slot';
-import { useId } from '@radix-ui/react-id';
+import { useId } from '@radix-ui/utils/react/use-id';
 import { createCollection } from '@radix-ui/react-collection';
 import { DismissableLayer } from '@radix-ui/react-dismissable-layer';
 import { usePrevious } from '@radix-ui/react-use-previous';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
 import * as VisuallyHiddenPrimitive from '@radix-ui/react-visually-hidden';
 
 import type { Scope } from '@radix-ui/react-context';

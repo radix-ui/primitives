@@ -2,7 +2,7 @@ import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { Primitive } from '@radix-ui/react-primitive';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 import { getOwnerDocument } from '@radix-ui/utils/dom';
 
 const RegionType = {

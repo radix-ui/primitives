@@ -10,8 +10,8 @@ import {
 } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
-import { useId } from '@radix-ui/react-id';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
+import { useId } from '@radix-ui/utils/react/use-id';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
 import { DismissableLayer, useDismissableLayerSurface } from '@radix-ui/react-dismissable-layer';
 import {
   FocusScope,
@@ -26,7 +26,7 @@ import {
 import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 import { useFocusGuards } from '@radix-ui/react-focus-guards';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 import { RemoveScroll } from 'react-remove-scroll';
 import { hideOthers } from '@radix-ui/utils/aria-hidden';
 import { warning } from '@radix-ui/utils/warning';

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { Primitive } from '@radix-ui/react-primitive';
-import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
 import { arrayRemove } from '@radix-ui/utils/array';
 import {
   getNextTabbableCandidates,

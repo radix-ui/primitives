@@ -14,9 +14,9 @@ import * as ArrowPrimitive from '@radix-ui/react-arrow';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { Primitive } from '@radix-ui/react-primitive';
-import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { useSize } from '@radix-ui/react-use-size';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
+import { useSize } from '@radix-ui/utils/react/use-size';
 import { getOwnerWindow } from '@radix-ui/utils/dom';
 
 import type { Placement, Middleware } from '@floating-ui/react-dom';

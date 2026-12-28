@@ -7,6 +7,7 @@ import { canUseDOM } from '@radix-ui/utils/can-use-dom';
  * We use this safe version which suppresses the warning by replacing it with a noop on the server.
  *
  * See: https://reactjs.org/docs/hooks-reference.html#uselayouteffect
+ * @deprecated
  */
 const useLayoutEffect = canUseDOM ? React.useLayoutEffect : () => {};
 

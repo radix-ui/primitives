@@ -40,7 +40,6 @@
   },
   "dependencies": {
     "@radix-ui/react-primitive": "workspace:*",
-    "@radix-ui/react-use-controllable-state": "workspace:*",
     "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {

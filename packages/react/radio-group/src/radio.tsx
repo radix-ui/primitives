@@ -4,9 +4,9 @@ import { useFieldsetDisabled } from '@radix-ui/utils/react/use-fieldset-disabled
 import { useSyncAfterFormReset } from '@radix-ui/utils/react/use-sync-after-form-reset';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
-import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
-import { useSize } from '@radix-ui/react-use-size';
+import { useSize } from '@radix-ui/utils/react/use-size';
 import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 

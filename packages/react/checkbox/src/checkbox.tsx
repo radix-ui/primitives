@@ -4,10 +4,10 @@ import { createContextScope } from '@radix-ui/react-context';
 import { addFormResetListener, composeEventHandlers, getOwnerWindow } from '@radix-ui/utils/dom';
 import { useFieldsetDisabled } from '@radix-ui/utils/react/use-fieldset-disabled';
 import { useSyncAfterFormReset } from '@radix-ui/utils/react/use-sync-after-form-reset';
-import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
-import { useSize } from '@radix-ui/react-use-size';
+import { useSize } from '@radix-ui/utils/react/use-size';
 import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 

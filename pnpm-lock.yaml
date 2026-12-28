@@ -374,15 +374,9 @@ importers:
       '@radix-ui/react-direction':
         specifier: workspace:*
         version: link:../direction
-      '@radix-ui/react-id':
-        specifier: workspace:*
-        version: link:../id
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -457,9 +451,6 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -550,15 +541,9 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
       '@radix-ui/react-use-is-hydrated':
         specifier: workspace:*
         version: link:../use-is-hydrated
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -599,18 +584,9 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
       '@radix-ui/react-use-is-hydrated':
         specifier: workspace:*
         version: link:../use-is-hydrated
-      '@radix-ui/react-use-size':
-        specifier: workspace:*
-        version: link:../use-size
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -645,21 +621,12 @@ importers:
       '@radix-ui/react-context':
         specifier: workspace:*
         version: link:../context
-      '@radix-ui/react-id':
-        specifier: workspace:*
-        version: link:../id
       '@radix-ui/react-presence':
         specifier: workspace:*
         version: link:../presence
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -700,9 +667,9 @@ importers:
       '@radix-ui/react-slot':
         specifier: workspace:*
         version: link:../slot
-      '@radix-ui/react-use-layout-effect':
+      '@radix-ui/utils':
         specifier: workspace:*
-        version: link:../use-layout-effect
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -785,9 +752,6 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -834,9 +798,6 @@ importers:
       '@radix-ui/react-focus-scope':
         specifier: workspace:*
         version: link:../focus-scope
-      '@radix-ui/react-id':
-        specifier: workspace:*
-        version: link:../id
       '@radix-ui/react-portal':
         specifier: workspace:*
         version: link:../portal
@@ -849,12 +810,6 @@ importers:
       '@radix-ui/react-slot':
         specifier: workspace:*
         version: link:../slot
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -919,12 +874,6 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
-      '@radix-ui/react-use-effect-event':
-        specifier: workspace:*
-        version: link:../use-effect-event
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -965,18 +914,12 @@ importers:
       '@radix-ui/react-context':
         specifier: workspace:*
         version: link:../context
-      '@radix-ui/react-id':
-        specifier: workspace:*
-        version: link:../id
       '@radix-ui/react-menu':
         specifier: workspace:*
         version: link:../menu
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -1045,9 +988,6 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -1085,9 +1025,6 @@ importers:
       '@radix-ui/react-context':
         specifier: workspace:*
         version: link:../context
-      '@radix-ui/react-id':
-        specifier: workspace:*
-        version: link:../id
       '@radix-ui/react-label':
         specifier: workspace:*
         version: link:../label
@@ -1146,9 +1083,6 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -1254,9 +1188,6 @@ importers:
       '@radix-ui/react-focus-scope':
         specifier: workspace:*
         version: link:../focus-scope
-      '@radix-ui/react-id':
-        specifier: workspace:*
-        version: link:../id
       '@radix-ui/react-popper':
         specifier: workspace:*
         version: link:../popper
@@ -1275,9 +1206,6 @@ importers:
       '@radix-ui/react-slot':
         specifier: workspace:*
         version: link:../slot
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -1324,9 +1252,6 @@ importers:
       '@radix-ui/react-direction':
         specifier: workspace:*
         version: link:../direction
-      '@radix-ui/react-id':
-        specifier: workspace:*
-        version: link:../id
       '@radix-ui/react-menu':
         specifier: workspace:*
         version: link:../menu
@@ -1336,9 +1261,6 @@ importers:
       '@radix-ui/react-roving-focus':
         specifier: workspace:*
         version: link:../roving-focus
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -1385,9 +1307,6 @@ importers:
       '@radix-ui/react-dismissable-layer':
         specifier: workspace:*
         version: link:../dismissable-layer
-      '@radix-ui/react-id':
-        specifier: workspace:*
-        version: link:../id
       '@radix-ui/react-presence':
         specifier: workspace:*
         version: link:../presence
@@ -1397,15 +1316,6 @@ importers:
       '@radix-ui/react-slot':
         specifier: workspace:*
         version: link:../slot
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
       '@radix-ui/react-use-previous':
         specifier: workspace:*
         version: link:../use-previous
@@ -1461,21 +1371,9 @@ importers:
       '@radix-ui/react-roving-focus':
         specifier: workspace:*
         version: link:../roving-focus
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
-      '@radix-ui/react-use-effect-event':
-        specifier: workspace:*
-        version: link:../use-effect-event
       '@radix-ui/react-use-is-hydrated':
         specifier: workspace:*
         version: link:../use-is-hydrated
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -1510,18 +1408,9 @@ importers:
       '@radix-ui/react-context':
         specifier: workspace:*
         version: link:../context
-      '@radix-ui/react-id':
-        specifier: workspace:*
-        version: link:../id
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
-      '@radix-ui/react-use-effect-event':
-        specifier: workspace:*
-        version: link:../use-effect-event
       '@radix-ui/react-use-is-hydrated':
         specifier: workspace:*
         version: link:../use-is-hydrated
@@ -1568,9 +1457,6 @@ importers:
       '@radix-ui/react-focus-scope':
         specifier: workspace:*
         version: link:../focus-scope
-      '@radix-ui/react-id':
-        specifier: workspace:*
-        version: link:../id
       '@radix-ui/react-popper':
         specifier: workspace:*
         version: link:../popper
@@ -1586,12 +1472,6 @@ importers:
       '@radix-ui/react-slot':
         specifier: workspace:*
         version: link:../slot
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
       '@radix-ui/react-visually-hidden':
         specifier: workspace:*
         version: link:../visually-hidden
@@ -1641,15 +1521,6 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
-      '@radix-ui/react-use-size':
-        specifier: workspace:*
-        version: link:../use-size
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -1687,9 +1558,6 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -1718,9 +1586,6 @@ importers:
 
   packages/react/presence:
     dependencies:
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -1826,18 +1691,9 @@ importers:
       '@radix-ui/react-roving-focus':
         specifier: workspace:*
         version: link:../roving-focus
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
       '@radix-ui/react-use-is-hydrated':
         specifier: workspace:*
         version: link:../use-is-hydrated
-      '@radix-ui/react-use-size':
-        specifier: workspace:*
-        version: link:../use-size
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -1926,9 +1782,6 @@ importers:
       '@radix-ui/react-hover-card':
         specifier: workspace:*
         version: link:../hover-card
-      '@radix-ui/react-id':
-        specifier: workspace:*
-        version: link:../id
       '@radix-ui/react-label':
         specifier: workspace:*
         version: link:../label
@@ -2007,27 +1860,12 @@ importers:
       '@radix-ui/react-tooltip':
         specifier: workspace:*
         version: link:../tooltip
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
-      '@radix-ui/react-use-effect-event':
-        specifier: workspace:*
-        version: link:../use-effect-event
       '@radix-ui/react-use-escape-keydown':
         specifier: workspace:*
         version: link:../use-escape-keydown
       '@radix-ui/react-use-is-hydrated':
         specifier: workspace:*
         version: link:../use-is-hydrated
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
-      '@radix-ui/react-use-size':
-        specifier: workspace:*
-        version: link:../use-size
       '@radix-ui/react-visually-hidden':
         specifier: workspace:*
         version: link:../visually-hidden
@@ -2071,24 +1909,12 @@ importers:
       '@radix-ui/react-direction':
         specifier: workspace:*
         version: link:../direction
-      '@radix-ui/react-id':
-        specifier: workspace:*
-        version: link:../id
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
       '@radix-ui/react-use-is-hydrated':
         specifier: workspace:*
         version: link:../use-is-hydrated
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -2138,12 +1964,6 @@ importers:
       '@radix-ui/react-slot':
         specifier: workspace:*
         version: link:../slot
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -2196,9 +2016,6 @@ importers:
       '@radix-ui/react-focus-scope':
         specifier: workspace:*
         version: link:../focus-scope
-      '@radix-ui/react-id':
-        specifier: workspace:*
-        version: link:../id
       '@radix-ui/react-popper':
         specifier: workspace:*
         version: link:../popper
@@ -2214,15 +2031,6 @@ importers:
       '@radix-ui/react-slot':
         specifier: workspace:*
         version: link:../slot
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
       '@radix-ui/react-visually-hidden':
         specifier: workspace:*
         version: link:../visually-hidden
@@ -2306,18 +2114,6 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
-      '@radix-ui/react-use-size':
-        specifier: workspace:*
-        version: link:../use-size
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -2389,18 +2185,9 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
       '@radix-ui/react-use-is-hydrated':
         specifier: workspace:*
         version: link:../use-is-hydrated
-      '@radix-ui/react-use-size':
-        specifier: workspace:*
-        version: link:../use-size
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -2435,9 +2222,6 @@ importers:
       '@radix-ui/react-direction':
         specifier: workspace:*
         version: link:../direction
-      '@radix-ui/react-id':
-        specifier: workspace:*
-        version: link:../id
       '@radix-ui/react-presence':
         specifier: workspace:*
         version: link:../presence
@@ -2447,9 +2231,6 @@ importers:
       '@radix-ui/react-roving-focus':
         specifier: workspace:*
         version: link:../roving-focus
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -2499,15 +2280,6 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-callback-ref':
-        specifier: workspace:*
-        version: link:../use-callback-ref
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
       '@radix-ui/react-visually-hidden':
         specifier: workspace:*
         version: link:../visually-hidden
@@ -2548,9 +2320,6 @@ importers:
       '@radix-ui/react-primitive':
         specifier: workspace:*
         version: link:../primitive
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
       '@radix-ui/utils':
         specifier: workspace:*
         version: link:../../core/utils
@@ -2594,9 +2363,9 @@ importers:
       '@radix-ui/react-toggle':
         specifier: workspace:*
         version: link:../toggle
-      '@radix-ui/react-use-controllable-state':
+      '@radix-ui/utils':
         specifier: workspace:*
-        version: link:../use-controllable-state
+        version: link:../../core/utils
     devDependencies:
       '@repo/builder':
         specifier: workspace:*
@@ -2680,9 +2449,6 @@ importers:
       '@radix-ui/react-focus-scope':
         specifier: workspace:*
         version: link:../focus-scope
-      '@radix-ui/react-id':
-        specifier: workspace:*
-        version: link:../id
       '@radix-ui/react-popper':
         specifier: workspace:*
         version: link:../popper
@@ -2698,12 +2464,6 @@ importers:
       '@radix-ui/react-slot':
         specifier: workspace:*
         version: link:../slot
-      '@radix-ui/react-use-controllable-state':
-        specifier: workspace:*
-        version: link:../use-controllable-state
-      '@radix-ui/react-use-layout-effect':
-        specifier: workspace:*
-        version: link:../use-layout-effect
       '@radix-ui/react-visually-hidden':
         specifier: workspace:*
         version: link:../visually-hidden

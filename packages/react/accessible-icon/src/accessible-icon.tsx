@@ -1,6 +1,6 @@
 import * as React from 'react';
 import * as VisuallyHiddenPrimitive from '@radix-ui/react-visually-hidden';
-import { useUnwrappedLazy } from '@radix-ui/utils/react';
+import { useUnwrappedLazy } from '@radix-ui/utils/react/use-unwrapped-lazy';
 
 interface AccessibleIconProps {
   children?: React.ReactNode | undefined;
