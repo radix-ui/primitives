@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import * as FocusScope from '@radix-ui/react-focus-scope';
 import * as RovingFocusGroup from './roving-focus-group';
@@ -1362,5 +1363,145 @@ describe('RovingFocusGroup', () => {
       await userEvent.tab({ shift: true });
       await waitFor(() => expect(rendered.getByText('before')).toHaveFocus());
     });
+  });
+});
+
+describe('the tab stop of a RovingFocusGroup', () => {
+  afterEach(cleanup);
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4477
+  it('should mount in a single commit', () => {
+    let commitCount = 0;
+    render(
+      <React.Profiler
+        id="roving-focus-group"
+        onRender={() => {
+          commitCount++;
+        }}
+      >
+        <RovingFocusGroup.Root data-testid="group">
+          <RovingFocusGroup.Item>A</RovingFocusGroup.Item>
+          <RovingFocusGroup.Item>B</RovingFocusGroup.Item>
+        </RovingFocusGroup.Root>
+      </React.Profiler>,
+    );
+    expect(commitCount).toBe(1);
+    expect(screen.getByTestId('group')).toHaveAttribute('tabindex', '0');
+  });
+
+  it('should mount in a single commit in strict mode', () => {
+    let commitCount = 0;
+    render(
+      <React.StrictMode>
+        <React.Profiler
+          id="roving-focus-group"
+          onRender={() => {
+            commitCount++;
+          }}
+        >
+          <RovingFocusGroup.Root data-testid="group">
+            <RovingFocusGroup.Item>A</RovingFocusGroup.Item>
+            <RovingFocusGroup.Item>B</RovingFocusGroup.Item>
+          </RovingFocusGroup.Root>
+        </React.Profiler>
+      </React.StrictMode>,
+    );
+    expect(commitCount).toBe(1);
+    expect(screen.getByTestId('group')).toHaveAttribute('tabindex', '0');
+  });
+
+  it('should not receive focus from a FocusScope that mounts with it while it has no focusable items', async () => {
+    render(
+      <FocusScope.Root>
+        <RovingFocusGroup.Root data-testid="group">
+          <RovingFocusGroup.Item focusable={false}>A</RovingFocusGroup.Item>
+        </RovingFocusGroup.Root>
+        <button type="button">after</button>
+      </FocusScope.Root>,
+    );
+    await waitFor(() => expect(screen.getByText('after')).toHaveFocus());
+  });
+
+  it('should not be tabbable without items', () => {
+    render(<RovingFocusGroup.Root data-testid="group" />);
+    expect(screen.getByTestId('group')).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('should not be tabbable while none of its items are focusable', () => {
+    const { rerender } = render(
+      <RovingFocusGroup.Root data-testid="group">
+        <RovingFocusGroup.Item focusable={false}>A</RovingFocusGroup.Item>
+        <RovingFocusGroup.Item focusable={false}>B</RovingFocusGroup.Item>
+      </RovingFocusGroup.Root>,
+    );
+    expect(screen.getByTestId('group')).toHaveAttribute('tabindex', '-1');
+
+    rerender(
+      <RovingFocusGroup.Root data-testid="group">
+        <RovingFocusGroup.Item focusable={false}>A</RovingFocusGroup.Item>
+        <RovingFocusGroup.Item focusable>B</RovingFocusGroup.Item>
+      </RovingFocusGroup.Root>,
+    );
+    expect(screen.getByTestId('group')).toHaveAttribute('tabindex', '0');
+
+    rerender(
+      <RovingFocusGroup.Root data-testid="group">
+        <RovingFocusGroup.Item focusable={false}>A</RovingFocusGroup.Item>
+        <RovingFocusGroup.Item focusable={false}>B</RovingFocusGroup.Item>
+      </RovingFocusGroup.Root>,
+    );
+    expect(screen.getByTestId('group')).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('should update when items change without the group rerendering', () => {
+    function Items() {
+      const [items, setItems] = React.useState(['A']);
+      return (
+        <>
+          <button type="button" onClick={() => setItems([])}>
+            clear
+          </button>
+          <button type="button" onClick={() => setItems(['B'])}>
+            replace
+          </button>
+          {items.map((item) => (
+            <RovingFocusGroup.Item key={item}>{item}</RovingFocusGroup.Item>
+          ))}
+        </>
+      );
+    }
+    render(
+      <RovingFocusGroup.Root data-testid="group">
+        <Items />
+      </RovingFocusGroup.Root>,
+    );
+    expect(screen.getByTestId('group')).toHaveAttribute('tabindex', '0');
+
+    fireEvent.click(screen.getByText('replace'));
+    expect(screen.getByTestId('group')).toHaveAttribute('tabindex', '0');
+
+    fireEvent.click(screen.getByText('clear'));
+    expect(screen.getByTestId('group')).toHaveAttribute('tabindex', '-1');
+
+    fireEvent.click(screen.getByText('replace'));
+    expect(screen.getByTestId('group')).toHaveAttribute('tabindex', '0');
+  });
+
+  it('should not be tabbable in server-rendered markup until it hydrates', () => {
+    const ui = (
+      <RovingFocusGroup.Root data-testid="group">
+        <RovingFocusGroup.Item>A</RovingFocusGroup.Item>
+      </RovingFocusGroup.Root>
+    );
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    container.innerHTML = renderToString(ui);
+    expect(screen.getByTestId('group')).toHaveAttribute('tabindex', '-1');
+
+    render(ui, { container, hydrate: true });
+    expect(screen.getByTestId('group')).toHaveAttribute('tabindex', '0');
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 });

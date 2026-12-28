@@ -148,7 +148,6 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
   const getItems = useCollection(__scopeRovingFocusGroup);
   const isClickFocusRef = React.useRef(false);
   const isFocusedWhileDocumentBlurredRef = React.useRef(false);
-  const [focusableItemsCount, setFocusableItemsCount] = React.useState(0);
   const pendingFocusMoveRef = React.useRef<PendingFocusMove | null>(null);
   const pendingTimersRef = React.useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const focusMoveCountRef = React.useRef(0);
@@ -157,6 +156,33 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
   useLayoutEffect(() => {
     loopRef.current = loop;
   }, [loop]);
+
+  // The group is only tabbable while it has focusable items, which register in
+  // effects. In client renders we assume that it has some and correct that
+  // before paint if it doesn't. Assuming that it has none would render almost
+  // every group again as soon as it mounts.
+  //
+  // See: https://github.com/radix-ui/primitives/issues/4477
+  const isHydrated = useIsHydrated();
+  const [hasFocusableItems, setHasFocusableItems] = React.useState(isHydrated);
+  const focusableItemsCountRef = React.useRef(0);
+  const isMountedRef = React.useRef(false);
+
+  const updateFocusableItemsCount = React.useCallback((change: 1 | -1) => {
+    focusableItemsCountRef.current += change;
+    // Items mount before the group, so wait until all of them have registered
+    if (isMountedRef.current) {
+      setHasFocusableItems(focusableItemsCountRef.current > 0);
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    isMountedRef.current = true;
+    setHasFocusableItems(focusableItemsCountRef.current > 0);
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const clearPendingFocusMoves = React.useCallback(() => {
     for (const timerId of pendingTimersRef.current) {
@@ -301,18 +327,18 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
         ReactDOM.flushSync(() => setIsTabbingBackOut(true));
       }, [clearPendingFocusMoves])}
       onFocusableItemAdd={React.useCallback(
-        () => setFocusableItemsCount((prevCount) => prevCount + 1),
-        [],
+        () => updateFocusableItemsCount(1),
+        [updateFocusableItemsCount],
       )}
       onFocusableItemRemove={React.useCallback(
-        () => setFocusableItemsCount((prevCount) => prevCount - 1),
-        [],
+        () => updateFocusableItemsCount(-1),
+        [updateFocusableItemsCount],
       )}
       scheduleFocusMove={scheduleFocusMove}
       consumeFocusIntent={consumeFocusIntent}
     >
       <Primitive.div
-        tabIndex={isTabbingBackOut || focusableItemsCount === 0 ? -1 : 0}
+        tabIndex={isTabbingBackOut || !hasFocusableItems ? -1 : 0}
         data-orientation={orientation}
         {...groupProps}
         ref={composedRefs}
@@ -418,16 +444,12 @@ const RovingFocusGroupItem = /* @__PURE__ */ React.forwardRef<
 
     const isHydrated = useIsHydrated();
 
-    // The group's tab stop is driven by how many focusable items are registered
-    // (`tabIndex={focusableItemsCount === 0 ? -1 : 0}`). Registering focusable
-    // items happens in an effect, so the group renders with `tabIndex={-1}` and
-    // only becomes tabbable once items have registered.
+    // The group is only tabbable while it has registered focusable items.
     //
     // Post-hydration (e.g. when a `Dialog`/`Popover` opens) we register in a
     // layout effect so the count (and therefore the group's `tabIndex`) is
     // resolved before paint. Otherwise focus libraries such as `FocusScope` can
-    // read the stale `tabIndex={-1}` and skip the group when auto-focusing on
-    // open.
+    // read a stale `tabIndex` when auto-focusing on open.
     //
     // See: https://github.com/radix-ui/primitives/issues/3077
     useLayoutEffect(() => {
