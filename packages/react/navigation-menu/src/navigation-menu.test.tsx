@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, it, expect, vi } from 'vitest';
@@ -3878,6 +3879,209 @@ describe('NavigationMenu.Viewport', () => {
       mockLayout(90);
       rerender(<Menu value="one" dir="rtl" />);
       expect(getLeft()).toBe('90px');
+    });
+
+    it('exposes left, top, width, and height variables and updates when the list scrolls', () => {
+      vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body);
+      vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockReturnValue(40);
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockReturnValue(12);
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(110);
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(36);
+
+      render(<Menu value="one" />);
+
+      const viewport = screen.getByTestId('viewport');
+      expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-left')).toBe('40px');
+      expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-top')).toBe('12px');
+      expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-width')).toBe(
+        '110px',
+      );
+      expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-height')).toBe(
+        '36px',
+      );
+
+      const list = screen.getByTestId('list');
+      Object.defineProperty(list, 'scrollLeft', { value: 15, configurable: true });
+      fireEvent.scroll(list);
+
+      expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-left')).toBe('25px');
+    });
+
+    it('does not observe resizes or scroll while a forceMount viewport is closed', () => {
+      const observedElements = new Set<Element>();
+      const OriginalResizeObserver = globalThis.ResizeObserver;
+      class TrackingResizeObserver {
+        observe = vi.fn((target: Element) => {
+          observedElements.add(target);
+        });
+        unobserve = vi.fn((target: Element) => {
+          observedElements.delete(target);
+        });
+        disconnect = vi.fn(() => {
+          observedElements.clear();
+        });
+      }
+      vi.stubGlobal('ResizeObserver', TrackingResizeObserver);
+
+      try {
+        mockLayout(40);
+        const { rerender } = render(<Menu value="" />);
+        expect(observedElements.size).toBe(0);
+
+        rerender(<Menu value="one" />);
+        expect(observedElements.size).toBeGreaterThan(0);
+        expect(getLeft()).toBe('40px');
+
+        rerender(<Menu value="" />);
+        expect(observedElements.size).toBe(0);
+
+        mockLayout(120);
+        fireEvent.scroll(screen.getByTestId('list'));
+        expect(getLeft()).toBe('40px');
+      } finally {
+        vi.stubGlobal('ResizeObserver', OriginalResizeObserver);
+      }
+    });
+
+    it('sets trigger position for a position: fixed viewport and updates on window scroll', async () => {
+      let triggerRect = {
+        left: 120,
+        top: 48,
+        width: 90,
+        height: 32,
+        right: 210,
+        bottom: 80,
+        x: 120,
+        y: 48,
+        toJSON: () => {},
+      };
+
+      render(
+        <NavigationMenu.Root value="one">
+          <NavigationMenu.Viewport
+            forceMount
+            data-testid="viewport"
+            style={{ position: 'fixed' }}
+          />
+          <NavigationMenu.List>
+            <NavigationMenu.Item value="one">
+              <NavigationMenu.Trigger>Trigger</NavigationMenu.Trigger>
+            </NavigationMenu.Item>
+          </NavigationMenu.List>
+        </NavigationMenu.Root>,
+      );
+
+      const trigger = screen.getByRole('button', { name: 'Trigger' });
+      const viewport = screen.getByTestId('viewport');
+      vi.spyOn(trigger, 'offsetParent', 'get').mockReturnValue(document.body);
+      vi.spyOn(viewport, 'offsetParent', 'get').mockReturnValue(null);
+      vi.spyOn(trigger, 'getBoundingClientRect').mockImplementation(() => triggerRect);
+
+      // Re-trigger measurement after setting up mocks on the mounted nodes
+      fireEvent.scroll(window);
+
+      await waitFor(() => {
+        expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-left')).toBe(
+          '120px',
+        );
+      });
+      expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-top')).toBe('48px');
+      expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-width')).toBe('90px');
+      expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-height')).toBe(
+        '32px',
+      );
+
+      triggerRect = { ...triggerRect, top: 18, bottom: 50, y: 18 };
+      fireEvent.scroll(window);
+
+      await waitFor(() => {
+        expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-top')).toBe('18px');
+      });
+    });
+
+    it('computes trigger position relative to the container for a portaled viewport', async () => {
+      const portalContainer = document.createElement('div');
+      portalContainer.style.position = 'relative';
+      document.body.appendChild(portalContainer);
+
+      try {
+        const PortaledMenu = ({ value }: { value: string }) => (
+          <NavigationMenu.Root value={value}>
+            <NavigationMenu.List>
+              <NavigationMenu.Item value="one">
+                <NavigationMenu.Trigger>Trigger</NavigationMenu.Trigger>
+              </NavigationMenu.Item>
+            </NavigationMenu.List>
+            {ReactDOM.createPortal(
+              <NavigationMenu.Viewport
+                forceMount
+                data-testid="viewport"
+                style={{ position: 'absolute' }}
+              />,
+              portalContainer,
+            )}
+          </NavigationMenu.Root>
+        );
+
+        const { rerender } = render(<PortaledMenu value="" />);
+
+        const trigger = screen.getByRole('button', { name: 'Trigger' });
+        const viewport = screen.getByTestId('viewport');
+        vi.spyOn(trigger, 'offsetParent', 'get').mockReturnValue(document.body);
+        vi.spyOn(viewport, 'offsetParent', 'get').mockReturnValue(portalContainer);
+        vi.spyOn(portalContainer, 'clientLeft', 'get').mockReturnValue(2);
+        vi.spyOn(portalContainer, 'clientTop', 'get').mockReturnValue(3);
+        vi.spyOn(portalContainer, 'getBoundingClientRect').mockReturnValue({
+          left: 20,
+          top: 10,
+          width: 400,
+          height: 300,
+          right: 420,
+          bottom: 310,
+          x: 20,
+          y: 10,
+          toJSON: () => {},
+        });
+        vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+          left: 100,
+          top: 50,
+          width: 80,
+          height: 30,
+          right: 180,
+          bottom: 80,
+          x: 100,
+          y: 50,
+          toJSON: () => {},
+        });
+
+        rerender(<PortaledMenu value="one" />);
+
+        expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-left')).toBe(
+          '78px',
+        );
+        expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-top')).toBe('37px');
+        expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-width')).toBe(
+          '80px',
+        );
+        expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-height')).toBe(
+          '30px',
+        );
+
+        Object.defineProperty(portalContainer, 'scrollLeft', { value: 12, configurable: true });
+        Object.defineProperty(portalContainer, 'scrollTop', { value: 25, configurable: true });
+        fireEvent.scroll(portalContainer);
+
+        await waitFor(() => {
+          expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-left')).toBe(
+            '90px',
+          );
+          expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-top')).toBe(
+            '62px',
+          );
+        });
+      } finally {
+        portalContainer.remove();
+      }
     });
   });
 });

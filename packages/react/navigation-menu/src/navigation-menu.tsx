@@ -1898,6 +1898,9 @@ function useViewportTriggerPosition(context: NavigationMenuContextValue, scope: 
   // The last trigger stays while the viewport animates out
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- An item can register without a change of any dependency.
   useLayoutEffect(() => {
+    if (!open) {
+      return;
+    }
     const triggerNode = getItems().find((item) => item.value === value)?.ref.current;
     if (triggerNode && triggerNode !== trigger) {
       setTrigger(triggerNode);
@@ -1905,12 +1908,13 @@ function useViewportTriggerPosition(context: NavigationMenuContextValue, scope: 
   });
 
   const updatePosition = useCallbackRef(() => {
-    const container = viewport?.offsetParent;
-    // Without an offset parent, a removed trigger or a hidden viewport would get a wrong position
-    if (!trigger?.offsetParent || !container) {
+    if (!open || !trigger || !viewport) {
       return;
     }
-    const next = getTriggerPosition(trigger, container as HTMLElement);
+    const next = getViewportTriggerPosition(trigger, viewport, rootNavigationMenu);
+    if (!next) {
+      return;
+    }
     setPosition((prev) =>
       prev &&
       prev.left === next.left &&
@@ -1921,47 +1925,150 @@ function useViewportTriggerPosition(context: NavigationMenuContextValue, scope: 
         : next,
     );
   });
-  useTriggerPositionObserver(trigger, indicatorTrack, updatePosition);
-
-  useLayoutEffect(updatePosition, [updatePosition, trigger, viewport, open, dir, orientation]);
+  useTriggerPositionObserver(open ? trigger : null, open ? indicatorTrack : null, updatePosition);
 
   useLayoutEffect(() => {
-    if (open && viewport) {
-      const containers = [viewport.offsetParent, rootNavigationMenu].filter(
-        (node) => node !== null,
-      );
-      return observeResize(containers as HTMLElement[], updatePosition);
+    if (open) {
+      updatePosition();
     }
+  }, [updatePosition, trigger, viewport, open, dir, orientation]);
+
+  useLayoutEffect(() => {
+    if (!open || !viewport) {
+      return;
+    }
+    const containers = [viewport.offsetParent, rootNavigationMenu].filter(
+      (node): node is HTMLElement => node !== null,
+    );
+    const cleanupResize = observeResize(containers, updatePosition);
+
+    const ownerWindow = getOwnerWindow(viewport);
+    const isFixed =
+      viewport.offsetParent === null && ownerWindow.getComputedStyle(viewport).position === 'fixed';
+    const isPortaled = Boolean(rootNavigationMenu && !rootNavigationMenu.contains(viewport));
+
+    if (!isFixed && !isPortaled) {
+      return cleanupResize;
+    }
+
+    let rAF = 0;
+    const scheduleUpdate = () => {
+      ownerWindow.cancelAnimationFrame(rAF);
+      rAF = ownerWindow.requestAnimationFrame(updatePosition);
+    };
+
+    ownerWindow.addEventListener('scroll', scheduleUpdate, { capture: true, passive: true });
+    ownerWindow.addEventListener('resize', scheduleUpdate, { passive: true });
+
+    return () => {
+      cleanupResize?.();
+      ownerWindow.cancelAnimationFrame(rAF);
+      ownerWindow.removeEventListener('scroll', scheduleUpdate, { capture: true });
+      ownerWindow.removeEventListener('resize', scheduleUpdate);
+    };
   }, [viewport, rootNavigationMenu, open, updatePosition]);
 
   return position;
 }
 
+function isElementLaidOut(element: HTMLElement): boolean {
+  if (element.offsetParent !== null) {
+    return true;
+  }
+  const style = getOwnerWindow(element).getComputedStyle(element);
+  return style.position === 'fixed' && style.display !== 'none';
+}
+
+function reachesOffsetAncestor(element: HTMLElement, ancestor: HTMLElement): boolean {
+  let offsetParent = element.offsetParent;
+  while (offsetParent && offsetParent !== ancestor && ancestor.contains(offsetParent)) {
+    const nextOffsetParent = (offsetParent as HTMLElement).offsetParent;
+    if (nextOffsetParent === offsetParent) {
+      break;
+    }
+    offsetParent = nextOffsetParent;
+  }
+  return offsetParent === ancestor;
+}
+
 /**
- * Returns the position of the trigger in the offset parent of the viewport.
+ * Returns the position of the trigger in the containing block of the viewport.
  */
-function getTriggerPosition(trigger: HTMLElement, container: HTMLElement): TriggerPosition {
-  const { body } = container.ownerDocument;
-  // The container is often a wrapper next to the list, so it does not contain the trigger
-  let ancestor = container;
-  while (ancestor !== body && !ancestor.contains(trigger)) {
-    ancestor = (ancestor.offsetParent ?? body) as HTMLElement;
+function getViewportTriggerPosition(
+  trigger: HTMLElement,
+  viewport: HTMLElement,
+  rootNavigationMenu: HTMLElement | null,
+): TriggerPosition | null {
+  if (!trigger.isConnected || !viewport.isConnected || !isElementLaidOut(trigger)) {
+    return null;
   }
 
-  const getOffset = (isHorizontal: boolean) => {
-    const offset = getOffsetRelativeToTrack(trigger, ancestor, isHorizontal);
-    if (ancestor === container) {
-      return offset;
+  const container = viewport.offsetParent as HTMLElement | null;
+  if (!container) {
+    const viewportStyle = getOwnerWindow(viewport).getComputedStyle(viewport);
+    if (viewportStyle.position !== 'fixed' || viewportStyle.display === 'none') {
+      return null;
     }
-    const border = isHorizontal ? container.clientLeft : container.clientTop;
-    return offset - getOffsetRelativeToTrack(container, ancestor, isHorizontal) - border;
-  };
+    const rect = trigger.getBoundingClientRect();
+    return {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+    };
+  }
 
+  const isPortaled = Boolean(rootNavigationMenu && !rootNavigationMenu.contains(viewport));
+  if (!isPortaled) {
+    const { body } = container.ownerDocument;
+    // The container is often a wrapper next to the list, so it does not contain the trigger
+    let ancestor = container;
+    while (ancestor !== body && !ancestor.contains(trigger)) {
+      ancestor = (ancestor.offsetParent ?? body) as HTMLElement;
+    }
+
+    if (
+      reachesOffsetAncestor(trigger, ancestor) &&
+      (ancestor === container || reachesOffsetAncestor(container, ancestor))
+    ) {
+      const getOffset = (isHorizontal: boolean) => {
+        const offset = getOffsetRelativeToTrack(trigger, ancestor, isHorizontal);
+        if (ancestor === container) {
+          return offset;
+        }
+        const border = isHorizontal ? container.clientLeft : container.clientTop;
+        return offset - getOffsetRelativeToTrack(container, ancestor, isHorizontal) - border;
+      };
+
+      return {
+        left: getOffset(true),
+        top: getOffset(false),
+        width: trigger.offsetWidth,
+        height: trigger.offsetHeight,
+      };
+    }
+  }
+
+  const ownerWindow = getOwnerWindow(container);
+  const triggerRect = trigger.getBoundingClientRect();
+  if (
+    container === container.ownerDocument.body &&
+    ownerWindow.getComputedStyle(container).position === 'static'
+  ) {
+    return {
+      left: triggerRect.left + ownerWindow.scrollX,
+      top: triggerRect.top + ownerWindow.scrollY,
+      width: triggerRect.width,
+      height: triggerRect.height,
+    };
+  }
+
+  const containerRect = container.getBoundingClientRect();
   return {
-    left: getOffset(true),
-    top: getOffset(false),
-    width: trigger.offsetWidth,
-    height: trigger.offsetHeight,
+    left: triggerRect.left - containerRect.left - container.clientLeft + container.scrollLeft,
+    top: triggerRect.top - containerRect.top - container.clientTop + container.scrollTop,
+    width: triggerRect.width,
+    height: triggerRect.height,
   };
 }
 

@@ -85,3 +85,82 @@ for (const layout of ['next to the list', 'in a wrapper']) {
     });
   }
 }
+
+test('a position: fixed viewport tracks the active trigger across window scroll', async ({
+  page,
+}) => {
+  await visitStory(page, 'navigationmenu--viewport-below-trigger');
+  await page.getByLabel('Fixed viewport').setChecked(true);
+  await page.evaluate(() => {
+    document.body.style.minHeight = '2000px';
+  });
+
+  const viewport = page.getByTestId('viewport');
+  const largestFixedError = async (trigger: Locator) =>
+    viewport.evaluate(
+      (viewport: HTMLElement, trigger) => {
+        const rect = trigger!.getBoundingClientRect();
+        const errorOf = (name: string, expected: number) => {
+          const property = `--radix-navigation-menu-trigger-${name}`;
+          const actual = getComputedStyle(viewport).getPropertyValue(property);
+          return Math.abs(parseFloat(actual) - expected);
+        };
+        return Math.max(
+          errorOf('left', rect.left),
+          errorOf('top', rect.top),
+          errorOf('width', rect.width),
+          errorOf('height', rect.height),
+        );
+      },
+      await trigger.elementHandle(),
+    );
+
+  const products = page.getByRole('button', { name: 'Products' });
+  await products.press('Enter');
+  await expect.poll(() => largestFixedError(products)).toBeLessThan(1);
+
+  await page.evaluate(() => window.scrollTo(0, 120));
+  await expect.poll(() => largestFixedError(products)).toBeLessThan(1);
+});
+
+test('a portaled viewport tracks the active trigger inside a position: fixed header across window scroll', async ({
+  page,
+}) => {
+  await visitStory(page, 'navigationmenu--viewport-below-trigger');
+  await page.getByLabel('Portal viewport').setChecked(true);
+  await page.evaluate(() => {
+    document.body.style.minHeight = '2000px';
+    const nav = document.querySelector('nav')!;
+    nav.style.position = 'fixed';
+    nav.style.top = '0';
+    nav.style.left = '0';
+    nav.style.right = '0';
+  });
+
+  const viewport = page.getByTestId('viewport');
+  const largestPortaledError = async (trigger: Locator) =>
+    viewport.evaluate(
+      (viewport: HTMLElement, trigger) => {
+        const rect = trigger!.getBoundingClientRect();
+        const errorOf = (name: string, expected: number) => {
+          const property = `--radix-navigation-menu-trigger-${name}`;
+          const actual = getComputedStyle(viewport).getPropertyValue(property);
+          return Math.abs(parseFloat(actual) - expected);
+        };
+        return Math.max(
+          errorOf('left', rect.left + window.scrollX),
+          errorOf('top', rect.top + window.scrollY),
+          errorOf('width', rect.width),
+          errorOf('height', rect.height),
+        );
+      },
+      await trigger.elementHandle(),
+    );
+
+  const company = page.getByRole('button', { name: 'Company' });
+  await company.press('Enter');
+  await expect.poll(() => largestPortaledError(company)).toBeLessThan(1);
+
+  await page.evaluate(() => window.scrollTo(0, 300));
+  await expect.poll(() => largestPortaledError(company)).toBeLessThan(1);
+});
