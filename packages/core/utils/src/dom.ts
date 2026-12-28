@@ -452,6 +452,7 @@ type RadixComponentName =
   | 'label'
   | 'menubar'
   | 'navigation-menu'
+  | 'number-field'
   | 'one-time-password-field'
   | 'password-toggle-field'
   | 'popover'

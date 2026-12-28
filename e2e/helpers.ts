@@ -70,7 +70,7 @@ function offsetFor(box: Box, position: Position): { x: number; y: number } {
   }
 }
 
-async function boundingBoxOf(locator: Locator): Promise<Box> {
+export async function boundingBoxOf(locator: Locator): Promise<Box> {
   const box = await locator.boundingBox();
   if (!box) {
     throw new Error('Expected element to have a bounding box but it was not visible.');

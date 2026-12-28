@@ -7,6 +7,7 @@ import {
   Select,
   Slider,
   Switch,
+  unstable_NumberField as NumberField,
   unstable_OneTimePasswordField as OneTimePasswordField,
   unstable_PasswordToggleField as PasswordToggleField,
 } from 'radix-ui';
@@ -481,6 +482,15 @@ export const CanceledReset = () => {
           </Slider.Track>
           <Slider.Thumb className={sliderStyles.thumb} aria-label="Slider" />
         </Slider.Root>
+
+        <NumberField.Root name="number" defaultValue={1}>
+          <NumberField.Group>
+            <NumberField.Decrement>-</NumberField.Decrement>
+            <NumberField.Input aria-label="Number" />
+            <NumberField.Increment>+</NumberField.Increment>
+          </NumberField.Group>
+          <NumberField.HiddenInput />
+        </NumberField.Root>
 
         <OneTimePasswordField.Root aria-label="One-time password" name="code">
           <OneTimePasswordField.Input />
