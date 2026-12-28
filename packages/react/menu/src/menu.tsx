@@ -110,23 +110,23 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
   const { __scopeMenu, open = false, children, dir, onOpenChange, modal = true } = props;
   const popperScope = usePopperScope(__scopeMenu);
   const [content, setContent] = React.useState<MenuContentElement | null>(null);
-  const [anchor, setAnchor] = React.useState<MenuAnchorElement | null>(null);
+  const anchorDocumentRef = React.useRef<Document | null>(null);
+  const syncDocumentsRef = React.useRef<(() => void) | null>(null);
   const isUsingKeyboardRef = React.useRef(false);
   const handleOpenChange = useCallbackRef(onOpenChange);
   const direction = useDirection(dir);
 
   const lastOwnerDocumentRef = React.useRef<Document | null>(null);
 
+  // The anchor only determines where to listen. Attaching it shouldn't schedule a render.
+  const handleAnchorChange = React.useCallback((anchor: MenuAnchorElement | null) => {
+    anchorDocumentRef.current = anchor ? getOwnerDocument(anchor) : null;
+    syncDocumentsRef.current?.();
+  }, []);
+
   React.useEffect(() => {
-    const ownerNode = content ?? anchor;
-    const ownerDocument = ownerNode
-      ? getOwnerDocument(ownerNode)
-      : (lastOwnerDocumentRef.current ?? getOwnerDocument(null));
-    lastOwnerDocumentRef.current = ownerDocument;
-    const ownerDocuments = new Set([ownerDocument]);
-    if (anchor) {
-      ownerDocuments.add(getOwnerDocument(anchor));
-    }
+    const ownerDocuments = new Set<Document>();
+
     // Capture phase ensures we set the boolean before any side effects execute
     // in response to the key or pointer event as they might depend on this value.
     const handlePointer = () => (isUsingKeyboardRef.current = false);
@@ -137,21 +137,45 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
         doc.addEventListener('pointermove', handlePointer, { capture: true, once: true });
       }
     };
-    for (const doc of ownerDocuments) {
-      doc.addEventListener('keydown', handleKeyDown, { capture: true });
-      if (isUsingKeyboardRef.current) {
-        doc.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
-        doc.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+
+    function removeListeners(doc: Document) {
+      doc.removeEventListener('keydown', handleKeyDown, { capture: true });
+      doc.removeEventListener('pointerdown', handlePointer, { capture: true });
+      doc.removeEventListener('pointermove', handlePointer, { capture: true });
+    }
+
+    function syncDocuments() {
+      const anchorDocument = anchorDocumentRef.current;
+      const ownerDocument = content
+        ? getOwnerDocument(content)
+        : (anchorDocument ?? lastOwnerDocumentRef.current ?? getOwnerDocument(null));
+      lastOwnerDocumentRef.current = ownerDocument;
+      for (const doc of ownerDocuments) {
+        if (doc !== ownerDocument && doc !== anchorDocument) {
+          removeListeners(doc);
+          ownerDocuments.delete(doc);
+        }
+      }
+      for (const doc of [ownerDocument, anchorDocument]) {
+        if (!doc || ownerDocuments.has(doc)) {
+          continue;
+        }
+        ownerDocuments.add(doc);
+        doc.addEventListener('keydown', handleKeyDown, { capture: true });
+        if (isUsingKeyboardRef.current) {
+          doc.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
+          doc.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+        }
       }
     }
+
+    syncDocumentsRef.current = syncDocuments;
+    syncDocuments();
     return () => {
-      for (const doc of ownerDocuments) {
-        doc.removeEventListener('keydown', handleKeyDown, { capture: true });
-        doc.removeEventListener('pointerdown', handlePointer, { capture: true });
-        doc.removeEventListener('pointermove', handlePointer, { capture: true });
-      }
+      syncDocumentsRef.current = null;
+      ownerDocuments.forEach(removeListeners);
     };
-  }, [content, anchor]);
+  }, [content]);
 
   // Close the menu (and any open submenus) when the window loses focus, e.g. when
   // switching to another browser tab or application. Without this, submenus would
@@ -175,7 +199,7 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
         onOpenChange={handleOpenChange}
         content={content}
         onContentChange={setContent}
-        onAnchorChange={setAnchor}
+        onAnchorChange={handleAnchorChange}
       >
         <MenuRootProvider
           scope={__scopeMenu}
