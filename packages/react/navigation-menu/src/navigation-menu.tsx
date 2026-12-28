@@ -14,6 +14,12 @@ import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitiv
 import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useDirection } from '@radix-ui/react-direction';
+import {
+  Portal as PortalPrimitive,
+  unstable_PortalRegistryProvider as PortalRegistryProvider,
+  unstable_usePortalRegistry as usePortalRegistry,
+} from '@radix-ui/react-portal';
+import type { unstable_PortalRegistry as PortalRegistry } from '@radix-ui/react-portal';
 import { Presence } from '@radix-ui/react-presence';
 import { createSlottable } from '@radix-ui/react-slot';
 import { useId } from '@radix-ui/utils/react/use-id';
@@ -71,6 +77,7 @@ type ContentData = {
 
 interface NavigationMenuContextValue {
   isRootMenu: boolean;
+  isParentOpen: boolean;
   value: string;
   previousValue: string;
   baseId: string;
@@ -78,6 +85,10 @@ interface NavigationMenuContextValue {
   orientation: Orientation;
   activationMode: ActivationMode;
   rootNavigationMenu: NavigationMenuElement | null;
+  onPortalRegistryRegister(registry: PortalRegistry): () => void;
+  getRootContent(): NavigationMenuContentImplElement | null;
+  onRootContentRegister(content: NavigationMenuContentImplElement): () => void;
+  isNodeInMenu(node: Node | null): boolean;
   indicatorTrack: HTMLDivElement | null;
   onIndicatorTrackChange(indicatorTrack: HTMLDivElement | null): void;
   viewport: NavigationMenuViewportElement | null;
@@ -98,6 +109,10 @@ const [NavigationMenuProviderImpl, useNavigationMenuContext] =
 const [ViewportContentProvider, useViewportContentContext] = createNavigationMenuContext<{
   items: Map<string, ContentData>;
 }>(NAVIGATION_MENU_NAME);
+
+const [ContentOpenProvider, useContentOpenContext] = createNavigationMenuContext<{
+  isOpen: boolean;
+}>(NAVIGATION_MENU_NAME, { isOpen: true });
 
 type NavigationMenuElement = React.ComponentRef<typeof Primitive.nav>;
 type PrimitiveNavProps = React.ComponentPropsWithoutRef<typeof Primitive.nav>;
@@ -156,6 +171,49 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
     const closeTimerRef = React.useRef(0);
     const skipDelayTimerRef = React.useRef(0);
     const isOpenDelayedRef = React.useRef(true);
+    const rootContentRef = React.useRef<NavigationMenuContentImplElement | null>(null);
+    const portalRegistriesRef = React.useRef<Set<PortalRegistry>>(new Set());
+
+    const getRootContent = React.useCallback(() => rootContentRef.current, []);
+
+    const handleRootContentRegister = React.useCallback(
+      (content: NavigationMenuContentImplElement) => {
+        rootContentRef.current = content;
+        return () => {
+          if (rootContentRef.current === content) {
+            rootContentRef.current = null;
+          }
+        };
+      },
+      [],
+    );
+
+    const handlePortalRegistryRegister = React.useCallback((registry: PortalRegistry) => {
+      portalRegistriesRef.current.add(registry);
+      return () => {
+        portalRegistriesRef.current.delete(registry);
+      };
+    }, []);
+
+    const isNodeInMenu = React.useCallback(
+      (node: Node | null) => {
+        if (!node) {
+          return false;
+        }
+        if (navigationMenu?.contains(node)) {
+          return true;
+        }
+        for (const registry of portalRegistriesRef.current) {
+          for (const element of registry.elements) {
+            if (element.contains(node)) {
+              return true;
+            }
+          }
+        }
+        return false;
+      },
+      [navigationMenu],
+    );
     const [value, setValue] = useControllableState({
       prop: valueProp,
       onChange: (value) => {
@@ -223,11 +281,16 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
       <NavigationMenuProvider
         scope={__scopeNavigationMenu}
         isRootMenu={true}
+        isParentOpen={true}
         value={value}
         dir={direction}
         orientation={orientation}
         activationMode={activationMode}
         rootNavigationMenu={navigationMenu}
+        onPortalRegistryRegister={handlePortalRegistryRegister}
+        getRootContent={getRootContent}
+        onRootContentRegister={handleRootContentRegister}
+        isNodeInMenu={isNodeInMenu}
         onTriggerEnter={(itemValue) => {
           if (activationMode === ActivationMode.Automatic) {
             window.clearTimeout(openTimerRef.current);
@@ -324,6 +387,8 @@ const NavigationMenuSub = /* @__PURE__ */ React.forwardRef<
       ...subProps
     } = props;
     const context = useNavigationMenuContext(SUB_NAME, __scopeNavigationMenu);
+    const parentContentOpenContext = useContentOpenContext(SUB_NAME, __scopeNavigationMenu);
+    const isParentOpen = context.isParentOpen && parentContentOpenContext.isOpen;
     const activationMode = activationModeProp ?? context.activationMode;
     const [value, setValue] = useControllableState({
       prop: valueProp,
@@ -336,11 +401,16 @@ const NavigationMenuSub = /* @__PURE__ */ React.forwardRef<
       <NavigationMenuProvider
         scope={__scopeNavigationMenu}
         isRootMenu={false}
+        isParentOpen={isParentOpen}
         value={value}
         dir={context.dir}
         orientation={orientation}
         activationMode={activationMode}
         rootNavigationMenu={context.rootNavigationMenu}
+        onPortalRegistryRegister={context.onPortalRegistryRegister}
+        getRootContent={context.getRootContent}
+        onRootContentRegister={context.onRootContentRegister}
+        isNodeInMenu={context.isNodeInMenu}
         onTriggerEnter={(itemValue) => {
           if (activationMode === ActivationMode.Automatic) {
             setValue(itemValue);
@@ -361,12 +431,17 @@ const NavigationMenuSub = /* @__PURE__ */ React.forwardRef<
 
 interface NavigationMenuProviderPrivateProps {
   isRootMenu: boolean;
+  isParentOpen: boolean;
   scope: Scope;
   children: React.ReactNode;
   orientation: Orientation;
   dir: Direction;
   activationMode: ActivationMode;
   rootNavigationMenu: NavigationMenuElement | null;
+  onPortalRegistryRegister(registry: PortalRegistry): () => void;
+  getRootContent(): NavigationMenuContentImplElement | null;
+  onRootContentRegister(content: NavigationMenuContentImplElement): () => void;
+  isNodeInMenu(node: Node | null): boolean;
   value: string;
   onTriggerEnter(itemValue: string): void;
   onTriggerLeave?: (() => void) | undefined;
@@ -384,7 +459,12 @@ const NavigationMenuProvider: React.FC<NavigationMenuProviderProps> = (
   const {
     scope,
     isRootMenu,
+    isParentOpen,
     rootNavigationMenu,
+    onPortalRegistryRegister,
+    getRootContent,
+    onRootContentRegister,
+    isNodeInMenu,
     dir,
     orientation,
     activationMode,
@@ -405,7 +485,12 @@ const NavigationMenuProvider: React.FC<NavigationMenuProviderProps> = (
     <NavigationMenuProviderImpl
       scope={scope}
       isRootMenu={isRootMenu}
+      isParentOpen={isParentOpen}
       rootNavigationMenu={rootNavigationMenu}
+      onPortalRegistryRegister={onPortalRegistryRegister}
+      getRootContent={getRootContent}
+      onRootContentRegister={onRootContentRegister}
+      isNodeInMenu={isNodeInMenu}
       value={value}
       previousValue={usePrevious(value)}
       baseId={useId()}
@@ -487,12 +572,15 @@ const ITEM_NAME = 'NavigationMenuItem';
 type FocusProxyElement = React.ComponentRef<typeof VisuallyHiddenPrimitive.Root>;
 
 type NavigationMenuItemContextValue = {
+  menuId: string;
   value: string;
   triggerRef: React.RefObject<NavigationMenuTriggerElement | null>;
   contentRef: React.RefObject<NavigationMenuContentElement | null>;
   focusProxyRef: React.RefObject<FocusProxyElement | null>;
   wasEscapeCloseRef: React.MutableRefObject<boolean>;
   hasTabbableContent: boolean;
+  isContentPortaled: boolean;
+  onContentPortalChange(portaled: boolean): void;
   onEntryKeyDown(): void;
   onFocusProxyEnter(side: 'start' | 'end'): void;
   onRootContentClose(): void;
@@ -516,6 +604,7 @@ const NavigationMenuItem = /* @__PURE__ */ React.forwardRef<
   // blank line to reduce diff noise
   function NavigationMenuItem(props: ScopedProps<NavigationMenuItemProps>, forwardedRef) {
     const { __scopeNavigationMenu, value: valueProp, ...itemProps } = props;
+    const context = useNavigationMenuContext(ITEM_NAME, __scopeNavigationMenu);
     const autoValue = useId();
     // We need to provide an initial deterministic value as `useId` will return
     // empty string on the first render and we don't want to match our internal "closed" value.
@@ -526,6 +615,7 @@ const NavigationMenuItem = /* @__PURE__ */ React.forwardRef<
     const restoreContentTabOrderRef = React.useRef<(() => void) | null>(null);
     const wasEscapeCloseRef = React.useRef(false);
     const [hasTabbableContent, setHasTabbableContent] = React.useState(true);
+    const [isContentPortaled, setIsContentPortaled] = React.useState(false);
 
     const handleContentEntry = React.useCallback((side = 'start') => {
       if (contentRef.current) {
@@ -563,12 +653,15 @@ const NavigationMenuItem = /* @__PURE__ */ React.forwardRef<
     return (
       <NavigationMenuItemContextProvider
         scope={__scopeNavigationMenu}
+        menuId={context.baseId}
         value={value}
         triggerRef={triggerRef}
         contentRef={contentRef}
         focusProxyRef={focusProxyRef}
         wasEscapeCloseRef={wasEscapeCloseRef}
         hasTabbableContent={hasTabbableContent}
+        isContentPortaled={isContentPortaled}
+        onContentPortalChange={setIsContentPortaled}
         onEntryKeyDown={handleContentEntry}
         onFocusProxyEnter={handleContentEntry}
         onRootContentClose={handleContentExit}
@@ -684,8 +777,8 @@ const NavigationMenuTrigger = /* @__PURE__ */ React.forwardRef<
             }}
           />
 
-          {/* Restructure a11y tree to make content accessible to screen reader when using the viewport */}
-          {context.viewport && <span aria-owns={contentId} />}
+          {/* Restructure a11y tree to make content accessible to screen reader when using the viewport or portal */}
+          {(context.viewport || itemContext.isContentPortaled) && <span aria-owns={contentId} />}
         </>
       )}
     </>
@@ -984,6 +1077,97 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
 });
 
 /* -------------------------------------------------------------------------------------------------
+ * NavigationMenuPortal
+ * -----------------------------------------------------------------------------------------------*/
+
+const PORTAL_NAME = 'NavigationMenuPortal';
+
+type PortalContextValue = {
+  forceMount?: true | undefined;
+  menuId?: string | undefined;
+  onPresenceMount?: (() => () => void) | undefined;
+};
+const [PortalProvider, usePortalContext] = createNavigationMenuContext<PortalContextValue>(
+  PORTAL_NAME,
+  { forceMount: undefined, menuId: undefined, onPresenceMount: undefined },
+);
+
+type PortalProps = React.ComponentPropsWithoutRef<typeof PortalPrimitive>;
+interface NavigationMenuPortalProps {
+  children?: React.ReactNode | undefined;
+  /**
+   * Specify a container element to portal the content into.
+   */
+  container?: PortalProps['container'] | undefined;
+  /**
+   * Used to force mounting when more control is needed. Useful when
+   * controlling animation with React animation libraries.
+   */
+  forceMount?: true | undefined;
+}
+
+const NavigationMenuPortal: React.FC<NavigationMenuPortalProps> = (
+  props: ScopedProps<NavigationMenuPortalProps>,
+) => {
+  const { __scopeNavigationMenu, forceMount, children, container } = props;
+  const context = useNavigationMenuContext(PORTAL_NAME, __scopeNavigationMenu);
+  const itemContext = useNavigationMenuItemContext(PORTAL_NAME, __scopeNavigationMenu, {
+    optional: true,
+  });
+  const isInsideItem = itemContext !== undefined && itemContext.menuId === context.baseId;
+  const onContentPortalChange = isInsideItem ? itemContext.onContentPortalChange : undefined;
+
+  useLayoutEffect(() => {
+    if (!onContentPortalChange) {
+      return;
+    }
+    onContentPortalChange(true);
+    return () => onContentPortalChange(false);
+  }, [onContentPortalChange]);
+
+  const [mountedPresenceCount, setMountedPresenceCount] = React.useState(0);
+  const handlePresenceMount = React.useCallback(() => {
+    setMountedPresenceCount((count) => count + 1);
+    return () => {
+      setMountedPresenceCount((count) => Math.max(0, count - 1));
+    };
+  }, []);
+
+  const open =
+    context.isParentOpen &&
+    (isInsideItem ? itemContext.value === context.value : Boolean(context.value));
+  const present = Boolean(
+    forceMount || open || mountedPresenceCount > 0 || (isInsideItem && context.viewport),
+  );
+
+  const portalRegistry = usePortalRegistry();
+  const { onPortalRegistryRegister } = context;
+
+  useLayoutEffect(() => {
+    return onPortalRegistryRegister(portalRegistry);
+  }, [onPortalRegistryRegister, portalRegistry]);
+
+  return (
+    <PortalProvider
+      scope={__scopeNavigationMenu}
+      forceMount={forceMount}
+      menuId={context.baseId}
+      onPresenceMount={handlePresenceMount}
+    >
+      <PortalRegistryProvider registry={portalRegistry}>
+        {React.Children.map(children, (child) => (
+          <Presence present={present}>
+            <PortalPrimitive asChild container={container}>
+              {child}
+            </PortalPrimitive>
+          </Presence>
+        ))}
+      </PortalRegistryProvider>
+    </PortalProvider>
+  );
+};
+
+/* -------------------------------------------------------------------------------------------------
  * NavigationMenuContent
  * -----------------------------------------------------------------------------------------------*/
 
@@ -1005,11 +1189,14 @@ const NavigationMenuContent = /* @__PURE__ */ React.forwardRef<
   NavigationMenuContentElement,
   NavigationMenuContentProps
 >(function NavigationMenuContent(props: ScopedProps<NavigationMenuContentProps>, forwardedRef) {
-  const { forceMount, ...contentProps } = props;
+  const portalContext = usePortalContext(CONTENT_NAME, props.__scopeNavigationMenu);
   const context = useNavigationMenuContext(CONTENT_NAME, props.__scopeNavigationMenu);
+  const isInPortal = portalContext.menuId === context.baseId;
+  const portalForceMount = isInPortal ? portalContext.forceMount : undefined;
+  const { forceMount = portalForceMount, ...contentProps } = props;
   const itemContext = useNavigationMenuItemContext(CONTENT_NAME, props.__scopeNavigationMenu);
   const composedRefs = useComposedRefs(itemContext.contentRef, forwardedRef);
-  const open = itemContext.value === context.value;
+  const open = (isInPortal ? context.isParentOpen : true) && itemContext.value === context.value;
   const openState = getOpenState(open);
 
   const commonProps = {
@@ -1023,10 +1210,16 @@ const NavigationMenuContent = /* @__PURE__ */ React.forwardRef<
     ...contentProps,
   };
 
+  const onPortalPresenceMount =
+    !forceMount && portalContext.menuId === context.baseId
+      ? portalContext.onPresenceMount
+      : undefined;
+
   return !context.viewport ? (
     <Presence present={forceMount || open}>
       <NavigationMenuContentImpl
         data-state={openState}
+        onPortalPresenceMount={onPortalPresenceMount}
         {...commonProps}
         ref={composedRefs}
         onPointerEnter={composeEventHandlers(props.onPointerEnter, context.onContentEnter)}
@@ -1036,7 +1229,10 @@ const NavigationMenuContent = /* @__PURE__ */ React.forwardRef<
         )}
         style={{
           // Prevent interaction when animating out
-          pointerEvents: !open && context.isRootMenu ? 'none' : undefined,
+          pointerEvents:
+            !open && (context.isRootMenu || (isInPortal && !context.isParentOpen))
+              ? 'none'
+              : undefined,
           ...commonProps.style,
         }}
       />
@@ -1100,6 +1296,7 @@ interface NavigationMenuContentImplPrivateProps {
   onContentFocusOutside(): void;
   onRootContentClose(): void;
   onContentChange(): void;
+  onPortalPresenceMount?: (() => () => void) | undefined;
 }
 interface NavigationMenuContentImplProps
   extends
@@ -1122,9 +1319,15 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
     onRootContentClose,
     onContentFocusOutside,
     onContentChange,
+    onPortalPresenceMount,
     ...contentProps
   } = props;
   const context = useNavigationMenuContext(CONTENT_NAME, __scopeNavigationMenu);
+
+  useLayoutEffect(() => {
+    return onPortalPresenceMount?.();
+  }, [onPortalPresenceMount]);
+
   const ref = React.useRef<NavigationMenuContentImplElement>(null);
   // Tracked in state too so the observer below follows an element replaced via `asChild`
   const [content, setContent] = React.useState<NavigationMenuContentImplElement | null>(null);
@@ -1134,22 +1337,59 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
   const getItems = useCollection(__scopeNavigationMenu);
   const prevMotionAttributeRef = React.useRef<MotionAttribute | null>(null);
 
-  const { onItemDismiss } = context;
+  const { onItemDismiss, onRootContentRegister, getRootContent } = context;
 
   React.useEffect(() => {
-    const content = ref.current;
+    if (context.isRootMenu && value === context.value && content) {
+      return onRootContentRegister(content);
+    }
+  }, [context.isRootMenu, context.value, value, content, onRootContentRegister]);
 
+  React.useEffect(() => {
     // Bubble dismiss to the root content node and focus its trigger
     if (context.isRootMenu && content) {
-      const handleClose = () => {
+      const handleClose = (event: Event) => {
         onItemDismiss();
         onRootContentClose();
-        if (content.contains(getRootActiveElement(content))) triggerRef.current?.focus();
+        const shouldFocusTrigger =
+          (event as CustomEvent<{ focusTrigger?: boolean }>).detail?.focusTrigger ||
+          content.contains(getRootActiveElement(content));
+        if (shouldFocusTrigger) {
+          triggerRef.current?.focus();
+        }
       };
       content.addEventListener(ROOT_CONTENT_DISMISS, handleClose);
-      return () => content.removeEventListener(ROOT_CONTENT_DISMISS, handleClose);
+      return () => {
+        content.removeEventListener(ROOT_CONTENT_DISMISS, handleClose);
+      };
     }
-  }, [context.isRootMenu, props.value, triggerRef, onItemDismiss, onRootContentClose]);
+
+    if (!context.isRootMenu && content) {
+      const handleSubClose = (event: Event) => {
+        const rootContent = getRootContent();
+        if (rootContent && !rootContent.contains(content)) {
+          event.stopPropagation();
+          const wasActiveInSubContent = content.contains(getRootActiveElement(content));
+          const rootContentDismissEvent = new CustomEvent(ROOT_CONTENT_DISMISS, {
+            bubbles: true,
+            cancelable: true,
+            detail: { focusTrigger: wasActiveInSubContent },
+          });
+          rootContent.dispatchEvent(rootContentDismissEvent);
+        }
+      };
+      content.addEventListener(ROOT_CONTENT_DISMISS, handleSubClose);
+      return () => content.removeEventListener(ROOT_CONTENT_DISMISS, handleSubClose);
+    }
+  }, [
+    content,
+    context.isRootMenu,
+    getRootContent,
+    props.value,
+    triggerRef,
+    onItemDismiss,
+    onRootContentClose,
+  ]);
 
   // Keep the item informed as tabbable elements are added to or removed from the content
   React.useEffect(() => {
@@ -1192,75 +1432,80 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
   }, [context.previousValue, context.value, context.dir, getItems, value]);
 
   return (
-    <FocusGroup asChild>
-      <DismissableLayer
-        id={contentId}
-        aria-labelledby={triggerId}
-        data-motion={motionAttribute}
-        data-orientation={context.orientation}
-        {...contentProps}
-        ref={composedRefs}
-        disableOutsidePointerEvents={false}
-        onDismiss={() => {
-          const rootContentDismissEvent = new Event(ROOT_CONTENT_DISMISS, {
-            bubbles: true,
-            cancelable: true,
-          });
-          ref.current?.dispatchEvent(rootContentDismissEvent);
-        }}
-        onFocusOutside={composeEventHandlers(props.onFocusOutside, (event) => {
-          onContentFocusOutside();
-          const target = event.target;
-          const relatedTarget = event.detail.originalEvent.relatedTarget;
-          const focusMovedIntoMenu = context.rootNavigationMenu?.contains(target as Node);
-          const focusCameFromMenu = context.rootNavigationMenu?.contains(relatedTarget as Node);
-          // Only dismiss content when focus actually leaves the menu. If focus
-          // moves into the menu, or it never originated from within the menu
-          // (e.g. an external layer such as a Dialog auto-focusing on open),
-          // keep the content open.
-          // See https://github.com/radix-ui/primitives/issues/3473
-          if (focusMovedIntoMenu || !focusCameFromMenu) {
-            event.preventDefault();
-          }
-        })}
-        onPointerDownOutside={composeEventHandlers(props.onPointerDownOutside, (event) => {
-          const target = event.target as HTMLElement;
-          const isTrigger = getItems().some((item) => item.ref.current?.contains(target));
-          const isRootViewport = context.isRootMenu && context.viewport?.contains(target);
-          if (isTrigger || isRootViewport || !context.isRootMenu) event.preventDefault();
-        })}
-        onKeyDown={composeEventHandlers(props.onKeyDown, (event) => {
-          const isMetaKey = event.altKey || event.ctrlKey || event.metaKey;
-          const isTabKey = event.key === 'Tab' && !isMetaKey;
-          if (isTabKey) {
-            const focusedElement = getRootActiveElement(event.currentTarget);
-            const candidates = getTabbableCandidates(event.currentTarget, {
-              position: focusedElement,
+    <ContentOpenProvider
+      scope={__scopeNavigationMenu}
+      isOpen={context.isParentOpen && value === context.value}
+    >
+      <FocusGroup asChild>
+        <DismissableLayer
+          id={contentId}
+          aria-labelledby={triggerId}
+          data-motion={motionAttribute}
+          data-orientation={context.orientation}
+          {...contentProps}
+          ref={composedRefs}
+          disableOutsidePointerEvents={false}
+          onDismiss={() => {
+            const rootContentDismissEvent = new Event(ROOT_CONTENT_DISMISS, {
+              bubbles: true,
+              cancelable: true,
             });
-            const isMovingBackwards = event.shiftKey;
-            const nextCandidates = getNextTabbableCandidates(
-              isMovingBackwards ? candidates.reverse() : candidates,
-              focusedElement,
-            );
-
-            if (focusFirst(nextCandidates)) {
-              // prevent browser tab keydown because we've handled focus
+            ref.current?.dispatchEvent(rootContentDismissEvent);
+          }}
+          onFocusOutside={composeEventHandlers(props.onFocusOutside, (event) => {
+            onContentFocusOutside();
+            const target = event.target;
+            const relatedTarget = event.detail.originalEvent.relatedTarget;
+            const focusMovedIntoMenu = context.isNodeInMenu(target as Node);
+            const focusCameFromMenu = context.isNodeInMenu(relatedTarget as Node);
+            // Only dismiss content when focus actually leaves the menu. If focus
+            // moves into the menu, or it never originated from within the menu
+            // (e.g. an external layer such as a Dialog auto-focusing on open),
+            // keep the content open.
+            // See https://github.com/radix-ui/primitives/issues/3473
+            if (focusMovedIntoMenu || !focusCameFromMenu) {
               event.preventDefault();
-            } else {
-              // If we can't focus that means we're at the edges
-              // so focus the proxy and let browser handle
-              // tab/shift+tab keypress on the proxy instead
-              focusProxyRef.current?.focus();
             }
-          }
-        })}
-        onEscapeKeyDown={composeEventHandlers(props.onEscapeKeyDown, (_event) => {
-          // prevent the dropdown from reopening
-          // after the escape key has been pressed
-          wasEscapeCloseRef.current = true;
-        })}
-      />
-    </FocusGroup>
+          })}
+          onPointerDownOutside={composeEventHandlers(props.onPointerDownOutside, (event) => {
+            const target = event.target as HTMLElement;
+            const isTrigger = getItems().some((item) => item.ref.current?.contains(target));
+            const isRootViewport = context.isRootMenu && context.viewport?.contains(target);
+            if (isTrigger || isRootViewport || !context.isRootMenu) event.preventDefault();
+          })}
+          onKeyDown={composeEventHandlers(props.onKeyDown, (event) => {
+            const isMetaKey = event.altKey || event.ctrlKey || event.metaKey;
+            const isTabKey = event.key === 'Tab' && !isMetaKey;
+            if (isTabKey) {
+              const focusedElement = getRootActiveElement(event.currentTarget);
+              const candidates = getTabbableCandidates(event.currentTarget, {
+                position: focusedElement,
+              });
+              const isMovingBackwards = event.shiftKey;
+              const nextCandidates = getNextTabbableCandidates(
+                isMovingBackwards ? candidates.reverse() : candidates,
+                focusedElement,
+              );
+
+              if (focusFirst(nextCandidates)) {
+                // prevent browser tab keydown because we've handled focus
+                event.preventDefault();
+              } else {
+                // If we can't focus that means we're at the edges
+                // so focus the proxy and let browser handle
+                // tab/shift+tab keypress on the proxy instead
+                focusProxyRef.current?.focus();
+              }
+            }
+          })}
+          onEscapeKeyDown={composeEventHandlers(props.onEscapeKeyDown, (_event) => {
+            // prevent the dropdown from reopening
+            // after the escape key has been pressed
+            wasEscapeCloseRef.current = true;
+          })}
+        />
+      </FocusGroup>
+    </ContentOpenProvider>
   );
 });
 
@@ -1274,7 +1519,7 @@ const Slottable = createSlottable(VIEWPORT_NAME);
 type NavigationMenuViewportElement = NavigationMenuViewportImplElement;
 interface NavigationMenuViewportProps extends Omit<
   NavigationMenuViewportImplProps,
-  'activeContentValue'
+  'activeContentValue' | 'onPortalPresenceMount'
 > {
   /**
    * Used to force mounting when more control is needed. Useful when
@@ -1287,13 +1532,22 @@ const NavigationMenuViewport = /* @__PURE__ */ React.forwardRef<
   NavigationMenuViewportElement,
   NavigationMenuViewportProps
 >(function NavigationMenuViewport(props: ScopedProps<NavigationMenuViewportProps>, forwardedRef) {
-  const { forceMount, ...viewportProps } = props;
+  const portalContext = usePortalContext(VIEWPORT_NAME, props.__scopeNavigationMenu);
   const context = useNavigationMenuContext(VIEWPORT_NAME, props.__scopeNavigationMenu);
-  const open = Boolean(context.value);
+  const isInPortal = portalContext.menuId === context.baseId;
+  const portalForceMount = isInPortal ? portalContext.forceMount : undefined;
+  const { forceMount = portalForceMount, ...viewportProps } = props;
+  const open = (isInPortal ? context.isParentOpen : true) && Boolean(context.value);
+  const onPortalPresenceMount =
+    !forceMount && isInPortal ? portalContext.onPresenceMount : undefined;
 
   return (
     <Presence present={forceMount || open}>
-      <NavigationMenuViewportImpl {...viewportProps} ref={forwardedRef} />
+      <NavigationMenuViewportImpl
+        {...viewportProps}
+        onPortalPresenceMount={onPortalPresenceMount}
+        ref={forwardedRef}
+      />
     </Presence>
   );
 });
@@ -1301,7 +1555,9 @@ const NavigationMenuViewport = /* @__PURE__ */ React.forwardRef<
 /* -----------------------------------------------------------------------------------------------*/
 
 type NavigationMenuViewportImplElement = React.ComponentRef<typeof Primitive.div>;
-interface NavigationMenuViewportImplProps extends PrimitiveDivProps {}
+interface NavigationMenuViewportImplProps extends PrimitiveDivProps {
+  onPortalPresenceMount?: (() => () => void) | undefined;
+}
 
 const NavigationMenuViewportImpl = /* @__PURE__ */ React.forwardRef<
   NavigationMenuViewportImplElement,
@@ -1310,8 +1566,15 @@ const NavigationMenuViewportImpl = /* @__PURE__ */ React.forwardRef<
   props: ScopedProps<NavigationMenuViewportImplProps>,
   forwardedRef,
 ) {
-  const { __scopeNavigationMenu, children, ...viewportImplProps } = props;
+  const { __scopeNavigationMenu, children, onPortalPresenceMount, ...viewportImplProps } = props;
+  const portalContext = usePortalContext(VIEWPORT_NAME, __scopeNavigationMenu);
   const context = useNavigationMenuContext(VIEWPORT_NAME, __scopeNavigationMenu);
+  const isInPortal = portalContext.menuId === context.baseId;
+
+  useLayoutEffect(() => {
+    return onPortalPresenceMount?.();
+  }, [onPortalPresenceMount]);
+
   const composedRefs = useComposedRefs(forwardedRef, context.onViewportChange);
   const viewportContentContext = useViewportContentContext(
     CONTENT_NAME,
@@ -1321,10 +1584,10 @@ const NavigationMenuViewportImpl = /* @__PURE__ */ React.forwardRef<
   const [content, setContent] = React.useState<NavigationMenuContentElement | null>(null);
   const viewportWidth = size ? size?.width + 'px' : undefined;
   const viewportHeight = size ? size?.height + 'px' : undefined;
-  const open = Boolean(context.value);
+  const open = (isInPortal ? context.isParentOpen : true) && Boolean(context.value);
   // We persist the last active content value as the viewport may be animating out
   // and we want the content to remain mounted for the lifecycle of the viewport.
-  const activeContentValue = open ? context.value : context.previousValue;
+  const activeContentValue = open ? context.value : context.value || context.previousValue;
 
   /**
    * Update viewport size to match the active content node.
@@ -1343,11 +1606,15 @@ const NavigationMenuViewportImpl = /* @__PURE__ */ React.forwardRef<
     <Primitive.div
       data-state={getOpenState(open)}
       data-orientation={context.orientation}
+      dir={context.dir}
       {...viewportImplProps}
       ref={composedRefs}
       style={{
         // Prevent interaction when animating out
-        pointerEvents: !open && context.isRootMenu ? 'none' : undefined,
+        pointerEvents:
+          !open && (context.isRootMenu || (isInPortal && !context.isParentOpen))
+            ? 'none'
+            : undefined,
         '--radix-navigation-menu-viewport-width': viewportWidth,
         '--radix-navigation-menu-viewport-height': viewportHeight,
         ...(triggerPosition && {
@@ -2096,6 +2363,7 @@ export {
   NavigationMenuTrigger,
   NavigationMenuLink,
   NavigationMenuIndicator,
+  NavigationMenuPortal,
   NavigationMenuContent,
   NavigationMenuViewport,
   //
@@ -2106,6 +2374,7 @@ export {
   NavigationMenuTrigger as Trigger,
   NavigationMenuLink as Link,
   NavigationMenuIndicator as Indicator,
+  NavigationMenuPortal as Portal,
   NavigationMenuContent as Content,
   NavigationMenuViewport as Viewport,
 };
@@ -2117,6 +2386,7 @@ export type {
   NavigationMenuTriggerProps,
   NavigationMenuLinkProps,
   NavigationMenuIndicatorProps,
+  NavigationMenuPortalProps,
   NavigationMenuContentProps,
   NavigationMenuViewportProps,
 };

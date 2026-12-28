@@ -4,6 +4,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
+import {
+  Portal as RadixPortal,
+  unstable_PortalRegistryProvider as PortalRegistryProvider,
+  unstable_usePortalRegistry as usePortalRegistry,
+} from '@radix-ui/react-portal';
+import type { unstable_PortalRegistry as PortalRegistry } from '@radix-ui/react-portal';
 import * as NavigationMenu from './navigation-menu';
 
 const TRIGGER_TEXT = 'Item One';
@@ -4083,5 +4089,1028 @@ describe('NavigationMenu.Viewport', () => {
         portalContainer.remove();
       }
     });
+  });
+});
+
+describe('NavigationMenu.Portal', () => {
+  afterEach(cleanup);
+
+  it('portals Content into document.body by default only when open', async () => {
+    render(
+      <div data-testid="wrapper">
+        <NavigationMenu.Root>
+          <NavigationMenu.List>
+            <NavigationMenu.Item value="one">
+              <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+              <NavigationMenu.Portal>
+                <NavigationMenu.Content data-testid="content">
+                  <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+                </NavigationMenu.Content>
+              </NavigationMenu.Portal>
+            </NavigationMenu.Item>
+          </NavigationMenu.List>
+        </NavigationMenu.Root>
+      </div>,
+    );
+
+    expect(screen.queryByTestId('content')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    const content = await screen.findByTestId('content');
+    expect(content.parentElement).toBe(document.body);
+    expect(screen.getByTestId('wrapper')).not.toContainElement(content);
+    expect(content).toContainElement(screen.getByText(CONTENT_TEXT));
+  });
+
+  it('portals Content into a custom container', () => {
+    const portalContainer = document.createElement('div');
+    document.body.appendChild(portalContainer);
+
+    try {
+      render(
+        <NavigationMenu.Root defaultValue="one">
+          <NavigationMenu.List>
+            <NavigationMenu.Item value="one">
+              <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+              <NavigationMenu.Portal container={portalContainer}>
+                <NavigationMenu.Content data-testid="content">
+                  <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+                </NavigationMenu.Content>
+              </NavigationMenu.Portal>
+            </NavigationMenu.Item>
+          </NavigationMenu.List>
+        </NavigationMenu.Root>,
+      );
+
+      const content = screen.getByTestId('content');
+      expect(portalContainer).toContainElement(content);
+      expect(content.parentElement).toBe(portalContainer);
+    } finally {
+      portalContainer.remove();
+    }
+  });
+
+  it('only portals the active item Content when multiple items use Portal', () => {
+    render(
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>Trigger One</NavigationMenu.Trigger>
+            <NavigationMenu.Portal>
+              <NavigationMenu.Content data-testid="content-one">
+                <NavigationMenu.Link href="#">Content One</NavigationMenu.Link>
+              </NavigationMenu.Content>
+            </NavigationMenu.Portal>
+          </NavigationMenu.Item>
+          <NavigationMenu.Item value="two">
+            <NavigationMenu.Trigger>Trigger Two</NavigationMenu.Trigger>
+            <NavigationMenu.Portal>
+              <NavigationMenu.Content data-testid="content-two">
+                <NavigationMenu.Link href="#">Content Two</NavigationMenu.Link>
+              </NavigationMenu.Content>
+            </NavigationMenu.Portal>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    expect(screen.getByTestId('content-one')).toBeInTheDocument();
+    expect(screen.queryByTestId('content-two')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Trigger Two'));
+    expect(screen.queryByTestId('content-one')).not.toBeInTheDocument();
+    expect(screen.getByTestId('content-two')).toBeInTheDocument();
+  });
+
+  it('keeps Content mounted when forceMount is set on Portal', () => {
+    render(
+      <NavigationMenu.Root>
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <NavigationMenu.Portal forceMount>
+              <NavigationMenu.Content data-testid="content">
+                <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+              </NavigationMenu.Content>
+            </NavigationMenu.Portal>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const content = screen.getByTestId('content');
+    expect(content).toBeInTheDocument();
+    expect(content).toHaveAttribute('data-state', 'closed');
+    expect(content.parentElement).toBe(document.body);
+  });
+
+  it('portals Viewport into a custom container and switches between items', async () => {
+    const portalContainer = document.createElement('div');
+    document.body.appendChild(portalContainer);
+
+    try {
+      render(
+        <div data-testid="wrapper">
+          <NavigationMenu.Root>
+            <NavigationMenu.List>
+              <NavigationMenu.Item value="one">
+                <NavigationMenu.Trigger>Trigger One</NavigationMenu.Trigger>
+                <NavigationMenu.Content>
+                  <NavigationMenu.Link href="#">Content One</NavigationMenu.Link>
+                </NavigationMenu.Content>
+              </NavigationMenu.Item>
+              <NavigationMenu.Item value="two">
+                <NavigationMenu.Trigger>Trigger Two</NavigationMenu.Trigger>
+                <NavigationMenu.Content>
+                  <NavigationMenu.Link href="#">Content Two</NavigationMenu.Link>
+                </NavigationMenu.Content>
+              </NavigationMenu.Item>
+            </NavigationMenu.List>
+            <NavigationMenu.Portal container={portalContainer}>
+              <div data-testid="viewport-position">
+                <NavigationMenu.Viewport data-testid="viewport" />
+              </div>
+            </NavigationMenu.Portal>
+          </NavigationMenu.Root>
+        </div>,
+      );
+
+      expect(screen.queryByTestId('viewport-position')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Trigger One'));
+      const viewport = await screen.findByTestId('viewport');
+      expect(portalContainer).toContainElement(viewport);
+      expect(screen.getByTestId('wrapper')).not.toContainElement(viewport);
+      await waitFor(() => expect(viewport).toContainElement(screen.getByText('Content One')));
+
+      fireEvent.click(screen.getByText('Trigger Two'));
+      await waitFor(() => expect(viewport).toContainElement(screen.getByText('Content Two')));
+      expect(screen.queryByText('Content One')).not.toBeInTheDocument();
+    } finally {
+      portalContainer.remove();
+    }
+  });
+
+  it('keeps Viewport mounted when forceMount is set on Portal', () => {
+    render(
+      <NavigationMenu.Root>
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <NavigationMenu.Content>
+              <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+            </NavigationMenu.Content>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+        <NavigationMenu.Portal forceMount>
+          <NavigationMenu.Viewport data-testid="viewport" />
+        </NavigationMenu.Portal>
+      </NavigationMenu.Root>,
+    );
+
+    const viewport = screen.getByTestId('viewport');
+    expect(viewport).toBeInTheDocument();
+    expect(viewport).toHaveAttribute('data-state', 'closed');
+    expect(viewport.parentElement).toBe(document.body);
+  });
+
+  it('renders aria-owns referencing portaled Content when open without Viewport', () => {
+    render(
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <NavigationMenu.Portal>
+              <NavigationMenu.Content data-testid="content">
+                <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+              </NavigationMenu.Content>
+            </NavigationMenu.Portal>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const content = screen.getByTestId('content');
+    const owner = document.querySelector(`[aria-owns="${content.id}"]`);
+    expect(owner).not.toBeNull();
+  });
+
+  it('dismisses when focus leaves portaled Content to outside, and stays open for internal or unrelated focus', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <div>
+        <NavigationMenu.Root defaultValue="one" onValueChange={onValueChange}>
+          <NavigationMenu.List>
+            <NavigationMenu.Item value="one">
+              <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+              <NavigationMenu.Portal>
+                <NavigationMenu.Content data-testid="content">
+                  <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+                </NavigationMenu.Content>
+              </NavigationMenu.Portal>
+            </NavigationMenu.Item>
+          </NavigationMenu.List>
+        </NavigationMenu.Root>
+        <button type="button" data-testid="outside">
+          Outside
+        </button>
+      </div>,
+    );
+
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    const link = screen.getByText(CONTENT_TEXT);
+    const outside = screen.getByTestId('outside');
+
+    // Focus originating outside the menu should not dismiss it (#3473)
+    outside.focus();
+    fireEvent.focusIn(outside);
+    expect(screen.getByTestId('content')).toBeInTheDocument();
+
+    // Moving focus between portaled content and trigger should keep the menu open
+    link.focus();
+    fireEvent.focusIn(trigger, { relatedTarget: link });
+    expect(screen.getByTestId('content')).toBeInTheDocument();
+
+    // Moving focus from portaled content to outside should dismiss the menu
+    link.focus();
+    outside.focus();
+    fireEvent.focusIn(outside, { relatedTarget: link });
+    await waitFor(() => expect(onValueChange).toHaveBeenCalledWith(''));
+    expect(screen.queryByTestId('content')).not.toBeInTheDocument();
+  });
+
+  it('dismisses on Escape and returns focus to trigger from portaled Content', async () => {
+    const user = userEvent.setup();
+    render(
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <NavigationMenu.Portal>
+              <NavigationMenu.Content data-testid="content">
+                <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+              </NavigationMenu.Content>
+            </NavigationMenu.Portal>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    const link = screen.getByText(CONTENT_TEXT);
+    link.focus();
+    expect(link).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('content')).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+  });
+
+  it('supports Tab navigation between trigger and portaled Content', async () => {
+    const user = userEvent.setup();
+    render(
+      <div>
+        <NavigationMenu.Root defaultValue="one">
+          <NavigationMenu.List>
+            <NavigationMenu.Item value="one">
+              <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+              <NavigationMenu.Portal>
+                <NavigationMenu.Content data-testid="content">
+                  <NavigationMenu.Link href="#first">First Link</NavigationMenu.Link>
+                  <NavigationMenu.Link href="#second">Second Link</NavigationMenu.Link>
+                </NavigationMenu.Content>
+              </NavigationMenu.Portal>
+            </NavigationMenu.Item>
+          </NavigationMenu.List>
+        </NavigationMenu.Root>
+        <button type="button">After</button>
+      </div>,
+    );
+
+    const trigger = screen.getByText(TRIGGER_TEXT);
+    trigger.focus();
+
+    await user.tab();
+    expect(screen.getByText('First Link')).toHaveFocus();
+
+    await user.tab();
+    expect(screen.getByText('Second Link')).toHaveFocus();
+
+    await user.tab({ shift: true });
+    expect(screen.getByText('First Link')).toHaveFocus();
+
+    // Tabbing past the last link moves focus to the focus proxy so the browser
+    // can continue tabbing to elements after the trigger
+    await user.tab();
+    expect(screen.getByText('Second Link')).toHaveFocus();
+    fireEvent.keyDown(screen.getByText('Second Link'), { key: 'Tab' });
+    const proxy = trigger.nextElementSibling as HTMLElement;
+    expect(proxy).toHaveFocus();
+  });
+
+  it('dismisses root menu when clicking a Link inside a portaled Sub Content', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="root">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="root">
+            <NavigationMenu.Trigger>Root Trigger</NavigationMenu.Trigger>
+            <NavigationMenu.Portal>
+              <NavigationMenu.Content data-testid="root-content">
+                <NavigationMenu.Sub defaultValue="sub">
+                  <NavigationMenu.List>
+                    <NavigationMenu.Item value="sub">
+                      <NavigationMenu.Trigger>Sub Trigger</NavigationMenu.Trigger>
+                      <NavigationMenu.Portal>
+                        <NavigationMenu.Content data-testid="sub-content">
+                          <NavigationMenu.Link href="#sub">Sub Link</NavigationMenu.Link>
+                        </NavigationMenu.Content>
+                      </NavigationMenu.Portal>
+                    </NavigationMenu.Item>
+                  </NavigationMenu.List>
+                </NavigationMenu.Sub>
+              </NavigationMenu.Content>
+            </NavigationMenu.Portal>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const subLink = screen.getByText('Sub Link');
+    expect(screen.getByTestId('sub-content')).toBeInTheDocument();
+
+    fireEvent.click(subLink);
+    await waitFor(() => expect(screen.queryByTestId('root-content')).not.toBeInTheDocument());
+    expect(screen.queryByTestId('sub-content')).not.toBeInTheDocument();
+  });
+
+  it('focuses the active root trigger when dismissing from a portaled Sub Content alongside an inactive forceMounted root Content', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>Trigger One</NavigationMenu.Trigger>
+            <NavigationMenu.Portal forceMount>
+              <NavigationMenu.Content data-testid="root-content-one">
+                <NavigationMenu.Sub defaultValue="sub">
+                  <NavigationMenu.List>
+                    <NavigationMenu.Item value="sub">
+                      <NavigationMenu.Trigger>Sub Trigger</NavigationMenu.Trigger>
+                      <NavigationMenu.Portal>
+                        <NavigationMenu.Content data-testid="sub-content">
+                          <NavigationMenu.Link href="#sub">Sub Link</NavigationMenu.Link>
+                        </NavigationMenu.Content>
+                      </NavigationMenu.Portal>
+                    </NavigationMenu.Item>
+                  </NavigationMenu.List>
+                </NavigationMenu.Sub>
+              </NavigationMenu.Content>
+            </NavigationMenu.Portal>
+          </NavigationMenu.Item>
+          <NavigationMenu.Item value="two">
+            <NavigationMenu.Trigger>Trigger Two</NavigationMenu.Trigger>
+            <NavigationMenu.Portal forceMount>
+              <NavigationMenu.Content data-testid="root-content-two">
+                <NavigationMenu.Link href="#two">Link Two</NavigationMenu.Link>
+              </NavigationMenu.Content>
+            </NavigationMenu.Portal>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const subLink = screen.getByText('Sub Link');
+    subLink.focus();
+    fireEvent.click(subLink);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('root-content-one')).toHaveAttribute('data-state', 'closed'),
+    );
+    expect(screen.queryByTestId('sub-content')).not.toBeInTheDocument();
+    expect(screen.getByText('Trigger One')).toHaveFocus();
+  });
+
+  it('continues dismissing root menu after a portaled Sub Content replaces its asChild element', async () => {
+    function Example({ elementType }: { elementType: 'div' | 'section' }) {
+      const Element = elementType;
+      return (
+        <NavigationMenu.Root defaultValue="root">
+          <NavigationMenu.List>
+            <NavigationMenu.Item value="root">
+              <NavigationMenu.Trigger>Root Trigger</NavigationMenu.Trigger>
+              <NavigationMenu.Content data-testid="root-content">
+                <NavigationMenu.Sub defaultValue="sub">
+                  <NavigationMenu.List>
+                    <NavigationMenu.Item value="sub">
+                      <NavigationMenu.Trigger>Sub Trigger</NavigationMenu.Trigger>
+                      <NavigationMenu.Portal>
+                        <NavigationMenu.Content asChild>
+                          <Element data-testid="sub-content">
+                            <NavigationMenu.Link href="#sub">Sub Link</NavigationMenu.Link>
+                          </Element>
+                        </NavigationMenu.Content>
+                      </NavigationMenu.Portal>
+                    </NavigationMenu.Item>
+                  </NavigationMenu.List>
+                </NavigationMenu.Sub>
+              </NavigationMenu.Content>
+            </NavigationMenu.Item>
+          </NavigationMenu.List>
+        </NavigationMenu.Root>
+      );
+    }
+
+    const { rerender } = render(<Example elementType="div" />);
+    expect(screen.getByTestId('sub-content').tagName).toBe('DIV');
+
+    rerender(<Example elementType="section" />);
+    expect(screen.getByTestId('sub-content').tagName).toBe('SECTION');
+
+    fireEvent.click(screen.getByText('Sub Link'));
+    await waitFor(() => expect(screen.queryByTestId('root-content')).not.toBeInTheDocument());
+  });
+
+  it('does not leak parent Portal forceMount into nested Sub Content panels', () => {
+    render(
+      <NavigationMenu.Root defaultValue="root">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="root">
+            <NavigationMenu.Trigger>Root Trigger</NavigationMenu.Trigger>
+            <NavigationMenu.Portal forceMount>
+              <NavigationMenu.Content data-testid="root-content">
+                <NavigationMenu.Sub defaultValue="sub-one">
+                  <NavigationMenu.List>
+                    <NavigationMenu.Item value="sub-one">
+                      <NavigationMenu.Trigger>Sub One</NavigationMenu.Trigger>
+                      <NavigationMenu.Content data-testid="sub-content-one">
+                        <NavigationMenu.Link href="#sub-one">Sub Link One</NavigationMenu.Link>
+                      </NavigationMenu.Content>
+                    </NavigationMenu.Item>
+                    <NavigationMenu.Item value="sub-two">
+                      <NavigationMenu.Trigger>Sub Two</NavigationMenu.Trigger>
+                      <NavigationMenu.Content data-testid="sub-content-two">
+                        <NavigationMenu.Link href="#sub-two">Sub Link Two</NavigationMenu.Link>
+                      </NavigationMenu.Content>
+                    </NavigationMenu.Item>
+                  </NavigationMenu.List>
+                </NavigationMenu.Sub>
+              </NavigationMenu.Content>
+            </NavigationMenu.Portal>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    expect(screen.getByTestId('root-content')).toBeInTheDocument();
+    expect(screen.getByTestId('sub-content-one')).toBeInTheDocument();
+    expect(screen.queryByTestId('sub-content-two')).not.toBeInTheDocument();
+  });
+
+  it('preserves exit animation when Viewport is wrapped in a positioning container inside Portal', async () => {
+    const originalGetComputedStyle = window.getComputedStyle;
+    const getComputedStyleSpy = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockImplementation((element: Element, pseudoElement?: string | null) => {
+        const styles = originalGetComputedStyle(element, pseudoElement);
+        if (element.getAttribute('data-testid') === 'viewport') {
+          return new Proxy(styles, {
+            get(target, prop) {
+              if (prop === 'animationName') {
+                return element.getAttribute('data-state') === 'closed' ? 'scaleOut' : 'scaleIn';
+              }
+              const value = Reflect.get(target, prop, target);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          });
+        }
+        return styles;
+      });
+
+    try {
+      render(
+        <NavigationMenu.Root defaultValue="one">
+          <NavigationMenu.List>
+            <NavigationMenu.Item value="one">
+              <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+              <NavigationMenu.Content>
+                <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+              </NavigationMenu.Content>
+            </NavigationMenu.Item>
+          </NavigationMenu.List>
+          <NavigationMenu.Portal>
+            <div data-testid="wrapper">
+              <NavigationMenu.Viewport data-testid="viewport" />
+            </div>
+          </NavigationMenu.Portal>
+        </NavigationMenu.Root>,
+      );
+
+      const viewport = await screen.findByTestId('viewport');
+      expect(screen.getByTestId('wrapper')).toBeInTheDocument();
+      expect(viewport).toHaveAttribute('data-state', 'open');
+
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+
+      // Wrapper and viewport must stay mounted while viewport exit animation runs
+      await waitFor(() => expect(viewport).toHaveAttribute('data-state', 'closed'));
+      expect(screen.getByTestId('wrapper')).toBeInTheDocument();
+      expect(viewport).toBeInTheDocument();
+
+      // Unmount both once viewport exit animation finishes
+      const animationEndEvent = new Event('animationend', { bubbles: true });
+      Object.defineProperty(animationEndEvent, 'animationName', { value: 'scaleOut' });
+      fireEvent(viewport, animationEndEvent);
+
+      await waitFor(() => expect(screen.queryByTestId('viewport')).not.toBeInTheDocument());
+      expect(screen.queryByTestId('wrapper')).not.toBeInTheDocument();
+    } finally {
+      getComputedStyleSpy.mockRestore();
+    }
+  });
+
+  it('unmounts an un-forceMounted Portal after dismissal even when Content or Viewport sets forceMount', async () => {
+    const { unmount } = render(
+      <NavigationMenu.Root>
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <NavigationMenu.Portal>
+              <NavigationMenu.Content forceMount data-testid="content">
+                <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+              </NavigationMenu.Content>
+            </NavigationMenu.Portal>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    expect(screen.queryByTestId('content')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    expect(await screen.findByTestId('content')).toBeInTheDocument();
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('content')).not.toBeInTheDocument());
+
+    unmount();
+
+    render(
+      <NavigationMenu.Root>
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <NavigationMenu.Content forceMount>
+              <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+            </NavigationMenu.Content>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+        <NavigationMenu.Portal>
+          <div data-testid="wrapper">
+            <NavigationMenu.Viewport forceMount data-testid="viewport" />
+          </div>
+        </NavigationMenu.Portal>
+      </NavigationMenu.Root>,
+    );
+
+    expect(screen.queryByTestId('viewport')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText(TRIGGER_TEXT));
+    expect(await screen.findByTestId('viewport')).toBeInTheDocument();
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('viewport')).not.toBeInTheDocument());
+    expect(screen.queryByTestId('wrapper')).not.toBeInTheDocument();
+  });
+
+  it('hides a portaled Sub Content when a forceMounted root Content is closed', async () => {
+    render(
+      <NavigationMenu.Root>
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="root">
+            <NavigationMenu.Trigger>Root Trigger</NavigationMenu.Trigger>
+            <NavigationMenu.Portal forceMount>
+              <NavigationMenu.Content data-testid="root-content">
+                <NavigationMenu.Sub defaultValue="sub">
+                  <NavigationMenu.List>
+                    <NavigationMenu.Item value="sub">
+                      <NavigationMenu.Trigger>Sub Trigger</NavigationMenu.Trigger>
+                      <NavigationMenu.Portal>
+                        <NavigationMenu.Content data-testid="sub-content">
+                          <NavigationMenu.Link href="#sub">Sub Link</NavigationMenu.Link>
+                        </NavigationMenu.Content>
+                      </NavigationMenu.Portal>
+                    </NavigationMenu.Item>
+                  </NavigationMenu.List>
+                </NavigationMenu.Sub>
+              </NavigationMenu.Content>
+            </NavigationMenu.Portal>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    expect(screen.getByTestId('root-content')).toHaveAttribute('data-state', 'closed');
+    expect(screen.queryByTestId('sub-content')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Root Trigger'));
+    expect(await screen.findByTestId('sub-content')).toBeInTheDocument();
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('sub-content')).not.toBeInTheDocument());
+  });
+
+  it('closes a portaled Sub Content when its parent root Content is animating out', async () => {
+    const originalGetComputedStyle = window.getComputedStyle;
+    const getComputedStyleSpy = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockImplementation((element: Element, pseudoElement?: string | null) => {
+        const styles = originalGetComputedStyle(element, pseudoElement);
+        if (element.getAttribute('data-testid') === 'root-content') {
+          return new Proxy(styles, {
+            get(target, prop) {
+              if (prop === 'animationName') {
+                return element.getAttribute('data-state') === 'closed' ? 'fadeOut' : 'fadeIn';
+              }
+              const value = Reflect.get(target, prop, target);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          });
+        }
+        return styles;
+      });
+
+    try {
+      render(
+        <NavigationMenu.Root defaultValue="root">
+          <NavigationMenu.List>
+            <NavigationMenu.Item value="root">
+              <NavigationMenu.Trigger>Root Trigger</NavigationMenu.Trigger>
+              <NavigationMenu.Content data-testid="root-content">
+                <NavigationMenu.Sub defaultValue="sub">
+                  <NavigationMenu.List>
+                    <NavigationMenu.Item value="sub">
+                      <NavigationMenu.Trigger>Sub Trigger</NavigationMenu.Trigger>
+                      <NavigationMenu.Portal>
+                        <NavigationMenu.Content data-testid="sub-content">
+                          <NavigationMenu.Link href="#sub">Sub Link</NavigationMenu.Link>
+                        </NavigationMenu.Content>
+                      </NavigationMenu.Portal>
+                    </NavigationMenu.Item>
+                  </NavigationMenu.List>
+                </NavigationMenu.Sub>
+              </NavigationMenu.Content>
+            </NavigationMenu.Item>
+          </NavigationMenu.List>
+        </NavigationMenu.Root>,
+      );
+
+      const rootContent = screen.getByTestId('root-content');
+      expect(screen.getByTestId('sub-content')).toBeInTheDocument();
+
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+
+      // Root stays mounted while animating out, but the portaled submenu unmounts immediately
+      await waitFor(() => expect(rootContent).toHaveAttribute('data-state', 'closed'));
+      expect(rootContent).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByTestId('sub-content')).not.toBeInTheDocument());
+    } finally {
+      getComputedStyleSpy.mockRestore();
+    }
+  });
+
+  it('keeps portaled Content mounted in Viewport while Viewport exit animation runs', async () => {
+    const originalGetComputedStyle = window.getComputedStyle;
+    const getComputedStyleSpy = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockImplementation((element: Element, pseudoElement?: string | null) => {
+        const styles = originalGetComputedStyle(element, pseudoElement);
+        if (element.getAttribute('data-testid') === 'viewport') {
+          return new Proxy(styles, {
+            get(target, prop) {
+              if (prop === 'animationName') {
+                return element.getAttribute('data-state') === 'closed' ? 'scaleOut' : 'scaleIn';
+              }
+              const value = Reflect.get(target, prop, target);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          });
+        }
+        return styles;
+      });
+
+    try {
+      render(
+        <NavigationMenu.Root defaultValue="one">
+          <NavigationMenu.List>
+            <NavigationMenu.Item value="one">
+              <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+              <NavigationMenu.Portal>
+                <NavigationMenu.Content>
+                  <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+                </NavigationMenu.Content>
+              </NavigationMenu.Portal>
+            </NavigationMenu.Item>
+          </NavigationMenu.List>
+          <NavigationMenu.Viewport data-testid="viewport" />
+        </NavigationMenu.Root>,
+      );
+
+      const viewport = await screen.findByTestId('viewport');
+      await waitFor(() => expect(viewport).toContainElement(screen.getByText(CONTENT_TEXT)));
+
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+
+      await waitFor(() => expect(viewport).toHaveAttribute('data-state', 'closed'));
+      expect(viewport).toContainElement(screen.getByText(CONTENT_TEXT));
+
+      const animationEndEvent = new Event('animationend', { bubbles: true });
+      Object.defineProperty(animationEndEvent, 'animationName', { value: 'scaleOut' });
+      fireEvent(viewport, animationEndEvent);
+
+      await waitFor(() => expect(screen.queryByTestId('viewport')).not.toBeInTheDocument());
+    } finally {
+      getComputedStyleSpy.mockRestore();
+    }
+  });
+
+  it('calls onValueChange once when dismissing from an inline Sub nested inside a portaled Sub', () => {
+    const onValueChange = vi.fn();
+
+    render(
+      <NavigationMenu.Root value="root" onValueChange={onValueChange}>
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="root">
+            <NavigationMenu.Trigger>Root Trigger</NavigationMenu.Trigger>
+            <NavigationMenu.Content>
+              <NavigationMenu.Sub defaultValue="outer-sub">
+                <NavigationMenu.List>
+                  <NavigationMenu.Item value="outer-sub">
+                    <NavigationMenu.Trigger>Outer Sub</NavigationMenu.Trigger>
+                    <NavigationMenu.Portal>
+                      <NavigationMenu.Content>
+                        <NavigationMenu.Sub defaultValue="inner-sub">
+                          <NavigationMenu.List>
+                            <NavigationMenu.Item value="inner-sub">
+                              <NavigationMenu.Trigger>Inner Sub</NavigationMenu.Trigger>
+                              <NavigationMenu.Content>
+                                <NavigationMenu.Link href="#deep">Deep Link</NavigationMenu.Link>
+                              </NavigationMenu.Content>
+                            </NavigationMenu.Item>
+                          </NavigationMenu.List>
+                        </NavigationMenu.Sub>
+                      </NavigationMenu.Content>
+                    </NavigationMenu.Portal>
+                  </NavigationMenu.Item>
+                </NavigationMenu.List>
+              </NavigationMenu.Sub>
+            </NavigationMenu.Content>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    fireEvent.click(screen.getByText('Deep Link'));
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenCalledWith('');
+  });
+
+  it('preserves dir="rtl" on a portaled Viewport', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="one" dir="rtl">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <NavigationMenu.Content>
+              <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+            </NavigationMenu.Content>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+        <NavigationMenu.Portal>
+          <NavigationMenu.Viewport data-testid="viewport" />
+        </NavigationMenu.Portal>
+      </NavigationMenu.Root>,
+    );
+
+    const viewport = await screen.findByTestId('viewport');
+    expect(viewport).toHaveAttribute('dir', 'rtl');
+  });
+
+  it('sets pointer-events: none on exiting portaled Sub Content and Viewport when parent closes', async () => {
+    const originalGetComputedStyle = window.getComputedStyle;
+    const getComputedStyleSpy = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockImplementation((element: Element, pseudoElement?: string | null) => {
+        const styles = originalGetComputedStyle(element, pseudoElement);
+        const testId = element.getAttribute('data-testid');
+        if (testId === 'root-content' || testId === 'sub-content' || testId === 'sub-viewport') {
+          return new Proxy(styles, {
+            get(target, prop) {
+              if (prop === 'animationName') {
+                return element.getAttribute('data-state') === 'closed' ? 'fadeOut' : 'fadeIn';
+              }
+              const value = Reflect.get(target, prop, target);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          });
+        }
+        return styles;
+      });
+
+    try {
+      const { unmount } = render(
+        <NavigationMenu.Root defaultValue="root">
+          <NavigationMenu.List>
+            <NavigationMenu.Item value="root">
+              <NavigationMenu.Trigger>Root Trigger</NavigationMenu.Trigger>
+              <NavigationMenu.Content data-testid="root-content">
+                <NavigationMenu.Sub defaultValue="sub">
+                  <NavigationMenu.List>
+                    <NavigationMenu.Item value="sub">
+                      <NavigationMenu.Trigger>Sub Trigger</NavigationMenu.Trigger>
+                      <NavigationMenu.Portal>
+                        <NavigationMenu.Content data-testid="sub-content">
+                          <NavigationMenu.Link href="#sub">Sub Link</NavigationMenu.Link>
+                        </NavigationMenu.Content>
+                      </NavigationMenu.Portal>
+                    </NavigationMenu.Item>
+                  </NavigationMenu.List>
+                </NavigationMenu.Sub>
+              </NavigationMenu.Content>
+            </NavigationMenu.Item>
+          </NavigationMenu.List>
+        </NavigationMenu.Root>,
+      );
+
+      const subContent = screen.getByTestId('sub-content');
+      expect(subContent).toHaveAttribute('data-state', 'open');
+      expect(subContent.style.pointerEvents).toBe('');
+
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+
+      await waitFor(() => expect(subContent).toHaveAttribute('data-state', 'closed'));
+      expect(subContent.style.pointerEvents).toBe('none');
+
+      unmount();
+
+      render(
+        <NavigationMenu.Root defaultValue="root">
+          <NavigationMenu.List>
+            <NavigationMenu.Item value="root">
+              <NavigationMenu.Trigger>Root Trigger</NavigationMenu.Trigger>
+              <NavigationMenu.Content data-testid="root-content">
+                <NavigationMenu.Sub defaultValue="sub">
+                  <NavigationMenu.List>
+                    <NavigationMenu.Item value="sub">
+                      <NavigationMenu.Trigger>Sub Trigger</NavigationMenu.Trigger>
+                      <NavigationMenu.Content>
+                        <NavigationMenu.Link href="#sub">Sub Link</NavigationMenu.Link>
+                      </NavigationMenu.Content>
+                    </NavigationMenu.Item>
+                  </NavigationMenu.List>
+                  <NavigationMenu.Portal>
+                    <NavigationMenu.Viewport data-testid="sub-viewport" />
+                  </NavigationMenu.Portal>
+                </NavigationMenu.Sub>
+              </NavigationMenu.Content>
+            </NavigationMenu.Item>
+          </NavigationMenu.List>
+        </NavigationMenu.Root>,
+      );
+
+      const subViewport = await screen.findByTestId('sub-viewport');
+      expect(subViewport).toHaveAttribute('data-state', 'open');
+      expect(subViewport.style.pointerEvents).toBe('');
+
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+
+      await waitFor(() => expect(subViewport).toHaveAttribute('data-state', 'closed'));
+      expect(subViewport.style.pointerEvents).toBe('none');
+    } finally {
+      getComputedStyleSpy.mockRestore();
+    }
+  });
+
+  it('closes an open panel when an unrelated Radix portal inside the same nav takes focus', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <NavigationMenu.Content>
+              <NavigationMenu.Link href="#one">{CONTENT_TEXT}</NavigationMenu.Link>
+            </NavigationMenu.Content>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+        <RadixPortal>
+          <button type="button">Popover Action</button>
+        </RadixPortal>
+      </NavigationMenu.Root>,
+    );
+
+    const contentLink = screen.getByText(CONTENT_TEXT);
+    const popoverButton = screen.getByText('Popover Action');
+
+    act(() => {
+      contentLink.focus();
+    });
+    expect(contentLink).toHaveFocus();
+
+    act(() => {
+      popoverButton.focus();
+    });
+    expect(popoverButton).toHaveFocus();
+
+    await waitFor(() => expect(screen.queryByText(CONTENT_TEXT)).not.toBeInTheDocument());
+  });
+
+  it('registers portaled Content with an intervening PortalRegistryProvider (e.g. modal Dialog)', () => {
+    let interveningRegistry: PortalRegistry | undefined;
+
+    function InterveningLayer({ children }: { children: React.ReactNode }) {
+      const registry = usePortalRegistry();
+      interveningRegistry = registry;
+      return <PortalRegistryProvider registry={registry}>{children}</PortalRegistryProvider>;
+    }
+
+    render(
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <InterveningLayer>
+              <NavigationMenu.Portal>
+                <NavigationMenu.Content data-testid="portaled-content">
+                  <NavigationMenu.Link href="#one">{CONTENT_TEXT}</NavigationMenu.Link>
+                </NavigationMenu.Content>
+              </NavigationMenu.Portal>
+            </InterveningLayer>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const portaledContent = screen.getByTestId('portaled-content');
+    expect(interveningRegistry?.elements.has(portaledContent)).toBe(true);
+  });
+
+  it('portals a Sub Viewport using the Sub value rather than the parent Item value', async () => {
+    render(
+      <NavigationMenu.Root defaultValue="root">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="root">
+            <NavigationMenu.Trigger>Root Trigger</NavigationMenu.Trigger>
+            <NavigationMenu.Content>
+              <NavigationMenu.Sub defaultValue="sub">
+                <NavigationMenu.List>
+                  <NavigationMenu.Item value="sub">
+                    <NavigationMenu.Trigger>Sub Trigger</NavigationMenu.Trigger>
+                    <NavigationMenu.Content>
+                      <NavigationMenu.Link href="#sub">Sub Link</NavigationMenu.Link>
+                    </NavigationMenu.Content>
+                  </NavigationMenu.Item>
+                </NavigationMenu.List>
+                <NavigationMenu.Portal>
+                  <NavigationMenu.Viewport data-testid="sub-viewport" />
+                </NavigationMenu.Portal>
+              </NavigationMenu.Sub>
+            </NavigationMenu.Content>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>,
+    );
+
+    const subViewport = await screen.findByTestId('sub-viewport');
+    expect(subViewport.parentElement).toBe(document.body);
+    await waitFor(() => expect(subViewport).toContainElement(screen.getByText('Sub Link')));
+  });
+
+  it('maintains a stable composed ref on portaled Content and Viewport', () => {
+    assertStableComposedRef((ref) => (
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <NavigationMenu.Portal>
+              <NavigationMenu.Content ref={ref}>
+                <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+              </NavigationMenu.Content>
+            </NavigationMenu.Portal>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>
+    ));
+
+    assertStableComposedRef((ref) => (
+      <NavigationMenu.Root defaultValue="one">
+        <NavigationMenu.List>
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+            <NavigationMenu.Content>
+              <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+            </NavigationMenu.Content>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+        <NavigationMenu.Portal>
+          <NavigationMenu.Viewport ref={ref} />
+        </NavigationMenu.Portal>
+      </NavigationMenu.Root>
+    ));
   });
 });

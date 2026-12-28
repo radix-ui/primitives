@@ -1307,6 +1307,9 @@ importers:
       '@radix-ui/react-dismissable-layer':
         specifier: workspace:*
         version: link:../dismissable-layer
+      '@radix-ui/react-portal':
+        specifier: workspace:*
+        version: link:../portal
       '@radix-ui/react-presence':
         specifier: workspace:*
         version: link:../presence
