@@ -16,7 +16,6 @@ const UPDATE_DEPTH_ERROR = 'Maximum update depth exceeded';
  * change passing: it means that mounting the primitive now renders it twice.
  */
 const KNOWN_FAILURES = new Set<PrimitiveName>([
-  'Accordion',
   'Avatar',
   'Checkbox',
   'Menubar',

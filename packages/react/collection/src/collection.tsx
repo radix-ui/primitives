@@ -56,8 +56,7 @@ type CollectionDict<ItemElement extends HTMLElement, ItemData> = ReadOnlyOrdered
   const [createCollectionContext, createCollectionScope] = createContextScope(PROVIDER_NAME);
 
   interface CollectionStableContextValue {
-    collectionElementRef: React.Ref<CollectionElement | null>;
-    collectionElementRefObject: React.RefObject<CollectionElement | null>;
+    collectionElementRef: React.RefCallback<CollectionElement>;
     setCollection: React.Dispatch<
       React.SetStateAction<BaseCollectionDict<ItemElement, AllItemData>>
     >;
@@ -66,7 +65,6 @@ type CollectionDict<ItemElement extends HTMLElement, ItemData> = ReadOnlyOrdered
   }
 
   interface CollectionStatefulContextValue {
-    collectionElement: CollectionElement | null;
     collection: CollectionDict<ItemElement, AllItemData>;
   }
 
@@ -111,12 +109,31 @@ type CollectionDict<ItemElement extends HTMLElement, ItemData> = ReadOnlyOrdered
     state: CollectionState;
   }> = (props) => {
     const { scope, children, state } = props;
-    const ref = React.useRef<CollectionElement>(null);
-    const [collectionElement, setCollectionElement] = React.useState<CollectionElement | null>(
-      null,
-    );
-    const composeRefs = useComposedRefs(ref, setCollectionElement);
     const [collection, setCollection] = state;
+
+    // Catches items that move without `CollectionSlot` rendering. The observer
+    // attaches from the ref callback because storing the element in state would
+    // render the provider again as soon as it mounts.
+    //
+    // See: https://github.com/radix-ui/primitives/issues/4339
+    const observerRef = React.useRef<MutationObserver | null>(null);
+    const collectionElementRef = React.useCallback(
+      (element: CollectionElement | null) => {
+        observerRef.current?.disconnect();
+        observerRef.current = null;
+        if (element) {
+          const observer = getChildListObserver(() => {
+            setCollection(toDocumentOrder);
+          });
+          observer.observe(element, {
+            childList: true,
+            subtree: true,
+          });
+          observerRef.current = observer;
+        }
+      },
+      [setCollection],
+    );
 
     // Written only during commit (from item ref callbacks and layout effects),
     // so it never includes items from renders that React discards.
@@ -131,38 +148,15 @@ type CollectionDict<ItemElement extends HTMLElement, ItemData> = ReadOnlyOrdered
       return registry;
     }, []);
 
-    React.useEffect(() => {
-      if (!collectionElement) {
-        return;
-      }
-
-      // Catches items that move without `CollectionSlot` rendering.
-      const observer = getChildListObserver(() => {
-        setCollection(toDocumentOrder);
-      });
-      observer.observe(collectionElement, {
-        childList: true,
-        subtree: true,
-      });
-      return () => {
-        observer.disconnect();
-      };
-    }, [collectionElement, setCollection]);
-
     return (
       <CollectionStableContextProvider
         scope={scope}
-        collectionElementRef={composeRefs}
-        collectionElementRefObject={ref}
+        collectionElementRef={collectionElementRef}
         getCollection={getCollection}
         setCollection={setCollection}
         registryRef={registryRef}
       >
-        <CollectionStatefulContextProvider
-          scope={scope}
-          collectionElement={collectionElement}
-          collection={collection}
-        >
+        <CollectionStatefulContextProvider scope={scope} collection={collection}>
           {children}
         </CollectionStatefulContextProvider>
       </CollectionStableContextProvider>
