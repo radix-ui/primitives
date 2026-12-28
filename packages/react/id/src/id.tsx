@@ -19,6 +19,7 @@ function useIdLegacy(deterministicId?: string): string {
   return deterministicId || (id ? `radix-${id}` : '');
 }
 
+/** @deprecated */
 const useId: (deterministicId?: string) => string =
   typeof useReactId === 'function' ? useIdModern : useIdLegacy;
 

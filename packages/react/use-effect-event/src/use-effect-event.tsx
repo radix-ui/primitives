@@ -11,6 +11,7 @@ const useReactInsertionEffect = (React as any)[' useInsertionEffect '.trim().toS
 /**
  * Designed to approximate the behavior on `experimental_useEffectEvent` as best
  * as possible until its stable release, and back-fill it as a shim as needed.
+ * @deprecated
  */
 export function useEffectEvent<T extends AnyFunction>(callback?: T): T {
   if (typeof useReactEffectEvent === 'function') {

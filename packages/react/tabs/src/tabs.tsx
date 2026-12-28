@@ -6,8 +6,8 @@ import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
 import { useDirection } from '@radix-ui/react-direction';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
-import { useId } from '@radix-ui/react-id';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
+import { useId } from '@radix-ui/utils/react/use-id';
 
 import type { Scope } from '@radix-ui/react-context';
 

@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { concatAriaDescribedby } from '@radix-ui/utils/aria';
-import { isLazyComponent, useUnwrappedLazy } from '@radix-ui/utils/react';
+import { useUnwrappedLazy } from '@radix-ui/utils/react/use-unwrapped-lazy';
+import { isLazyComponent } from '@radix-ui/utils/react/is-lazy-component';
 
 const use: typeof React.use | undefined = (React as any)[' use '.trim().toString()];
 

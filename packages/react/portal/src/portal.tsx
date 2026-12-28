@@ -4,7 +4,7 @@ import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { canUseDOM } from '@radix-ui/utils/can-use-dom';
 import { getOwnerDocument } from '@radix-ui/utils/dom';
 import { Primitive } from '@radix-ui/react-primitive';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 
 /* -------------------------------------------------------------------------------------------------
  * PortalProvider
