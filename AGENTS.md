@@ -59,6 +59,17 @@ Reference other packages and copy their `package.json`, `README.md`, and `tsconf
 - [ ] Explicitly check `never` cases for more exhaustive type checking (eg. `value satisfies never`)
 - [ ] Prefer clear variable/function names over abbreviations (long descriptive names are good if they clarify the intent)
 
+## State updates on mount
+
+Mounting a closed or idle component shouldn't schedule a state update unless its rendered output depends on one. Setting state from a callback ref or a layout effect renders the component a second time, synchronously. In React 19, enough of those in a row throw "Maximum update depth exceeded", even without an infinite loop (see [#4339](https://github.com/radix-ui/primitives/issues/4339) and [#4477](https://github.com/radix-ui/primitives/issues/4477)).
+
+- This includes state setters passed through context (eg. `ref={context.onTriggerChange}`) and updates that set the same value.
+- If only event handlers or effects need a DOM node, store it in a ref instead of state.
+- If mounted content needs to re-render when the node changes, store it in a ref and let the content subscribe to changes. See `subscribeToAnchorChange` in `packages/react/popper/src/popper.tsx`.
+- Setting state from a callback ref is fine in content that only mounts once it's open.
+
+`packages/react/radix-ui/src/mount-updates.test.tsx` checks this for every public primitive. Add new primitives to it, and don't add to `KNOWN_FAILURES` to get a change passing.
+
 ## Pre-commit checklist
 
 - [ ] Run `pnpm lint --fix` to handle auto-fixable linting errors, then fix any remaining linting errors

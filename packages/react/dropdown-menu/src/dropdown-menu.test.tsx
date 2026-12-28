@@ -258,6 +258,18 @@ describe('pointer movement while closing', () => {
 describe('given a closed DropdownMenu', () => {
   afterEach(cleanupModal);
 
+  it('mounts a closed trigger without a nested update', () => {
+    // A follow-up commit per row can exhaust React's nested update limit in a growing list (#4477).
+    const onRender = vi.fn();
+    render(
+      <React.Profiler id="menu" onRender={onRender}>
+        <DropdownMenuTest />
+      </React.Profiler>,
+    );
+
+    expect(onRender).toHaveBeenCalledTimes(1);
+  });
+
   it('positions the content against the trigger once it opens', async () => {
     render(<DropdownMenuTest />);
     await act(async () => {});
@@ -1773,6 +1785,40 @@ describe('reopening while content is still mounted', () => {
 
 describe('given a DropdownMenu rendered in another window', () => {
   afterEach(cleanupModal);
+
+  it('tracks a trigger moved to another document while the menu stays closed', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const frameDocument = iframe.contentDocument!;
+
+    function Menu({ container }: { container: HTMLElement }) {
+      return (
+        <DropdownMenu.Root modal={false}>
+          {ReactDOM.createPortal(
+            <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>,
+            container,
+          )}
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content>
+              <DropdownMenu.Item>{ITEM_TEXT}</DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      );
+    }
+
+    const { rerender, unmount } = render(<Menu container={document.body} />);
+    try {
+      rerender(<Menu container={frameDocument.body} />);
+      const trigger = frameDocument.querySelector('button')!;
+      act(() => trigger.focus());
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+      await waitFor(() => expect(screen.getByRole('menuitem')).toHaveFocus());
+    } finally {
+      unmount();
+      iframe.remove();
+    }
+  });
 
   it('focuses the first item on initial keyboard open and clears keyboard mode on mouse reopen', async () => {
     const iframe = document.createElement('iframe');
