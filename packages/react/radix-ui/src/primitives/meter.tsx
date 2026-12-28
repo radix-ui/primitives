@@ -11,9 +11,9 @@ import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
 import { VISUALLY_HIDDEN_STYLES } from '@radix-ui/react-visually-hidden';
 import { clamp, valueToPercent } from '@radix-ui/utils/math';
 import { useId } from '@radix-ui/utils/react/use-id';
-import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
+import { useLabelId } from '@radix-ui/utils/react/use-label-id';
 import type { Scope } from '@radix-ui/react-context';
-import { getRadixDataAttributes, toValidId } from '@radix-ui/utils/dom';
+import { getRadixDataAttributes } from '@radix-ui/utils/dom';
 
 /* -------------------------------------------------------------------------------------------------
  * Meter
@@ -32,6 +32,7 @@ interface MeterContextValue {
   percentageValue: number;
   format: Intl.NumberFormatOptions | undefined;
   locale: Intl.LocalesArgument | undefined;
+  labelId: string | undefined;
   setLabelId: React.Dispatch<React.SetStateAction<string | undefined>>;
 }
 
@@ -115,6 +116,7 @@ const Meter = /* @__PURE__ */ React.forwardRef<MeterElement, MeterProps>(functio
       percentageValue={percentageValue}
       format={format}
       locale={locale}
+      labelId={labelId}
       setLabelId={setLabelId}
     >
       <Primitive.div
@@ -293,21 +295,15 @@ const MeterLabel = /* @__PURE__ */ React.forwardRef<MeterLabelElement, MeterLabe
   function MeterLabel(props: ScopedProps<MeterLabelProps>, forwardedRef) {
     const { __scopeMeter, id: idProp, asChild, children, ...labelProps } = props;
     const context = useMeterContext(LABEL_NAME, __scopeMeter);
-    const generatedId = useId(idProp);
-    const id = resolveLabelId(idProp, generatedId, asChild, children);
-    const { setLabelId } = context;
-
-    useLayoutEffect(() => {
-      // An id-less label releases only its own id, in the cleanup of its previous id.
-      if (id === undefined) {
-        return undefined;
-      }
-
-      setLabelId(id);
-      return () => {
-        setLabelId((currentId) => (currentId === id ? undefined : currentId));
-      };
-    }, [id, setLabelId]);
+    const generatedId = useId();
+    const id = useLabelId({
+      id: idProp,
+      generatedId,
+      asChild,
+      children,
+      labelId: context.labelId,
+      setLabelId: context.setLabelId,
+    });
 
     return (
       <Primitive.span
@@ -352,22 +348,6 @@ function getMeterChildren(children: React.ReactNode, asChild: boolean | undefine
       {visuallyHiddenNvdaText}
     </>
   );
-}
-
-function resolveLabelId(
-  idProp: string | undefined,
-  generatedId: string,
-  asChild: boolean | undefined,
-  children: React.ReactNode,
-) {
-  if (asChild && React.isValidElement(children)) {
-    const childProps = children.props as { id?: unknown };
-    if (Object.prototype.hasOwnProperty.call(childProps, 'id')) {
-      return toValidId(childProps.id);
-    }
-  }
-
-  return toValidId(idProp) || generatedId || undefined;
 }
 
 function useFormatLocale(locale: Intl.LocalesArgument | undefined) {

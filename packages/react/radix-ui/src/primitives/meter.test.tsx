@@ -888,6 +888,23 @@ describe('Meter.Label', () => {
     expect(meter).not.toHaveAttribute('aria-labelledby');
   });
 
+  it('references the remaining label when the newer of two unmounts', () => {
+    const { rerender } = render(
+      <Meter.Root value={50}>
+        <Meter.Label key="a" id="label-a" />
+        <Meter.Label key="b" id="label-b" />
+      </Meter.Root>,
+    );
+    expect(screen.getByRole('meter')).toHaveAttribute('aria-labelledby', 'label-b');
+
+    rerender(
+      <Meter.Root value={50}>
+        <Meter.Label key="a" id="label-a" />
+      </Meter.Root>,
+    );
+    expect(screen.getByRole('meter')).toHaveAttribute('aria-labelledby', 'label-a');
+  });
+
   it('throws a descriptive error when rendered outside Meter.Root', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
