@@ -14,6 +14,7 @@ import {
   isTabbableCandidate,
   isVisible,
 } from '@radix-ui/utils/dom';
+import { useElementId, useLabelId } from '@radix-ui/utils/react/use-label-id';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { DismissableLayer, DismissableLayerBranch } from '@radix-ui/react-dismissable-layer';
@@ -63,12 +64,10 @@ interface PopoverContextValue {
   beforeGuardRef: React.RefObject<HTMLSpanElement | null>;
   afterGuardRef: React.RefObject<HTMLSpanElement | null>;
   contentId: string;
-  titleId: string;
-  descriptionId: string;
-  titlePresent: boolean;
-  descriptionPresent: boolean;
-  setTitleCount: React.Dispatch<React.SetStateAction<number>>;
-  setDescriptionCount: React.Dispatch<React.SetStateAction<number>>;
+  titleId: string | undefined;
+  setTitleId: React.Dispatch<React.SetStateAction<string | undefined>>;
+  descriptionIds: Set<string>;
+  setDescriptionIds: React.Dispatch<React.SetStateAction<Set<string>>>;
   open: boolean;
   onOpenChange(open: boolean): void;
   onOpenToggle(): void;
@@ -112,8 +111,8 @@ const Popover: React.FC<PopoverProps> = (props: ScopedProps<PopoverProps>) => {
   const restoreContentTabOrderRef = React.useRef(() => {});
   const [hasCustomAnchor, setHasCustomAnchor] = React.useState(false);
   const [hasFocusProxy, setHasFocusProxy] = React.useState(false);
-  const [titleCount, setTitleCount] = React.useState(0);
-  const [descriptionCount, setDescriptionCount] = React.useState(0);
+  const [titleId, setTitleId] = React.useState<string | undefined>(undefined);
+  const [descriptionIds, setDescriptionIds] = React.useState(() => new Set<string>());
   const [open, setOpen] = useControllableState({
     prop: openProp,
     defaultProp: defaultOpen ?? false,
@@ -126,12 +125,10 @@ const Popover: React.FC<PopoverProps> = (props: ScopedProps<PopoverProps>) => {
       <PopoverProvider
         scope={__scopePopover}
         contentId={useId()}
-        titleId={useId()}
-        descriptionId={useId()}
-        titlePresent={titleCount > 0}
-        descriptionPresent={descriptionCount > 0}
-        setTitleCount={setTitleCount}
-        setDescriptionCount={setDescriptionCount}
+        titleId={titleId}
+        setTitleId={setTitleId}
+        descriptionIds={descriptionIds}
+        setDescriptionIds={setDescriptionIds}
         triggerRef={triggerRef}
         contentRef={contentRef}
         focusProxyRef={focusProxyRef}
@@ -821,10 +818,10 @@ const PopoverContentImpl = /* @__PURE__ */ React.forwardRef<
               data-state={getState(context.open)}
               role="dialog"
               id={context.contentId}
-              aria-labelledby={context.titlePresent ? context.titleId : undefined}
+              aria-labelledby={context.titleId}
               aria-describedby={
-                context.descriptionPresent
-                  ? concatAriaDescribedby(ariaDescribedby, context.descriptionId)
+                context.descriptionIds.size > 0
+                  ? concatAriaDescribedby(ariaDescribedby, ...context.descriptionIds)
                   : ariaDescribedby
               }
               {...popperScope}
@@ -861,15 +858,19 @@ interface PopoverTitleProps extends PrimitiveHeading2Props {}
 
 const PopoverTitle = /* @__PURE__ */ React.forwardRef<PopoverTitleElement, PopoverTitleProps>(
   function PopoverTitle(props: ScopedProps<PopoverTitleProps>, forwardedRef) {
-    const { __scopePopover, ...titleProps } = props;
+    const { __scopePopover, id: idProp, ...titleProps } = props;
     const context = usePopoverContext('PopoverTitle', __scopePopover);
-    const { setTitleCount } = context;
-    useLayoutEffect(() => {
-      setTitleCount((count) => count + 1);
-      return () => setTitleCount((count) => count - 1);
-    }, [setTitleCount]);
+    const generatedId = useId();
+    const id = useLabelId({
+      id: idProp,
+      generatedId,
+      asChild: titleProps.asChild,
+      children: titleProps.children,
+      labelId: context.titleId,
+      setLabelId: context.setTitleId,
+    });
 
-    return <Primitive.h2 id={context.titleId} {...titleProps} ref={forwardedRef} />;
+    return <Primitive.h2 id={id} {...titleProps} ref={forwardedRef} />;
   },
 );
 
@@ -885,15 +886,42 @@ const PopoverDescription = /* @__PURE__ */ React.forwardRef<
   PopoverDescriptionElement,
   PopoverDescriptionProps
 >(function PopoverDescription(props: ScopedProps<PopoverDescriptionProps>, forwardedRef) {
-  const { __scopePopover, ...descriptionProps } = props;
+  const { __scopePopover, id: idProp, ...descriptionProps } = props;
   const context = usePopoverContext('PopoverDescription', __scopePopover);
-  const { setDescriptionCount } = context;
-  useLayoutEffect(() => {
-    setDescriptionCount((count) => count + 1);
-    return () => setDescriptionCount((count) => count - 1);
-  }, [setDescriptionCount]);
+  const { setDescriptionIds } = context;
 
-  return <Primitive.p id={context.descriptionId} {...descriptionProps} ref={forwardedRef} />;
+  const generatedId = useId();
+  const id = useElementId({
+    id: idProp,
+    generatedId,
+    asChild: descriptionProps.asChild,
+    children: descriptionProps.children,
+  });
+
+  useLayoutEffect(() => {
+    if (id === undefined) {
+      return undefined;
+    }
+
+    setDescriptionIds((descriptionIds) => {
+      if (descriptionIds.has(id)) {
+        return descriptionIds;
+      }
+
+      const newDescriptionIds = new Set(descriptionIds);
+      newDescriptionIds.add(id);
+      return newDescriptionIds;
+    });
+    return () => {
+      setDescriptionIds((descriptionIds) => {
+        const newDescriptionIds = new Set(descriptionIds);
+        newDescriptionIds.delete(id);
+        return newDescriptionIds.size === descriptionIds.size ? descriptionIds : newDescriptionIds;
+      });
+    };
+  }, [setDescriptionIds, id]);
+
+  return <Primitive.p id={id} {...descriptionProps} ref={forwardedRef} />;
 });
 
 /* -------------------------------------------------------------------------------------------------

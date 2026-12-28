@@ -7,7 +7,9 @@ import {
   isDOMElement,
   isNode,
   isShadowRoot,
+  toValidId,
 } from '@radix-ui/utils/dom';
+import { useElementId, useLabelId } from '@radix-ui/utils/react/use-label-id';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useId } from '@radix-ui/utils/react/use-id';
@@ -52,8 +54,7 @@ interface DialogContextValue {
   onContentChange(content: DialogContentElement | null): void;
   contentId: string;
   setContentId: React.Dispatch<React.SetStateAction<string | undefined>>;
-  titleId: string;
-  titlePresent: boolean;
+  titleId: string | undefined;
   descriptionPresent: boolean;
   setTitleCount: React.Dispatch<React.SetStateAction<number>>;
   setTitleId: React.Dispatch<React.SetStateAction<string | undefined>>;
@@ -100,9 +101,8 @@ const Dialog: React.FC<DialogProps> = (props: ScopedProps<DialogProps>) => {
     caller: DIALOG_NAME,
   });
 
-  const defaultTitleId = useId();
   const defaultContentId = useId();
-  const [titleId, setTitleId] = React.useState<string | undefined>(defaultTitleId);
+  const [titleId, setTitleId] = React.useState<string | undefined>(undefined);
   const [contentId, setContentId] = React.useState<string | undefined>(defaultContentId);
   const [descriptionIds, setDescriptionIds] = React.useState(() => new Set<string>());
 
@@ -127,11 +127,10 @@ const Dialog: React.FC<DialogProps> = (props: ScopedProps<DialogProps>) => {
       onContentChange={setContent}
       contentId={contentId || defaultContentId}
       setContentId={setContentId}
-      titleId={titleId || defaultTitleId}
+      titleId={titleId}
       setTitleId={setTitleId}
       descriptionIds={descriptionIds}
       setDescriptionIds={setDescriptionIds}
-      titlePresent={titleCount > 0}
       descriptionPresent={descriptionIds.size > 0}
       setTitleCount={setTitleCount}
       open={open}
@@ -656,7 +655,7 @@ const DialogContentImpl = /* @__PURE__ */ React.forwardRef<
 
     const { setContentId } = context;
     useLayoutEffect(() => {
-      setContentId(toValidId(idProp) || undefined);
+      setContentId(toValidId(idProp));
       return () => setContentId(undefined);
     }, [idProp, setContentId]);
 
@@ -673,7 +672,7 @@ const DialogContentImpl = /* @__PURE__ */ React.forwardRef<
           <DismissableLayer
             role="dialog"
             id={context.contentId}
-            aria-labelledby={context.titlePresent ? context.titleId : undefined}
+            aria-labelledby={context.titleId}
             aria-describedby={
               context.descriptionPresent
                 ? concatAriaDescribedby(ariaDescribedby, ...context.descriptionIds)
@@ -705,16 +704,23 @@ const DialogTitle = /* @__PURE__ */ React.forwardRef<DialogTitleElement, DialogT
   function DialogTitle(props: ScopedProps<DialogTitleProps>, forwardedRef) {
     const { __scopeDialog, id: idProp, ...titleProps } = props;
     const context = useDialogContext('DialogTitle', __scopeDialog);
-    const { setTitleCount, setTitleId } = context;
+    const { setTitleCount } = context;
     useLayoutEffect(() => {
       setTitleCount((count) => count + 1);
       return () => setTitleCount((count) => count - 1);
     }, [setTitleCount]);
-    useLayoutEffect(() => {
-      setTitleId(toValidId(idProp) || undefined);
-      return () => setTitleId(undefined);
-    }, [idProp, setTitleId]);
-    return <Primitive.h2 id={context.titleId} {...titleProps} ref={forwardedRef} />;
+
+    const generatedId = useId();
+    const id = useLabelId({
+      id: idProp,
+      generatedId,
+      asChild: titleProps.asChild,
+      children: titleProps.children,
+      labelId: context.titleId,
+      setLabelId: context.setTitleId,
+    });
+
+    return <Primitive.h2 id={id} {...titleProps} ref={forwardedRef} />;
   },
 );
 
@@ -737,9 +743,18 @@ const DialogDescription = /* @__PURE__ */ React.forwardRef<
     const { setDescriptionIds } = context;
 
     const generatedId = useId();
-    const id = toValidId(idProp) || generatedId;
+    const id = useElementId({
+      id: idProp,
+      generatedId,
+      asChild: descriptionProps.asChild,
+      children: descriptionProps.children,
+    });
 
     useLayoutEffect(() => {
+      if (id === undefined) {
+        return undefined;
+      }
+
       setDescriptionIds((descriptionIds) => {
         if (descriptionIds.has(id)) {
           return descriptionIds;
@@ -804,15 +819,6 @@ export const WarningProvider: React.FC<
 
 function getState(open: boolean) {
   return open ? 'open' : 'closed';
-}
-
-function toValidId(value: number | string | undefined) {
-  // We type id's internally as strings, but in some version of React's types a
-  // number can be passed without type errors.
-  if (typeof value === 'number') {
-    return String(value);
-  }
-  return value;
 }
 
 function isScrollableOverflow(overflow: string) {

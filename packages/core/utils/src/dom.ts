@@ -14,6 +14,21 @@ export function composeEventHandlers<E extends { defaultPrevented: boolean }>(
   };
 }
 
+/**
+ * Normalizes an `id` prop to a non-empty string, or `undefined` if there isn't
+ * one. We type ids internally as strings, but in some versions of React's types
+ * a number can be passed without type errors.
+ */
+export function toValidId(value: unknown): string | undefined {
+  if (typeof value === 'number') {
+    return String(value);
+  }
+  if (typeof value === 'string' && value !== '') {
+    return value;
+  }
+  return undefined;
+}
+
 export function isDocument(node: Node): node is Document {
   return node.nodeType === Node.DOCUMENT_NODE;
 }

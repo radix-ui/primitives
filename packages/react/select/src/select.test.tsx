@@ -1794,6 +1794,75 @@ describe('Select.Group', () => {
 describe('Select.Label', () => {
   afterEach(cleanupModal);
 
+  it('labels its group when it has a custom id', () => {
+    render(
+      <Select.Root defaultOpen>
+        <Select.Trigger>
+          <Select.Value placeholder="Pick one" />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content>
+            <Select.Viewport>
+              <Select.Group data-testid="group">
+                <Select.Label id="custom-label">Fruit</Select.Label>
+              </Select.Group>
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+
+    expect(screen.getByText('Fruit')).toHaveAttribute('id', 'custom-label');
+    expect(screen.getByTestId('group')).toHaveAttribute('aria-labelledby', 'custom-label');
+  });
+
+  it('labels its group with the id of its child when `asChild` is set', () => {
+    render(
+      <Select.Root defaultOpen>
+        <Select.Trigger>
+          <Select.Value placeholder="Pick one" />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content>
+            <Select.Viewport>
+              <Select.Group data-testid="group">
+                <Select.Label asChild>
+                  <article id="child-label">Fruit</article>
+                </Select.Label>
+              </Select.Group>
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+
+    expect(screen.getByText('Fruit')).toHaveAttribute('id', 'child-label');
+    expect(screen.getByTestId('group')).toHaveAttribute('aria-labelledby', 'child-label');
+  });
+
+  it('is not referenced by its group when it is not rendered', () => {
+    render(
+      <Select.Root defaultOpen>
+        <Select.Trigger>
+          <Select.Value placeholder="Pick one" />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content>
+            <Select.Viewport>
+              <Select.Group data-testid="group">
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Group>
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+
+    expect(screen.getByTestId('group')).not.toHaveAttribute('aria-labelledby');
+  });
+
   it('spreads props it does not consume onto the element it renders', () => {
     const ref = React.createRef<HTMLDivElement>();
     const onClick = vi.fn();

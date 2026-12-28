@@ -14,7 +14,25 @@ import {
   isNode,
   isShadowRoot,
   isTabbableCandidate,
+  toValidId,
 } from './dom';
+
+describe('toValidId', () => {
+  it('returns non-empty strings as they are', () => {
+    expect(toValidId('label')).toBe('label');
+  });
+
+  it('converts numbers to strings', () => {
+    expect(toValidId(0)).toBe('0');
+    expect(toValidId(12)).toBe('12');
+  });
+
+  it('returns undefined when there is no usable id', () => {
+    expect(toValidId('')).toBeUndefined();
+    expect(toValidId(undefined)).toBeUndefined();
+    expect(toValidId(null)).toBeUndefined();
+  });
+});
 
 describe('getTabbableCandidates', () => {
   afterEach(() => {
