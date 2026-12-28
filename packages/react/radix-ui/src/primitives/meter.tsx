@@ -25,7 +25,7 @@ type ScopedProps<P> = P & { __scopeMeter?: Scope | undefined };
 const [createMeterContext, createMeterScope] = createContextScope(METER_NAME);
 
 interface MeterContextValue {
-  value: number | null;
+  value: number;
   min: number;
   max: number;
   format: Intl.NumberFormatOptions | undefined;
@@ -66,12 +66,11 @@ interface MeterProps extends PrimitiveDivProps {
   locale?: Intl.LocalesArgument | undefined;
   /**
    * A function that returns a string value that provides a human-readable text
-   * alternative for `aria-valuenow`, the current value of the meter. Called with
-   * an empty string and `null` if the value is invalid.
+   * alternative for `aria-valuenow`, the current value of the meter.
    */
   getAriaValueText?:
     | {
-        bivarianceHack(formattedValue: string, value: number | null): string;
+        bivarianceHack(formattedValue: string, value: number): string;
       }['bivarianceHack']
     | undefined;
 }
@@ -94,20 +93,17 @@ const Meter = /* @__PURE__ */ React.forwardRef<MeterElement, MeterProps>(functio
   const [labelId, setLabelId] = React.useState<string | undefined>(undefined);
 
   const { min, max } = resolveRange(minProp, maxProp, METER_NAME);
-  const value = isValueInRange(valueProp, min, max) ? valueProp : null;
-  if (value === null) {
+  let value = valueProp;
+  if (!isValueInRange(valueProp, min, max)) {
     console.error(getInvalidValueError(`${valueProp}`, min, max));
+    // A meter always has a value, so fall back to the nearest one in range, or
+    // to `min` if it isn't a number.
+    const clampedValue = clamp(valueProp, [min, max]);
+    value = Number.isNaN(clampedValue) ? min : clampedValue;
   }
 
-  // `role="meter"` requires `aria-valuenow`, so an invalid value falls back to
-  // the nearest one in range, or to `min` if it isn't a number.
-  const clampedValue = clamp(valueProp, [min, max]);
-  const ariaValueNow = Number.isNaN(clampedValue) ? min : clampedValue;
-
   const formattedValue = useFormattedValue({ value, min, max, format, locale });
-  const ariaValueText = getAriaValueText
-    ? getAriaValueText(formattedValue ?? '', value)
-    : (formattedValue ?? 'indeterminate');
+  const ariaValueText = getAriaValueText ? getAriaValueText(formattedValue, value) : formattedValue;
 
   return (
     <MeterProvider
@@ -124,10 +120,10 @@ const Meter = /* @__PURE__ */ React.forwardRef<MeterElement, MeterProps>(functio
         aria-labelledby={labelId}
         aria-valuemax={max}
         aria-valuemin={min}
-        aria-valuenow={ariaValueNow}
+        aria-valuenow={value}
         aria-valuetext={ariaValueText}
         role="meter"
-        data-value={value ?? undefined}
+        data-value={value}
         data-min={min}
         data-max={max}
         {...meterProps}
@@ -183,18 +179,17 @@ const MeterIndicator = /* @__PURE__ */ React.forwardRef<MeterIndicatorElement, M
     const { isInTrack } = useMeterTrackContext(INDICATOR_NAME, __scopeMeter);
 
     // Without a track, sizing the indicator is left to the consumer.
-    const sizeStyle: React.CSSProperties | undefined =
-      isInTrack && value !== null
-        ? {
-            insetInlineStart: 0,
-            height: 'inherit',
-            width: `${valueToPercent(value, min, max)}%`,
-          }
-        : undefined;
+    const sizeStyle: React.CSSProperties | undefined = isInTrack
+      ? {
+          insetInlineStart: 0,
+          height: 'inherit',
+          width: `${valueToPercent(value, min, max)}%`,
+        }
+      : undefined;
 
     return (
       <Primitive.div
-        data-value={value ?? undefined}
+        data-value={value}
         data-min={min}
         data-max={max}
         {...indicatorProps}
@@ -214,13 +209,13 @@ const VALUE_NAME = 'MeterValue';
 
 interface MeterValueContextValue {
   /**
-   * The formatted value, or `null` if the value is invalid.
+   * The formatted value.
    */
-  formattedValue: string | null;
+  formattedValue: string;
   /**
-   * The current value, or `null` if it is invalid.
+   * The current value, clamped between `min` and `max`.
    */
-  value: number | null;
+  value: number;
 }
 
 const [MeterValueProvider, useMeterValue] = createContext<MeterValueContextValue>('MeterValue');
@@ -345,9 +340,6 @@ function useFormattedValue({
   locale,
 }: Pick<MeterContextValue, 'value' | 'min' | 'max' | 'format' | 'locale'>) {
   const isHydrated = useIsHydrated();
-  if (value === null) {
-    return null;
-  }
   // The server can't know the visitor's locale, so format with a fixed one
   // until hydration finishes.
   const defaultLocale = format && !isHydrated ? 'en-US' : undefined;

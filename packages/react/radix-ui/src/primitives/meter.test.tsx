@@ -250,33 +250,36 @@ describe('Meter.Root', () => {
   });
 
   it.each([
-    { label: 'exceeds max', value: 150, expectedValueNow: '100' },
-    { label: 'is below min', value: -10, expectedValueNow: '0' },
-    { label: 'is NaN', value: Number.NaN, expectedValueNow: '0' },
-  ])('is indeterminate and logs an error when the value $label', ({ value, expectedValueNow }) => {
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    { label: 'exceeds max', value: 150, expectedValue: '100' },
+    { label: 'is below min', value: -10, expectedValue: '0' },
+    { label: 'is NaN', value: Number.NaN, expectedValue: '0' },
+  ])(
+    'uses the nearest valid value and logs an error when the value $label',
+    ({ value, expectedValue }) => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    render(
-      <Meter.Root value={value}>
-        <Meter.Value data-testid="value" />
-        <Meter.Track>
-          <Meter.Indicator data-testid="indicator" />
-        </Meter.Track>
-      </Meter.Root>,
-    );
+      render(
+        <Meter.Root value={value}>
+          <Meter.Value data-testid="value" />
+          <Meter.Track>
+            <Meter.Indicator data-testid="indicator" />
+          </Meter.Track>
+        </Meter.Root>,
+      );
 
-    const meter = screen.getByRole('meter');
-    expect(meter).toHaveAttribute('aria-valuenow', expectedValueNow);
-    expect(meter).not.toHaveAttribute('data-value');
-    expect(meter).toHaveAttribute('aria-valuetext', 'indeterminate');
-    expect(screen.getByTestId('value')).toBeEmptyDOMElement();
-    expect(screen.getByTestId('indicator')).not.toHaveAttribute('data-value');
-    expect(screen.getByTestId('indicator').style.width).toBe('');
-    expect(errorSpy).toHaveBeenCalledWith(
-      `Invalid prop \`value\` of value \`${value}\` supplied to \`Meter\`. The \`value\` prop must be a number between \`min\` (0) and \`max\` (100).`,
-    );
-    errorSpy.mockRestore();
-  });
+      const meter = screen.getByRole('meter');
+      expect(meter).toHaveAttribute('aria-valuenow', expectedValue);
+      expect(meter).toHaveAttribute('data-value', expectedValue);
+      expect(meter).toHaveAttribute('aria-valuetext', `${expectedValue}%`);
+      expect(screen.getByTestId('value')).toHaveTextContent(`${expectedValue}%`);
+      expect(screen.getByTestId('indicator')).toHaveAttribute('data-value', expectedValue);
+      expect(screen.getByTestId('indicator').style.width).toBe(`${expectedValue}%`);
+      expect(errorSpy).toHaveBeenCalledWith(
+        `Invalid prop \`value\` of value \`${value}\` supplied to \`Meter\`. The \`value\` prop must be a number between \`min\` (0) and \`max\` (100).`,
+      );
+      errorSpy.mockRestore();
+    },
+  );
 
   it('validates the value against a custom min', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -288,7 +291,7 @@ describe('Meter.Root', () => {
 
     rerender(<Meter.Root value={5} min={10} max={20} />);
     expect(meter).toHaveAttribute('aria-valuenow', '10');
-    expect(meter).toHaveAttribute('aria-valuetext', 'indeterminate');
+    expect(meter).toHaveAttribute('aria-valuetext', '0%');
     expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();
   });
@@ -306,13 +309,13 @@ describe('Meter.Root', () => {
     errorSpy.mockRestore();
   });
 
-  it('passes an empty string and `null` to getAriaValueText when the value is invalid', () => {
+  it('passes the nearest valid value to getAriaValueText when the value is invalid', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const getAriaValueText = vi.fn(() => 'unknown');
 
     render(<Meter.Root value={150} getAriaValueText={getAriaValueText} />);
 
-    expect(getAriaValueText).toHaveBeenLastCalledWith('', null);
+    expect(getAriaValueText).toHaveBeenLastCalledWith('100%', 100);
     expect(screen.getByRole('meter')).toHaveAttribute('aria-valuetext', 'unknown');
     errorSpy.mockRestore();
   });
