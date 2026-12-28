@@ -1,6 +1,6 @@
 ---
-'@radix-ui/react-navigation-menu': minor
-'radix-ui': minor
+'@radix-ui/react-navigation-menu': patch
+'radix-ui': patch
 ---
 
 Added CSS custom properties to `NavigationMenu.Viewport` to expose the position of the active trigger, relative to the viewport's containing block.
