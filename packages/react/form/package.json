@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/react-form",
-  "version": "0.3.5",
+  "version": "0.3.7",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -41,7 +41,6 @@
   "dependencies": {
     "@radix-ui/react-compose-refs": "workspace:*",
     "@radix-ui/react-context": "workspace:*",
-    "@radix-ui/react-id": "workspace:*",
     "@radix-ui/react-label": "workspace:*",
     "@radix-ui/react-primitive": "workspace:*",
     "@radix-ui/utils": "workspace:*"

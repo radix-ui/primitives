@@ -8,6 +8,7 @@ export * as Collapsible from '@radix-ui/react-collapsible';
 export * as ContextMenu from '@radix-ui/react-context-menu';
 export * as Dialog from '@radix-ui/react-dialog';
 export * as Direction from '@radix-ui/react-direction';
+export * as unstable_DismissableLayer from './unstable/dismissable-layer.js';
 export * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 export * as Form from '@radix-ui/react-form';
 export * as HoverCard from '@radix-ui/react-hover-card';

@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/react-radio-group",
-  "version": "1.5.6",
+  "version": "1.5.8",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -45,9 +45,7 @@
     "@radix-ui/react-presence": "workspace:*",
     "@radix-ui/react-primitive": "workspace:*",
     "@radix-ui/react-roving-focus": "workspace:*",
-    "@radix-ui/react-use-controllable-state": "workspace:*",
     "@radix-ui/react-use-is-hydrated": "workspace:*",
-    "@radix-ui/react-use-size": "workspace:*",
     "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {

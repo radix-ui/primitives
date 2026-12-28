@@ -1,16 +1,17 @@
 import * as React from 'react';
 import { createCollection } from '@radix-ui/react-collection';
 import { useDirection } from '@radix-ui/react-direction';
+import { wrapArray } from '@radix-ui/utils/array';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
-import { useId } from '@radix-ui/react-id';
+import { useId } from '@radix-ui/utils/react/use-id';
 import * as MenuPrimitive from '@radix-ui/react-menu';
 import { createMenuScope } from '@radix-ui/react-menu';
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
 import { createRovingFocusGroupScope } from '@radix-ui/react-roving-focus';
 import { Primitive } from '@radix-ui/react-primitive';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
 
 import type { Scope } from '@radix-ui/react-context';
 
@@ -661,14 +662,6 @@ const MenubarSubContent = /* @__PURE__ */ React.forwardRef<
 );
 
 /* -----------------------------------------------------------------------------------------------*/
-
-/**
- * Wraps an array around itself at a given start index
- * Example: `wrapArray(['a', 'b', 'c', 'd'], 2) === ['c', 'd', 'a', 'b']`
- */
-function wrapArray<T>(array: T[], startIndex: number) {
-  return array.map<T>((_, index) => array[(startIndex + index) % array.length]!);
-}
 
 export {
   createMenubarScope,

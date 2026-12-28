@@ -1,7 +1,16 @@
 import * as Primitive from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
+import {
+  addFormResetListener,
+  composeEventHandlers,
+  getOwnerDocument,
+  getRadixDataAttributes,
+  getRootActiveElement,
+  isFormElement,
+} from '@radix-ui/utils/dom';
+import { useFieldsetDisabled } from '@radix-ui/utils/react/use-fieldset-disabled';
 import { unstable_createCollection as createCollection } from '@radix-ui/react-collection';
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
 import { createRovingFocusGroupScope } from '@radix-ui/react-roving-focus';
@@ -56,6 +65,8 @@ const INPUT_VALIDATION_MAP = {
   none: null,
 } satisfies InputValidation;
 
+const RADIX_COMPONENT_NAME = 'one-time-password-field';
+
 /* -------------------------------------------------------------------------------------------------
  * OneTimePasswordFieldProvider
  * -----------------------------------------------------------------------------------------------*/
@@ -65,7 +76,6 @@ type RovingFocusGroupProps = RovingFocusGroup.RovingFocusGroupProps;
 interface OneTimePasswordFieldContextValue {
   attemptSubmit: () => void;
   autoComplete: AutoComplete;
-  autoFocus: boolean;
   disabled: boolean;
   dispatch: Dispatcher;
   form: string | undefined;
@@ -109,13 +119,6 @@ interface OneTimePasswordFieldOwnProps {
    * @see https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/autocomplete
    */
   autoComplete?: AutoComplete | undefined;
-  /**
-   * Whether or not the first fillable input should be focused on page-load.
-   *
-   * @defaultValue `false`
-   * @see https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/autofocus
-   */
-  autoFocus?: boolean | undefined;
   /**
    * Whether or not the component should attempt to automatically submit when
    * all fields are filled. If the field is associated with an HTML `form`
@@ -227,10 +230,9 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
       children,
       onPaste,
       onAutoSubmit,
-      disabled = false,
+      disabled: disabledProp = false,
       readOnly = false,
       autoComplete = AutoComplete.OneTimeCode,
-      autoFocus = false,
       form,
       name,
       placeholder,
@@ -278,15 +280,20 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
       return valueProp != null ? sanitizeValue(valueProp) : undefined;
     }, [valueProp, sanitizeValue]);
 
+    const uncontrolledDefaultValue = defaultValue != null ? sanitizeValue(defaultValue) : [];
     const [value, setValue] = useControllableState({
       caller: 'OneTimePasswordField',
       prop: controlledValue,
-      defaultProp: defaultValue != null ? sanitizeValue(defaultValue) : [],
+      defaultProp: uncontrolledDefaultValue,
       onChange: React.useCallback(
         (value: string[]) => onValueChange?.(value.join('')),
         [onValueChange],
       ),
     });
+    // An uncontrolled field resets to its current `defaultValue`, like a native
+    // input.
+    const [initialValue] = React.useState(value);
+    const resetValue = controlledValue === undefined ? uncontrolledDefaultValue : initialValue;
 
     // Use a ref so dispatch always reads the latest value without needing
     // value in its dependency array (which would change its identity every
@@ -294,9 +301,17 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
     const latestValueRef = React.useRef(value);
     latestValueRef.current = value;
 
+    // The value a form reset restores
+    const resetValueToSkipRef = React.useRef<string | null>(null);
+
     // Update function *specifically* for event handlers.
     const dispatch = React.useCallback<Dispatcher>(
       (action) => {
+        if (readOnly) {
+          return;
+        }
+
+        resetValueToSkipRef.current = null;
         const value = latestValueRef.current;
         switch (action.type) {
           case 'SET_CHAR': {
@@ -383,7 +398,7 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
           case 'PASTE': {
             const { value: pastedValue } = action;
             const sanitizedValue = sanitizeValue(pastedValue);
-            if (!sanitizedValue) {
+            if (sanitizedValue.length === 0) {
               return;
             }
 
@@ -395,7 +410,7 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
           }
         }
       },
-      [collection, sanitizeValue, setValue, validation],
+      [collection, readOnly, sanitizeValue, setValue, validation],
     );
 
     // re-validate when the validation type changes
@@ -415,13 +430,16 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
 
     const userActionRef = React.useRef<KeyboardActionDetails | null>(null);
     const rootRef = React.useRef<HTMLDivElement | null>(null);
-    const composedRefs = useComposedRefs(forwardedRef, rootRef);
+    const [root, setRoot] = React.useState<HTMLDivElement | null>(null);
+    const composedRefs = useComposedRefs(forwardedRef, rootRef, setRoot);
+    const isFieldsetDisabled = useFieldsetDisabled(root);
+    const disabled = disabledProp || isFieldsetDisabled;
 
     const firstInput = collection.at(0)?.element;
     const locateForm = React.useCallback(() => {
       let formElement: HTMLFormElement | null | undefined;
       if (form) {
-        const associatedElement = (rootRef.current?.ownerDocument ?? document).getElementById(form);
+        const associatedElement = getOwnerDocument(rootRef.current).getElementById(form);
         if (isFormElement(associatedElement)) {
           formElement = associatedElement;
         }
@@ -439,14 +457,18 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
       formElement?.requestSubmit();
     }, [locateForm]);
 
+    const handleReset = useCallbackRef(() => {
+      resetValueToSkipRef.current = resetValue.join('');
+      setValue((prevValue) =>
+        prevValue.join('') === resetValue.join('') ? prevValue : resetValue,
+      );
+    });
     React.useEffect(() => {
       const form = locateForm();
       if (form) {
-        const reset = () => dispatch({ type: 'CLEAR', reason: 'Reset' });
-        form.addEventListener('reset', reset);
-        return () => form.removeEventListener('reset', reset);
+        return addFormResetListener(form, handleReset);
       }
-    }, [dispatch, locateForm]);
+    }, [handleReset, locateForm]);
 
     const currentValue = value.join('');
     const valueRef = React.useRef(currentValue);
@@ -455,6 +477,12 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
       const previousValue = valueRef.current;
       valueRef.current = currentValue;
       if (previousValue === currentValue) {
+        return;
+      }
+
+      const isResetValue = resetValueToSkipRef.current === currentValue;
+      resetValueToSkipRef.current = null;
+      if (isResetValue) {
         return;
       }
 
@@ -473,7 +501,6 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
         disabled={disabled}
         readOnly={readOnly}
         autoComplete={autoComplete}
-        autoFocus={autoFocus}
         form={form}
         name={name}
         placeholder={placeholder}
@@ -496,6 +523,7 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
             >
               <Primitive.Root.div
                 {...domProps}
+                {...getRadixDataAttributes(RADIX_COMPONENT_NAME, 'root')}
                 role="group"
                 ref={composedRefs}
                 onPaste={composeEventHandlers(
@@ -540,7 +568,7 @@ const OneTimePasswordFieldHiddenInput = /* @__PURE__ */ React.forwardRef<
   { __scopeOneTimePasswordField, ...props }: ScopedProps<OneTimePasswordFieldHiddenInputProps>,
   forwardedRef,
 ) {
-  const { value, hiddenInputRef, name } = useOneTimePasswordFieldContext(
+  const { value, hiddenInputRef, name, disabled, form } = useOneTimePasswordFieldContext(
     'OneTimePasswordFieldHiddenInput',
     __scopeOneTimePasswordField,
   );
@@ -549,6 +577,8 @@ const OneTimePasswordFieldHiddenInput = /* @__PURE__ */ React.forwardRef<
     <input
       ref={ref}
       name={name}
+      form={form}
+      disabled={disabled}
       value={value.join('').trim()}
       autoComplete="off"
       autoFocus={false}
@@ -557,6 +587,7 @@ const OneTimePasswordFieldHiddenInput = /* @__PURE__ */ React.forwardRef<
       autoSave="off"
       spellCheck={false}
       {...props}
+      {...getRadixDataAttributes(RADIX_COMPONENT_NAME, 'hidden-input')}
       type="hidden"
       readOnly
     />
@@ -574,7 +605,6 @@ interface OneTimePasswordFieldInputProps extends Omit<
   | 'disabled'
   | 'readOnly'
   | 'autoComplete'
-  | 'autoFocus'
   | 'form'
   | 'name'
   | 'placeholder'
@@ -611,7 +641,6 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
     disabled: _disabled,
     readOnly: _readOnly,
     autoComplete: _autoComplete,
-    autoFocus: _autoFocus,
     form: _form,
     name: _name,
     placeholder: _placeholder,
@@ -687,9 +716,11 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
               readOnly={context.readOnly}
               value={char}
               placeholder={placeholder}
-              data-radix-otp-input=""
               data-radix-index={index}
+              // TODO: remove this in v2
+              data-radix-otp-input=""
               {...domProps}
+              {...getRadixDataAttributes(RADIX_COMPONENT_NAME, 'input')}
               onFocus={composeEventHandlers(props.onFocus, (event) => {
                 event.currentTarget.select();
               })}
@@ -785,7 +816,7 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
                   const element = event.target;
                   onInvalidChange?.(element.value);
                   requestAnimationFrame(() => {
-                    if (element.ownerDocument.activeElement === element) {
+                    if (getRootActiveElement(element) === element) {
                       element.select();
                     }
                   });
@@ -849,6 +880,11 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
                   }
                   // TODO: Handle left/right arrow keys in vertical writing mode
                   default: {
+                    // Shortcuts don't type a character. Keep Ctrl+Alt for AltGr input.
+                    if (event.metaKey || (event.ctrlKey && !event.altKey)) {
+                      return;
+                    }
+
                     if (event.currentTarget.value === event.key) {
                       // if current value is same as the key press, no change event
                       // will fire. Focus the next input.
@@ -938,17 +974,13 @@ export type {
 
 /* -----------------------------------------------------------------------------------------------*/
 
-function isFormElement(element: Element | null | undefined): element is HTMLFormElement {
-  return element?.tagName === 'FORM';
-}
-
 function removeWhitespace(value: string) {
   return value.replace(/\s/g, '');
 }
 
 function focusInput(element: HTMLInputElement | null | undefined) {
   if (!element) return;
-  if (element.ownerDocument.activeElement === element) {
+  if (getRootActiveElement(element) === element) {
     // if the element is already focused, select the value in the next
     // animation frame
     window.requestAnimationFrame(() => {
@@ -981,7 +1013,7 @@ type UpdateAction =
       event: React.KeyboardEvent | React.ChangeEvent;
     }
   | { type: 'CLEAR_CHAR'; index: number; reason: 'Backspace' | 'Delete' | 'Cut' }
-  | { type: 'CLEAR'; reason: 'Reset' | 'Backspace' | 'Delete' | 'Clear' }
+  | { type: 'CLEAR'; reason: 'Backspace' | 'Delete' | 'Clear' }
   | { type: 'PASTE'; value: string };
 type Dispatcher = React.Dispatch<UpdateAction>;
 type InputValidation = Record<

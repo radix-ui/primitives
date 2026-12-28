@@ -11,6 +11,13 @@ async function waitForDocumentPointerDownListener() {
   });
 }
 
+async function flushMutationObserver() {
+  // `MutationObserver` callbacks run as a microtask after the mutation.
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
 function renderDismissableLayer(
   props: React.ComponentProps<typeof DismissableLayer.Root> = {},
   extraContent?: React.ReactNode,
@@ -245,6 +252,65 @@ describe('DismissableLayer', () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
+  // Regression test for https://github.com/radix-ui/primitives/issues/4274
+  it('defers touch pointer down outside dismissal until click even when deferPointerDownOutside is false', async () => {
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer({ disableOutsidePointerEvents: true, onDismiss });
+    await waitForDocumentPointerDownListener();
+
+    fireEvent.pointerDown(screen.getByText('outside'), { pointerType: 'touch' });
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(document.body.style.pointerEvents).toBe('none');
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('outside'));
+    });
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('defers primary pen pointer down outside dismissal until click even when deferPointerDownOutside is false', async () => {
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer({ disableOutsidePointerEvents: true, onDismiss });
+    await waitForDocumentPointerDownListener();
+
+    fireEvent.pointerDown(screen.getByText('outside'), { button: 0, pointerType: 'pen' });
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('outside'));
+    });
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('still dismisses on touch outside click when stopPropagation is called and deferPointerDownOutside is false', async () => {
+    const onDismiss = vi.fn();
+
+    render(
+      <>
+        <DismissableLayer.Root onDismiss={onDismiss}>
+          <button type="button">inside</button>
+        </DismissableLayer.Root>
+        <button type="button" onClick={(event) => event.stopPropagation()}>
+          outside
+        </button>
+      </>,
+    );
+    await waitForDocumentPointerDownListener();
+
+    const outside = screen.getByText('outside');
+    fireEvent.pointerDown(outside, { pointerType: 'touch' });
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    fireEvent.click(outside);
+    await waitForDocumentPointerDownListener();
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
   it('does not flush sync when a deferred outside click is dispatched from a passive effect', async () => {
     const onDismiss = vi.fn();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -327,6 +393,67 @@ describe('DismissableLayer', () => {
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
+  // Regression test for https://github.com/radix-ui/primitives/pull/4126#issuecomment-7982636012
+  it('dismisses on focus outside after a deferred outside touch is canceled', async () => {
+    const onPointerDownOutside = vi.fn();
+    const onFocusOutside = vi.fn();
+    const onInteractOutside = vi.fn();
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer({
+      deferPointerDownOutside: true,
+      onPointerDownOutside,
+      onFocusOutside,
+      onInteractOutside,
+      onDismiss,
+    });
+    await waitForDocumentPointerDownListener();
+
+    const outside = screen.getByText('outside');
+    fireEvent.pointerDown(outside, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerCancel(outside, { pointerId: 1, pointerType: 'touch' });
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    fireEvent.focusIn(outside);
+
+    expect(onPointerDownOutside).not.toHaveBeenCalled();
+    expect(onFocusOutside).toHaveBeenCalledTimes(1);
+    expect(onInteractOutside).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not dismiss on a click that follows a canceled deferred outside touch', async () => {
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer({ deferPointerDownOutside: true, onDismiss });
+    await waitForDocumentPointerDownListener();
+
+    const outside = screen.getByText('outside');
+    fireEvent.pointerDown(outside, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerCancel(outside, { pointerId: 1, pointerType: 'touch' });
+    await act(async () => {
+      outside.click();
+    });
+
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it('keeps a deferred outside touch pending when a different pointer is canceled', async () => {
+    const onDismiss = vi.fn();
+
+    renderDismissableLayer({ deferPointerDownOutside: true, onDismiss });
+    await waitForDocumentPointerDownListener();
+
+    const outside = screen.getByText('outside');
+    fireEvent.pointerDown(outside, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerCancel(screen.getByText('inside'), { pointerId: 2, pointerType: 'touch' });
+    await act(async () => {
+      fireEvent.click(outside);
+    });
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
   it('treats a shadow tree inside the layer as inside', async () => {
     const onDismiss = vi.fn();
 
@@ -348,6 +475,76 @@ describe('DismissableLayer', () => {
     dispatchComposedPointerDown(shadowButton!);
 
     expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it('dismisses on pointer down outside when rendered into a document from another window', async () => {
+    const onDismiss = vi.fn();
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    // The iframe has its own globals, like a `window.open` popup
+    expect(iframeDocument.body).not.toBeInstanceOf(Node);
+
+    const { unmount } = render(
+      ReactDOM.createPortal(
+        <>
+          <DismissableLayer.Root onDismiss={onDismiss}>
+            <button type="button">inside</button>
+          </DismissableLayer.Root>
+          <button type="button">outside</button>
+        </>,
+        iframeDocument.body,
+      ),
+    );
+    await waitForDocumentPointerDownListener();
+
+    const outside = [...iframeDocument.querySelectorAll('button')].find(
+      (button) => button.textContent === 'outside',
+    )!;
+    fireEvent.pointerDown(outside);
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    unmount();
+    iframe.remove();
+  });
+
+  it('dismisses when a registered dismiss surface in a document from another window stops propagation', async () => {
+    const onDismiss = vi.fn();
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+
+    function Surface() {
+      const registerSurface = DismissableLayer.useDismissableLayerSurface();
+      return (
+        <div ref={registerSurface} onClick={(event) => event.stopPropagation()}>
+          surface
+        </div>
+      );
+    }
+
+    const { unmount } = render(
+      ReactDOM.createPortal(
+        <>
+          <DismissableLayer.Root deferPointerDownOutside onDismiss={onDismiss}>
+            <button type="button">inside</button>
+          </DismissableLayer.Root>
+          <Surface />
+        </>,
+        iframeDocument.body,
+      ),
+    );
+    await waitForDocumentPointerDownListener();
+
+    const surface = [...iframeDocument.querySelectorAll('div')].find(
+      (element) => element.textContent === 'surface',
+    )!;
+    firePointerMouseClick(surface);
+    await waitForDocumentPointerDownListener();
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    unmount();
+    iframe.remove();
   });
 
   it('dismisses when a later outside interaction event is stopped by default', async () => {
@@ -594,6 +791,156 @@ describe('DismissableLayer', () => {
 
     expect(onChildDismiss).toHaveBeenCalledTimes(1);
     expect(onParentDismiss).not.toHaveBeenCalled();
+  });
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/3222
+  //
+  // While outside pointer events are disabled, `pointer-events: none` on the
+  // `body` is inherited by any element appended to it afterwards. Drag
+  // libraries (Plotly, d3, etc.) append a full-viewport "cover" element to the
+  // `body` on pointer down and listen for `mousemove`/`mouseup` on it; if it
+  // inherits `pointer-events: none` the drag never tracks or ends. A
+  // `DismissableLayerProvider` can observe these inert elements and opt them
+  // back into pointer interactions.
+  describe('inert elements added to the body while outside pointer events are disabled', () => {
+    afterEach(() => {
+      document.body.style.pointerEvents = '';
+    });
+
+    function renderWithProvider(
+      onInertElementsAdded: (nodes: Set<Element>) => void,
+      layerProps: React.ComponentProps<typeof DismissableLayer.Root> = {
+        disableOutsidePointerEvents: true,
+      },
+    ) {
+      return render(
+        <DismissableLayer.Provider onInertElementsAdded={onInertElementsAdded}>
+          <DismissableLayer.Root {...layerProps}>
+            <button type="button">inside</button>
+          </DismissableLayer.Root>
+        </DismissableLayer.Provider>,
+      );
+    }
+
+    it('reports inert elements appended to the body to the provider handler', async () => {
+      const onInertElementsAdded = vi.fn();
+      renderWithProvider(onInertElementsAdded);
+      expect(document.body.style.pointerEvents).toBe('none');
+
+      const dragCover = document.createElement('div');
+      document.body.appendChild(dragCover);
+      await flushMutationObserver();
+
+      expect(onInertElementsAdded).toHaveBeenCalledTimes(1);
+      const nodes = onInertElementsAdded.mock.calls[0]![0] as Set<Element>;
+      expect(nodes.has(dragCover)).toBe(true);
+
+      dragCover.remove();
+    });
+
+    it('does not report elements with an explicit inline pointer-events value', async () => {
+      const onInertElementsAdded = vi.fn();
+      renderWithProvider(onInertElementsAdded);
+
+      const cover = document.createElement('div');
+      cover.style.pointerEvents = 'none';
+      document.body.appendChild(cover);
+      await flushMutationObserver();
+
+      expect(onInertElementsAdded).not.toHaveBeenCalled();
+
+      cover.remove();
+    });
+
+    it('does not report anything when outside pointer events are enabled', async () => {
+      const onInertElementsAdded = vi.fn();
+      renderWithProvider(onInertElementsAdded, { disableOutsidePointerEvents: false });
+      expect(document.body.style.pointerEvents).toBe('');
+
+      const cover = document.createElement('div');
+      document.body.appendChild(cover);
+      await flushMutationObserver();
+
+      expect(onInertElementsAdded).not.toHaveBeenCalled();
+
+      cover.remove();
+    });
+
+    it('leaves appended elements untouched when there is no provider', async () => {
+      renderDismissableLayer({ disableOutsidePointerEvents: true });
+
+      const cover = document.createElement('div');
+      document.body.appendChild(cover);
+      await flushMutationObserver();
+
+      // Without a provider the default handler is a no-op, so we never mutate
+      // the element's `pointer-events`.
+      expect(cover.style.pointerEvents).toBe('');
+
+      cover.remove();
+    });
+
+    it('routes to the top-most disabled layer, and falls back as layers unmount', async () => {
+      const onBottomInert = vi.fn();
+      const onTopInert = vi.fn();
+
+      function TwoLayers({ showTop }: { showTop: boolean }) {
+        return (
+          <>
+            <DismissableLayer.Provider onInertElementsAdded={onBottomInert}>
+              <DismissableLayer.Root disableOutsidePointerEvents>
+                <button type="button">bottom</button>
+              </DismissableLayer.Root>
+            </DismissableLayer.Provider>
+            {showTop && (
+              <DismissableLayer.Provider onInertElementsAdded={onTopInert}>
+                <DismissableLayer.Root disableOutsidePointerEvents>
+                  <button type="button">top</button>
+                </DismissableLayer.Root>
+              </DismissableLayer.Provider>
+            )}
+          </>
+        );
+      }
+
+      const { rerender } = render(<TwoLayers showTop />);
+
+      const firstCover = document.createElement('div');
+      document.body.appendChild(firstCover);
+      await flushMutationObserver();
+
+      // Only the top-most layer's provider is notified.
+      expect(onTopInert).toHaveBeenCalledTimes(1);
+      expect(onBottomInert).not.toHaveBeenCalled();
+      firstCover.remove();
+
+      // Closing the top layer routes subsequent additions to the layer beneath.
+      rerender(<TwoLayers showTop={false} />);
+
+      const secondCover = document.createElement('div');
+      document.body.appendChild(secondCover);
+      await flushMutationObserver();
+
+      expect(onBottomInert).toHaveBeenCalledTimes(1);
+      expect(onTopInert).toHaveBeenCalledTimes(1);
+      secondCover.remove();
+    });
+
+    it('stops reporting once the layer unmounts', async () => {
+      const onInertElementsAdded = vi.fn();
+      const { unmount } = renderWithProvider(onInertElementsAdded);
+      unmount();
+      await flushMutationObserver();
+      expect(document.body.style.pointerEvents).toBe('');
+
+      const cover = document.createElement('div');
+      document.body.appendChild(cover);
+      await flushMutationObserver();
+
+      expect(onInertElementsAdded).not.toHaveBeenCalled();
+
+      cover.remove();
+    });
   });
 
   // Regression test for https://github.com/radix-ui/primitives/issues/3963

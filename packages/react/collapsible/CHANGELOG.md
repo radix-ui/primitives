@@ -1,5 +1,16 @@
 # @radix-ui/react-collapsible
 
+## 1.2.8
+
+- Fixed `Collapsible` content playing its close animation twice when its CSS sets a `display` value.
+- Fixed `Collapsible` content size CSS variables not being set on the first render.
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-presence@1.1.17`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-use-layout-effect@1.1.8`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-id@1.1.9`
+
+## 1.2.7
+
+- Fixed `Collapsible` content replaying its open animation after being hidden and shown again by `<Activity>`.
+- Updated dependencies: `@radix-ui/react-use-layout-effect@1.1.7`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-presence@1.1.16`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-id@1.1.8`, `@radix-ui/react-use-controllable-state@1.3.5`
+
 ## 1.2.6
 
 - Fixed `--radix-collapsible-content-height` and `--radix-collapsible-content-width` being undefined when the measured content size is `0`.

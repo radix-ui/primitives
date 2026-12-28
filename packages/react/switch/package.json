@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/react-switch",
-  "version": "1.4.6",
+  "version": "1.4.8",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -42,9 +42,7 @@
     "@radix-ui/react-compose-refs": "workspace:*",
     "@radix-ui/react-context": "workspace:*",
     "@radix-ui/react-primitive": "workspace:*",
-    "@radix-ui/react-use-controllable-state": "workspace:*",
     "@radix-ui/react-use-is-hydrated": "workspace:*",
-    "@radix-ui/react-use-size": "workspace:*",
     "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {

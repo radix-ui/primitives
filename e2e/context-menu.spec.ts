@@ -9,6 +9,39 @@ import {
 } from './helpers';
 
 test.describe('ContextMenu', () => {
+  for (const width of [1024, 360]) {
+    test(`keeps the animation origin at the pointer after a bottom collision at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 600 });
+      await visitStory(page, 'contextmenu--origin-aware-animation');
+      await expect(
+        page.getByText('Right click near an edge to test the animation origin'),
+      ).toBeVisible();
+      const point = { x: width - 50, y: 550 };
+      await page.mouse.click(point.x, point.y, { button: 'right' });
+      const menu = page.getByRole('menu');
+      await expect(menu).toBeVisible();
+      // Wait for the opening animation to finish before measuring its final bounds.
+      await menu.evaluate(async (element) => {
+        await Promise.all(element.getAnimations().map((animation) => animation.finished));
+      });
+      await expect
+        .poll(() =>
+          menu.evaluate((element, point) => {
+            const rect = element.getBoundingClientRect();
+            const originY = parseFloat(getComputedStyle(element).transformOrigin.split(' ')[1]!);
+            return Math.abs(rect.top + originY - point.y);
+          }, point),
+        )
+        .toBeLessThan(1);
+      await page.keyboard.press('ArrowDown');
+      await expect(page.getByRole('menuitem', { name: 'Undo', exact: true })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+    });
+  }
+
   test.describe('given submenu user', () => {
     test.beforeEach(async ({ page }) => {
       await visitStory(page, 'contextmenu--submenus');
@@ -293,6 +326,75 @@ test.describe('ContextMenu', () => {
         await expect(page.getByText('New Tab', { exact: true })).toBeVisible();
       });
     });
+  });
+});
+
+test.describe('ContextMenu text selection', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'contextmenu--text-selection');
+  });
+
+  test('keeps the selected word when choosing a command with the keyboard', async ({ page }) => {
+    const word = page.getByText('word', { exact: true });
+    await word.dblclick();
+    await word.click({ button: 'right' });
+
+    await expect(page.getByRole('menu')).toBeFocused();
+    await expect
+      .poll(() => page.evaluate(() => window.getSelection()?.toString().trim()))
+      .toBe('word');
+
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: 'Check spelling' })).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator('output')).toHaveText('word');
+  });
+
+  test('keeps the selected word when clicking a command', async ({ page }) => {
+    const word = page.getByText('word', { exact: true });
+    await word.dblclick();
+    await word.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Check spelling' }).click();
+
+    await expect(page.locator('output')).toHaveText('word');
+  });
+
+  test('keeps keyboard focus in the menu when the selection is editable', async ({ page }) => {
+    const word = page.getByText('word', { exact: true });
+    await word.evaluate((element) => {
+      element.setAttribute('contenteditable', 'true');
+    });
+    await word.dblclick();
+    await word.click({ button: 'right' });
+
+    await expect(page.getByRole('menu')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: 'Check spelling' })).toBeFocused();
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(word).toBeFocused();
+  });
+
+  test('preserves the direction of a backwards selection', async ({ page }) => {
+    const word = page.getByText('word', { exact: true });
+    await word.evaluate((element) => {
+      const text = element.firstChild!;
+      window.getSelection()!.setBaseAndExtent(text, 4, text, 0);
+    });
+    await word.click({ button: 'right' });
+    await page.keyboard.press('ArrowDown');
+
+    await expect(page.getByRole('menuitem', { name: 'Check spelling' })).toBeFocused();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const selection = window.getSelection()!;
+          return [selection.toString(), selection.anchorOffset, selection.focusOffset];
+        }),
+      )
+      .toEqual(['word', 4, 0]);
   });
 });
 

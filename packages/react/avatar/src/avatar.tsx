@@ -2,8 +2,8 @@ import * as React from 'react';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { warning } from '@radix-ui/utils/warning';
 import { createContextScope } from '@radix-ui/react-context';
-import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 import { Primitive } from '@radix-ui/react-primitive';
 
 import type { Scope } from '@radix-ui/react-context';
@@ -166,6 +166,7 @@ function useImageLoadingStatus(
       return;
     }
 
+    // oxlint-disable-next-line radix/no-global-dom -- Offscreen image preloader without a mounted DOM node.
     const image = new window.Image();
     const handleLoad = (event: Event) => {
       const image = event.currentTarget as HTMLImageElement;

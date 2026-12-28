@@ -1,0 +1,120 @@
+name: Response needed lifecycle
+
+on:
+  pull_request_target:
+    types:
+      - synchronize
+  issue_comment:
+    types:
+      - created
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  remove-label:
+    if: github.event_name == 'pull_request_target' || github.event_name == 'issue_comment'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove label on author activity
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const label = 'Response needed';
+            const { issue, pull_request, comment, sender } = context.payload;
+            const item = issue ?? pull_request;
+            const actor = issue ? comment.user : sender;
+            if (
+              item.state !== 'open' ||
+              actor.login !== item.user.login ||
+              !item.labels.some(({ name }) => name === label)
+            ) {
+              return;
+            }
+
+            try {
+              await github.rest.issues.removeLabel({
+                ...context.repo,
+                issue_number: item.number,
+                name: label,
+              });
+            } catch (error) {
+              if (error.status !== 404) {
+                throw error;
+              }
+            }
+
+  close-stale:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sweep labeled issues and pull requests
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const label = 'Response needed';
+            async function removeResponseNeededLabel(issueParams) {
+              try {
+                await github.rest.issues.removeLabel({ ...issueParams, name: label });
+              } catch (error) {
+                if (error.status !== 404) {
+                  throw error;
+                }
+              }
+            }
+
+            const cutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
+            const items = await github.paginate(github.rest.issues.listForRepo, {
+              ...context.repo,
+              state: 'open',
+              labels: label,
+            });
+
+            for (const item of items) {
+              const issueParams = { ...context.repo, issue_number: item.number };
+              const events = await github.paginate(github.rest.issues.listEvents, issueParams);
+              let labeledAt;
+              for (const event of events) {
+                if (event.event === 'labeled' && event.label.name === label) {
+                  const timestamp = Date.parse(event.created_at);
+                  if (labeledAt === undefined || timestamp > labeledAt) {
+                    labeledAt = timestamp;
+                  }
+                }
+              }
+              labeledAt ??= Date.parse(item.updated_at);
+
+              if (item.pull_request) {
+                const pullParams = { ...context.repo, pull_number: item.number };
+                const reviews = await github.paginate(github.rest.pulls.listReviews, pullParams);
+                const hasAuthorReview = reviews.some(
+                  (review) => review.user?.login === item.user.login &&
+                    Date.parse(review.submitted_at) > labeledAt,
+                );
+                const hasAuthorResponse = hasAuthorReview || (
+                  await github.paginate(github.rest.pulls.listReviewComments, pullParams)
+                ).some(
+                  (comment) => comment.user?.login === item.user.login &&
+                    Date.parse(comment.created_at) > labeledAt,
+                );
+
+                if (hasAuthorResponse) {
+                  await removeResponseNeededLabel(issueParams);
+                  continue;
+                }
+              }
+
+              if (labeledAt <= cutoff) {
+                const kind = item.pull_request ? 'pull request' : 'issue';
+                await github.rest.issues.createComment({
+                  ...issueParams,
+                  body: `Closing this ${kind} because we haven't received a response in 14 days. If you have an update, please leave a comment. Thanks!`,
+                });
+                await github.rest.issues.update({ ...issueParams, state: 'closed' });
+                await removeResponseNeededLabel(issueParams);
+              }
+            }

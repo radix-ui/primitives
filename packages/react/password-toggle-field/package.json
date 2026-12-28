@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/react-password-toggle-field",
-  "version": "0.2.6",
+  "version": "0.2.8",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -41,10 +41,7 @@
   "dependencies": {
     "@radix-ui/react-compose-refs": "workspace:*",
     "@radix-ui/react-context": "workspace:*",
-    "@radix-ui/react-id": "workspace:*",
     "@radix-ui/react-primitive": "workspace:*",
-    "@radix-ui/react-use-controllable-state": "workspace:*",
-    "@radix-ui/react-use-effect-event": "workspace:*",
     "@radix-ui/react-use-is-hydrated": "workspace:*",
     "@radix-ui/utils": "workspace:*"
   },

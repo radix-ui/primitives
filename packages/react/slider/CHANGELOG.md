@@ -1,5 +1,23 @@
 # @radix-ui/react-slider
 
+## 1.7.3
+
+- Fixed `Slider` resetting when its form's `reset` event is canceled.
+- Fixed disabled `Slider` values being included in submitted `FormData`.
+- Fixed `Slider` continuing to follow the pointer after the main mouse button is released while another button is still pressed.
+- Fixed `Slider` values changing when pressing it with the right or middle mouse button.
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-collection@1.2.6`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-use-layout-effect@1.1.8`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-use-callback-ref@1.1.9`, `@radix-ui/react-use-size@1.1.10`
+
+## 1.7.2
+
+- Fixed `Slider` not resetting with its form when rendered into another window's document.
+- Fixed `Slider` not being treated as disabled inside a disabled `fieldset`.
+- Fixed uncontrolled `Slider` components resetting to a stale default on form reset.
+- Fixed `Slider` form values not matching their state after a reset.
+- Fixed document and window event handlers, focus guards, active element lookups, and computed styles in components rendered into another window or iframe.
+- Fixed arrow keys skipping the next step when a `Slider` value has more decimal places than its `min` and `step`.
+- Updated dependencies: `@radix-ui/react-collection@1.2.5`, `@radix-ui/react-use-layout-effect@1.1.7`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-use-callback-ref@1.1.8`, `@radix-ui/react-use-controllable-state@1.3.5`, `@radix-ui/react-use-size@1.1.9`
+
 ## 1.7.1
 
 - Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-collection@1.2.4`, `@radix-ui/react-primitive@2.2.4`

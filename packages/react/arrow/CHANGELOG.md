@@ -1,5 +1,13 @@
 # @radix-ui/react-arrow
 
+## 1.1.23
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.6`
+
+## 1.1.22
+
+- Updated dependencies: `@radix-ui/react-primitive@2.2.5`
+
 ## 1.1.21
 
 - Updated dependencies: `@radix-ui/react-primitive@2.2.4`

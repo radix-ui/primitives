@@ -178,6 +178,214 @@ test.describe('Select extension overlay interactions', () => {
   });
 });
 
+test.describe('Select with a scroll area', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'select--with-scroll-area');
+    await page.getByRole('combobox').click();
+    const blueberry = page.getByRole('option', { name: 'Blueberry' });
+    await blueberry.hover();
+    await expect(blueberry).toBeFocused();
+  });
+
+  test('highlights the item scrolled under a stationary mouse', async ({ page }) => {
+    // Scroll three items without moving the mouse.
+    await page.mouse.wheel(0, 75);
+    const mango = page.getByRole('option', { name: 'Mango' });
+    await expect(mango).toBeFocused();
+    await expect(mango).toHaveAttribute('data-highlighted', '');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('combobox')).toContainText('Mango');
+  });
+
+  test('keeps keyboard focus when the list scrolls under the mouse', async ({ page }) => {
+    await page.keyboard.press('End');
+    const kiwi = page.getByRole('option', { name: 'Kiwi' });
+    await expect(kiwi).toBeInViewport({ ratio: 1 });
+    await expect(kiwi).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('combobox')).toContainText('Kiwi');
+  });
+});
+
+test.describe('Select pointer cancellation (#3146)', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'select--with-extension-overlay');
+  });
+
+  test('closes on release of an outside press, not on press', async ({ page }) => {
+    await page.getByRole('combobox').click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+
+    await page.mouse.move(900, 600);
+    await page.mouse.down();
+    await expect(page.getByTestId('select-state')).toHaveText('open');
+    await expect(page.getByRole('listbox')).toBeVisible();
+
+    await page.mouse.up();
+    await expect(page.getByTestId('select-state')).toHaveText('closed');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+  });
+
+  test('stays open without selecting when an outside press is released inside', async ({
+    page,
+  }) => {
+    await page.getByRole('combobox').click();
+    const option = page.getByRole('option', { name: 'One' });
+    await expect(option).toBeVisible();
+
+    await page.mouse.move(900, 600);
+    await page.mouse.down();
+    await option.hover();
+    await page.mouse.up();
+
+    await expect(page.getByTestId('select-state')).toHaveText('open');
+    await expect(page.getByRole('combobox', { includeHidden: true })).toContainText('Two');
+  });
+
+  test('stays open without selecting when an outside touch is released inside', async ({
+    page,
+  }) => {
+    await page.getByRole('combobox').click();
+    const option = page.getByRole('option', { name: 'One' });
+    await expect(option).toBeVisible();
+    const box = (await option.boundingBox())!;
+    const inside = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const outside = { x: 900, y: 600 };
+
+    // Real touch input, so the browser applies implicit pointer capture to the press target.
+    const client = await page.context().newCDPSession(page);
+    try {
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [outside],
+      });
+      const steps = 6;
+      for (let step = 1; step <= steps; step += 1) {
+        const progress = step / steps;
+        await client.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [
+            {
+              x: outside.x + (inside.x - outside.x) * progress,
+              y: outside.y + (inside.y - outside.y) * progress,
+            },
+          ],
+        });
+      }
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally {
+      await client.detach();
+    }
+
+    await expect(page.getByTestId('select-state')).toHaveText('open');
+    await expect(page.getByRole('combobox', { includeHidden: true })).toContainText('Two');
+  });
+
+  test('closes on release of an outside touch', async ({ page }) => {
+    await page.getByRole('combobox').click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+
+    const client = await page.context().newCDPSession(page);
+    try {
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: 900, y: 600 }],
+      });
+      await expect(page.getByTestId('select-state')).toHaveText('open');
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally {
+      await client.detach();
+    }
+
+    await expect(page.getByTestId('select-state')).toHaveText('closed');
+  });
+
+  test('stays open without selecting when an outside pen press is released inside', async ({
+    page,
+  }) => {
+    await page.getByRole('combobox').click();
+    const option = page.getByRole('option', { name: 'One' });
+    await expect(option).toBeVisible();
+    const box = (await option.boundingBox())!;
+    const inside = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const outside = { x: 900, y: 600 };
+
+    const client = await page.context().newCDPSession(page);
+    try {
+      await client.send('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        button: 'left',
+        buttons: 1,
+        clickCount: 1,
+        pointerType: 'pen',
+        ...outside,
+      });
+      await client.send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        button: 'left',
+        buttons: 1,
+        pointerType: 'pen',
+        ...inside,
+      });
+      await client.send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        button: 'left',
+        clickCount: 1,
+        pointerType: 'pen',
+        ...inside,
+      });
+    } finally {
+      await client.detach();
+    }
+
+    await expect(page.getByTestId('select-state')).toHaveText('open');
+    await expect(page.getByRole('combobox', { includeHidden: true })).toContainText('Two');
+  });
+
+  test('closes on release of an outside pen press', async ({ page }) => {
+    await page.getByRole('combobox').click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+
+    const client = await page.context().newCDPSession(page);
+    try {
+      await client.send('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        button: 'left',
+        buttons: 1,
+        clickCount: 1,
+        pointerType: 'pen',
+        x: 900,
+        y: 600,
+      });
+      await expect(page.getByTestId('select-state')).toHaveText('open');
+      await client.send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        button: 'left',
+        clickCount: 1,
+        pointerType: 'pen',
+        x: 900,
+        y: 600,
+      });
+    } finally {
+      await client.detach();
+    }
+
+    await expect(page.getByTestId('select-state')).toHaveText('closed');
+  });
+
+  test('still selects with a press, drag and release from the trigger', async ({ page }) => {
+    await page.getByRole('combobox').hover();
+    await page.mouse.down();
+    const option = page.getByRole('option', { name: 'Three' });
+    await expect(option).toBeVisible();
+    await option.hover();
+    await page.mouse.up();
+
+    await expect(page.getByTestId('select-state')).toHaveText('closed');
+    await expect(page.getByRole('combobox')).toContainText('Three');
+  });
+});
+
 test.describe('Select nested in Dialog', () => {
   test.beforeEach(async ({ page }) => {
     await visitStory(page, 'select--dismisses-only-select-inside-dialog');
@@ -273,5 +481,60 @@ test.describe('Select (shadow DOM)', () => {
       // assert the select value has been updated.
       await expect(host.getByText('food: grapes')).toBeVisible();
     });
+  });
+});
+
+test.describe('Select touch dismissal', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'select--with-scroll-area');
+  });
+
+  test('closes and stays closed on a second tap over the trigger', async ({ page }) => {
+    const trigger = page.getByRole('combobox');
+    const box = (await trigger.boundingBox())!;
+
+    // First tap opens the select.
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByRole('listbox')).toBeVisible();
+
+    // Second tap over the trigger closes the select and does not reopen it.
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('closes and stays closed when the second tap lands elsewhere on the trigger with slight movement', async ({
+    page,
+  }) => {
+    const trigger = page.getByRole('combobox');
+    const box = (await trigger.boundingBox())!;
+
+    // First tap on the left side of the trigger opens the select.
+    await page.touchscreen.tap(box.x + 8, box.y + box.height / 2);
+    await expect(page.getByRole('listbox')).toBeVisible();
+
+    // Second tap on the right side (>10px away) with a 1px finger jitter.
+    const secondX = box.x + box.width - 8;
+    const secondY = box.y + box.height / 2;
+    const client = await page.context().newCDPSession(page);
+    try {
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: secondX, y: secondY }],
+      });
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: secondX + 1, y: secondY }],
+      });
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      });
+    } finally {
+      await client.detach();
+    }
+
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 });

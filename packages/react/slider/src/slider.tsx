@@ -1,11 +1,19 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import {
+  addFormResetListener,
+  composeEventHandlers,
+  getOwnerDocument,
+  getOwnerWindow,
+  isFormElement,
+} from '@radix-ui/utils/dom';
+import { useFieldsetDisabled } from '@radix-ui/utils/react/use-fieldset-disabled';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
 import { useDirection } from '@radix-ui/react-direction';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { useSize, type Size } from '@radix-ui/react-use-size';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
+import { useSize, type Size } from '@radix-ui/utils/react/use-size';
 import { Primitive } from '@radix-ui/react-primitive';
 import { createCollection } from '@radix-ui/react-collection';
 import type { Scope } from '@radix-ui/react-context';
@@ -145,7 +153,7 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
       max = 100,
       step = 1,
       orientation = Orientation.Horizontal,
-      disabled = false,
+      disabled: disabledProp = false,
       minStepsBetweenThumbs = 0,
       preserveThumbOrder = false,
       defaultValue = [min],
@@ -182,6 +190,8 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
     }, []);
 
     const [control, setControl] = React.useState<HTMLSpanElement | null>(null);
+    const isFieldsetDisabled = useFieldsetDisabled(control);
+    const disabled = disabledProp || isFieldsetDisabled;
     const composedRefs = useComposedRefs(forwardedRef, setControl);
 
     // Whether the pending value change should be committed once `onValueChange`
@@ -208,20 +218,25 @@ const Slider = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderProps>(
     });
     const valuesBeforeSlideStartRef = React.useRef(values);
 
-    const initialValuesRef = React.useRef(values);
+    // An uncontrolled slider resets to its current `defaultValue`, like a native
+    // range input. Without one, it keeps its initial values so that a range
+    // keeps all of its thumbs.
+    const [initialValues] = React.useState(values);
+    const resetValues =
+      value === undefined && props.defaultValue !== undefined ? props.defaultValue : initialValues;
+    const handleReset = useCallbackRef(() => {
+      interactionRef.current = null;
+      setValues((prevValues = []) =>
+        String(prevValues) === String(resetValues) ? prevValues : resetValues,
+      );
+    });
     React.useEffect(() => {
-      const associatedForm = form
-        ? control?.ownerDocument.getElementById(form)
-        : control?.closest('form');
-      if (associatedForm instanceof HTMLFormElement) {
-        const reset = () => {
-          interactionRef.current = null;
-          setValues(initialValuesRef.current);
-        };
-        associatedForm.addEventListener('reset', reset);
-        return () => associatedForm.removeEventListener('reset', reset);
+      const associatedForm =
+        form && control ? getOwnerDocument(control).getElementById(form) : control?.closest('form');
+      if (isFormElement(associatedForm)) {
+        return addFormResetListener(associatedForm, handleReset);
       }
-    }, [control, form, setValues]);
+    }, [control, form, handleReset]);
 
     function handleSlideStart(value: number, thumbIndex: number) {
       updateValues(value, thumbIndex);
@@ -596,6 +611,13 @@ const SliderImpl = /* @__PURE__ */ React.forwardRef<SliderImplElement, SliderImp
     const context = useSliderContext(SLIDER_NAME, __scopeSlider);
     const isDragging = React.useRef(false);
 
+    function endSlide(event: React.PointerEvent) {
+      const target = event.target as HTMLElement;
+      target.releasePointerCapture(event.pointerId);
+      onSlideEnd(event);
+      isDragging.current = false;
+    }
+
     return (
       <Primitive.span
         {...sliderProps}
@@ -616,6 +638,8 @@ const SliderImpl = /* @__PURE__ */ React.forwardRef<SliderImplElement, SliderImp
           }
         })}
         onPointerDown={composeEventHandlers(props.onPointerDown, (event) => {
+          // Only the main button slides, like a native range input
+          if (event.button !== 0) return;
           const target = event.target as HTMLElement;
           target.setPointerCapture(event.pointerId);
           isDragging.current = true;
@@ -637,15 +661,19 @@ const SliderImpl = /* @__PURE__ */ React.forwardRef<SliderImplElement, SliderImp
         })}
         onPointerMove={composeEventHandlers(props.onPointerMove, (event) => {
           const target = event.target as HTMLElement;
-          if (target.hasPointerCapture(event.pointerId)) onSlideMove(event);
+          if (!target.hasPointerCapture(event.pointerId)) return;
+          // Releasing the main button while another button is still pressed is
+          // reported as a move, and `pointerup` only follows once every button
+          // is released.
+          if (event.buttons > 0 && !(event.buttons & 1)) {
+            endSlide(event);
+          } else {
+            onSlideMove(event);
+          }
         })}
         onPointerUp={composeEventHandlers(props.onPointerUp, (event) => {
           const target = event.target as HTMLElement;
-          if (target.hasPointerCapture(event.pointerId)) {
-            target.releasePointerCapture(event.pointerId);
-            onSlideEnd(event);
-            isDragging.current = false;
-          }
+          if (target.hasPointerCapture(event.pointerId)) endSlide(event);
         })}
         onLostPointerCapture={composeEventHandlers(props.onLostPointerCapture, (event) => {
           if (isDragging.current) {
@@ -958,7 +986,7 @@ const SliderBubbleInput = /* @__PURE__ */ React.forwardRef<
     forwardedRef,
   ) {
     const { index, value, name, form } = useSliderThumbContext(BUBBLE_INPUT_NAME, __scopeSlider);
-    const { userRequestedValues } = useSliderContext(BUBBLE_INPUT_NAME, __scopeSlider);
+    const { disabled, userRequestedValues } = useSliderContext(BUBBLE_INPUT_NAME, __scopeSlider);
     const ref = React.useRef<SliderBubbleInputElement>(null);
     const composedRefs = useComposedRefs(ref, forwardedRef);
 
@@ -975,7 +1003,7 @@ const SliderBubbleInput = /* @__PURE__ */ React.forwardRef<
         return;
       }
 
-      const inputProto = window.HTMLInputElement.prototype;
+      const inputProto = getOwnerWindow(input).HTMLInputElement.prototype;
       const descriptor = Object.getOwnPropertyDescriptor(inputProto, 'value') as PropertyDescriptor;
       const setValue = descriptor.set;
 
@@ -1024,6 +1052,7 @@ const SliderBubbleInput = /* @__PURE__ */ React.forwardRef<
       <Primitive.input
         style={{ display: 'none' }}
         name={name}
+        disabled={disabled}
         form={form}
         {...props}
         ref={composedRefs}

@@ -1,5 +1,19 @@
 # @radix-ui/react-roving-focus
 
+## 1.3.1
+
+- Fixed arrow keys being ignored in a `RovingFocusGroup` when pressed in quick succession.
+- Fixed Shift+Tab from an item of a `RovingFocusGroup` not wrapping to the last tabbable element when the group is the first tabbable inside a `FocusScope`.
+- Updated dependencies: `@radix-ui/utils@0.0.8`, `@radix-ui/react-collection@1.2.6`, `@radix-ui/react-use-controllable-state@1.3.6`, `@radix-ui/react-use-layout-effect@1.1.8`, `@radix-ui/react-primitive@2.2.6`, `@radix-ui/react-id@1.1.9`, `@radix-ui/react-use-callback-ref@1.1.9`
+
+## 1.3.0
+
+- Added an optional `onRovingFocus` prop to `RovingFocusGroup.Item`.
+- Fixed arrow key navigation landing on the wrong item inside an open shadow root.
+- Fixed components using `RovingFocusGroup` incorrectly moving focus to an item after the window loses and regains focus.
+- Fixed keyboard focus landing on the group instead of the active item when tabbing back into the group after clicking an item.
+- Updated dependencies: `@radix-ui/react-collection@1.2.5`, `@radix-ui/react-use-layout-effect@1.1.7`, `@radix-ui/utils@0.0.7`, `@radix-ui/react-primitive@2.2.5`, `@radix-ui/react-id@1.1.8`, `@radix-ui/react-use-callback-ref@1.1.8`, `@radix-ui/react-use-controllable-state@1.3.5`
+
 ## 1.2.6
 
 - Updated dependencies: `@radix-ui/utils@0.0.6`, `@radix-ui/react-use-controllable-state@1.3.4`, `@radix-ui/react-collection@1.2.4`, `@radix-ui/react-primitive@2.2.4`

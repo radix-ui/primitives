@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/react-context-menu",
-  "version": "2.5.1",
+  "version": "2.5.3",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -42,7 +42,6 @@
     "@radix-ui/react-context": "workspace:*",
     "@radix-ui/react-menu": "workspace:*",
     "@radix-ui/react-primitive": "workspace:*",
-    "@radix-ui/react-use-controllable-state": "workspace:*",
     "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {

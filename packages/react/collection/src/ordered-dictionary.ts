@@ -1,20 +1,27 @@
-// Not a real member because it shouldn't be accessible, but the super class
-// calls `set` which needs to read the instantiation state, so it can't be a
-// private member.
-const __instantiated = new WeakMap<OrderedDict<any, any>, boolean>();
 export class OrderedDict<K, V> extends Map<K, V> {
-  #keys: K[];
+  // The underlying `Map` is the source of truth for order. This array only
+  // mirrors its keys for index-based access, so it's built on first use and
+  // dropped when a deletion would otherwise require a linear search. That keeps
+  // `set` and `delete` as cheap as they are for a `Map`.
+  #keyCache: K[] | null = null;
 
   constructor(iterable?: Iterable<readonly [K, V]> | null | undefined);
   constructor(entries?: readonly (readonly [K, V])[] | null) {
-    super(entries);
-    this.#keys = [...super.keys()];
-    __instantiated.set(this, true);
+    // Entries are added after `super` because the `Map` constructor calls
+    // `set`, which can't access private members until `super` returns.
+    super();
+    for (const [key, value] of entries ?? []) {
+      this.set(key, value);
+    }
+  }
+
+  get #keys(): K[] {
+    return (this.#keyCache ??= [...super.keys()]);
   }
 
   set(key: K, value: V) {
-    if (__instantiated.get(this) && !this.has(key)) {
-      this.#keys.push(key);
+    if (this.#keyCache && !this.has(key)) {
+      this.#keyCache.push(key);
     }
     super.set(key, value);
     return this;
@@ -112,14 +119,14 @@ export class OrderedDict<K, V> extends Map<K, V> {
   }
 
   clear() {
-    this.#keys = [];
+    this.#keyCache = null;
     return super.clear();
   }
 
   delete(key: K) {
     const deleted = super.delete(key);
     if (deleted) {
-      this.#keys.splice(this.#keys.indexOf(key), 1);
+      this.#keyCache = null;
     }
     return deleted;
   }

@@ -1,13 +1,13 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, isNode } from '@radix-ui/utils/dom';
 import { createContextScope } from '@radix-ui/react-context';
 import { createRovingFocusGroupScope } from '@radix-ui/react-roving-focus';
 import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
 import { useDirection } from '@radix-ui/react-direction';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
-import { useId } from '@radix-ui/react-id';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
+import { useId } from '@radix-ui/utils/react/use-id';
 
 import type { Scope } from '@radix-ui/react-context';
 
@@ -17,6 +17,21 @@ const ActivationMode = {
 } as const;
 
 type ActivationMode = (typeof ActivationMode)[keyof typeof ActivationMode];
+
+declare global {
+  interface FocusOptions {
+    /**
+     * A boolean value that should be set to `true` to force, or `false` to prevent
+     * visible indication that the element is focused. If the property is not
+     * specified, a browser will provide visible indication if it determines
+     * that this would improve accessibility for users.
+     *
+     * @see
+     * https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/focus#focusvisible
+     */
+    focusVisible?: boolean | undefined;
+  }
+}
 
 /* -------------------------------------------------------------------------------------------------
  * Tabs
@@ -166,12 +181,31 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
     const triggerId = makeTriggerId(context.baseId, value);
     const contentId = makeContentId(context.baseId, value);
     const isSelected = value === context.value;
+    const isKeyboardActivatingRef = React.useRef(false);
     return (
       <RovingFocusGroup.Item
         asChild
         {...rovingFocusGroupScope}
         focusable={!disabled}
         active={isSelected}
+        onRovingFocus={(intent) => {
+          if (isSelected || disabled || context.activationMode === ActivationMode.Manual) {
+            return;
+          }
+
+          switch (intent) {
+            case 'prev':
+            case 'next':
+            case 'first':
+            case 'last': {
+              context.onValueChange(value);
+              break;
+            }
+            default: {
+              intent satisfies never;
+            }
+          }
+        }}
       >
         <Primitive.button
           type="button"
@@ -194,11 +228,42 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
               // from the DOM before its blur event fires, and focus gets lost
               // to the document until click is completed.
               // See https://github.com/radix-ui/primitives/issues/3600
-              event.currentTarget.focus();
+              //
+              // During mousedown the browser has not registered the pointer
+              // yet, so a bare `focus()` can match `:focus-visible` as if it
+              // came from the keyboard.
+              // See https://github.com/radix-ui/primitives/issues/4262
+              event.currentTarget.focus({ focusVisible: false });
               context.onValueChange(value);
             } else {
-              // prevent focus to avoid accidental activation
+              // Do not move focus on a context-menu click.
               event.preventDefault();
+            }
+          })}
+          onBlur={composeEventHandlers(
+            props.onBlur,
+            () => {
+              isKeyboardActivatingRef.current = false;
+            },
+            { checkForDefaultPrevented: false },
+          )}
+          onClick={composeEventHandlers(props.onClick, (event) => {
+            if (isKeyboardActivatingRef.current) {
+              isKeyboardActivatingRef.current = false;
+              return;
+            }
+
+            if (
+              !disabled &&
+              !isSelected &&
+              event.detail === 0 &&
+              event.button === 0 &&
+              !event.ctrlKey &&
+              isNode(event.target) &&
+              event.currentTarget.contains(event.target)
+            ) {
+              event.currentTarget.focus({ focusVisible: false });
+              context.onValueChange(value);
             }
           })}
           onKeyDown={composeEventHandlers(props.onKeyDown, (event) => {
@@ -212,17 +277,22 @@ const TabsTrigger = /* @__PURE__ */ React.forwardRef<TabsTriggerElement, TabsTri
             }
 
             if ([' ', 'Enter'].includes(event.key)) {
+              isKeyboardActivatingRef.current = true;
               context.onValueChange(value);
             }
           })}
-          onFocus={composeEventHandlers(props.onFocus, () => {
-            // handle "automatic" activation if necessary
-            // ie. activate tab following focus
-            const isAutomaticActivation = context.activationMode !== ActivationMode.Manual;
-            if (!isSelected && !disabled && isAutomaticActivation) {
-              context.onValueChange(value);
-            }
-          })}
+          onKeyUp={composeEventHandlers(
+            props.onKeyUp,
+            (event) => {
+              if (event.target === event.currentTarget && [' ', 'Enter'].includes(event.key)) {
+                // Space dispatches a native click after keyup.
+                setTimeout(() => {
+                  isKeyboardActivatingRef.current = false;
+                });
+              }
+            },
+            { checkForDefaultPrevented: false },
+          )}
         />
       </RovingFocusGroup.Item>
     );
@@ -257,7 +327,11 @@ const TabsContent = /* @__PURE__ */ React.forwardRef<TabsContentElement, TabsCon
 
     React.useEffect(() => {
       const rAF = requestAnimationFrame(() => (isMountAnimationPreventedRef.current = false));
-      return () => cancelAnimationFrame(rAF);
+      return () => {
+        cancelAnimationFrame(rAF);
+        // effects run again when an `<Activity>` shows the content, which is like a mount
+        isMountAnimationPreventedRef.current = true;
+      };
     }, []);
 
     return (

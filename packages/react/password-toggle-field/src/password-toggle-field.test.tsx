@@ -181,6 +181,55 @@ describe('given a PasswordToggleField in a form', () => {
   });
 });
 
+describe('given a PasswordToggleField in a form that is reset', () => {
+  afterEach(cleanup);
+
+  it('should reset visibility to hidden', async () => {
+    const user = userEvent.setup();
+    render(
+      <form>
+        <label htmlFor="password">Password</label>
+        <PasswordToggleField.Root>
+          <PasswordToggleField.Input id="password" />
+          <PasswordToggleField.Toggle>
+            <PasswordToggleField.Slot visible="Hide" hidden="Show" />
+          </PasswordToggleField.Toggle>
+        </PasswordToggleField.Root>
+        <button type="reset">Reset</button>
+      </form>,
+    );
+    const input = screen.getByLabelText<HTMLInputElement>('Password');
+    await act(() => user.click(screen.getByRole('button', { name: 'Show' })));
+    expect(input.type).toBe('text');
+
+    await act(() => user.click(screen.getByText('Reset')));
+    expect(input.type).toBe('password');
+  });
+
+  it('should keep the password visible when the form cancels the reset', async () => {
+    const user = userEvent.setup();
+    render(
+      <form onReset={(event) => event.preventDefault()}>
+        <label htmlFor="password">Password</label>
+        <PasswordToggleField.Root>
+          <PasswordToggleField.Input id="password" />
+          <PasswordToggleField.Toggle>
+            <PasswordToggleField.Slot visible="Hide" hidden="Show" />
+          </PasswordToggleField.Toggle>
+        </PasswordToggleField.Root>
+        <button type="reset">Reset</button>
+      </form>,
+    );
+    const input = screen.getByLabelText<HTMLInputElement>('Password');
+    await act(() => user.click(screen.getByRole('button', { name: 'Show' })));
+    expect(input.type).toBe('text');
+
+    await act(() => user.click(screen.getByText('Reset')));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(input.type).toBe('text');
+  });
+});
+
 describe('given two PasswordToggleFields', () => {
   let user: UserEvent;
 

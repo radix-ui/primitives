@@ -1,7 +1,7 @@
 import * as React from 'react';
 import ReactDOM from 'react-dom';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
 import * as DropdownMenu from './dropdown-menu';
 
@@ -1466,6 +1466,249 @@ describe('DropdownMenu.SubTrigger', () => {
     fireEvent.click(subTrigger);
     expect(onClick).toHaveBeenCalled();
   });
+
+  describe('when moving across sibling submenus with a mouse', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function renderSiblingSubmenus() {
+      const rendered = render(
+        <DropdownMenu.Root defaultOpen>
+          <DropdownMenu.Trigger>Open</DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content>
+              <DropdownMenu.Sub>
+                <DropdownMenu.SubTrigger data-testid="sub-trigger-1">Sub 1</DropdownMenu.SubTrigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.SubContent data-testid="sub-content-1">
+                    <DropdownMenu.Item data-testid="sub-item-1">Sub item 1</DropdownMenu.Item>
+                  </DropdownMenu.SubContent>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Sub>
+              <DropdownMenu.Sub>
+                <DropdownMenu.SubTrigger data-testid="sub-trigger-2">Sub 2</DropdownMenu.SubTrigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.SubContent data-testid="sub-content-2">
+                    <DropdownMenu.Item data-testid="sub-item-2">Sub item 2</DropdownMenu.Item>
+                  </DropdownMenu.SubContent>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Sub>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>,
+      );
+
+      const subTrigger1 = rendered.getByTestId('sub-trigger-1');
+      const subTrigger2 = rendered.getByTestId('sub-trigger-2');
+
+      // Open Sub 1 by moving right onto SubTrigger 1 and waiting past the 100ms open delay.
+      fireEvent.pointerMove(subTrigger1, { pointerType: 'mouse', clientX: 100, clientY: 20 });
+      fireEvent.pointerMove(subTrigger1, { pointerType: 'mouse', clientX: 160, clientY: 20 });
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+
+      const subContent1 = rendered.getByTestId('sub-content-1');
+      // Let the submenu's dismissable layer finish mounting after the open timer commits.
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      subContent1.dataset.side = 'right';
+      vi.spyOn(subContent1, 'getBoundingClientRect').mockReturnValue({
+        x: 200,
+        y: 10,
+        left: 200,
+        right: 350,
+        top: 10,
+        bottom: 200,
+        width: 150,
+        height: 190,
+        toJSON: () => ({}),
+      });
+
+      return { ...rendered, subTrigger1, subTrigger2, subContent1 };
+    }
+
+    it('closes the previous submenu and highlights the lower trigger when moving straight down', () => {
+      const { subTrigger1, subTrigger2 } = renderSiblingSubmenus();
+      expect(subTrigger1).toHaveAttribute('data-state', 'open');
+      expect(subTrigger1).toHaveFocus();
+
+      fireEvent.pointerLeave(subTrigger1, { pointerType: 'mouse', clientX: 160, clientY: 42 });
+      fireEvent.pointerMove(subTrigger2, { pointerType: 'mouse', clientX: 160, clientY: 42 });
+      fireEvent.pointerMove(subTrigger2, { pointerType: 'mouse', clientX: 160, clientY: 50 });
+
+      expect(subTrigger2).toHaveFocus();
+      expect(subTrigger2).toHaveAttribute('data-highlighted', '');
+      expect(subTrigger1).not.toHaveAttribute('data-highlighted');
+      expect(subTrigger1).toHaveAttribute('data-state', 'closed');
+      expect(screen.queryByTestId('sub-content-1')).not.toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(subTrigger2).toHaveAttribute('data-state', 'open');
+      expect(screen.getByTestId('sub-content-2')).toBeInTheDocument();
+    });
+
+    it('closes the previous submenu immediately when moving down and slightly away from it', () => {
+      const { subTrigger1, subTrigger2 } = renderSiblingSubmenus();
+
+      fireEvent.pointerLeave(subTrigger1, { pointerType: 'mouse', clientX: 158, clientY: 42 });
+      fireEvent.pointerMove(subTrigger2, { pointerType: 'mouse', clientX: 158, clientY: 50 });
+
+      expect(subTrigger2).toHaveFocus();
+      expect(subTrigger2).toHaveAttribute('data-highlighted', '');
+      expect(subTrigger1).not.toHaveAttribute('data-highlighted');
+      expect(subTrigger1).toHaveAttribute('data-state', 'closed');
+      expect(screen.queryByTestId('sub-content-1')).not.toBeInTheDocument();
+    });
+
+    it('activates a hovered lower SubTrigger once the pointer grace window expires without extra movement', () => {
+      const { subTrigger1, subTrigger2 } = renderSiblingSubmenus();
+
+      // Move diagonally down-right into SubTrigger 2 (inside the grace polygon) and stop.
+      fireEvent.pointerLeave(subTrigger1, { pointerType: 'mouse', clientX: 162, clientY: 42 });
+      fireEvent.pointerMove(subTrigger2, { pointerType: 'mouse', clientX: 162, clientY: 42 });
+      fireEvent.pointerMove(subTrigger2, { pointerType: 'mouse', clientX: 165, clientY: 50 });
+
+      // Grace window preserves the open submenu briefly.
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(screen.getByTestId('sub-content-1')).toBeInTheDocument();
+      expect(subTrigger1).toHaveAttribute('data-state', 'open');
+
+      // Once the 300ms grace window elapses while still hovered, SubTrigger 2 takes focus and closes Sub 1.
+      act(() => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(subTrigger2).toHaveFocus();
+      expect(subTrigger2).toHaveAttribute('data-highlighted', '');
+      expect(subTrigger1).not.toHaveAttribute('data-highlighted');
+      expect(subTrigger1).toHaveAttribute('data-state', 'closed');
+      expect(screen.queryByTestId('sub-content-1')).not.toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(subTrigger2).toHaveAttribute('data-state', 'open');
+      expect(screen.getByTestId('sub-content-2')).toBeInTheDocument();
+    });
+
+    it('keeps the open submenu when crossing a lower SubTrigger into SubContent before grace expires', () => {
+      const { subTrigger1, subTrigger2 } = renderSiblingSubmenus();
+
+      fireEvent.pointerLeave(subTrigger1, { pointerType: 'mouse', clientX: 162, clientY: 42 });
+      fireEvent.pointerMove(subTrigger2, { pointerType: 'mouse', clientX: 162, clientY: 42 });
+      fireEvent.pointerLeave(subTrigger2, { pointerType: 'mouse', clientX: 190, clientY: 48 });
+
+      const subItem1 = screen.getByTestId('sub-item-1');
+      fireEvent.pointerMove(subItem1, { pointerType: 'mouse', clientX: 220, clientY: 48 });
+
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+
+      expect(subTrigger1).toHaveAttribute('data-state', 'open');
+      expect(subItem1).toHaveFocus();
+      expect(subTrigger2).not.toHaveFocus();
+      expect(subTrigger2).toHaveAttribute('data-state', 'closed');
+    });
+
+    it('cancels deferred hover activation when keyboard navigation enters the open submenu', () => {
+      const { subTrigger1, subTrigger2 } = renderSiblingSubmenus();
+
+      // Move diagonally down-right onto SubTrigger 2 inside the grace polygon while Sub 1 stays open.
+      fireEvent.pointerLeave(subTrigger1, { pointerType: 'mouse', clientX: 162, clientY: 42 });
+      fireEvent.pointerMove(subTrigger2, { pointerType: 'mouse', clientX: 162, clientY: 42 });
+      fireEvent.pointerMove(subTrigger2, { pointerType: 'mouse', clientX: 165, clientY: 50 });
+
+      // Press ArrowRight before grace expires to navigate into Sub 1's content via keyboard.
+      fireEvent.keyDown(subTrigger1, { key: 'ArrowRight' });
+      const subItem1 = screen.getByTestId('sub-item-1');
+      act(() => {
+        subItem1.focus();
+      });
+      expect(subItem1).toHaveFocus();
+
+      // Advancing past the 300ms grace window must not steal focus onto SubTrigger 2 or open Sub 2.
+      act(() => {
+        vi.advanceTimersByTime(450);
+      });
+      expect(subItem1).toHaveFocus();
+      expect(subTrigger1).toHaveAttribute('data-state', 'open');
+      expect(subTrigger2).not.toHaveFocus();
+      expect(subTrigger2).toHaveAttribute('data-state', 'closed');
+      expect(screen.queryByTestId('sub-content-2')).not.toBeInTheDocument();
+    });
+
+    it('keeps a keyboard-opened submenu open on the first rightward pointer leave toward SubContent', () => {
+      render(
+        <DropdownMenu.Root defaultOpen>
+          <DropdownMenu.Trigger>Open</DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content>
+              <DropdownMenu.Sub>
+                <DropdownMenu.SubTrigger data-testid="sub-trigger-1">Sub 1</DropdownMenu.SubTrigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.SubContent data-testid="sub-content-1">
+                    <DropdownMenu.Item data-testid="sub-item-1">Sub item 1</DropdownMenu.Item>
+                  </DropdownMenu.SubContent>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Sub>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>,
+      );
+
+      const subTrigger1 = screen.getByTestId('sub-trigger-1');
+      act(() => {
+        subTrigger1.focus();
+      });
+      fireEvent.keyDown(subTrigger1, { key: 'ArrowRight' });
+
+      const subContent1 = screen.getByTestId('sub-content-1');
+      subContent1.dataset.side = 'right';
+      vi.spyOn(subTrigger1, 'getBoundingClientRect').mockReturnValue({
+        x: 0,
+        y: 10,
+        left: 0,
+        right: 190,
+        top: 10,
+        bottom: 42,
+        width: 190,
+        height: 32,
+        toJSON: () => ({}),
+      });
+      vi.spyOn(subContent1, 'getBoundingClientRect').mockReturnValue({
+        x: 200,
+        y: 10,
+        left: 200,
+        right: 350,
+        top: 10,
+        bottom: 200,
+        width: 150,
+        height: 190,
+        toJSON: () => ({}),
+      });
+
+      const subItem1 = screen.getByTestId('sub-item-1');
+      act(() => {
+        subItem1.focus();
+      });
+
+      // Exit off the trigger's right edge without any preceding pointermove event on the parent menu.
+      fireEvent.pointerLeave(subTrigger1, { pointerType: 'mouse', clientX: 195, clientY: 24 });
+      expect(subItem1).toHaveFocus();
+      expect(screen.getByTestId('sub-content-1')).toBeInTheDocument();
+    });
+  });
 });
 
 // A submenu closes itself as soon as the parent content takes focus on mount, and the portal's
@@ -1684,6 +1927,108 @@ describe('reopening while content is still mounted', () => {
     // `FocusScope` moves focus on unmount in a `setTimeout`.
     await waitForPointerDownListener();
     expect(trigger).toHaveFocus();
+  });
+});
+
+describe('given a DropdownMenu rendered in another window', () => {
+  afterEach(cleanupModal);
+
+  it('focuses the first item on initial keyboard open and clears keyboard mode on mouse reopen', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+
+    try {
+      const { unmount } = render(
+        ReactDOM.createPortal(
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>{TRIGGER_TEXT}</DropdownMenu.Trigger>
+            <DropdownMenu.Portal container={iframeDocument.body}>
+              <DropdownMenu.Content>
+                <DropdownMenu.Item>{ITEM_TEXT}</DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>,
+          iframeDocument.body,
+        ),
+      );
+
+      const trigger = iframeDocument.querySelector('button')!;
+      act(() => trigger.focus());
+
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+      const item = await waitFor(() => iframeDocument.querySelector('[role="menuitem"]')!);
+      await waitFor(() => expect(iframeDocument.activeElement).toBe(item));
+
+      fireEvent.keyDown(item, { key: 'Escape' });
+      await waitFor(() => expect(iframeDocument.querySelector('[role="menu"]')).toBeNull());
+
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+      const menu = await waitFor(() => iframeDocument.querySelector('[role="menu"]')!);
+      await waitFor(() => expect(iframeDocument.activeElement).toBe(menu));
+
+      unmount();
+    } finally {
+      iframe.remove();
+    }
+  });
+});
+
+describe('DropdownMenu inside Shadow DOM', () => {
+  afterEach(cleanupModal);
+
+  it('navigates items with ArrowDown, ArrowUp, and typeahead inside a shadow root', async () => {
+    const shadowHost = document.createElement('div');
+    document.body.append(shadowHost);
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const appRoot = document.createElement('div');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(appRoot, portalContainer);
+
+    try {
+      const rendered = render(
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger>Open</DropdownMenu.Trigger>
+          <DropdownMenu.Portal container={portalContainer}>
+            <DropdownMenu.Content>
+              <DropdownMenu.Item>Apple</DropdownMenu.Item>
+              <DropdownMenu.Item>Apricot</DropdownMenu.Item>
+              <DropdownMenu.Item>Banana</DropdownMenu.Item>
+              <DropdownMenu.Item>Cherry</DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>,
+        { container: appRoot },
+      );
+
+      const trigger = shadowRoot.querySelector('button') as HTMLButtonElement;
+      trigger.focus();
+
+      // Opening with ArrowDown focuses the first item rather than jumping to the last
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+      const items = await waitFor(() => {
+        const nodes = Array.from(shadowRoot.querySelectorAll('[role="menuitem"]')) as HTMLElement[];
+        expect(nodes).toHaveLength(4);
+        return nodes;
+      });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(items[0]));
+
+      // ArrowDown moves to the next item
+      fireEvent.keyDown(items[0]!, { key: 'ArrowDown' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(items[1]));
+
+      // ArrowUp moves back to the first item
+      fireEvent.keyDown(items[1]!, { key: 'ArrowUp' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(items[0]));
+
+      // Typeahead cycles to the next matching item inside the shadow root
+      fireEvent.keyDown(items[0]!, { key: 'a' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(items[1]));
+
+      rendered.unmount();
+    } finally {
+      shadowHost.remove();
+    }
   });
 });
 

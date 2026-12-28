@@ -1,19 +1,27 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { createContextScope } from '@radix-ui/react-context';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import {
+  composeEventHandlers,
+  getNextTabbableCandidates,
+  getOwnerWindow,
+  getRootActiveElement,
+  getTabbableCandidates,
+  isTabbableCandidate,
+} from '@radix-ui/utils/dom';
+import { whenMouse } from '@radix-ui/utils/react';
 import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitive';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { useDirection } from '@radix-ui/react-direction';
 import { Presence } from '@radix-ui/react-presence';
 import { createSlottable } from '@radix-ui/react-slot';
-import { useId } from '@radix-ui/react-id';
+import { useId } from '@radix-ui/utils/react/use-id';
 import { createCollection } from '@radix-ui/react-collection';
 import { DismissableLayer } from '@radix-ui/react-dismissable-layer';
 import { usePrevious } from '@radix-ui/react-use-previous';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
 import * as VisuallyHiddenPrimitive from '@radix-ui/react-visually-hidden';
 
 import type { Scope } from '@radix-ui/react-context';
@@ -484,10 +492,12 @@ type NavigationMenuItemContextValue = {
   contentRef: React.RefObject<NavigationMenuContentElement | null>;
   focusProxyRef: React.RefObject<FocusProxyElement | null>;
   wasEscapeCloseRef: React.MutableRefObject<boolean>;
+  hasTabbableContent: boolean;
   onEntryKeyDown(): void;
   onFocusProxyEnter(side: 'start' | 'end'): void;
   onRootContentClose(): void;
   onContentFocusOutside(): void;
+  onContentChange(): void;
 };
 
 const [NavigationMenuItemContextProvider, useNavigationMenuItemContext] =
@@ -513,12 +523,14 @@ const NavigationMenuItem = /* @__PURE__ */ React.forwardRef<
     const contentRef = React.useRef<NavigationMenuContentElement>(null);
     const triggerRef = React.useRef<NavigationMenuTriggerElement>(null);
     const focusProxyRef = React.useRef<FocusProxyElement>(null);
-    const restoreContentTabOrderRef = React.useRef(() => {});
+    const restoreContentTabOrderRef = React.useRef<(() => void) | null>(null);
     const wasEscapeCloseRef = React.useRef(false);
+    const [hasTabbableContent, setHasTabbableContent] = React.useState(true);
 
     const handleContentEntry = React.useCallback((side = 'start') => {
       if (contentRef.current) {
-        restoreContentTabOrderRef.current();
+        restoreContentTabOrderRef.current?.();
+        restoreContentTabOrderRef.current = null;
         const candidates = getTabbableCandidates(contentRef.current);
         if (candidates.length) focusFirst(side === 'start' ? candidates : candidates.reverse());
       }
@@ -526,8 +538,25 @@ const NavigationMenuItem = /* @__PURE__ */ React.forwardRef<
 
     const handleContentExit = React.useCallback(() => {
       if (contentRef.current) {
-        const candidates = getTabbableCandidates(contentRef.current);
+        const candidates = getTabbableCandidates(contentRef.current, {
+          acceptNode: (node) => {
+            // We accept any tabbable candidate, including unchecked radios in a
+            // group. The browser moves on to the unchecked radios in a group
+            // when the checked one is taken out of the tab order.
+            return isTabbableCandidate(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+          },
+        });
         if (candidates.length) restoreContentTabOrderRef.current = removeFromTabOrder(candidates);
+      }
+    }, []);
+
+    const handleContentChange = React.useCallback(() => {
+      if (contentRef.current) {
+        // Candidates removed from the tab order on exit are restored on entry,
+        // so they still count as tabbable content
+        const isRemovedFromTabOrder = restoreContentTabOrderRef.current !== null;
+        const candidates = getTabbableCandidates(contentRef.current);
+        setHasTabbableContent(isRemovedFromTabOrder || candidates.length > 0);
       }
     }, []);
 
@@ -539,10 +568,12 @@ const NavigationMenuItem = /* @__PURE__ */ React.forwardRef<
         contentRef={contentRef}
         focusProxyRef={focusProxyRef}
         wasEscapeCloseRef={wasEscapeCloseRef}
+        hasTabbableContent={hasTabbableContent}
         onEntryKeyDown={handleContentEntry}
         onFocusProxyEnter={handleContentEntry}
         onRootContentClose={handleContentExit}
         onContentFocusOutside={handleContentExit}
+        onContentChange={handleContentChange}
       >
         <Primitive.li {...itemProps} ref={forwardedRef} />
       </NavigationMenuItemContextProvider>
@@ -638,7 +669,8 @@ const NavigationMenuTrigger = /* @__PURE__ */ React.forwardRef<
         <>
           <VisuallyHiddenPrimitive.Root
             aria-hidden
-            tabIndex={0}
+            // Only a tab stop when there is content to move focus into
+            tabIndex={itemContext.hasTabbableContent ? 0 : -1}
             ref={itemContext.focusProxyRef}
             onFocus={(event) => {
               const content = itemContext.contentRef.current;
@@ -740,7 +772,11 @@ const NavigationMenuIndicator = /* @__PURE__ */ React.forwardRef<
   return context.indicatorTrack
     ? ReactDOM.createPortal(
         <Presence present={forceMount || isVisible}>
-          <NavigationMenuIndicatorImpl {...indicatorProps} ref={forwardedRef} />
+          <NavigationMenuIndicatorImpl
+            {...indicatorProps}
+            forceMount={forceMount}
+            ref={forwardedRef}
+          />
         </Presence>,
         context.indicatorTrack,
       )
@@ -748,7 +784,23 @@ const NavigationMenuIndicator = /* @__PURE__ */ React.forwardRef<
 });
 
 type NavigationMenuIndicatorImplElement = React.ComponentRef<typeof Primitive.div>;
-interface NavigationMenuIndicatorImplProps extends PrimitiveDivProps {}
+interface NavigationMenuIndicatorImplProps extends PrimitiveDivProps {
+  forceMount?: true | undefined;
+}
+
+type IndicatorHiddenStyleProperty = {
+  value: string;
+  priority: string;
+};
+
+type IndicatorHiddenStyleBackup = {
+  node: NavigationMenuIndicatorImplElement;
+  visibility: IndicatorHiddenStyleProperty;
+  pointerEvents: IndicatorHiddenStyleProperty;
+  callerVisibility: string | undefined;
+  callerPointerEvents: string | undefined;
+  observer: MutationObserver | null;
+};
 
 const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   NavigationMenuIndicatorImplElement,
@@ -757,15 +809,50 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
   props: ScopedProps<NavigationMenuIndicatorImplProps>,
   forwardedRef,
 ) {
-  const { __scopeNavigationMenu, ...indicatorProps } = props;
+  const { __scopeNavigationMenu, forceMount, ...indicatorProps } = props;
   const context = useNavigationMenuContext(INDICATOR_NAME, __scopeNavigationMenu);
   const getItems = useCollection(__scopeNavigationMenu);
+  const indicatorRef = React.useRef<NavigationMenuIndicatorImplElement | null>(null);
+  const [, setIndicatorNode] = React.useState<NavigationMenuIndicatorImplElement | null>(null);
+  const handleIndicatorRef = React.useCallback(
+    (node: NavigationMenuIndicatorImplElement | null) => {
+      indicatorRef.current = node;
+      setIndicatorNode(node);
+    },
+    [],
+  );
+  const composedRefs = useComposedRefs(forwardedRef, handleIndicatorRef);
+  const hiddenStyleBackupRef = React.useRef<IndicatorHiddenStyleBackup | null>(null);
   const [activeTrigger, setActiveTrigger] = React.useState<NavigationMenuTriggerElement | null>(
     null,
   );
-  const [position, setPosition] = React.useState<{ size: number; offset: number } | null>(null);
+  const [position, setPosition] = React.useState<{
+    size: number;
+    offset: number;
+    hidden: boolean;
+  } | null>(null);
   const isHorizontal = context.orientation === Orientation.Horizontal;
   const isVisible = Boolean(context.value);
+  const isHidden = Boolean(position?.hidden && forceMount);
+  const children = indicatorProps.children;
+  const isIntrinsicAsChild =
+    Boolean(indicatorProps.asChild) &&
+    React.isValidElement<{ style?: React.CSSProperties | undefined }>(children) &&
+    typeof children.type === 'string';
+  const isDirectStyleOwner = !indicatorProps.asChild || isIntrinsicAsChild;
+  const directCallerStyle = isDirectStyleOwner
+    ? isIntrinsicAsChild
+      ? { ...indicatorProps.style, ...children.props.style }
+      : indicatorProps.style
+    : undefined;
+  const directCallerVisibility =
+    typeof directCallerStyle?.visibility === 'string'
+      ? directCallerStyle.visibility.trim().toLowerCase()
+      : undefined;
+  const directCallerPointerEvents =
+    typeof directCallerStyle?.pointerEvents === 'string'
+      ? directCallerStyle.pointerEvents.trim().toLowerCase()
+      : undefined;
 
   React.useEffect(() => {
     const items = getItems();
@@ -773,27 +860,108 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
     if (triggerNode) setActiveTrigger(triggerNode);
   }, [getItems, context.value]);
 
-  const handlePositionChange = () => {
+  /**
+   * Update position when the trigger, parent track, intermediate ancestor size, or scroll position changes
+   */
+  const handlePositionChange = useCallbackRef(() => {
     if (activeTrigger) {
-      const size = isHorizontal ? activeTrigger.offsetWidth : activeTrigger.offsetHeight;
-      const offset = isHorizontal ? activeTrigger.offsetLeft : activeTrigger.offsetTop;
-      setPosition((prev) =>
-        prev?.size === size && prev.offset === offset ? prev : { size, offset },
+      const nextPosition = getIndicatorPosition(
+        activeTrigger,
+        context.indicatorTrack,
+        isHorizontal,
       );
+      setPosition((prevPosition) => {
+        if (
+          prevPosition === nextPosition ||
+          (prevPosition &&
+            nextPosition &&
+            prevPosition.size === nextPosition.size &&
+            prevPosition.offset === nextPosition.offset &&
+            prevPosition.hidden === nextPosition.hidden)
+        ) {
+          return prevPosition;
+        }
+        return nextPosition;
+      });
     }
-  };
-  useResizeObserver(activeTrigger, handlePositionChange);
-  useResizeObserver(context.indicatorTrack, handlePositionChange, { observeItems: true });
+  });
+  useTriggerPositionObserver(activeTrigger, context.indicatorTrack, handlePositionChange);
+
+  useLayoutEffect(() => {
+    handlePositionChange();
+  }, [isHorizontal, handlePositionChange]);
+
+  // Apply and restore clipped hiding imperatively on the committed DOM node
+  // rather than injecting `visibility` / `pointerEvents` into React's `style`
+  // prop. This preserves ref-applied inline styles across clip/unclip cycles,
+  // enforces hiding when `asChild` children override or mutate styles
+  // independently, and immediately re-attaches when a child replaces its root
+  // DOM node while clipped.
+  useLayoutEffect(() => {
+    const node = indicatorRef.current;
+    const backup = hiddenStyleBackupRef.current;
+
+    if (backup && (backup.node !== node || !isHidden)) {
+      cleanupIndicatorHiddenStyle(backup);
+      hiddenStyleBackupRef.current = null;
+    }
+
+    if (isHidden && node) {
+      if (!hiddenStyleBackupRef.current) {
+        hiddenStyleBackupRef.current = createIndicatorHiddenStyleBackup(
+          node,
+          directCallerVisibility,
+          directCallerPointerEvents,
+          (activeBackup) => {
+            if (hiddenStyleBackupRef.current === activeBackup) {
+              syncIndicatorHiddenStyle(activeBackup);
+            }
+          },
+        );
+      } else {
+        const activeBackup = hiddenStyleBackupRef.current;
+        const { visibilityChanged, pointerEventsChanged } = syncIndicatorHiddenStyle(activeBackup);
+        if (isDirectStyleOwner) {
+          if (directCallerVisibility !== activeBackup.callerVisibility) {
+            activeBackup.callerVisibility = directCallerVisibility;
+            if (!visibilityChanged && directCallerVisibility === 'hidden') {
+              activeBackup.visibility = { value: 'hidden', priority: '' };
+            }
+          }
+          if (directCallerPointerEvents !== activeBackup.callerPointerEvents) {
+            activeBackup.callerPointerEvents = directCallerPointerEvents;
+            if (!pointerEventsChanged && directCallerPointerEvents === 'none') {
+              activeBackup.pointerEvents = { value: 'none', priority: '' };
+            }
+          }
+        }
+      }
+    }
+  });
+
+  useLayoutEffect(() => {
+    return () => {
+      const backup = hiddenStyleBackupRef.current;
+      if (backup) {
+        cleanupIndicatorHiddenStyle(backup);
+        hiddenStyleBackupRef.current = null;
+      }
+    };
+  }, []);
 
   // We need to wait for the indicator position to be available before rendering to
   // snap immediately into position rather than transitioning from initial
-  return position ? (
+  if (!position || (position.hidden && !forceMount)) {
+    return null;
+  }
+
+  return (
     <Primitive.div
       aria-hidden
       data-state={isVisible ? 'visible' : 'hidden'}
       data-orientation={context.orientation}
       {...indicatorProps}
-      ref={forwardedRef}
+      ref={composedRefs}
       style={{
         position: 'absolute',
         ...(isHorizontal
@@ -812,7 +980,7 @@ const NavigationMenuIndicatorImpl = /* @__PURE__ */ React.forwardRef<
         ...indicatorProps.style,
       }}
     />
-  ) : null;
+  );
 });
 
 /* -------------------------------------------------------------------------------------------------
@@ -851,6 +1019,7 @@ const NavigationMenuContent = /* @__PURE__ */ React.forwardRef<
     wasEscapeCloseRef: itemContext.wasEscapeCloseRef,
     onContentFocusOutside: itemContext.onContentFocusOutside,
     onRootContentClose: itemContext.onRootContentClose,
+    onContentChange: itemContext.onContentChange,
     ...contentProps,
   };
 
@@ -930,6 +1099,7 @@ interface NavigationMenuContentImplPrivateProps {
   wasEscapeCloseRef: React.MutableRefObject<boolean>;
   onContentFocusOutside(): void;
   onRootContentClose(): void;
+  onContentChange(): void;
 }
 interface NavigationMenuContentImplProps
   extends
@@ -951,11 +1121,14 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
     wasEscapeCloseRef,
     onRootContentClose,
     onContentFocusOutside,
+    onContentChange,
     ...contentProps
   } = props;
   const context = useNavigationMenuContext(CONTENT_NAME, __scopeNavigationMenu);
   const ref = React.useRef<NavigationMenuContentImplElement>(null);
-  const composedRefs = useComposedRefs(ref, forwardedRef);
+  // Tracked in state too so the observer below follows an element replaced via `asChild`
+  const [content, setContent] = React.useState<NavigationMenuContentImplElement | null>(null);
+  const composedRefs = useComposedRefs(ref, forwardedRef, setContent);
   const triggerId = makeTriggerId(context.baseId, value);
   const contentId = makeContentId(context.baseId, value);
   const getItems = useCollection(__scopeNavigationMenu);
@@ -971,12 +1144,22 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
       const handleClose = () => {
         onItemDismiss();
         onRootContentClose();
-        if (content.contains(document.activeElement)) triggerRef.current?.focus();
+        if (content.contains(getRootActiveElement(content))) triggerRef.current?.focus();
       };
       content.addEventListener(ROOT_CONTENT_DISMISS, handleClose);
       return () => content.removeEventListener(ROOT_CONTENT_DISMISS, handleClose);
     }
   }, [context.isRootMenu, props.value, triggerRef, onItemDismiss, onRootContentClose]);
+
+  // Keep the item informed as tabbable elements are added to or removed from the content
+  React.useEffect(() => {
+    if (content) {
+      const observer = new MutationObserver(onContentChange);
+      observer.observe(content, { attributes: true, childList: true, subtree: true });
+      onContentChange();
+      return () => observer.disconnect();
+    }
+  }, [content, onContentChange]);
 
   const motionAttribute = React.useMemo(() => {
     const items = getItems();
@@ -1050,13 +1233,15 @@ const NavigationMenuContentImpl = /* @__PURE__ */ React.forwardRef<
           const isMetaKey = event.altKey || event.ctrlKey || event.metaKey;
           const isTabKey = event.key === 'Tab' && !isMetaKey;
           if (isTabKey) {
-            const candidates = getTabbableCandidates(event.currentTarget);
-            const focusedElement = document.activeElement;
-            const index = candidates.findIndex((candidate) => candidate === focusedElement);
+            const focusedElement = getRootActiveElement(event.currentTarget);
+            const candidates = getTabbableCandidates(event.currentTarget, {
+              position: focusedElement,
+            });
             const isMovingBackwards = event.shiftKey;
-            const nextCandidates = isMovingBackwards
-              ? candidates.slice(0, index).reverse()
-              : candidates.slice(index + 1, candidates.length);
+            const nextCandidates = getNextTabbableCandidates(
+              isMovingBackwards ? candidates.reverse() : candidates,
+              focusedElement,
+            );
 
             if (focusFirst(nextCandidates)) {
               // prevent browser tab keydown because we've handled focus
@@ -1152,6 +1337,8 @@ const NavigationMenuViewportImpl = /* @__PURE__ */ React.forwardRef<
   };
   useResizeObserver(content, handleSizeChange);
 
+  const triggerPosition = useViewportTriggerPosition(context, __scopeNavigationMenu);
+
   return (
     <Primitive.div
       data-state={getOpenState(open)}
@@ -1163,6 +1350,12 @@ const NavigationMenuViewportImpl = /* @__PURE__ */ React.forwardRef<
         pointerEvents: !open && context.isRootMenu ? 'none' : undefined,
         '--radix-navigation-menu-viewport-width': viewportWidth,
         '--radix-navigation-menu-viewport-height': viewportHeight,
+        ...(triggerPosition && {
+          '--radix-navigation-menu-trigger-left': `${triggerPosition.left}px`,
+          '--radix-navigation-menu-trigger-top': `${triggerPosition.top}px`,
+          '--radix-navigation-menu-trigger-width': `${triggerPosition.width}px`,
+          '--radix-navigation-menu-trigger-height': `${triggerPosition.height}px`,
+        }),
         ...viewportImplProps.style,
       }}
       onPointerEnter={composeEventHandlers(props.onPointerEnter, context.onContentEnter)}
@@ -1288,41 +1481,13 @@ const FocusGroupItem = /* @__PURE__ */ React.forwardRef<FocusGroupItemElement, F
   },
 );
 
-/**
- * Returns a list of potential tabbable candidates.
- *
- * NOTE: This is only a close approximation. For example it doesn't take into account cases like when
- * elements are not visible. This cannot be worked out easily by just reading a property, but rather
- * necessitate runtime knowledge (computed styles, etc). We deal with these cases separately.
- *
- * See: https://developer.mozilla.org/en-US/docs/Web/API/TreeWalker
- * Credit: https://github.com/discord/focus-layers/blob/master/src/util/wrapFocus.tsx#L1
- */
-function getTabbableCandidates(container: HTMLElement) {
-  const nodes: HTMLElement[] = [];
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
-    acceptNode: (node: any) => {
-      const isHiddenInput = node.tagName === 'INPUT' && node.type === 'hidden';
-      if (node.disabled || node.hidden || isHiddenInput) return NodeFilter.FILTER_SKIP;
-      // `.tabIndex` is not the same as the `tabindex` attribute. It works on the
-      // runtime's understanding of tabbability, so this automatically accounts
-      // for any kind of element that could be tabbed to.
-      return node.tabIndex >= 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
-    },
-  });
-  while (walker.nextNode()) nodes.push(walker.currentNode as HTMLElement);
-  // we do not take into account the order of nodes with positive `tabIndex` as it
-  // hinders accessibility to have tab order different from visual order.
-  return nodes;
-}
-
 function focusFirst(candidates: HTMLElement[]) {
-  const previouslyFocusedElement = document.activeElement;
   return candidates.some((candidate) => {
+    const previouslyFocusedElement = getRootActiveElement(candidate);
     // if focus is already where we want to go, we don't want to keep going through the candidates
     if (candidate === previouslyFocusedElement) return true;
     candidate.focus();
-    return document.activeElement !== previouslyFocusedElement;
+    return getRootActiveElement(candidate) !== previouslyFocusedElement;
   });
 }
 
@@ -1339,6 +1504,335 @@ function removeFromTabOrder(candidates: HTMLElement[]) {
   };
 }
 
+function readInlineStyleProperty(
+  node: HTMLElement,
+  property: string,
+): IndicatorHiddenStyleProperty {
+  return {
+    value: node.style.getPropertyValue(property),
+    priority: node.style.getPropertyPriority(property),
+  };
+}
+
+function createIndicatorHiddenStyleBackup(
+  node: NavigationMenuIndicatorImplElement,
+  callerVisibility: string | undefined,
+  callerPointerEvents: string | undefined,
+  onMutation: (backup: IndicatorHiddenStyleBackup) => void,
+): IndicatorHiddenStyleBackup {
+  const backup: IndicatorHiddenStyleBackup = {
+    node,
+    visibility: readInlineStyleProperty(node, 'visibility'),
+    pointerEvents: readInlineStyleProperty(node, 'pointer-events'),
+    callerVisibility,
+    callerPointerEvents,
+    observer: null,
+  };
+
+  if (backup.visibility.value !== 'hidden' || backup.visibility.priority !== 'important') {
+    node.style.setProperty('visibility', 'hidden', 'important');
+  }
+  if (backup.pointerEvents.value !== 'none' || backup.pointerEvents.priority !== 'important') {
+    node.style.setProperty('pointer-events', 'none', 'important');
+  }
+
+  const ownerWindow = getOwnerWindow(node);
+  const MutationObserverConstructor =
+    ownerWindow.MutationObserver ??
+    (typeof MutationObserver !== 'undefined' ? MutationObserver : undefined);
+  if (MutationObserverConstructor) {
+    const observer = new MutationObserverConstructor(() => {
+      onMutation(backup);
+    });
+    observer.observe(node, { attributes: true, attributeFilter: ['style'] });
+    backup.observer = observer;
+  }
+
+  return backup;
+}
+
+function syncIndicatorHiddenStyle(backup: IndicatorHiddenStyleBackup) {
+  const { node, observer } = backup;
+  let visibilityChanged = false;
+  let pointerEventsChanged = false;
+
+  const visibilityValue = node.style.getPropertyValue('visibility');
+  const visibilityPriority = node.style.getPropertyPriority('visibility');
+  if (visibilityValue !== 'hidden') {
+    backup.visibility = {
+      value: visibilityValue,
+      priority: visibilityPriority === 'important' ? '' : visibilityPriority,
+    };
+    node.style.setProperty('visibility', 'hidden', 'important');
+    visibilityChanged = true;
+  } else if (visibilityPriority !== 'important') {
+    backup.visibility = { value: 'hidden', priority: visibilityPriority };
+    node.style.setProperty('visibility', 'hidden', 'important');
+    visibilityChanged = true;
+  }
+
+  const pointerEventsValue = node.style.getPropertyValue('pointer-events');
+  const pointerEventsPriority = node.style.getPropertyPriority('pointer-events');
+  if (pointerEventsValue !== 'none') {
+    backup.pointerEvents = {
+      value: pointerEventsValue,
+      priority: pointerEventsPriority === 'important' ? '' : pointerEventsPriority,
+    };
+    node.style.setProperty('pointer-events', 'none', 'important');
+    pointerEventsChanged = true;
+  } else if (pointerEventsPriority !== 'important') {
+    backup.pointerEvents = { value: 'none', priority: pointerEventsPriority };
+    node.style.setProperty('pointer-events', 'none', 'important');
+    pointerEventsChanged = true;
+  }
+
+  if ((visibilityChanged || pointerEventsChanged) && observer) {
+    // Discard mutations produced by our own overrides so the observer only
+    // reacts to external style updates (such as independent child re-renders).
+    observer.takeRecords();
+  }
+
+  return { visibilityChanged, pointerEventsChanged };
+}
+
+function restoreInlineStyleProperty(
+  node: HTMLElement,
+  property: string,
+  expectedHiddenValue: string,
+  backup: IndicatorHiddenStyleProperty,
+) {
+  if (
+    node.style.getPropertyValue(property) !== expectedHiddenValue ||
+    node.style.getPropertyPriority(property) !== 'important'
+  ) {
+    return;
+  }
+
+  if (backup.value === expectedHiddenValue && backup.priority === 'important') {
+    return;
+  }
+
+  if (backup.value) {
+    if (backup.priority !== 'important') {
+      // Remove first so non-CSSOM engines (such as jsdom's cssstyle) re-serialize
+      // the inline `style` attribute without a stale `!important` flag.
+      node.style.removeProperty(property);
+    }
+    node.style.setProperty(property, backup.value, backup.priority);
+  } else {
+    node.style.removeProperty(property);
+  }
+}
+
+function cleanupIndicatorHiddenStyle(backup: IndicatorHiddenStyleBackup) {
+  backup.observer?.disconnect();
+  restoreInlineStyleProperty(backup.node, 'visibility', 'hidden', backup.visibility);
+  restoreInlineStyleProperty(backup.node, 'pointer-events', 'none', backup.pointerEvents);
+}
+
+const CLIPPING_OVERFLOW_VALUES = new Set(['auto', 'scroll', 'hidden', 'clip', 'overlay']);
+
+function getOffsetRelativeToTrack(
+  element: HTMLElement,
+  indicatorTrack: HTMLElement,
+  isHorizontal: boolean,
+) {
+  let offset = isHorizontal ? element.offsetLeft : element.offsetTop;
+
+  // Accumulate layout offsets across any positioned ancestors between the
+  // element and the indicator track (for example a relatively positioned list or item).
+  let offsetParent = element.offsetParent;
+  while (offsetParent && offsetParent !== indicatorTrack && indicatorTrack.contains(offsetParent)) {
+    const parentElement = offsetParent as HTMLElement;
+    offset += isHorizontal
+      ? parentElement.offsetLeft + parentElement.clientLeft
+      : parentElement.offsetTop + parentElement.clientTop;
+    const nextOffsetParent = parentElement.offsetParent;
+    if (nextOffsetParent === offsetParent) {
+      break;
+    }
+    offsetParent = nextOffsetParent;
+  }
+
+  // Subtract scroll offsets of any scrollable containers between the element
+  // and the indicator track.
+  let parent = element.parentElement;
+  while (parent && parent !== indicatorTrack) {
+    offset -= isHorizontal ? parent.scrollLeft : parent.scrollTop;
+    parent = parent.parentElement;
+  }
+
+  return offset;
+}
+
+function getIndicatorPosition(
+  trigger: HTMLElement,
+  indicatorTrack: HTMLElement | null,
+  isHorizontal: boolean,
+): { size: number; offset: number; hidden: boolean } {
+  const triggerSize = isHorizontal ? trigger.offsetWidth : trigger.offsetHeight;
+
+  if (!indicatorTrack || !indicatorTrack.contains(trigger)) {
+    return {
+      size: triggerSize,
+      offset: isHorizontal ? trigger.offsetLeft : trigger.offsetTop,
+      hidden: false,
+    };
+  }
+
+  let start = getOffsetRelativeToTrack(trigger, indicatorTrack, isHorizontal);
+  let end = start + triggerSize;
+
+  // Intersect the trigger's span with each clipping/scrollable ancestor
+  // between the trigger and the indicator track. The indicator is portalled
+  // into the track, outside those ancestors' clips, so clamping/hiding
+  // prevents it from rendering outside the visible scrollport (for example
+  // under an inactive sibling next to a nested scroller).
+  let ownerWindow: Window | null = null;
+  let parent = trigger.parentElement;
+  while (parent && parent !== indicatorTrack) {
+    const clientSize = isHorizontal ? parent.clientWidth : parent.clientHeight;
+    const scrollSize = isHorizontal ? parent.scrollWidth : parent.scrollHeight;
+
+    // Skip when layout dimensions are unavailable (e.g. non-layout environments like jsdom).
+    if (clientSize > 0 || scrollSize > 0) {
+      const clipStart =
+        getOffsetRelativeToTrack(parent, indicatorTrack, isHorizontal) +
+        (isHorizontal ? parent.clientLeft : parent.clientTop);
+      const clipEnd = clipStart + clientSize;
+
+      // Only check overflow style when the indicator span actually extends
+      // outside this ancestor's inner bounds and the ancestor is not already scrolled.
+      if (start < clipStart || end > clipEnd) {
+        const scrollOffset = isHorizontal ? parent.scrollLeft : parent.scrollTop;
+        let clipsAxis = scrollOffset !== 0;
+
+        if (!clipsAxis) {
+          if (!ownerWindow) {
+            ownerWindow = getOwnerWindow(trigger);
+          }
+          const style = ownerWindow.getComputedStyle(parent);
+          const overflow = isHorizontal ? style.overflowX : style.overflowY;
+          clipsAxis = CLIPPING_OVERFLOW_VALUES.has(overflow);
+        }
+
+        if (clipsAxis) {
+          const clippedStart = Math.max(start, clipStart);
+          const clippedEnd = Math.min(end, clipEnd);
+
+          if (clippedEnd < clippedStart || (end > start && clippedEnd === clippedStart)) {
+            return {
+              size: 0,
+              offset: Math.min(Math.max(start, clipStart), clipEnd),
+              hidden: true,
+            };
+          }
+
+          start = clippedStart;
+          end = clippedEnd;
+        }
+      }
+    }
+
+    parent = parent.parentElement;
+  }
+
+  return {
+    size: end - start,
+    offset: start,
+    hidden: false,
+  };
+}
+
+function getIndicatorResizeTargets(
+  trigger: HTMLElement | null,
+  indicatorTrack: HTMLElement | null,
+): HTMLElement[] {
+  const targets: HTMLElement[] = [];
+
+  if (trigger) {
+    targets.push(trigger);
+    // Also observe every ancestor between the trigger and the indicator track
+    // (including nested clipping/scrollable containers) so resizing a scroller
+    // without scrolling immediately re-clamps or hides the indicator.
+    if (indicatorTrack && indicatorTrack !== trigger && indicatorTrack.contains(trigger)) {
+      let parent = trigger.parentElement;
+      while (parent && parent !== indicatorTrack) {
+        targets.push(parent);
+        parent = parent.parentElement;
+      }
+    }
+  }
+
+  return targets;
+}
+
+function observeResize(
+  elements: HTMLElement[],
+  onResize: () => void,
+  { observeItems = false } = {},
+) {
+  const firstElement = elements[0];
+  if (!firstElement) {
+    return;
+  }
+
+  const ownerWindow = getOwnerWindow(firstElement);
+  const ResizeObserverConstructor =
+    ownerWindow.ResizeObserver ??
+    (typeof ResizeObserver !== 'undefined' ? ResizeObserver : undefined);
+  if (!ResizeObserverConstructor) {
+    return;
+  }
+
+  let rAF = 0;
+  /**
+   * Resize Observer will throw an often benign error that says `ResizeObserver loop
+   * completed with undelivered notifications`. This means that ResizeObserver was not
+   * able to deliver all observations within a single animation frame, so we use
+   * `requestAnimationFrame` to ensure we don't deliver unnecessary observations.
+   * Further reading: https://github.com/WICG/resize-observer/issues/38
+   */
+  const resizeObserver = new ResizeObserverConstructor(() => {
+    ownerWindow.cancelAnimationFrame(rAF);
+    rAF = ownerWindow.requestAnimationFrame(onResize);
+  });
+
+  // The track wraps the list. A sibling can move the trigger without resizing either.
+  const list = observeItems ? firstElement.firstElementChild : null;
+  const observe = () => {
+    for (const element of elements) {
+      resizeObserver.observe(element);
+    }
+    if (list) {
+      for (const item of list.children) {
+        resizeObserver.observe(item, { box: 'border-box' });
+      }
+    }
+  };
+  observe();
+
+  let mutations: MutationObserver | undefined;
+  if (list) {
+    const MutationObserverConstructor =
+      ownerWindow.MutationObserver ??
+      (typeof MutationObserver !== 'undefined' ? MutationObserver : undefined);
+    if (MutationObserverConstructor) {
+      mutations = new MutationObserverConstructor(() => {
+        resizeObserver.disconnect();
+        observe();
+      });
+      mutations.observe(list, { childList: true });
+    }
+  }
+
+  return () => {
+    ownerWindow.cancelAnimationFrame(rAF);
+    mutations?.disconnect();
+    resizeObserver.disconnect();
+  };
+}
+
 function useResizeObserver(
   element: HTMLElement | null,
   onResize: () => void,
@@ -1346,45 +1840,236 @@ function useResizeObserver(
 ) {
   const handleResize = useCallbackRef(onResize);
   useLayoutEffect(() => {
-    let rAF = 0;
     if (element) {
-      /**
-       * Resize Observer will throw an often benign error that says `ResizeObserver loop
-       * completed with undelivered notifications`. This means that ResizeObserver was not
-       * able to deliver all observations within a single animation frame, so we use
-       * `requestAnimationFrame` to ensure we don't deliver unnecessary observations.
-       * Further reading: https://github.com/WICG/resize-observer/issues/38
-       */
-      const resizeObserver = new ResizeObserver(() => {
-        cancelAnimationFrame(rAF);
-        rAF = window.requestAnimationFrame(handleResize);
-      });
-      // The track wraps the list. A sibling can move the trigger without resizing either.
-      const list = observeItems ? element.firstElementChild : null;
-      const observe = () => {
-        resizeObserver.observe(element);
-        for (const item of list?.children ?? []) {
-          resizeObserver.observe(item, { box: 'border-box' });
-        }
-      };
-      observe();
-
-      let mutations: MutationObserver | undefined;
-      if (list) {
-        mutations = new MutationObserver(() => {
-          resizeObserver.disconnect();
-          observe();
-        });
-        mutations.observe(list, { childList: true });
-      }
-
-      return () => {
-        window.cancelAnimationFrame(rAF);
-        mutations?.disconnect();
-        resizeObserver.disconnect();
-      };
+      return observeResize([element], handleResize, { observeItems });
     }
   }, [element, handleResize, observeItems]);
+}
+
+/**
+ * Calls `onChange` when the trigger, a sibling, the list or an ancestor in between can have moved
+ * the trigger inside the indicator track.
+ */
+function useTriggerPositionObserver(
+  trigger: HTMLElement | null,
+  indicatorTrack: HTMLElement | null,
+  onChange: () => void,
+) {
+  const handleChange = useCallbackRef(onChange);
+  useResizeObserver(indicatorTrack, handleChange, { observeItems: true });
+
+  useLayoutEffect(() => {
+    const observedElements = getIndicatorResizeTargets(trigger, indicatorTrack);
+    const cleanup = observeResize(observedElements, handleChange);
+    if (!cleanup && trigger) {
+      handleChange();
+    }
+    return cleanup;
+  }, [trigger, indicatorTrack, handleChange]);
+
+  useLayoutEffect(() => {
+    if (!indicatorTrack || !trigger) {
+      return;
+    }
+
+    const handleScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target && target !== indicatorTrack && target !== trigger && target.contains(trigger)) {
+        handleChange();
+      }
+    };
+
+    indicatorTrack.addEventListener('scroll', handleScroll, { capture: true, passive: true });
+    return () => {
+      indicatorTrack.removeEventListener('scroll', handleScroll, { capture: true });
+    };
+  }, [indicatorTrack, trigger, handleChange]);
+}
+
+type TriggerPosition = { left: number; top: number; width: number; height: number };
+
+function useViewportTriggerPosition(context: NavigationMenuContextValue, scope: Scope) {
+  const { value, viewport, indicatorTrack, rootNavigationMenu, dir, orientation } = context;
+  const open = Boolean(value);
+  const getItems = useCollection(scope);
+  const [trigger, setTrigger] = React.useState<NavigationMenuTriggerElement | null>(null);
+  const [position, setPosition] = React.useState<TriggerPosition | null>(null);
+
+  // The last trigger stays while the viewport animates out
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- An item can register without a change of any dependency.
+  useLayoutEffect(() => {
+    if (!open) {
+      return;
+    }
+    const triggerNode = getItems().find((item) => item.value === value)?.ref.current;
+    if (triggerNode && triggerNode !== trigger) {
+      setTrigger(triggerNode);
+    }
+  });
+
+  const updatePosition = useCallbackRef(() => {
+    if (!open || !trigger || !viewport) {
+      return;
+    }
+    const next = getViewportTriggerPosition(trigger, viewport, rootNavigationMenu);
+    if (!next) {
+      return;
+    }
+    setPosition((prev) =>
+      prev &&
+      prev.left === next.left &&
+      prev.top === next.top &&
+      prev.width === next.width &&
+      prev.height === next.height
+        ? prev
+        : next,
+    );
+  });
+  useTriggerPositionObserver(open ? trigger : null, open ? indicatorTrack : null, updatePosition);
+
+  useLayoutEffect(() => {
+    if (open) {
+      updatePosition();
+    }
+  }, [updatePosition, trigger, viewport, open, dir, orientation]);
+
+  useLayoutEffect(() => {
+    if (!open || !viewport) {
+      return;
+    }
+    const containers = [viewport.offsetParent, rootNavigationMenu].filter(
+      (node): node is HTMLElement => node !== null,
+    );
+    const cleanupResize = observeResize(containers, updatePosition);
+
+    const ownerWindow = getOwnerWindow(viewport);
+    const isFixed =
+      viewport.offsetParent === null && ownerWindow.getComputedStyle(viewport).position === 'fixed';
+    const isPortaled = Boolean(rootNavigationMenu && !rootNavigationMenu.contains(viewport));
+
+    if (!isFixed && !isPortaled) {
+      return cleanupResize;
+    }
+
+    let rAF = 0;
+    const scheduleUpdate = () => {
+      ownerWindow.cancelAnimationFrame(rAF);
+      rAF = ownerWindow.requestAnimationFrame(updatePosition);
+    };
+
+    ownerWindow.addEventListener('scroll', scheduleUpdate, { capture: true, passive: true });
+    ownerWindow.addEventListener('resize', scheduleUpdate, { passive: true });
+
+    return () => {
+      cleanupResize?.();
+      ownerWindow.cancelAnimationFrame(rAF);
+      ownerWindow.removeEventListener('scroll', scheduleUpdate, { capture: true });
+      ownerWindow.removeEventListener('resize', scheduleUpdate);
+    };
+  }, [viewport, rootNavigationMenu, open, updatePosition]);
+
+  return position;
+}
+
+function isElementLaidOut(element: HTMLElement): boolean {
+  if (element.offsetParent !== null) {
+    return true;
+  }
+  const style = getOwnerWindow(element).getComputedStyle(element);
+  return style.position === 'fixed' && style.display !== 'none';
+}
+
+function reachesOffsetAncestor(element: HTMLElement, ancestor: HTMLElement): boolean {
+  let offsetParent = element.offsetParent;
+  while (offsetParent && offsetParent !== ancestor && ancestor.contains(offsetParent)) {
+    const nextOffsetParent = (offsetParent as HTMLElement).offsetParent;
+    if (nextOffsetParent === offsetParent) {
+      break;
+    }
+    offsetParent = nextOffsetParent;
+  }
+  return offsetParent === ancestor;
+}
+
+/**
+ * Returns the position of the trigger in the containing block of the viewport.
+ */
+function getViewportTriggerPosition(
+  trigger: HTMLElement,
+  viewport: HTMLElement,
+  rootNavigationMenu: HTMLElement | null,
+): TriggerPosition | null {
+  if (!trigger.isConnected || !viewport.isConnected || !isElementLaidOut(trigger)) {
+    return null;
+  }
+
+  const container = viewport.offsetParent as HTMLElement | null;
+  if (!container) {
+    const viewportStyle = getOwnerWindow(viewport).getComputedStyle(viewport);
+    if (viewportStyle.position !== 'fixed' || viewportStyle.display === 'none') {
+      return null;
+    }
+    const rect = trigger.getBoundingClientRect();
+    return {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+    };
+  }
+
+  const isPortaled = Boolean(rootNavigationMenu && !rootNavigationMenu.contains(viewport));
+  if (!isPortaled) {
+    const { body } = container.ownerDocument;
+    // The container is often a wrapper next to the list, so it does not contain the trigger
+    let ancestor = container;
+    while (ancestor !== body && !ancestor.contains(trigger)) {
+      ancestor = (ancestor.offsetParent ?? body) as HTMLElement;
+    }
+
+    if (
+      reachesOffsetAncestor(trigger, ancestor) &&
+      (ancestor === container || reachesOffsetAncestor(container, ancestor))
+    ) {
+      const getOffset = (isHorizontal: boolean) => {
+        const offset = getOffsetRelativeToTrack(trigger, ancestor, isHorizontal);
+        if (ancestor === container) {
+          return offset;
+        }
+        const border = isHorizontal ? container.clientLeft : container.clientTop;
+        return offset - getOffsetRelativeToTrack(container, ancestor, isHorizontal) - border;
+      };
+
+      return {
+        left: getOffset(true),
+        top: getOffset(false),
+        width: trigger.offsetWidth,
+        height: trigger.offsetHeight,
+      };
+    }
+  }
+
+  const ownerWindow = getOwnerWindow(container);
+  const triggerRect = trigger.getBoundingClientRect();
+  if (
+    container === container.ownerDocument.body &&
+    ownerWindow.getComputedStyle(container).position === 'static'
+  ) {
+    return {
+      left: triggerRect.left + ownerWindow.scrollX,
+      top: triggerRect.top + ownerWindow.scrollY,
+      width: triggerRect.width,
+      height: triggerRect.height,
+    };
+  }
+
+  const containerRect = container.getBoundingClientRect();
+  return {
+    left: triggerRect.left - containerRect.left - container.clientLeft + container.scrollLeft,
+    top: triggerRect.top - containerRect.top - container.clientTop + container.scrollTop,
+    width: triggerRect.width,
+    height: triggerRect.height,
+  };
 }
 
 function getOpenState(open: boolean) {
@@ -1397,10 +2082,6 @@ function makeTriggerId(baseId: string, value: string) {
 
 function makeContentId(baseId: string, value: string) {
   return `${baseId}-content-${value}`;
-}
-
-function whenMouse<E>(handler: React.PointerEventHandler<E>): React.PointerEventHandler<E> {
-  return (event) => (event.pointerType === 'mouse' ? handler(event) : undefined);
 }
 
 /* -----------------------------------------------------------------------------------------------*/

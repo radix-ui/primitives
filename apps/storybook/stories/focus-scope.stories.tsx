@@ -119,6 +119,45 @@ export const Multiple = () => {
   );
 };
 
+export const NativeRadioGroup = () => (
+  <>
+    <button type="button">outside before</button>
+    <FocusScope.Root asChild loop trapped>
+      <form style={{ padding: 20, margin: 50, border: '2px solid' }}>
+        <button type="button">first</button>
+        <label>
+          <input type="radio" name="size" value="small" /> small
+        </label>
+        <label>
+          <input type="radio" name="size" value="medium" defaultChecked /> medium
+        </label>
+        <label>
+          <input type="radio" name="size" value="large" /> large
+        </label>
+      </form>
+    </FocusScope.Root>
+    <button type="button">outside after</button>
+  </>
+);
+
+export const NativeRadioGroupSplit = () => (
+  <>
+    <button type="button">outside before</button>
+    <FocusScope.Root asChild loop trapped>
+      <form style={{ padding: 20, margin: 50, border: '2px solid' }}>
+        <label>
+          <input type="radio" name="size" value="small" /> small
+        </label>
+        <button type="button">middle</button>
+        <label>
+          <input type="radio" name="size" value="large" /> large
+        </label>
+      </form>
+    </FocusScope.Root>
+    <button type="button">outside after</button>
+  </>
+);
+
 // true => default focus, false => no focus, ref => focus element
 type FocusParam = boolean | React.RefObject<HTMLElement | null>;
 

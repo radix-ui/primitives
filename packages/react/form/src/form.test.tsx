@@ -1,6 +1,7 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import { axe } from 'vitest-axe';
-import { cleanup, render, fireEvent, screen, act } from '@testing-library/react';
+import { cleanup, render, fireEvent, screen, act, within } from '@testing-library/react';
 import * as Form from '.';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 
@@ -242,6 +243,72 @@ describe('Form', () => {
   });
 });
 
+describe('given a Form used across windows', () => {
+  afterEach(cleanup);
+
+  it('should focus the first invalid control in a document from another window', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+
+    const { unmount } = render(
+      ReactDOM.createPortal(
+        <Form.Root>
+          <Form.Field name="email">
+            <Form.Control required />
+          </Form.Field>
+        </Form.Root>,
+        iframeDocument.body,
+      ),
+    );
+    const control = within(iframeDocument.body).getByRole('textbox');
+    // The iframe has its own globals, like a `window.open` popup
+    expect(control).not.toBeInstanceOf(HTMLElement);
+
+    await act(async () => {
+      fireEvent.invalid(control);
+    });
+    expect(iframeDocument.activeElement).toBe(control);
+
+    unmount();
+    iframe.remove();
+  });
+
+  it('should wait for a custom matcher that returns a promise from another window', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeWindow = iframe.contentWindow as Window & typeof globalThis;
+    expect(iframeWindow.Promise.resolve()).not.toBeInstanceOf(Promise);
+
+    const match = vi.fn((value: string) => iframeWindow.Promise.resolve(value === 'taken'));
+    render(
+      <Form.Root>
+        <Form.Field name="word">
+          <Form.Control />
+          <Form.Message match={match}>Choose another word</Form.Message>
+        </Form.Field>
+      </Form.Root>,
+    );
+    const control = screen.getByRole('textbox');
+
+    await act(async () => {
+      fireEvent.input(control, { target: { value: 'free' } });
+      fireEvent.change(control);
+    });
+    expect(match).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Choose another word')).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.input(control, { target: { value: 'taken' } });
+      fireEvent.change(control);
+    });
+    expect(match).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText('Choose another word')).toBeInTheDocument();
+
+    iframe.remove();
+  });
+});
+
 describe('Form.Root', () => {
   afterEach(cleanup);
 
@@ -433,6 +500,27 @@ describe('Form.Label', () => {
 describe('Form.Control', () => {
   afterEach(cleanup);
 
+  it('runs a synchronous matcher once and skips async matchers if it fails', () => {
+    const match = vi.fn((value: string) => value === 'taken');
+    const checkAvailability = vi.fn(() => false);
+    render(
+      <Form.Root>
+        <Form.Field name="word">
+          <Form.Control />
+          <Form.Message match={async () => checkAvailability()}>Unavailable</Form.Message>
+          <Form.Message match={match}>Choose another word</Form.Message>
+        </Form.Field>
+      </Form.Root>,
+    );
+    const control = screen.getByRole('textbox');
+
+    fireEvent.input(control, { target: { value: 'taken' } });
+    fireEvent.change(control);
+    expect(match).toHaveBeenCalledTimes(1);
+    expect(checkAvailability).not.toHaveBeenCalled();
+    expect(screen.getByText('Choose another word')).toBeVisible();
+  });
+
   it('only validates a pending edit on blur', () => {
     const match = vi.fn((value: string) => value === 'equal');
     render(
@@ -482,6 +570,31 @@ describe('Form.Control', () => {
     fireEvent.reset(screen.getByTestId('form'));
     fireEvent.blur(control);
     expect(match).not.toHaveBeenCalled();
+  });
+
+  it('keeps a custom error when the form cancels the reset', async () => {
+    render(
+      <Form.Root onReset={(event) => event.preventDefault()}>
+        <Form.Field name="word">
+          <Form.Control />
+          <Form.Message match={(value) => value === 'taken'}>Choose another word</Form.Message>
+        </Form.Field>
+        <button type="reset">Reset</button>
+      </Form.Root>,
+    );
+    const control = screen.getByRole<HTMLInputElement>('textbox');
+    fireEvent.focus(control);
+    fireEvent.input(control, { target: { value: 'taken' } });
+    fireEvent.blur(control);
+    expect(control.validity.customError).toBe(true);
+    expect(screen.getByText('Choose another word')).toBeVisible();
+
+    await act(async () => fireEvent.click(screen.getByText('Reset')));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(control.value).toBe('taken');
+    expect(control.validity.customError).toBe(true);
+    expect(control.form!.checkValidity()).toBe(false);
+    expect(screen.getByText('Choose another word')).toBeVisible();
   });
 
   it('spreads props it does not consume onto the element it renders', () => {
@@ -829,5 +942,194 @@ describe('Form.Submit', () => {
 
     fireEvent.click(submit);
     expect(onClick).toHaveBeenCalled();
+  });
+});
+
+describe('Form.Control asynchronous validation', () => {
+  afterEach(cleanup);
+
+  it('does not restore a custom error after the value changes without another validation', async () => {
+    let finishValidation!: (matches: boolean) => void;
+    const validation = new Promise<boolean>((resolve) => {
+      finishValidation = resolve;
+    });
+    render(
+      <Form.Root>
+        <Form.Field name="name">
+          <Form.Control />
+          <Form.Message match={async () => validation}>Invalid name</Form.Message>
+        </Form.Field>
+      </Form.Root>,
+    );
+    const control = screen.getByRole('textbox') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(control, { target: { value: 'old' } });
+    });
+    fireEvent.input(control, { target: { value: 'new' } });
+    await act(async () => {
+      finishValidation(true);
+      await validation;
+    });
+    expect(control.validity.customError).toBe(false);
+    expect(screen.queryByText('Invalid name')).not.toBeInTheDocument();
+  });
+
+  it('does not restore a custom error after the form resets to the same value', async () => {
+    let finishValidation!: (matches: boolean) => void;
+    const validation = new Promise<boolean>((resolve) => {
+      finishValidation = resolve;
+    });
+    render(
+      <Form.Root>
+        <Form.Field name="name">
+          <Form.Control defaultValue="old" />
+          <Form.Message match={async () => validation}>Invalid name</Form.Message>
+        </Form.Field>
+      </Form.Root>,
+    );
+    const control = screen.getByRole('textbox') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(control, { target: { value: 'old' } });
+    });
+    act(() => control.form!.reset());
+    await act(async () => {
+      finishValidation(true);
+      await validation;
+    });
+    expect(control.value).toBe('old');
+    expect(control.validity.customError).toBe(false);
+    expect(screen.queryByText('Invalid name')).not.toBeInTheDocument();
+  });
+
+  it('does not restore an old custom error after a newer value has been validated', async () => {
+    let finishOldValidation!: (matches: boolean) => void;
+    const oldValidation = new Promise<boolean>((resolve) => {
+      finishOldValidation = resolve;
+    });
+    const match = async (value: string) => (value === 'old' ? oldValidation : false);
+
+    render(
+      <Form.Root>
+        <Form.Field name="name">
+          <Form.Control />
+          <Form.Message match={match}>Invalid name</Form.Message>
+        </Form.Field>
+      </Form.Root>,
+    );
+    const control = screen.getByRole('textbox') as HTMLInputElement;
+
+    await act(async () => {
+      fireEvent.change(control, { target: { value: 'old' } });
+    });
+    await act(async () => {
+      fireEvent.change(control, { target: { value: 'new' } });
+    });
+    expect(control.validity.customError).toBe(false);
+
+    await act(async () => {
+      finishOldValidation(true);
+      await oldValidation;
+    });
+
+    expect(control.validity.customError).toBe(false);
+    expect(screen.queryByText('Invalid name')).not.toBeInTheDocument();
+  });
+
+  it('does not clear a newer custom error when an older validation succeeds', async () => {
+    let finishOldValidation!: (matches: boolean) => void;
+    const oldValidation = new Promise<boolean>((resolve) => {
+      finishOldValidation = resolve;
+    });
+    const match = async (value: string) => (value === 'old' ? oldValidation : true);
+
+    render(
+      <Form.Root>
+        <Form.Field name="name">
+          <Form.Control />
+          <Form.Message match={match}>Invalid name</Form.Message>
+        </Form.Field>
+      </Form.Root>,
+    );
+    const control = screen.getByRole('textbox') as HTMLInputElement;
+
+    await act(async () => {
+      fireEvent.change(control, { target: { value: 'old' } });
+    });
+    await act(async () => {
+      fireEvent.change(control, { target: { value: 'new' } });
+    });
+    expect(control.validity.customError).toBe(true);
+
+    await act(async () => {
+      finishOldValidation(false);
+      await oldValidation;
+    });
+
+    expect(control.validity.customError).toBe(true);
+    expect(screen.getByText('Invalid name')).toBeInTheDocument();
+  });
+
+  it('does not restore a custom error after the value is edited back to the validated value', async () => {
+    let finishValidation!: (matches: boolean) => void;
+    const validation = new Promise<boolean>((resolve) => {
+      finishValidation = resolve;
+    });
+    render(
+      <Form.Root>
+        <Form.Field name="name">
+          <Form.Control />
+          <Form.Message match={async () => validation}>Invalid name</Form.Message>
+        </Form.Field>
+      </Form.Root>,
+    );
+    const control = screen.getByRole('textbox') as HTMLInputElement;
+
+    // commit "alice" (e.g. tabbing away) so an async matcher starts and stays pending
+    await act(async () => {
+      fireEvent.change(control, { target: { value: 'alice' } });
+    });
+    // edit to "bob" and back to "alice" without committing another change
+    fireEvent.input(control, { target: { value: 'bob' } });
+    fireEvent.input(control, { target: { value: 'alice' } });
+
+    await act(async () => {
+      finishValidation(true);
+      await validation;
+    });
+
+    expect(control.value).toBe('alice');
+    expect(control.validity.customError).toBe(false);
+    expect(screen.queryByText('Invalid name')).not.toBeInTheDocument();
+  });
+
+  it('does not apply a pending custom error after the control unmounts', async () => {
+    let finishValidation!: (matches: boolean) => void;
+    const validation = new Promise<boolean>((resolve) => {
+      finishValidation = resolve;
+    });
+    const TestForm = ({ showControl }: { showControl: boolean }) => (
+      <Form.Root>
+        <Form.Field name="name">
+          {showControl ? <Form.Control /> : null}
+          <Form.Message match={async () => validation}>Invalid name</Form.Message>
+        </Form.Field>
+      </Form.Root>
+    );
+    const { rerender } = render(<TestForm showControl />);
+    const control = screen.getByRole('textbox') as HTMLInputElement;
+
+    await act(async () => {
+      fireEvent.change(control, { target: { value: 'alice' } });
+    });
+    rerender(<TestForm showControl={false} />);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+    await act(async () => {
+      finishValidation(true);
+      await validation;
+    });
+
+    expect(control.validity.customError).toBe(false);
+    expect(screen.queryByText('Invalid name')).not.toBeInTheDocument();
   });
 });

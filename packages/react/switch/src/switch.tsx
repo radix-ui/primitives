@@ -1,10 +1,19 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import {
+  addFormResetListener,
+  composeEventHandlers,
+  getOwnerDocument,
+  getOwnerWindow,
+  isFormElement,
+} from '@radix-ui/utils/dom';
+import { useFieldsetDisabled } from '@radix-ui/utils/react/use-fieldset-disabled';
+import { useSyncAfterFormReset } from '@radix-ui/utils/react/use-sync-after-form-reset';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
-import { useSize } from '@radix-ui/react-use-size';
+import { useSize } from '@radix-ui/utils/react/use-size';
 import { Primitive } from '@radix-ui/react-primitive';
 
 import type { Scope } from '@radix-ui/react-context';
@@ -31,7 +40,7 @@ interface SwitchContextValue {
   userClick: SwitchUserClick | null;
   onUserClick: (userClick: SwitchUserClick) => void;
   required: boolean | undefined;
-  defaultChecked: boolean | undefined;
+  resetChecked: boolean;
   isFormControl: boolean;
   bubbleInput: HTMLInputElement | null;
   setBubbleInput: React.Dispatch<React.SetStateAction<HTMLInputElement | null>>;
@@ -61,7 +70,7 @@ function SwitchProvider(props: ScopedProps<SwitchProviderProps>) {
     checked: checkedProp,
     children,
     defaultChecked,
-    disabled,
+    disabled: disabledProp,
     form,
     name,
     onCheckedChange,
@@ -77,7 +86,13 @@ function SwitchProvider(props: ScopedProps<SwitchProviderProps>) {
     onChange: onCheckedChange,
     caller: SWITCH_NAME,
   });
+  // An uncontrolled switch resets to its current `defaultChecked`, like a
+  // native checkbox.
+  const [initialChecked] = React.useState(checked);
+  const resetChecked = checkedProp === undefined ? (defaultChecked ?? false) : initialChecked;
   const [control, setControl] = React.useState<HTMLButtonElement | null>(null);
+  const isFieldsetDisabled = useFieldsetDisabled(control);
+  const disabled = disabledProp || isFieldsetDisabled;
   const [bubbleInput, setBubbleInput] = React.useState<HTMLInputElement | null>(null);
   // The latest user click on the trigger. The bubble input dispatches the click
   // to the form once React has handled it, whether or not `checked` changes in
@@ -102,7 +117,7 @@ function SwitchProvider(props: ScopedProps<SwitchProviderProps>) {
     userClick,
     onUserClick: setUserClick,
     required,
-    defaultChecked,
+    resetChecked,
     isFormControl,
     bubbleInput,
     setBubbleInput,
@@ -145,18 +160,18 @@ const SwitchTrigger = /* @__PURE__ */ React.forwardRef<HTMLButtonElement, Switch
       onUserClick,
       isFormControl,
       bubbleInput,
+      resetChecked,
     } = useSwitchContext(TRIGGER_NAME, __scopeSwitch);
     const composedRefs = useComposedRefs(forwardedRef, setControl);
 
-    const initialCheckedStateRef = React.useRef(checked);
+    const handleReset = useCallbackRef(() => setChecked(resetChecked));
     React.useEffect(() => {
-      const associatedForm = form ? control?.ownerDocument.getElementById(form) : control?.form;
-      if (associatedForm instanceof HTMLFormElement) {
-        const reset = () => setChecked(initialCheckedStateRef.current);
-        associatedForm.addEventListener('reset', reset);
-        return () => associatedForm.removeEventListener('reset', reset);
+      const associatedForm =
+        form && control ? getOwnerDocument(control).getElementById(form) : control?.form;
+      if (isFormElement(associatedForm)) {
+        return addFormResetListener(associatedForm, handleReset);
       }
-    }, [control, form, setChecked]);
+    }, [control, form, handleReset]);
 
     return (
       <Primitive.button
@@ -298,7 +313,7 @@ const SwitchBubbleInput = /* @__PURE__ */ React.forwardRef<
       control,
       userClick,
       checked,
-      defaultChecked,
+      resetChecked,
       required,
       disabled,
       name,
@@ -332,7 +347,7 @@ const SwitchBubbleInput = /* @__PURE__ */ React.forwardRef<
       const input = bubbleInput;
       if (!input) return;
 
-      const inputProto = window.HTMLInputElement.prototype;
+      const inputProto = getOwnerWindow(input).HTMLInputElement.prototype;
       const descriptor = Object.getOwnPropertyDescriptor(
         inputProto,
         'checked',
@@ -374,12 +389,23 @@ const SwitchBubbleInput = /* @__PURE__ */ React.forwardRef<
       }
     }, [bubbleInput, checked, userClick]);
 
-    const defaultCheckedRef = React.useRef(checked);
+    // This also stops later `defaultChecked` changes from checking the input
+    // after a reset
+    const syncAfterReset = useCallbackRef(() => {
+      if (bubbleInput) {
+        bubbleInput.checked = checked;
+      }
+    });
+    useSyncAfterFormReset(bubbleInput, form, syncAfterReset);
+
     return (
       <Primitive.input
         type="checkbox"
         aria-hidden
-        defaultChecked={defaultChecked ?? defaultCheckedRef.current}
+        // React checks the input from `defaultChecked` when it mounts, so it
+        // mounts with the current state and then switches to the state a reset
+        // restores
+        defaultChecked={bubbleInput ? resetChecked : checked}
         required={required}
         disabled={disabled}
         name={name}

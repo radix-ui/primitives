@@ -2,7 +2,7 @@ import * as React from 'react';
 import { createContextScope } from '@radix-ui/react-context';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createSlot, type Slot } from '@radix-ui/react-slot';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 import type { EntryOf } from './ordered-dictionary.js';
 import { OrderedDict, type ReadOnlyOrderedDict } from './ordered-dictionary.js';
 
@@ -136,13 +136,9 @@ type CollectionDict<ItemElement extends HTMLElement, ItemData> = ReadOnlyOrdered
         return;
       }
 
+      // Catches items that move without `CollectionSlot` rendering.
       const observer = getChildListObserver(() => {
-        setCollection((map) => {
-          const sorted = map.toSorted(sortByDocumentPosition);
-          const orderChanged = sorted.some(([key], index) => map.keyAt(index) !== key);
-
-          return orderChanged ? sorted : map;
-        });
+        setCollection(toDocumentOrder);
       });
       observer.observe(collectionElement, {
         childList: true,
@@ -186,7 +182,20 @@ type CollectionDict<ItemElement extends HTMLElement, ItemData> = ReadOnlyOrdered
     (props, forwardedRef) => {
       const { scope, children } = props;
       const context = useStableCollectionContext(COLLECTION_SLOT_NAME, scope);
+      const { collection } = useStatefulCollectionContext(COLLECTION_SLOT_NAME, scope);
+      const { setCollection } = context;
       const composedRefs = useComposedRefs(forwardedRef, context.collectionElementRef);
+
+      // Moving an item in the DOM doesn't register it again, so nothing else in
+      // the commit updates the order. Update it here so that the new positions
+      // render before the browser paints. The mutation observer in the provider
+      // schedules a separate render, which can miss the first frame.
+      useLayoutEffect(() => {
+        if (!isInDocumentOrder(collection)) {
+          setCollection(toDocumentOrder);
+        }
+      });
+
       return <CollectionSlotImpl ref={composedRefs}>{children}</CollectionSlotImpl>;
     },
   );
@@ -365,7 +374,7 @@ function isElementPreceding(a: Element, b: Element) {
 }
 
 function isInDocumentOrder<E extends HTMLElement, T extends BaseItemData>(
-  dict: BaseCollectionDict<E, T>,
+  dict: ReadOnlyOrderedDict<E, ItemDataWithElement<T, E>>,
 ) {
   let previous: Element | undefined;
   for (const element of dict.keys()) {
@@ -392,6 +401,17 @@ function sortByDocumentPosition<E extends HTMLElement, T extends BaseItemData>(
     : isElementPreceding(a[1].element, b[1].element)
       ? -1
       : 1;
+}
+
+/**
+ * Returns the same map if its items are already sorted.
+ */
+function toDocumentOrder<E extends HTMLElement, T extends BaseItemData>(
+  map: BaseCollectionDict<E, T>,
+) {
+  const sorted = map.toSorted(sortByDocumentPosition);
+  const orderChanged = sorted.some(([key], index) => map.keyAt(index) !== key);
+  return orderChanged ? sorted : map;
 }
 
 function getChildListObserver(callback: () => void) {

@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/react-menubar",
-  "version": "1.3.1",
+  "version": "1.3.3",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -43,11 +43,9 @@
     "@radix-ui/react-compose-refs": "workspace:*",
     "@radix-ui/react-context": "workspace:*",
     "@radix-ui/react-direction": "workspace:*",
-    "@radix-ui/react-id": "workspace:*",
     "@radix-ui/react-menu": "workspace:*",
     "@radix-ui/react-primitive": "workspace:*",
     "@radix-ui/react-roving-focus": "workspace:*",
-    "@radix-ui/react-use-controllable-state": "workspace:*",
     "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {

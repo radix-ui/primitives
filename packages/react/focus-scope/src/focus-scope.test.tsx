@@ -1,7 +1,7 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import userEvent from '@testing-library/user-event';
-import { cleanup, render, waitFor, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, render, waitFor, fireEvent, screen } from '@testing-library/react';
 import * as FocusScope from './focus-scope';
 import type { RenderResult } from '@testing-library/react';
 import { afterEach, describe, it, beforeEach, vi, expect } from 'vitest';
@@ -342,6 +342,199 @@ describe('FocusScope', () => {
     });
   });
 
+  // Regression tests for https://github.com/radix-ui/primitives/issues/4226
+  describe('Suspense hide and reveal', () => {
+    const pending = new Promise<never>(() => {});
+
+    function Suspend({ suspended }: { suspended: boolean }) {
+      if (suspended) {
+        throw pending;
+      }
+      return null;
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      cleanup();
+      act(() => vi.runOnlyPendingTimers());
+      vi.useRealTimers();
+    });
+
+    it('keeps a revealed scope registered so the next scope can pause it', () => {
+      const onUnmountAutoFocus = vi.fn((event: Event) => event.preventDefault());
+      function Test({ suspended = false, secondOpen = false }) {
+        return (
+          <React.Suspense fallback={<p>Loading</p>}>
+            <FocusScope.Root trapped onUnmountAutoFocus={onUnmountAutoFocus}>
+              <TestField label="First scope" />
+              <Suspend suspended={suspended} />
+            </FocusScope.Root>
+            {secondOpen && (
+              <FocusScope.Root trapped>
+                <TestField label="Second scope" />
+              </FocusScope.Root>
+            )}
+          </React.Suspense>
+        );
+      }
+
+      const rendered = render(<Test />);
+      rendered.rerender(<Test suspended />);
+      expect(screen.getByText('Loading')).toBeVisible();
+      rendered.rerender(<Test />);
+      expect(screen.queryByText('Loading')).not.toBeInTheDocument();
+      act(() => vi.runOnlyPendingTimers());
+      expect(onUnmountAutoFocus).not.toHaveBeenCalled();
+
+      rendered.rerender(<Test secondOpen />);
+      expect(screen.getByLabelText('Second scope')).toHaveFocus();
+      screen.getByLabelText('First scope').focus();
+      expect(screen.getByLabelText('Second scope')).toHaveFocus();
+
+      rendered.rerender(<Test />);
+      act(() => vi.runOnlyPendingTimers());
+      expect(screen.getByLabelText('First scope')).toHaveFocus();
+      expect(onUnmountAutoFocus).not.toHaveBeenCalled();
+    });
+
+    it('keeps the top scope active when only the scope below it suspends', () => {
+      function Test({ suspended = false }) {
+        return (
+          <>
+            <React.Suspense fallback={<p>Loading</p>}>
+              <FocusScope.Root trapped>
+                <TestField label="First scope" />
+                <Suspend suspended={suspended} />
+              </FocusScope.Root>
+            </React.Suspense>
+            <FocusScope.Root trapped>
+              <TestField label="Second scope" />
+            </FocusScope.Root>
+          </>
+        );
+      }
+
+      const rendered = render(<Test />);
+      expect(screen.getByLabelText('Second scope')).toHaveFocus();
+      rendered.rerender(<Test suspended />);
+      expect(screen.getByText('Loading')).toBeVisible();
+      expect(screen.getByLabelText('Second scope')).toHaveFocus();
+      rendered.rerender(<Test />);
+      act(() => vi.runOnlyPendingTimers());
+      expect(screen.getByLabelText('Second scope')).toHaveFocus();
+
+      screen.getByLabelText('First scope').focus();
+      expect(screen.getByLabelText('Second scope')).toHaveFocus();
+    });
+
+    it('keeps the parent trap until focus enters a revealed portalled scope', () => {
+      function Test({ suspended = false }) {
+        return (
+          <>
+            <button type="button">outside</button>
+            <React.Suspense fallback={<p>Loading</p>}>
+              <FocusScope.Root trapped>
+                <button type="button">parent</button>
+                {ReactDOM.createPortal(
+                  <FocusScope.Root trapped onMountAutoFocus={(event) => event.preventDefault()}>
+                    <button type="button">child</button>
+                    <Suspend suspended={suspended} />
+                  </FocusScope.Root>,
+                  document.body,
+                )}
+              </FocusScope.Root>
+            </React.Suspense>
+          </>
+        );
+      }
+
+      const rendered = render(<Test />);
+      expect(screen.getByText('parent')).toHaveFocus();
+      rendered.rerender(<Test suspended />);
+      expect(screen.getByText('Loading')).toBeVisible();
+      rendered.rerender(<Test />);
+      act(() => vi.runOnlyPendingTimers());
+
+      screen.getByText('outside').focus();
+      expect(screen.getByText('parent')).toHaveFocus();
+      screen.getByText('child').focus();
+      expect(screen.getByText('child')).toHaveFocus();
+      screen.getByText('parent').focus();
+      expect(screen.getByText('child')).toHaveFocus();
+    });
+
+    it('keeps the top scope active when sibling scopes are hidden and revealed together', () => {
+      const onUnmountAutoFocus = vi.fn((event: Event) => event.preventDefault());
+      function Test({ suspended = false }) {
+        return (
+          <>
+            <input aria-label="Outside" />
+            <React.Suspense fallback={<p>Loading</p>}>
+              <FocusScope.Root trapped onUnmountAutoFocus={onUnmountAutoFocus}>
+                <TestField label="First scope" />
+              </FocusScope.Root>
+              <FocusScope.Root trapped onUnmountAutoFocus={onUnmountAutoFocus}>
+                <TestField label="Second scope" />
+                <Suspend suspended={suspended} />
+              </FocusScope.Root>
+            </React.Suspense>
+          </>
+        );
+      }
+
+      const rendered = render(<Test />);
+      expect(screen.getByLabelText('Second scope')).toHaveFocus();
+      rendered.rerender(<Test suspended />);
+      expect(screen.getByText('Loading')).toBeVisible();
+      rendered.rerender(<Test />);
+      expect(screen.queryByText('Loading')).not.toBeInTheDocument();
+      act(() => vi.runOnlyPendingTimers());
+      expect(onUnmountAutoFocus).not.toHaveBeenCalled();
+
+      screen.getByLabelText('Second scope').focus();
+      screen.getByLabelText('Outside').focus();
+      expect(screen.getByLabelText('Second scope')).toHaveFocus();
+      screen.getByLabelText('First scope').focus();
+      expect(screen.getByLabelText('Second scope')).toHaveFocus();
+    });
+
+    it('keeps the top scope active when nested scopes are hidden and revealed together', () => {
+      const onUnmountAutoFocus = vi.fn((event: Event) => event.preventDefault());
+      function Test({ suspended = false, secondOpen = false }) {
+        return (
+          <React.Suspense fallback={<p>Loading</p>}>
+            <FocusScope.Root trapped onUnmountAutoFocus={onUnmountAutoFocus}>
+              <TestField label="First scope" />
+              {secondOpen && (
+                <FocusScope.Root trapped onUnmountAutoFocus={onUnmountAutoFocus}>
+                  <TestField label="Second scope" />
+                  <Suspend suspended={suspended} />
+                </FocusScope.Root>
+              )}
+            </FocusScope.Root>
+          </React.Suspense>
+        );
+      }
+
+      const rendered = render(<Test />);
+      rendered.rerender(<Test secondOpen />);
+      expect(screen.getByLabelText('Second scope')).toHaveFocus();
+      rendered.rerender(<Test suspended secondOpen />);
+      expect(screen.getByText('Loading')).toBeVisible();
+      rendered.rerender(<Test secondOpen />);
+      expect(screen.queryByText('Loading')).not.toBeInTheDocument();
+      act(() => vi.runOnlyPendingTimers());
+      expect(onUnmountAutoFocus).not.toHaveBeenCalled();
+
+      screen.getByLabelText('Second scope').focus();
+      screen.getByLabelText('First scope').focus();
+      expect(screen.getByLabelText('Second scope')).toHaveFocus();
+    });
+  });
+
   describe('given a FocusScope with hidden elements', () => {
     let rendered: RenderResult;
     let visibleFirst: HTMLInputElement;
@@ -374,6 +567,279 @@ describe('FocusScope', () => {
       visibleLast.focus();
       await userEvent.tab();
       await waitFor(() => expect(visibleFirst).toHaveFocus());
+    });
+  });
+
+  describe('given a FocusScope with a native radio group', () => {
+    it('focuses the checked radio when it mounts', () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" defaultChecked />
+            <button type="button">last</button>
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+    });
+
+    it('wraps on tab from a checked radio at the end', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <button type="button">first</button>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" defaultChecked />
+            <input type="radio" name="size" aria-label="c" />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'b' }).focus();
+      await userEvent.tab();
+      expect(screen.getByText('first')).toHaveFocus();
+    });
+
+    it('wraps on shift+tab to an enabled radio when the checked one is in a disabled fieldset', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <button type="button">first</button>
+            <fieldset disabled>
+              <input type="radio" name="size" aria-label="a" defaultChecked />
+            </fieldset>
+            <input type="radio" name="size" aria-label="b" />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      expect(screen.getByText('first')).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+      await userEvent.tab();
+      expect(screen.getByText('first')).toHaveFocus();
+    });
+
+    it('wraps on tab from an unchecked radio after the checked one', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <button type="button">first</button>
+            <input type="radio" name="size" aria-label="a" defaultChecked />
+            <input type="radio" name="size" aria-label="b" />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'b' }).focus();
+      await userEvent.tab();
+      expect(screen.getByText('first')).toHaveFocus();
+    });
+
+    it('wraps on tab from the first radio of a group at the end with nothing checked', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <button type="button">first</button>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'a' }).focus();
+      await userEvent.tab();
+      expect(screen.getByText('first')).toHaveFocus();
+    });
+
+    it('wraps on shift+tab from a checked radio at the start', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" defaultChecked />
+            <button type="button">last</button>
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'b' }).focus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByText('last')).toHaveFocus();
+    });
+
+    it('wraps on shift+tab from the last radio of a group at the start with nothing checked', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" />
+            <button type="button">last</button>
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'b' }).focus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByText('last')).toHaveFocus();
+    });
+
+    it('wraps to the checked radio on tab', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" defaultChecked />
+            <button type="button">last</button>
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByText('last').focus();
+      await userEvent.tab();
+      expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+    });
+
+    it('wraps to the checked radio on shift+tab', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <button type="button">first</button>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" defaultChecked />
+            <input type="radio" name="size" aria-label="c" />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByText('first').focus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+    });
+
+    it('does not skip a button between the radios on tab', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <input type="radio" name="size" aria-label="a" />
+            <button type="button">middle</button>
+            <input type="radio" name="size" aria-label="b" />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'a' }).focus();
+      await userEvent.tab();
+      expect(screen.getByText('middle')).toHaveFocus();
+    });
+
+    it('does not skip a button between the radios on shift+tab', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <input type="radio" name="size" aria-label="a" />
+            <button type="button">middle</button>
+            <input type="radio" name="size" aria-label="b" />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'b' }).focus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByText('middle')).toHaveFocus();
+    });
+
+    // Chromium skips the last radio here if focus was on the first one before
+    it('moves to the rest of the group itself on tab from a button between the radios', () => {
+      render(
+        <FocusScope.Root loop trapped>
+          <input type="radio" name="size" aria-label="a" />
+          <button type="button">middle</button>
+          <input type="radio" name="size" aria-label="b" />
+          <input type="radio" name="size" aria-label="c" />
+        </FocusScope.Root>,
+      );
+      const middle = screen.getByText('middle');
+      middle.focus();
+      const notCancelled = fireEvent.keyDown(middle, { key: 'Tab', keyCode: 9 });
+      expect(notCancelled).toBe(false);
+      expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+    });
+
+    it('leaves tab to the browser when moving into a group that focus was not in', () => {
+      render(
+        <FocusScope.Root loop trapped>
+          <button type="button">first</button>
+          <input type="radio" name="size" aria-label="a" />
+          <input type="radio" name="size" aria-label="b" defaultChecked />
+        </FocusScope.Root>,
+      );
+      const first = screen.getByText('first');
+      first.focus();
+      const notCancelled = fireEvent.keyDown(first, { key: 'Tab', keyCode: 9 });
+      expect(notCancelled).toBe(true);
+      expect(first).toHaveFocus();
+    });
+
+    // `user-event` skips the checked radio here, like Safari does
+    it('does not leave the scope on tab from an unchecked radio before the checked one', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <button type="button">first</button>
+            <input type="radio" name="size" aria-label="a" />
+            <input type="radio" name="size" aria-label="b" defaultChecked />
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'a' }).focus();
+      await userEvent.tab();
+      expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus();
+    });
+
+    it('does not leave the scope on shift+tab from an unchecked radio after the checked one', async () => {
+      render(
+        <div>
+          <button type="button">outside before</button>
+          <FocusScope.Root loop trapped>
+            <input type="radio" name="size" aria-label="a" defaultChecked />
+            <input type="radio" name="size" aria-label="b" />
+            <button type="button">last</button>
+          </FocusScope.Root>
+          <button type="button">outside after</button>
+        </div>,
+      );
+
+      screen.getByRole('radio', { name: 'b' }).focus();
+      await userEvent.tab({ shift: true });
+      expect(screen.getByRole('radio', { name: 'a' })).toHaveFocus();
     });
   });
 

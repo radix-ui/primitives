@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { visitStory } from './helpers';
 
 test.describe('Form', () => {
@@ -251,5 +251,127 @@ test.describe('Form', () => {
       await page.getByLabel(/email/i).press('Enter');
       await expect(page.getByLabel(/email/i)).toBeFocused();
     });
+  });
+});
+
+test.describe('Form controls in a form that is reset', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'form--canceled-reset');
+
+    await page.getByLabel('Username').fill('taken');
+    await page.getByRole('checkbox', { name: 'Checkbox' }).click();
+    await page.getByRole('switch', { name: 'Switch' }).click();
+    await page.getByRole('radio', { name: 'Two' }).click();
+    await page.getByRole('combobox', { name: 'Select' }).click();
+    await page.getByRole('option', { name: 'Banana' }).click();
+    await page.getByRole('slider', { name: 'Slider' }).press('ArrowRight');
+    await page.getByRole('textbox', { name: 'Character 1 of 2' }).press('1');
+    await page.getByRole('textbox', { name: 'Password', exact: true }).fill('secret');
+    await page.getByRole('button', { name: 'Show' }).click();
+    await expect(page.getByText('Username is taken')).toBeVisible();
+  });
+
+  function getFormData(page: Page) {
+    return page.locator('form').evaluate((form: HTMLFormElement) => {
+      return Object.fromEntries(new FormData(form)) as Record<string, string>;
+    });
+  }
+
+  // This needs a real click. Browsers run microtasks between the `reset`
+  // listeners in that case, which doesn't happen when a script resets the form.
+  test('should keep their state when the reset is canceled', async ({ page }) => {
+    const editedData = {
+      username: 'taken',
+      checkbox: 'on',
+      switch: 'on',
+      radio: 'Two',
+      select: 'banana',
+      slider: '51',
+      code: '1',
+      password: 'secret',
+    };
+    expect(await getFormData(page)).toEqual(editedData);
+
+    await page.getByRole('button', { name: 'Reset' }).click();
+    // Wait for any work that is scheduled by the reset
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(await getFormData(page)).toEqual(editedData);
+    await expect(page.getByRole('checkbox', { name: 'Checkbox' })).toBeChecked();
+    await expect(page.getByRole('switch', { name: 'Switch' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Two' })).toBeChecked();
+    await expect(page.getByRole('combobox', { name: 'Select' })).toHaveText(/Banana/);
+    await expect(page.getByRole('slider', { name: 'Slider' })).toHaveAttribute(
+      'aria-valuenow',
+      '51',
+    );
+    await expect(page.getByRole('textbox', { name: 'Character 1 of 2' })).toHaveValue('1');
+    await expect(page.getByRole('textbox', { name: 'Password', exact: true })).toHaveAttribute(
+      'type',
+      'text',
+    );
+    await expect(page.getByText('Username is taken')).toBeVisible();
+  });
+
+  test('should restore their default state when the reset is not canceled', async ({ page }) => {
+    await page.getByLabel('Cancel reset').click();
+    await page.getByRole('button', { name: 'Reset' }).click();
+
+    await expect(page.getByRole('checkbox', { name: 'Checkbox' })).not.toBeChecked();
+    await expect(page.getByRole('switch', { name: 'Switch' })).not.toBeChecked();
+    await expect(page.getByRole('radio', { name: 'One' })).toBeChecked();
+    await expect(page.getByRole('combobox', { name: 'Select' })).toHaveText(/Apple/);
+    await expect(page.getByRole('slider', { name: 'Slider' })).toHaveAttribute(
+      'aria-valuenow',
+      '50',
+    );
+    await expect(page.getByRole('textbox', { name: 'Character 1 of 2' })).toHaveValue('');
+    await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password');
+    await expect(page.getByText('Username is taken')).toBeHidden();
+    expect(await getFormData(page)).toEqual({
+      username: '',
+      radio: 'One',
+      select: 'apple',
+      slider: '50',
+      code: '',
+      password: '',
+    });
+  });
+});
+
+test.describe('Form controls in a disabled fieldset', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'form--disabled-fieldset');
+  });
+
+  test('should skip every control outside of the legend when tabbing', async ({ page }) => {
+    await page.getByLabel('Disable fieldset').focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('checkbox', { name: /in legend/i })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Submit' })).toBeFocused();
+  });
+
+  test('should only respond to the pointer once the fieldset is enabled', async ({ page }) => {
+    const select = page.getByRole('combobox', { name: 'Select' });
+    const slider = page.getByRole('slider', { name: 'Slider' });
+    const selectBox = (await select.boundingBox())!;
+    const sliderBox = (await slider.boundingBox())!;
+    const selectPosition = [
+      selectBox.x + selectBox.width / 2,
+      selectBox.y + selectBox.height / 2,
+    ] as const;
+    const trackPosition = [sliderBox.x - 20, sliderBox.y + sliderBox.height / 2] as const;
+
+    await page.mouse.click(...trackPosition);
+    await expect(slider).toHaveAttribute('aria-valuenow', '50');
+    await page.mouse.click(...selectPosition);
+    await expect(select).toHaveAttribute('aria-expanded', 'false');
+
+    await page.getByLabel('Disable fieldset').click();
+    await page.mouse.click(...trackPosition);
+    await expect(slider).not.toHaveAttribute('aria-valuenow', '50');
+    await page.mouse.click(...selectPosition);
+    await expect(page.getByRole('listbox')).toBeVisible();
   });
 });

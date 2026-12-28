@@ -1,15 +1,17 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import * as ReactDOM from 'react-dom';
+import { wrapArray } from '@radix-ui/utils/array';
+import { composeEventHandlers, getOwnerWindow, getRootActiveElement } from '@radix-ui/utils/dom';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
-import { useId } from '@radix-ui/react-id';
+import { useId } from '@radix-ui/utils/react/use-id';
 import { Primitive } from '@radix-ui/react-primitive';
-import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
 import { useDirection } from '@radix-ui/react-direction';
 import type { Scope } from '@radix-ui/react-context';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
 
@@ -75,7 +77,7 @@ type RovingContextValue = RovingFocusGroupOptions & {
   onItemShiftTab(): void;
   onFocusableItemAdd(): void;
   onFocusableItemRemove(): void;
-  focusCandidates(candidates: HTMLElement[], intent: FocusIntent): void;
+  scheduleFocusMove(origin: HTMLElement, intent: FocusIntent): void;
   consumeFocusIntent(target: HTMLElement): FocusIntent | undefined;
 };
 
@@ -145,17 +147,108 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
   const handleEntryFocus = useCallbackRef(onEntryFocus);
   const getItems = useCollection(__scopeRovingFocusGroup);
   const isClickFocusRef = React.useRef(false);
+  const isFocusedWhileDocumentBlurredRef = React.useRef(false);
   const [focusableItemsCount, setFocusableItemsCount] = React.useState(0);
   const pendingFocusMoveRef = React.useRef<PendingFocusMove | null>(null);
+  const pendingTimersRef = React.useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const focusMoveCountRef = React.useRef(0);
+  const loopRef = React.useRef(loop);
 
-  const focusCandidates = React.useCallback((candidates: HTMLElement[], intent: FocusIntent) => {
-    focusFirst(candidates, false, (candidate) => {
-      pendingFocusMoveRef.current = { target: candidate, intent };
-      return () => {
-        pendingFocusMoveRef.current = null;
-      };
-    });
+  useLayoutEffect(() => {
+    loopRef.current = loop;
+  }, [loop]);
+
+  const clearPendingFocusMoves = React.useCallback(() => {
+    for (const timerId of pendingTimersRef.current) {
+      clearTimeout(timerId);
+    }
+    pendingTimersRef.current.clear();
   }, []);
+
+  React.useEffect(() => clearPendingFocusMoves, [clearPendingFocusMoves]);
+
+  const scheduleFocusMove = React.useCallback(
+    (origin: HTMLElement, intent: FocusIntent) => {
+      const scheduledAtMoveCount = focusMoveCountRef.current;
+      // Snapshot directional candidates at keydown so removing or disabling `origin`
+      // before the timer fires still advances in the pressed direction. When `origin`
+      // is already absent from focusable nodes, fall back to all focusable nodes in
+      // the pressed direction so navigation can recover onto a focusable item.
+      let fallbackCandidates: HTMLElement[] | null = null;
+      if (intent === 'prev' || intent === 'next') {
+        const focusableNodes = getFocusableNodes(getItems());
+        fallbackCandidates =
+          getDirectionalCandidates(focusableNodes, intent, origin, loopRef.current) ??
+          (intent === 'prev' ? [...focusableNodes].reverse() : focusableNodes);
+      }
+
+      /**
+       * Imperative focus during keydown is risky so we prevent React's batching updates
+       * to avoid potential bugs. See: https://github.com/facebook/react/issues/20332
+       */
+      const timerId = setTimeout(() => {
+        pendingTimersRef.current.delete(timerId);
+
+        const liveNodes = getFocusableNodes(getItems());
+        let candidateNodes: HTMLElement[] = [];
+
+        switch (intent) {
+          case 'first': {
+            candidateNodes = liveNodes;
+            break;
+          }
+          case 'last': {
+            candidateNodes = [...liveNodes].reverse();
+            break;
+          }
+          case 'prev':
+          case 'next': {
+            // If an earlier deferred move already shifted focus, continue from the live
+            // active item so rapid key presses chain instead of repeating the same step.
+            const activeElement =
+              focusMoveCountRef.current !== scheduledAtMoveCount
+                ? getRootActiveElement(ref.current ?? origin)
+                : null;
+            const resolvedFromActive = activeElement
+              ? getDirectionalCandidates(
+                  liveNodes,
+                  intent,
+                  activeElement as HTMLElement,
+                  loopRef.current,
+                )
+              : null;
+            const resolved =
+              resolvedFromActive ??
+              getDirectionalCandidates(liveNodes, intent, origin, loopRef.current);
+
+            if (resolved !== null) {
+              candidateNodes = resolved;
+            } else {
+              const liveNodeSet = new Set(liveNodes);
+              candidateNodes = (fallbackCandidates ?? []).filter((node) => liveNodeSet.has(node));
+            }
+            break;
+          }
+          default: {
+            intent satisfies never;
+          }
+        }
+
+        const didFocusMove = focusFirst(candidateNodes, false, (candidate) => {
+          pendingFocusMoveRef.current = { target: candidate, intent };
+          return () => {
+            pendingFocusMoveRef.current = null;
+          };
+        });
+        if (didFocusMove) {
+          focusMoveCountRef.current += 1;
+        }
+      });
+
+      pendingTimersRef.current.add(timerId);
+    },
+    [getItems],
+  );
 
   const consumeFocusIntent = React.useCallback((target: HTMLElement) => {
     const pending = pendingFocusMoveRef.current;
@@ -174,6 +267,20 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
     }
   }, [handleEntryFocus]);
 
+  React.useEffect(() => {
+    const node = ref.current;
+    if (node) {
+      const ownerWindow = getOwnerWindow(node);
+      const handleWindowFocus = () => {
+        if (getRootActiveElement(node) !== node) {
+          isFocusedWhileDocumentBlurredRef.current = false;
+        }
+      };
+      ownerWindow.addEventListener('focus', handleWindowFocus);
+      return () => ownerWindow.removeEventListener('focus', handleWindowFocus);
+    }
+  }, []);
+
   return (
     <RovingFocusProvider
       scope={__scopeRovingFocusGroup}
@@ -185,7 +292,14 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
         (tabStopId) => setCurrentTabStopId(tabStopId),
         [setCurrentTabStopId],
       )}
-      onItemShiftTab={React.useCallback(() => setIsTabbingBackOut(true), [])}
+      onItemShiftTab={React.useCallback(() => {
+        clearPendingFocusMoves();
+        // Applied synchronously: an ancestor `FocusScope` (Dialog, Popover) computes its
+        // tabbable edges during this same keydown. With the root still at `tabIndex={0}` it
+        // was taken as the first tabbable, so Shift+Tab from an item did not wrap.
+        // See: https://github.com/radix-ui/primitives/issues/4313 (same class as #3077)
+        ReactDOM.flushSync(() => setIsTabbingBackOut(true));
+      }, [clearPendingFocusMoves])}
       onFocusableItemAdd={React.useCallback(
         () => setFocusableItemsCount((prevCount) => prevCount + 1),
         [],
@@ -194,7 +308,7 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
         () => setFocusableItemsCount((prevCount) => prevCount - 1),
         [],
       )}
-      focusCandidates={focusCandidates}
+      scheduleFocusMove={scheduleFocusMove}
       consumeFocusIntent={consumeFocusIntent}
     >
       <Primitive.div
@@ -203,17 +317,35 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
         {...groupProps}
         ref={composedRefs}
         style={{ outline: 'none', ...props.style }}
-        onMouseDown={composeEventHandlers(props.onMouseDown, () => {
+        onMouseDownCapture={composeEventHandlers(props.onMouseDownCapture, () => {
           isClickFocusRef.current = true;
         })}
+        onMouseDown={composeEventHandlers(
+          props.onMouseDown,
+          (event) => {
+            if (event.defaultPrevented) {
+              isClickFocusRef.current = false;
+            } else if (event.button === 0) {
+              clearPendingFocusMoves();
+            }
+          },
+          { checkForDefaultPrevented: false },
+        )}
         onFocus={composeEventHandlers(props.onFocus, (event) => {
           // We normally wouldn't need this check, because we already check
           // that the focus is on the current target and not bubbling to it.
           // We do this because Safari doesn't focus buttons when clicked, and
           // instead, the wrapper will get focused and not through a bubbling event.
           const isKeyboardFocus = !isClickFocusRef.current;
+          const isFocusRestoration =
+            isFocusedWhileDocumentBlurredRef.current && event.relatedTarget === null;
 
-          if (event.target === event.currentTarget && isKeyboardFocus && !isTabbingBackOut) {
+          if (
+            event.target === event.currentTarget &&
+            isKeyboardFocus &&
+            !isTabbingBackOut &&
+            !isFocusRestoration
+          ) {
             const entryFocusEvent = new CustomEvent(ENTRY_FOCUS, EVENT_OPTIONS);
             event.currentTarget.dispatchEvent(entryFocusEvent);
 
@@ -230,8 +362,14 @@ const RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef<
           }
 
           isClickFocusRef.current = false;
+          isFocusedWhileDocumentBlurredRef.current = false;
         })}
-        onBlur={composeEventHandlers(props.onBlur, () => setIsTabbingBackOut(false))}
+        onBlur={composeEventHandlers(props.onBlur, (event) => {
+          isFocusedWhileDocumentBlurredRef.current =
+            event.target === event.currentTarget &&
+            getRootActiveElement(event.currentTarget) === event.currentTarget;
+          setIsTabbingBackOut(false);
+        })}
       />
     </RovingFocusProvider>
   );
@@ -275,7 +413,6 @@ const RovingFocusGroupItem = /* @__PURE__ */ React.forwardRef<
     const id = tabStopId || autoId;
     const context = useRovingFocusContext(ITEM_NAME, __scopeRovingFocusGroup);
     const isCurrentTabStop = context.currentTabStopId === id;
-    const getItems = useCollection(__scopeRovingFocusGroup);
 
     const { onFocusableItemAdd, onFocusableItemRemove, currentTabStopId } = context;
 
@@ -355,23 +492,7 @@ const RovingFocusGroupItem = /* @__PURE__ */ React.forwardRef<
             if (focusIntent !== undefined) {
               if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
               event.preventDefault();
-              const items = getItems().filter((item) => item.focusable);
-              let candidateNodes = items.map((item) => item.ref.current!);
-
-              if (focusIntent === 'last') candidateNodes.reverse();
-              else if (focusIntent === 'prev' || focusIntent === 'next') {
-                if (focusIntent === 'prev') candidateNodes.reverse();
-                const currentIndex = candidateNodes.indexOf(event.currentTarget);
-                candidateNodes = context.loop
-                  ? wrapArray(candidateNodes, currentIndex + 1)
-                  : candidateNodes.slice(currentIndex + 1);
-              }
-
-              /**
-               * Imperative focus during keydown is risky so we prevent React's batching updates
-               * to avoid potential bugs. See: https://github.com/facebook/react/issues/20332
-               */
-              setTimeout(() => context.focusCandidates(candidateNodes, focusIntent));
+              context.scheduleFocusMove(event.currentTarget, focusIntent);
             }
           })}
         >
@@ -415,31 +536,39 @@ function getFocusIntent(event: React.KeyboardEvent, orientation?: Orientation, d
   return MAP_KEY_TO_FOCUS_INTENT[key];
 }
 
-function isDocumentOrShadowRoot(node: Node): node is Document | ShadowRoot {
-  return (
-    node.nodeType === Node.DOCUMENT_NODE ||
-    (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE && 'activeElement' in node)
-  );
+function getFocusableNodes(
+  items: Array<{ focusable: boolean; ref: React.RefObject<HTMLElement | null> }>,
+) {
+  return items
+    .filter((item) => item.focusable)
+    .map((item) => item.ref.current)
+    .filter((node): node is HTMLElement => node !== null);
 }
 
-function getRootActiveElement(element: HTMLElement): Element | null {
-  const root = element.getRootNode();
-  if (isDocumentOrShadowRoot(root)) {
-    return root.activeElement;
+function getDirectionalCandidates(
+  focusableNodes: HTMLElement[],
+  intent: 'prev' | 'next',
+  currentNode: HTMLElement,
+  loop: boolean,
+): HTMLElement[] | null {
+  const orderedNodes = intent === 'prev' ? [...focusableNodes].reverse() : focusableNodes;
+  const currentIndex = orderedNodes.indexOf(currentNode);
+  if (currentIndex === -1) {
+    return null;
   }
-  return element.ownerDocument.activeElement;
+  return loop ? wrapArray(orderedNodes, currentIndex + 1) : orderedNodes.slice(currentIndex + 1);
 }
 
 function focusFirst(
   candidates: HTMLElement[],
   preventScroll = false,
   onBeforeCandidateFocus?: (candidate: HTMLElement) => () => void,
-) {
+): boolean {
   for (const candidate of candidates) {
     const previouslyFocusedElement = getRootActiveElement(candidate);
     // if focus is already where we want to go, we don't want to keep going through the candidates
     if (candidate === previouslyFocusedElement) {
-      return;
+      return false;
     }
     const cleanup = onBeforeCandidateFocus?.(candidate);
     try {
@@ -448,17 +577,10 @@ function focusFirst(
       cleanup?.();
     }
     if (getRootActiveElement(candidate) !== previouslyFocusedElement) {
-      return;
+      return true;
     }
   }
-}
-
-/**
- * Wraps an array around itself at a given start index
- * Example: `wrapArray(['a', 'b', 'c', 'd'], 2) === ['c', 'd', 'a', 'b']`
- */
-function wrapArray<T>(array: T[], startIndex: number) {
-  return array.map<T>((_, index) => array[(startIndex + index) % array.length]!);
+  return false;
 }
 
 export {

@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import * as ReactDOM from 'react-dom';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
@@ -456,6 +457,41 @@ describe('Slider', () => {
   });
 
   // Regression tests for https://github.com/radix-ui/primitives/issues/4288
+  describe('when the main button is released while another button is pressed', () => {
+    it('ends the slide and ignores later moves', () => {
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root data-testid="slider" defaultValue={[20]} onValueCommit={handleValueCommit}>
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+      const slider = screen.getByTestId('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+      let hasCapture = false;
+      slider.setPointerCapture = () => (hasCapture = true);
+      slider.releasePointerCapture = () => (hasCapture = false);
+      slider.hasPointerCapture = () => hasCapture;
+
+      fireEvent.pointerDown(slider, { pointerId: 1, button: 0, buttons: 1, clientX: 30 });
+      // Pressing the right button doesn't interrupt the slide
+      fireEvent.pointerMove(slider, { pointerId: 1, button: 2, buttons: 3, clientX: 30 });
+      fireEvent.pointerMove(slider, { pointerId: 1, button: -1, buttons: 3, clientX: 60 });
+      expect(getThumbValue()).toBe(60);
+      expect(handleValueCommit).not.toHaveBeenCalled();
+
+      fireEvent.pointerMove(slider, { pointerId: 1, button: 0, buttons: 2, clientX: 60 });
+      expect(handleValueCommit).toHaveBeenCalledExactlyOnceWith([60]);
+
+      fireEvent.pointerMove(slider, { pointerId: 1, button: -1, buttons: 2, clientX: 80 });
+      fireEvent.pointerUp(slider, { pointerId: 1, button: 2, buttons: 0, clientX: 80 });
+      expect(getThumbValue()).toBe(60);
+      expect(handleValueCommit).toHaveBeenCalledOnce();
+    });
+  });
+
   describe('when a dragged thumb ties with another thumb', () => {
     it('keeps moving the dragged thumb after a controlled parent separates the thumbs', () => {
       function RangeSlider() {
@@ -785,6 +821,47 @@ describe('Slider', () => {
 
       expect(screen.getByRole('slider')).toHaveFocus();
       expect(getThumbValue()).toBe(50);
+      expect(handleValueCommit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when pressing a button other than the main one', () => {
+    it.each([
+      ['middle', 1],
+      ['right', 2],
+    ])('does not slide with the %s button', (_name, button) => {
+      const handleValueChange = vi.fn();
+      const handleValueCommit = vi.fn();
+      render(
+        <Slider.Root
+          data-testid="slider"
+          defaultValue={[20]}
+          onValueChange={handleValueChange}
+          onValueCommit={handleValueCommit}
+        >
+          <Slider.Track>
+            <Slider.Range />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>,
+      );
+      const slider = screen.getByTestId('slider');
+      const thumb = screen.getByRole('slider');
+      shimBoundingClientRect(slider, { width: 100, height: 10, right: 100, bottom: 10 });
+
+      for (const target of [slider, thumb]) {
+        shimPointerCapture(target);
+        // As in browsers, the pointer is only captured once requested
+        const setPointerCapture = vi.fn();
+        target.setPointerCapture = setPointerCapture;
+        target.hasPointerCapture = () => setPointerCapture.mock.calls.length > 0;
+        fireEvent.pointerDown(target, { button, pointerId: 1, clientX: 60 });
+        fireEvent.pointerMove(target, { pointerId: 1, clientX: 80 });
+        fireEvent.pointerUp(target, { button, pointerId: 1, clientX: 80 });
+      }
+
+      expect(getThumbValue()).toBe(20);
+      expect(handleValueChange).not.toHaveBeenCalled();
       expect(handleValueCommit).not.toHaveBeenCalled();
     });
   });
@@ -2069,6 +2146,34 @@ describe('Slider', () => {
       expect(getThumbValue()).toBe(20);
     });
 
+    it('should keep its value when the form cancels the reset', async () => {
+      const onValueChange = vi.fn();
+      const user = userEvent.setup();
+      const { container } = render(
+        <form onReset={(event) => event.preventDefault()}>
+          <Slider.Root name="volume" defaultValue={[20]} onValueChange={onValueChange}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+          <button type="reset">Reset</button>
+        </form>,
+      );
+      const form = container.querySelector('form')!;
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+      expect(getThumbValue()).toBe(21);
+      expect(onValueChange).toHaveBeenCalledTimes(1);
+
+      await user.click(screen.getByText('Reset'));
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+      expect(getThumbValue()).toBe(21);
+      expect(new FormData(form).get('volume')).toBe('21');
+      expect(onValueChange).toHaveBeenCalledTimes(1);
+    });
+
     it('should not move focus to the thumb when the form is reset (uncontrolled)', async () => {
       const user = userEvent.setup();
       renderSliderInForm({ name: 'volume', defaultValue: [20], min: 0, max: 100 });
@@ -2200,6 +2305,48 @@ describe('Slider', () => {
       expect(getThumbValue()).toBe(20);
     });
 
+    it('should restore its `defaultValue` when rendered into a document from another window', () => {
+      const iframe = document.createElement('iframe');
+      document.body.append(iframe);
+      const iframeBody = iframe.contentDocument!.body;
+
+      const { unmount } = render(
+        ReactDOM.createPortal(
+          <>
+            <form id="slider-reset-form">
+              <button type="reset">Reset</button>
+            </form>
+            <Slider.Root
+              name="volume"
+              form="slider-reset-form"
+              defaultValue={[20]}
+              min={0}
+              max={100}
+            >
+              <Slider.Track>
+                <Slider.Range />
+              </Slider.Track>
+              <Slider.Thumb />
+            </Slider.Root>
+          </>,
+          iframeBody,
+        ),
+      );
+      // The iframe has its own globals, like a `window.open` popup
+      expect(iframeBody.querySelector('form')).not.toBeInstanceOf(HTMLFormElement);
+
+      const thumb = within(iframeBody).getByRole('slider');
+      act(() => thumb.focus());
+      fireEvent.keyDown(thumb, { key: 'ArrowRight' });
+      expect(thumb).toHaveAttribute('aria-valuenow', '21');
+
+      fireEvent.click(within(iframeBody).getByRole('button', { name: 'Reset' }));
+      expect(thumb).toHaveAttribute('aria-valuenow', '20');
+
+      unmount();
+      iframe.remove();
+    });
+
     it('should not move focus to the thumb when reset from an external form', async () => {
       const user = userEvent.setup();
       render(
@@ -2257,6 +2404,244 @@ describe('Slider', () => {
 
       await user.click(screen.getByRole('button', { name: 'Reset' }));
       expect(getThumbValue()).toBe(20);
+    });
+  });
+
+  describe('given an uncontrolled Slider in a form with an action', () => {
+    function ActionForm() {
+      const [saved, formAction] = React.useActionState(
+        (_previous: number, formData: FormData) => Number(formData.get('volume')),
+        50,
+      );
+      return (
+        <form action={formAction}>
+          <Slider.Root name="volume" defaultValue={[saved]} min={0} max={100}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+          <output data-testid="saved">{saved}</output>
+          <button type="submit">Save</button>
+        </form>
+      );
+    }
+
+    it('should keep the `defaultValue` saved by the action after the form resets', async () => {
+      const user = userEvent.setup();
+      const { container } = render(<ActionForm />);
+      const form = container.querySelector('form')!;
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+      await act(async () => fireEvent.click(screen.getByText('Save')));
+      await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('51'));
+
+      expect(getThumbValue()).toBe(51);
+      expect(new FormData(form).get('volume')).toBe('51');
+    });
+
+    it('should keep the `defaultValue` saved by each action after the form resets', async () => {
+      const user = userEvent.setup();
+      const { container } = render(<ActionForm />);
+      const form = container.querySelector('form')!;
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+      await act(async () => fireEvent.click(screen.getByText('Save')));
+      await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('51'));
+
+      screen.getByRole('slider').focus();
+      await user.keyboard('{ArrowRight}');
+      await act(async () => fireEvent.click(screen.getByText('Save')));
+      await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('52'));
+
+      expect(getThumbValue()).toBe(52);
+      expect(new FormData(form).get('volume')).toBe('52');
+    });
+  });
+
+  describe('given an uncontrolled Slider whose `defaultValue` changes', () => {
+    function FormWithDefault(props: {
+      defaultValue?: number[];
+      onValueChange?: (value: number[]) => void;
+    }) {
+      return (
+        <form>
+          <Slider.Root name="volume" min={0} max={100} {...props}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+          </Slider.Root>
+        </form>
+      );
+    }
+
+    it('should reset to the current `defaultValue`', async () => {
+      const { rerender, container } = render(<FormWithDefault defaultValue={[20]} />);
+      rerender(<FormWithDefault defaultValue={[40]} />);
+      const form = container.querySelector('form')!;
+      expect(getThumbValue()).toBe(20);
+
+      await act(async () => form.reset());
+      expect(getThumbValue()).toBe(40);
+      expect(new FormData(form).get('volume')).toBe('40');
+    });
+
+    it('should reset to the value it was rendered with first when `defaultValue` is removed', async () => {
+      const { rerender, container } = render(<FormWithDefault defaultValue={[20]} />);
+      rerender(<FormWithDefault defaultValue={[40]} />);
+      rerender(<FormWithDefault />);
+      const form = container.querySelector('form')!;
+
+      fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' });
+      expect(getThumbValue()).toBe(21);
+
+      await act(async () => form.reset());
+      expect(getThumbValue()).toBe(20);
+      expect(new FormData(form).get('volume')).toBe('20');
+    });
+
+    it('should not call `onValueChange` when the form is reset to the values it already has', async () => {
+      const onValueChange = vi.fn();
+      const { rerender, container } = render(
+        <FormWithDefault defaultValue={[20]} onValueChange={onValueChange} />,
+      );
+      rerender(<FormWithDefault defaultValue={[20]} onValueChange={onValueChange} />);
+      const form = container.querySelector('form')!;
+
+      await act(async () => form.reset());
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(getThumbValue()).toBe(20);
+      expect(new FormData(form).get('volume')).toBe('20');
+    });
+  });
+
+  describe('given an uncontrolled range Slider whose `defaultValue` is removed', () => {
+    function RangeForm(props: { defaultValue?: number[] }) {
+      return (
+        <form>
+          <Slider.Root name="price" min={0} max={100} {...props}>
+            <Slider.Track>
+              <Slider.Range />
+            </Slider.Track>
+            <Slider.Thumb />
+            <Slider.Thumb />
+          </Slider.Root>
+        </form>
+      );
+    }
+
+    it('should reset both thumbs to the values they were rendered with first', async () => {
+      const { rerender, container } = render(<RangeForm defaultValue={[20, 80]} />);
+      rerender(<RangeForm />);
+      const form = container.querySelector('form')!;
+
+      fireEvent.keyDown(screen.getAllByRole('slider')[0]!, { key: 'ArrowRight' });
+      expect(screen.getAllByRole('slider')[0]).toHaveAttribute('aria-valuenow', '21');
+
+      await act(async () => form.reset());
+      const thumbs = screen.getAllByRole('slider');
+      expect(thumbs).toHaveLength(2);
+      expect(thumbs[0]).toHaveAttribute('aria-valuenow', '20');
+      expect(thumbs[1]).toHaveAttribute('aria-valuenow', '80');
+      expect(new FormData(form).getAll('price[]')).toEqual(['20', '80']);
+      expect(new FormData(form).has('price')).toBe(false);
+    });
+  });
+
+  describe('given a controlled Slider with a `defaultValue` in a form', () => {
+    it('should not call `onValueChange` when the form is reset to the value it was rendered with first', async () => {
+      const onValueChange = vi.fn();
+      function ControlledSlider() {
+        return (
+          <form>
+            <Slider.Root
+              name="volume"
+              value={[20]}
+              defaultValue={[40]}
+              onValueChange={onValueChange}
+              min={0}
+              max={100}
+            >
+              <Slider.Track>
+                <Slider.Range />
+              </Slider.Track>
+              <Slider.Thumb />
+            </Slider.Root>
+          </form>
+        );
+      }
+      const { rerender, container } = render(<ControlledSlider />);
+      rerender(<ControlledSlider />);
+      const form = container.querySelector('form')!;
+
+      await act(async () => form.reset());
+      expect(onValueChange).not.toHaveBeenCalled();
+      expect(getThumbValue()).toBe(20);
+      expect(new FormData(form).get('volume')).toBe('20');
+    });
+  });
+
+  describe('given a disabled Slider in a form', () => {
+    it('should omit values from FormData while disabled and include them once enabled', async () => {
+      const user = userEvent.setup();
+      function PriceForm({ disabled }: { disabled: boolean }) {
+        return (
+          <form>
+            <Slider.Root name="price" defaultValue={[20, 80]} disabled={disabled}>
+              <Slider.Track>
+                <Slider.Range />
+              </Slider.Track>
+              <Slider.Thumb aria-label="Minimum price" />
+              <Slider.Thumb aria-label="Maximum price" />
+            </Slider.Root>
+          </form>
+        );
+      }
+
+      const { rerender, container } = render(<PriceForm disabled={true} />);
+      const form = container.querySelector('form')!;
+
+      expect(new FormData(form).getAll('price[]')).toEqual([]);
+
+      rerender(<PriceForm disabled={false} />);
+      expect(new FormData(form).getAll('price[]')).toEqual(['20', '80']);
+
+      await user.tab();
+      await user.keyboard('{ArrowRight}');
+      expect(new FormData(form).getAll('price[]')).toEqual(['21', '80']);
+
+      rerender(<PriceForm disabled={true} />);
+      expect(new FormData(form).getAll('price[]')).toEqual([]);
+    });
+
+    it('should omit values from an external form associated via `form` while disabled', () => {
+      function ExternalFormSlider({ disabled }: { disabled: boolean }) {
+        return (
+          <>
+            <form id="external-price-form" />
+            <Slider.Root form="external-price-form" defaultValue={[20, 80]} disabled={disabled}>
+              <Slider.Track>
+                <Slider.Range />
+              </Slider.Track>
+              <Slider.Thumb name="minPrice" aria-label="Minimum price" />
+              <Slider.Thumb name="maxPrice" aria-label="Maximum price" />
+            </Slider.Root>
+          </>
+        );
+      }
+
+      const { rerender, container } = render(<ExternalFormSlider disabled={true} />);
+      const form = container.querySelector('form')!;
+
+      expect(new FormData(form).get('minPrice')).toBeNull();
+      expect(new FormData(form).get('maxPrice')).toBeNull();
+
+      rerender(<ExternalFormSlider disabled={false} />);
+      expect(new FormData(form).get('minPrice')).toBe('20');
+      expect(new FormData(form).get('maxPrice')).toBe('80');
     });
   });
 });
@@ -3205,6 +3590,55 @@ describe('Slider.BubbleInput', () => {
  *
  * See https://github.com/jsdom/jsdom/pull/2666
  */
+describe('given a Slider in a disabled fieldset', () => {
+  afterEach(cleanup);
+
+  it('should be disabled until the fieldset is enabled', () => {
+    const { rerender } = render(
+      <fieldset disabled>
+        <Slider.Root data-testid="root" defaultValue={[50]}>
+          <Slider.Track data-testid="track">
+            <Slider.Range data-testid="range" />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>
+      </fieldset>,
+    );
+    const root = screen.getByTestId('root');
+    const thumb = screen.getByRole('slider');
+    shimBoundingClientRect(root, { width: 100, height: 10, right: 100, bottom: 10 });
+    shimPointerCapture(root);
+
+    expect(root).toHaveAttribute('aria-disabled', 'true');
+    expect(root).toHaveAttribute('data-disabled');
+    expect(screen.getByTestId('track')).toHaveAttribute('data-disabled');
+    expect(screen.getByTestId('range')).toHaveAttribute('data-disabled');
+    expect(thumb).toHaveAttribute('data-disabled');
+    expect(thumb).not.toHaveAttribute('tabindex');
+    fireEvent.pointerDown(root, { pointerId: 1, clientX: 10 });
+    fireEvent.pointerUp(root, { pointerId: 1, clientX: 10 });
+    fireEvent.keyDown(thumb, { key: 'ArrowRight' });
+    expect(getThumbValue()).toBe(50);
+
+    rerender(
+      <fieldset>
+        <Slider.Root data-testid="root" defaultValue={[50]}>
+          <Slider.Track data-testid="track">
+            <Slider.Range data-testid="range" />
+          </Slider.Track>
+          <Slider.Thumb />
+        </Slider.Root>
+      </fieldset>,
+    );
+    expect(root).not.toHaveAttribute('aria-disabled');
+    expect(root).not.toHaveAttribute('data-disabled');
+    expect(thumb).toHaveAttribute('tabindex', '0');
+    fireEvent.pointerDown(root, { pointerId: 1, clientX: 10 });
+    fireEvent.pointerUp(root, { pointerId: 1, clientX: 10 });
+    expect(getThumbValue()).toBe(10);
+  });
+});
+
 function shimPointerCapture(element: HTMLElement) {
   element.setPointerCapture = () => {};
   element.releasePointerCapture = () => {};

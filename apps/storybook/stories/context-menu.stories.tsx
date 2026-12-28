@@ -6,6 +6,29 @@ import { ExternalOverlayTrigger } from './external-overlay';
 
 export default { title: 'Components/ContextMenu' };
 
+export const OriginAwareAnimation = () => (
+  <ContextMenu.Root>
+    <ContextMenu.Trigger
+      className={styles.trigger}
+      style={{ width: 'calc(100vw - 32px)', height: 'calc(100vh - 32px)' }}
+    >
+      Right click near an edge to test the animation origin
+    </ContextMenu.Trigger>
+    <ContextMenu.Portal>
+      <ContextMenu.Content
+        className={[styles.content, styles.animatedContent].join(' ')}
+        style={{ width: 220 }}
+      >
+        {['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Duplicate', 'Rename', 'Delete'].map((item) => (
+          <ContextMenu.Item key={item} className={styles.item}>
+            {item}
+          </ContextMenu.Item>
+        ))}
+      </ContextMenu.Content>
+    </ContextMenu.Portal>
+  </ContextMenu.Root>
+);
+
 export const Styled = () => (
   <div
     style={{
@@ -42,6 +65,30 @@ export const Styled = () => (
     </ContextMenu.Root>
   </div>
 );
+
+export const TextSelection = () => {
+  const [checkedText, setCheckedText] = React.useState('');
+
+  return (
+    <ContextMenu.Root>
+      <ContextMenu.Trigger asChild>
+        <p>
+          Select a <strong>word</strong> and right-click it to check its spelling.
+        </p>
+      </ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        <ContextMenu.Content className={styles.content}>
+          <ContextMenu.Item
+            onSelect={() => setCheckedText(window.getSelection()?.toString().trim() ?? '')}
+          >
+            Check spelling
+          </ContextMenu.Item>
+        </ContextMenu.Content>
+      </ContextMenu.Portal>
+      <output>{checkedText}</output>
+    </ContextMenu.Root>
+  );
+};
 
 export const Controlled = () => {
   const [open, setOpen] = React.useState(false);

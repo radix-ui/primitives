@@ -1,5 +1,12 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { wrapArray } from '@radix-ui/utils/array';
+import {
+  composeEventHandlers,
+  getOwnerDocument,
+  getOwnerWindow,
+  getRootActiveElement,
+} from '@radix-ui/utils/dom';
+import { whenMouse } from '@radix-ui/utils/react';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
@@ -12,7 +19,7 @@ import {
   useFocusScopeBranch,
   useFocusScopeBranchRegistry,
 } from '@radix-ui/react-focus-scope';
-import { useId } from '@radix-ui/react-id';
+import { useId } from '@radix-ui/utils/react/use-id';
 import * as PopperPrimitive from '@radix-ui/react-popper';
 import { createPopperScope } from '@radix-ui/react-popper';
 import {
@@ -25,7 +32,7 @@ import { Primitive, dispatchDiscreteCustomEvent } from '@radix-ui/react-primitiv
 import * as RovingFocusGroup from '@radix-ui/react-roving-focus';
 import { createRovingFocusGroupScope } from '@radix-ui/react-roving-focus';
 import { createSlot } from '@radix-ui/react-slot';
-import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
 import { hideOthers } from '@radix-ui/utils/aria-hidden';
 import { RemoveScroll } from 'react-remove-scroll';
 
@@ -77,6 +84,7 @@ type MenuContextValue = {
   onOpenChange(open: boolean): void;
   content: MenuContentElement | null;
   onContentChange(content: MenuContentElement | null): void;
+  onAnchorChange?: ((anchor: MenuAnchorElement | null) => void) | undefined;
 };
 
 const [MenuProvider, useMenuContext] = createMenuContext<MenuContextValue>(MENU_NAME);
@@ -102,26 +110,48 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
   const { __scopeMenu, open = false, children, dir, onOpenChange, modal = true } = props;
   const popperScope = usePopperScope(__scopeMenu);
   const [content, setContent] = React.useState<MenuContentElement | null>(null);
+  const [anchor, setAnchor] = React.useState<MenuAnchorElement | null>(null);
   const isUsingKeyboardRef = React.useRef(false);
   const handleOpenChange = useCallbackRef(onOpenChange);
   const direction = useDirection(dir);
 
+  const lastOwnerDocumentRef = React.useRef<Document | null>(null);
+
   React.useEffect(() => {
+    const ownerNode = content ?? anchor;
+    const ownerDocument = ownerNode
+      ? getOwnerDocument(ownerNode)
+      : (lastOwnerDocumentRef.current ?? getOwnerDocument(null));
+    lastOwnerDocumentRef.current = ownerDocument;
+    const ownerDocuments = new Set([ownerDocument]);
+    if (anchor) {
+      ownerDocuments.add(getOwnerDocument(anchor));
+    }
     // Capture phase ensures we set the boolean before any side effects execute
     // in response to the key or pointer event as they might depend on this value.
+    const handlePointer = () => (isUsingKeyboardRef.current = false);
     const handleKeyDown = () => {
       isUsingKeyboardRef.current = true;
-      document.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
-      document.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+      for (const doc of ownerDocuments) {
+        doc.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
+        doc.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+      }
     };
-    const handlePointer = () => (isUsingKeyboardRef.current = false);
-    document.addEventListener('keydown', handleKeyDown, { capture: true });
+    for (const doc of ownerDocuments) {
+      doc.addEventListener('keydown', handleKeyDown, { capture: true });
+      if (isUsingKeyboardRef.current) {
+        doc.addEventListener('pointerdown', handlePointer, { capture: true, once: true });
+        doc.addEventListener('pointermove', handlePointer, { capture: true, once: true });
+      }
+    }
     return () => {
-      document.removeEventListener('keydown', handleKeyDown, { capture: true });
-      document.removeEventListener('pointerdown', handlePointer, { capture: true });
-      document.removeEventListener('pointermove', handlePointer, { capture: true });
+      for (const doc of ownerDocuments) {
+        doc.removeEventListener('keydown', handleKeyDown, { capture: true });
+        doc.removeEventListener('pointerdown', handlePointer, { capture: true });
+        doc.removeEventListener('pointermove', handlePointer, { capture: true });
+      }
     };
-  }, []);
+  }, [content, anchor]);
 
   // Close the menu (and any open submenus) when the window loses focus, e.g. when
   // switching to another browser tab or application. Without this, submenus would
@@ -131,10 +161,11 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
     if (!open) {
       return;
     }
+    const ownerWindow = getOwnerWindow(content);
     const handleBlur = () => handleOpenChange(false);
-    window.addEventListener('blur', handleBlur);
-    return () => window.removeEventListener('blur', handleBlur);
-  }, [open, handleOpenChange]);
+    ownerWindow.addEventListener('blur', handleBlur);
+    return () => ownerWindow.removeEventListener('blur', handleBlur);
+  }, [open, handleOpenChange, content]);
 
   return (
     <PopperPrimitive.Root {...popperScope}>
@@ -144,6 +175,7 @@ const Menu: React.FC<MenuProps> = (props: ScopedProps<MenuProps>) => {
         onOpenChange={handleOpenChange}
         content={content}
         onContentChange={setContent}
+        onAnchorChange={setAnchor}
       >
         <MenuRootProvider
           scope={__scopeMenu}
@@ -170,8 +202,10 @@ interface MenuAnchorProps extends PopperAnchorProps {}
 const MenuAnchor = /* @__PURE__ */ React.forwardRef<MenuAnchorElement, MenuAnchorProps>(
   function MenuAnchor(props: ScopedProps<MenuAnchorProps>, forwardedRef) {
     const { __scopeMenu, ...anchorProps } = props;
+    const context = useMenuContext(MENU_NAME, __scopeMenu);
     const popperScope = usePopperScope(__scopeMenu);
-    return <PopperPrimitive.Anchor {...popperScope} {...anchorProps} ref={forwardedRef} />;
+    const composedRefs = useComposedRefs(forwardedRef, context.onAnchorChange);
+    return <PopperPrimitive.Anchor {...popperScope} {...anchorProps} ref={composedRefs} />;
   },
 );
 
@@ -221,11 +255,10 @@ const MenuPortal: React.FC<MenuPortalProps> = (props: ScopedProps<MenuPortalProp
 const CONTENT_NAME = 'MenuContent';
 
 type MenuContentContextValue = {
-  onItemEnter(event: React.PointerEvent): void;
+  onItemEnter(event: React.PointerEvent, onGraceEnd?: () => void): void;
   onItemLeave(event: React.PointerEvent): void;
   onTriggerLeave(event: React.PointerEvent): void;
   searchRef: React.RefObject<string>;
-  pointerGraceTimerRef: React.MutableRefObject<number>;
   onPointerGraceIntentChange(intent: GraceIntent | null): void;
 };
 const [MenuContentProvider, useMenuContentContext] =
@@ -292,16 +325,16 @@ const MenuRootContentModal = /* @__PURE__ */ React.forwardRef<
     React.useEffect(() => {
       const content = ref.current;
       if (content) {
-        const ownerDocument = content.ownerDocument;
+        const ownerDocument = getOwnerDocument(content);
         const portalledElements = [...portalRegistry.elements].filter(
-          (element) => element.ownerDocument === ownerDocument,
+          (element) => getOwnerDocument(element) === ownerDocument,
         );
         const hiddenOthers = hideOthers(
           new Set([content, ...portalledElements]),
           ownerDocument.body,
         );
         const unsubscribe = portalRegistry.subscribe((element) => {
-          if (element.ownerDocument === ownerDocument) {
+          if (getOwnerDocument(element) === ownerDocument) {
             return hiddenOthers.keep(element);
           }
         });
@@ -453,8 +486,10 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
     const searchRef = React.useRef('');
     const pointerGraceTimerRef = React.useRef(0);
     const pointerGraceIntentRef = React.useRef<GraceIntent | null>(null);
-    const pointerDirRef = React.useRef<Side>('right');
-    const lastPointerXRef = React.useRef(0);
+    const pointerDirRef = React.useRef<Side | null>(null);
+    const lastPointerRef = React.useRef<Point | null>(null);
+    const verticalDeltaRef = React.useRef(0);
+    const pendingGraceActionRef = React.useRef<(() => void) | null>(null);
     const shards = React.useMemo(
       () =>
         disableOutsideScroll ? [contentRef, ...branchNodes.map((node) => ({ current: node }))] : [],
@@ -473,7 +508,9 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
     const handleTypeaheadSearch = (key: string) => {
       const search = searchRef.current + key;
       const items = getItems().filter((item) => !item.disabled);
-      const currentItem = document.activeElement;
+      const currentItem = contentRef.current
+        ? getRootActiveElement(contentRef.current)
+        : getOwnerDocument(null).activeElement;
       const currentMatch = items.find((item) => item.ref.current === currentItem)?.textValue;
       const values = items.map((item) => item.textValue);
       const nextMatch = getNextMatch(values, search, currentMatch);
@@ -496,9 +533,22 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
       }
     };
 
-    React.useEffect(() => {
-      return () => window.clearTimeout(timerRef.current);
+    const clearPointerGrace = React.useCallback(() => {
+      window.clearTimeout(pointerGraceTimerRef.current);
+      pointerGraceTimerRef.current = 0;
+      pointerGraceIntentRef.current = null;
+      pendingGraceActionRef.current = null;
     }, []);
+
+    const handlePointerGraceEnd = useCallbackRef(() => {
+      pointerGraceTimerRef.current = 0;
+      pointerGraceIntentRef.current = null;
+      const pendingAction = pendingGraceActionRef.current;
+      pendingGraceActionRef.current = null;
+      if (context.open && !rootContext.isUsingKeyboardRef.current) {
+        pendingAction?.();
+      }
+    });
 
     const handleOpenAutoFocus = useCallbackRef(
       composeEventHandlers(onOpenAutoFocus, (event) => {
@@ -525,7 +575,7 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
       setCurrentItemId(null);
       window.clearTimeout(timerRef.current);
       searchRef.current = '';
-      pointerGraceIntentRef.current = null;
+      clearPointerGrace();
       // Wait a tick so the reset above has rendered before entry focus
       // reads the current tab stop, otherwise it would focus the item
       // highlighted by the previous opening.
@@ -554,22 +604,61 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
         }
       }, 0);
       return () => window.clearTimeout(timeoutId);
-    }, [context.open, handleOpenAutoFocus]);
+    }, [context.open, handleOpenAutoFocus, clearPointerGrace]);
+
+    React.useEffect(() => {
+      if (!context.open) {
+        clearPointerGrace();
+        pointerDirRef.current = null;
+        lastPointerRef.current = null;
+        verticalDeltaRef.current = 0;
+      }
+    }, [context.open, clearPointerGrace]);
+
+    React.useEffect(() => {
+      return () => {
+        window.clearTimeout(timerRef.current);
+        clearPointerGrace();
+      };
+    }, [clearPointerGrace]);
 
     // Make sure the whole tree has focus guards as our `MenuContent` may be
     // the last element in the DOM (because of the `Portal`)
-    useFocusGuards();
+    useFocusGuards(context.content ? getOwnerDocument(context.content) : null);
 
-    const isPointerMovingToSubmenu = React.useCallback((event: React.PointerEvent) => {
-      // A pointerleave can be the first event after a coalesced move, so use its coordinates
-      // instead of relying on the direction recorded by the last pointermove.
-      let pointerDir = pointerDirRef.current;
-      if (event.type === 'pointerleave' && event.clientX !== lastPointerXRef.current) {
-        pointerDir = event.clientX > lastPointerXRef.current ? 'right' : 'left';
+    const updatePointerTracking = React.useCallback((event: React.PointerEvent) => {
+      const previousPointer = lastPointerRef.current;
+      if (previousPointer) {
+        const deltaX = event.clientX - previousPointer.x;
+        const deltaY = event.clientY - previousPointer.y;
+        if (deltaX !== 0) {
+          pointerDirRef.current = deltaX > 0 ? 'right' : 'left';
+          verticalDeltaRef.current = 0;
+        } else if (deltaY !== 0) {
+          verticalDeltaRef.current += Math.abs(deltaY);
+          // Straight vertical movement along parent items is not moving toward a submenu.
+          if (verticalDeltaRef.current >= 5) {
+            pointerDirRef.current = null;
+          }
+        }
       }
-      const isMovingTowards = pointerDir === pointerGraceIntentRef.current?.side;
-      return isMovingTowards && isPointerInGraceArea(event, pointerGraceIntentRef.current?.area);
+      lastPointerRef.current = { x: event.clientX, y: event.clientY };
     }, []);
+
+    const isPointerMovingToSubmenu = React.useCallback(
+      (event: React.PointerEvent) => {
+        // A pointerleave does not bubble to onPointerMoveCapture, so update tracking here first.
+        if (event.type === 'pointerleave') {
+          updatePointerTracking(event);
+        }
+        const intent = pointerGraceIntentRef.current;
+        if (!intent || pointerDirRef.current !== intent.side) {
+          return false;
+        }
+        return isPointerInGraceArea(event, intent.area);
+      },
+      [updatePointerTracking],
+    );
 
     return (
       <MenuContentProvider
@@ -577,29 +666,56 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
         searchRef={searchRef}
         // ignore pointer movement once closed, the content stays mounted while animating out
         onItemEnter={React.useCallback(
-          (event) => {
-            if (!context.open || isPointerMovingToSubmenu(event)) event.preventDefault();
+          (event, onGraceEnd) => {
+            if (!context.open) {
+              event.preventDefault();
+              return;
+            }
+            if (isPointerMovingToSubmenu(event)) {
+              pendingGraceActionRef.current = onGraceEnd ?? null;
+              event.preventDefault();
+              return;
+            }
+            clearPointerGrace();
           },
-          [context.open, isPointerMovingToSubmenu],
+          [context.open, isPointerMovingToSubmenu, clearPointerGrace],
         )}
         onItemLeave={React.useCallback(
           (event) => {
-            if (!context.open || isPointerMovingToSubmenu(event)) return;
+            pendingGraceActionRef.current = null;
+            if (!context.open || isPointerMovingToSubmenu(event)) {
+              return;
+            }
+            clearPointerGrace();
             contentRef.current?.focus();
             setCurrentItemId(null);
           },
-          [context.open, isPointerMovingToSubmenu],
+          [context.open, isPointerMovingToSubmenu, clearPointerGrace],
         )}
         onTriggerLeave={React.useCallback(
           (event) => {
-            if (isPointerMovingToSubmenu(event)) event.preventDefault();
+            pendingGraceActionRef.current = null;
+            if (isPointerMovingToSubmenu(event)) {
+              event.preventDefault();
+            }
           },
           [isPointerMovingToSubmenu],
         )}
-        pointerGraceTimerRef={pointerGraceTimerRef}
-        onPointerGraceIntentChange={React.useCallback((intent) => {
-          pointerGraceIntentRef.current = intent;
-        }, [])}
+        onPointerGraceIntentChange={React.useCallback(
+          (intent) => {
+            if (!intent) {
+              clearPointerGrace();
+              return;
+            }
+            window.clearTimeout(pointerGraceTimerRef.current);
+            pointerGraceIntentRef.current = intent;
+            if (!lastPointerRef.current && intent.exitedTowardSubmenu) {
+              pointerDirRef.current = intent.side;
+            }
+            pointerGraceTimerRef.current = window.setTimeout(handlePointerGraceEnd, 300);
+          },
+          [clearPointerGrace, handlePointerGraceEnd],
+        )}
       >
         <FocusScopeBranchProvider registry={isModal ? branchRegistry : null}>
           <ScrollLockWrapper {...scrollLockWrapperProps}>
@@ -651,6 +767,9 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
                     {...contentProps}
                     ref={composedRefs}
                     style={{ outline: 'none', ...contentProps.style }}
+                    onKeyDownCapture={composeEventHandlers(props.onKeyDownCapture, () => {
+                      clearPointerGrace();
+                    })}
                     onKeyDown={composeEventHandlers(contentProps.onKeyDown, (event) => {
                       // submenu key events bubble through portals. We only care
                       // about keys in this menu.
@@ -676,25 +795,36 @@ const MenuContentImpl = /* @__PURE__ */ React.forwardRef<
                       focusFirst(candidateNodes);
                     })}
                     onBlur={composeEventHandlers(props.onBlur, (event) => {
+                      // Cancel deferred hover activation if focus moves outside this menu (e.g. into a submenu).
+                      if (
+                        !(
+                          event.relatedTarget instanceof Node &&
+                          event.currentTarget.contains(event.relatedTarget)
+                        )
+                      ) {
+                        clearPointerGrace();
+                      }
                       // clear search buffer when leaving the menu
                       if (!event.currentTarget.contains(event.target)) {
                         window.clearTimeout(timerRef.current);
                         searchRef.current = '';
                       }
                     })}
-                    onPointerMove={composeEventHandlers(
-                      props.onPointerMove,
+                    onPointerMoveCapture={composeEventHandlers(
+                      props.onPointerMoveCapture,
                       whenMouse((event) => {
                         const target = event.target as HTMLElement;
-                        const pointerXHasChanged = lastPointerXRef.current !== event.clientX;
-
                         // We don't use `event.movementX` for this check because
                         // Safari will always return `0` on a pointer event.
-                        if (event.currentTarget.contains(target) && pointerXHasChanged) {
-                          const newDir = event.clientX > lastPointerXRef.current ? 'right' : 'left';
-                          pointerDirRef.current = newDir;
-                          lastPointerXRef.current = event.clientX;
+                        if (event.currentTarget.contains(target)) {
+                          updatePointerTracking(event);
                         }
+                      }),
+                    )}
+                    onPointerLeave={composeEventHandlers(
+                      props.onPointerLeave,
+                      whenMouse(() => {
+                        pendingGraceActionRef.current = null;
                       }),
                     )}
                   />
@@ -878,7 +1008,9 @@ const MenuItemImpl = /* @__PURE__ */ React.forwardRef<MenuItemImplElement, MenuI
                 if (disabled) {
                   contentContext.onItemLeave(event);
                 } else {
-                  contentContext.onItemEnter(event);
+                  contentContext.onItemEnter(event, () => {
+                    ref.current?.focus({ preventScroll: true });
+                  });
                   if (!event.defaultPrevented) {
                     const item = event.currentTarget;
                     item.focus({ preventScroll: true });
@@ -1163,24 +1295,36 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
     const subContext = useMenuSubContext(SUB_TRIGGER_NAME, props.__scopeMenu);
     const contentContext = useMenuContentContext(SUB_TRIGGER_NAME, props.__scopeMenu);
     const openTimerRef = React.useRef<number | null>(null);
-    const { pointerGraceTimerRef, onPointerGraceIntentChange } = contentContext;
+    const triggerRef = React.useRef<MenuSubTriggerElement>(null);
+    const { onPointerGraceIntentChange } = contentContext;
     const scope = { __scopeMenu: props.__scopeMenu };
+    const handleOpenChange = useCallbackRef(context.onOpenChange);
 
     const clearOpenTimer = React.useCallback(() => {
-      if (openTimerRef.current) window.clearTimeout(openTimerRef.current);
+      if (openTimerRef.current) {
+        window.clearTimeout(openTimerRef.current);
+      }
       openTimerRef.current = null;
     }, []);
+
+    const scheduleOpen = useCallbackRef(() => {
+      if (!props.disabled && !context.open && !openTimerRef.current) {
+        openTimerRef.current = window.setTimeout(() => {
+          handleOpenChange(true);
+          clearOpenTimer();
+        }, 100);
+      }
+    });
 
     React.useEffect(() => clearOpenTimer, [clearOpenTimer]);
 
     React.useEffect(() => {
       return () => {
-        window.clearTimeout(pointerGraceTimerRef.current);
         onPointerGraceIntentChange(null);
       };
-    }, [pointerGraceTimerRef, onPointerGraceIntentChange]);
+    }, [onPointerGraceIntentChange]);
 
-    const composedRefs = useComposedRefs(forwardedRef, subContext.onTriggerChange);
+    const composedRefs = useComposedRefs(forwardedRef, triggerRef, subContext.onTriggerChange);
 
     return (
       <MenuAnchor asChild {...scope}>
@@ -1208,15 +1352,17 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
           onPointerMove={composeEventHandlers(
             props.onPointerMove,
             whenMouse((event) => {
-              contentContext.onItemEnter(event);
-              if (event.defaultPrevented) return;
-              if (!props.disabled && !context.open && !openTimerRef.current) {
-                contentContext.onPointerGraceIntentChange(null);
-                openTimerRef.current = window.setTimeout(() => {
-                  context.onOpenChange(true);
-                  clearOpenTimer();
-                }, 100);
+              if (props.disabled) {
+                return;
               }
+              contentContext.onItemEnter(event, () => {
+                triggerRef.current?.focus({ preventScroll: true });
+                scheduleOpen();
+              });
+              if (event.defaultPrevented) {
+                return;
+              }
+              scheduleOpen();
             }),
           )}
           onPointerLeave={composeEventHandlers(
@@ -1232,6 +1378,14 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
                 const bleed = rightSide ? -5 : +5;
                 const contentNearEdge = contentRect[rightSide ? 'left' : 'right'];
                 const contentFarEdge = contentRect[rightSide ? 'right' : 'left'];
+                const triggerRect = event.currentTarget.getBoundingClientRect();
+                const hasTriggerBounds = triggerRect.width > 0 || triggerRect.height > 0;
+                const exitBoundary = hasTriggerBounds
+                  ? triggerRect[rightSide ? 'right' : 'left']
+                  : contentNearEdge;
+                const exitedTowardSubmenu = rightSide
+                  ? event.clientX >= exitBoundary
+                  : event.clientX <= exitBoundary;
 
                 contentContext.onPointerGraceIntentChange({
                   area: [
@@ -1244,16 +1398,13 @@ const MenuSubTrigger = /* @__PURE__ */ React.forwardRef<MenuSubTriggerElement, M
                     { x: contentNearEdge, y: contentRect.bottom },
                   ],
                   side,
+                  exitedTowardSubmenu,
                 });
-
-                window.clearTimeout(pointerGraceTimerRef.current);
-                pointerGraceTimerRef.current = window.setTimeout(
-                  () => contentContext.onPointerGraceIntentChange(null),
-                  300,
-                );
               } else {
                 contentContext.onTriggerLeave(event);
-                if (event.defaultPrevented) return;
+                if (event.defaultPrevented) {
+                  return;
+                }
 
                 // There's 100ms where the user may leave an item before the submenu was opened.
                 contentContext.onPointerGraceIntentChange(null);
@@ -1391,21 +1542,13 @@ function getCheckedState(checked: CheckedState) {
 }
 
 function focusFirst(candidates: HTMLElement[]) {
-  const PREVIOUSLY_FOCUSED_ELEMENT = document.activeElement;
   for (const candidate of candidates) {
+    const PREVIOUSLY_FOCUSED_ELEMENT = getRootActiveElement(candidate);
     // if focus is already where we want to go, we don't want to keep going through the candidates
     if (candidate === PREVIOUSLY_FOCUSED_ELEMENT) return;
     candidate.focus();
-    if (document.activeElement !== PREVIOUSLY_FOCUSED_ELEMENT) return;
+    if (getRootActiveElement(candidate) !== PREVIOUSLY_FOCUSED_ELEMENT) return;
   }
-}
-
-/**
- * Wraps an array around itself at a given start index
- * Example: `wrapArray(['a', 'b', 'c', 'd'], 2) === ['c', 'd', 'a', 'b']`
- */
-function wrapArray<T>(array: T[], startIndex: number) {
-  return array.map<T>((_, index) => array[(startIndex + index) % array.length]!);
 }
 
 /**
@@ -1441,7 +1584,11 @@ function getNextMatch(values: string[], search: string, currentMatch?: string) {
 type Point = { x: number; y: number };
 type Polygon = Point[];
 type Side = 'left' | 'right';
-type GraceIntent = { area: Polygon; side: Side };
+type GraceIntent = {
+  area: Polygon;
+  side: Side;
+  exitedTowardSubmenu?: boolean | undefined;
+};
 
 // Determine if a point is inside of a polygon.
 // Based on https://github.com/substack/point-in-polygon
@@ -1468,10 +1615,6 @@ function isPointerInGraceArea(event: React.PointerEvent, area?: Polygon) {
   if (!area) return false;
   const cursorPos = { x: event.clientX, y: event.clientY };
   return isPointInPolygon(cursorPos, area);
-}
-
-function whenMouse<E>(handler: React.PointerEventHandler<E>): React.PointerEventHandler<E> {
-  return (event) => (event.pointerType === 'mouse' ? handler(event) : undefined);
 }
 
 export {

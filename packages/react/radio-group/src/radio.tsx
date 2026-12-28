@@ -1,9 +1,12 @@
 import * as React from 'react';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
+import { composeEventHandlers, getOwnerWindow } from '@radix-ui/utils/dom';
+import { useFieldsetDisabled } from '@radix-ui/utils/react/use-fieldset-disabled';
+import { useSyncAfterFormReset } from '@radix-ui/utils/react/use-sync-after-form-reset';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
-import { useSize } from '@radix-ui/react-use-size';
+import { useSize } from '@radix-ui/utils/react/use-size';
 import { Presence } from '@radix-ui/react-presence';
 import { Primitive } from '@radix-ui/react-primitive';
 
@@ -20,6 +23,7 @@ type RadioUserClick = {
 
 type RadioContextValue = {
   checked: boolean;
+  resetChecked: boolean;
   disabled: boolean | undefined;
   required: boolean | undefined;
   name: string | undefined;
@@ -43,6 +47,7 @@ const [RadioProviderImpl, useRadioContext] = createRadioContext<RadioContextValu
 
 interface RadioProviderProps {
   checked?: boolean | undefined;
+  resetChecked?: boolean | undefined;
   required?: boolean | undefined;
   disabled?: boolean | undefined;
   name?: string | undefined;
@@ -56,8 +61,9 @@ function RadioProvider(props: ScopedProps<RadioProviderProps>) {
   const {
     __scopeRadio,
     checked = false,
+    resetChecked: resetCheckedProp,
     children,
-    disabled,
+    disabled: disabledProp,
     form,
     name,
     onCheck,
@@ -67,7 +73,10 @@ function RadioProvider(props: ScopedProps<RadioProviderProps>) {
     internal_do_not_use_render,
   } = props;
 
+  const [initialChecked] = React.useState(checked);
   const [control, setControl] = React.useState<HTMLButtonElement | null>(null);
+  const isFieldsetDisabled = useFieldsetDisabled(control);
+  const disabled = disabledProp || isFieldsetDisabled;
   const [bubbleInput, setBubbleInput] = React.useState<HTMLInputElement | null>(null);
   // The latest user click on the trigger that checks the radio. The bubble
   // input dispatches the click to the form once React has handled it, whether
@@ -82,6 +91,7 @@ function RadioProvider(props: ScopedProps<RadioProviderProps>) {
 
   const context: RadioContextValue = {
     checked,
+    resetChecked: resetCheckedProp ?? initialChecked,
     disabled,
     required,
     name,
@@ -269,6 +279,7 @@ const RadioBubbleInput = /* @__PURE__ */ React.forwardRef<HTMLInputElement, Radi
     const {
       control,
       checked,
+      resetChecked,
       required,
       disabled,
       name,
@@ -302,7 +313,7 @@ const RadioBubbleInput = /* @__PURE__ */ React.forwardRef<HTMLInputElement, Radi
       const input = bubbleInput;
       if (!input) return;
 
-      const inputProto = window.HTMLInputElement.prototype;
+      const inputProto = getOwnerWindow(input).HTMLInputElement.prototype;
       const descriptor = Object.getOwnPropertyDescriptor(
         inputProto,
         'checked',
@@ -342,12 +353,23 @@ const RadioBubbleInput = /* @__PURE__ */ React.forwardRef<HTMLInputElement, Radi
       }
     }, [bubbleInput, checked, userClick]);
 
-    const defaultCheckedRef = React.useRef(checked);
+    // This also stops later `defaultChecked` changes from checking the input
+    // after a reset
+    const syncAfterReset = useCallbackRef(() => {
+      if (bubbleInput) {
+        bubbleInput.checked = checked;
+      }
+    });
+    useSyncAfterFormReset(bubbleInput, form, syncAfterReset);
+
     return (
       <Primitive.input
         type="radio"
         aria-hidden
-        defaultChecked={defaultCheckedRef.current}
+        // React checks the input from `defaultChecked` when it mounts, so it
+        // mounts with the current state (a checked radio would uncheck the
+        // others) and then switches to the state a reset restores
+        defaultChecked={bubbleInput ? resetChecked : checked}
         required={required}
         disabled={disabled}
         name={name}

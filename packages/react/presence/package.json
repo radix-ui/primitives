@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/react-presence",
-  "version": "1.1.15",
+  "version": "1.1.17",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -39,7 +39,7 @@
     "build": "radix-build"
   },
   "dependencies": {
-    "@radix-ui/react-use-layout-effect": "workspace:*"
+    "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {
     "@repo/builder": "workspace:*",

@@ -2,13 +2,18 @@ import * as React from 'react';
 import { flushSync } from 'react-dom';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
 import { warning } from '@radix-ui/utils/warning';
-import { composeEventHandlers } from '@radix-ui/utils/dom';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
+import {
+  addFormResetListener,
+  composeEventHandlers,
+  getOwnerWindow,
+  getRootActiveElement,
+} from '@radix-ui/utils/dom';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
 import { Primitive, type PrimitivePropsWithRef } from '@radix-ui/react-primitive';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
-import { useId } from '@radix-ui/react-id';
+import { useId } from '@radix-ui/utils/react/use-id';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
-import { useEffectEvent } from '@radix-ui/react-use-effect-event';
+import { useEffectEvent } from '@radix-ui/utils/react/use-effect-event';
 import type { Scope } from '@radix-ui/react-context';
 import { createContextScope } from '@radix-ui/react-context';
 
@@ -188,27 +193,14 @@ const PasswordToggleFieldInput = /* @__PURE__ */ React.forwardRef<
         return;
       }
 
-      const controller = new AbortController();
-      form.addEventListener(
-        'reset',
-        (event) => {
-          if (!event.defaultPrevented) {
-            _setVisible(false);
-          }
-        },
-        { signal: controller.signal },
-      );
-      form.addEventListener(
-        'submit',
-        () => {
-          // always reset the visibility on submit regardless of whether the
-          // default action is prevented
-          _setVisible(false);
-        },
-        { signal: controller.signal },
-      );
+      const removeResetListener = addFormResetListener(form, () => _setVisible(false));
+      // always reset the visibility on submit regardless of whether the default
+      // action is prevented
+      const handleSubmit = () => _setVisible(false);
+      form.addEventListener('submit', handleSubmit);
       return () => {
-        controller.abort();
+        removeResetListener();
+        form.removeEventListener('submit', handleSubmit);
       };
     }, [inputRef]);
 
@@ -322,7 +314,7 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
 
     React.useEffect(() => {
       let cleanup = () => {};
-      const ownerWindow = elementRef.current?.ownerDocument?.defaultView || window;
+      const ownerWindow = getOwnerWindow(elementRef.current);
       const reset = () => (focusState.current.clickTriggered = false);
       const handlePointerUp = () => (cleanup = requestIdleCallback(ownerWindow, reset));
       ownerWindow.addEventListener('pointerup', handlePointerUp);
@@ -372,7 +364,7 @@ const PasswordToggleFieldToggle = /* @__PURE__ */ React.forwardRef<
                 requestAnimationFrame(() => {
                   // make sure the input still has focus (developer may have
                   // programmatically moved focus elsewhere)
-                  if (input.ownerDocument.activeElement === input) {
+                  if (getRootActiveElement(input) === input) {
                     input.selectionStart = selectionStart;
                     input.selectionEnd = selectionEnd;
                   }

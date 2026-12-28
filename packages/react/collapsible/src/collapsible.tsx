@@ -1,12 +1,12 @@
 import * as React from 'react';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
 import { createContextScope } from '@radix-ui/react-context';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { Primitive } from '@radix-ui/react-primitive';
 import { Presence } from '@radix-ui/react-presence';
-import { useId } from '@radix-ui/react-id';
+import { useId } from '@radix-ui/utils/react/use-id';
 
 import type { Scope } from '@radix-ui/react-context';
 
@@ -114,7 +114,10 @@ const CollapsibleTrigger = /* @__PURE__ */ React.forwardRef<
  * -----------------------------------------------------------------------------------------------*/
 
 const CONTENT_NAME = 'CollapsibleContent';
-
+const contentDimensions = {
+  '--radix-collapsible-content-height': 'var(--radix-collapsible-measured-height)',
+  '--radix-collapsible-content-width': 'var(--radix-collapsible-measured-width)',
+};
 type CollapsibleContentElement = CollapsibleContentImplElement;
 interface CollapsibleContentProps extends Omit<CollapsibleContentImplProps, 'present'> {
   /**
@@ -156,6 +159,10 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   const { __scopeCollapsible, present, children, ...contentProps } = props;
   const context = useCollapsibleContext(CONTENT_NAME, __scopeCollapsible);
   const [isPresent, setIsPresent] = React.useState(present);
+  const [isInitialOpen, setIsInitialOpen] = React.useState(context.open);
+  if (isInitialOpen && !context.open) {
+    setIsInitialOpen(false);
+  }
   const ref = React.useRef<CollapsibleContentImplElement>(null);
   const composedRefs = useComposedRefs(forwardedRef, ref);
   const heightRef = React.useRef<number | undefined>(undefined);
@@ -166,7 +173,12 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   // when closing we delay `present` to retrieve dimensions before closing
   const isOpen = context.open || isPresent;
   const isMountAnimationPreventedRef = React.useRef(isOpen);
-  const originalStylesRef = React.useRef<Record<string, string>>(undefined);
+  const suppressedAnimationNodeRef = React.useRef<CollapsibleContentImplElement>(null);
+  const animationName = props.style?.animationName;
+  const animation = props.style?.animation;
+  const preventMountAnimation = isInitialOpen && !animation;
+  const originalTransitionDurationRef = React.useRef<string>(undefined);
+  const hasExitPlayedRef = React.useRef(false);
 
   React.useEffect(() => {
     const rAF = requestAnimationFrame(() => (isMountAnimationPreventedRef.current = false));
@@ -180,26 +192,72 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
   useLayoutEffect(() => {
     const node = ref.current;
     if (node) {
-      originalStylesRef.current = originalStylesRef.current || {
-        transitionDuration: node.style.transitionDuration,
-        animationName: node.style.animationName,
-      };
-      // block any animations/transitions so the element renders at its full dimensions
-      node.style.transitionDuration = '0s';
-      node.style.animationName = 'none';
+      const { style } = node;
+      if (
+        suppressedAnimationNodeRef.current === node &&
+        style.animationName === 'none' &&
+        !animation &&
+        animationName !== 'none'
+      ) {
+        style.animationName = '';
+      }
+      suppressedAnimationNodeRef.current = null;
 
-      // get width and height from full dimensions
+      // `Presence` does not wait for the exit animation if its name is the same as before. Then the
+      // animation has not started yet when the close finishes.
+      hasExitPlayedRef.current =
+        !present &&
+        heightRef.current !== undefined &&
+        getRunningAnimations(node).every((animation) => animation.currentTime);
+      originalTransitionDurationRef.current ??= style.transitionDuration;
+      // A shorthand or slotted child can supply animation styles not represented by animationName.
+      const inlineStyles = animation || props.asChild ? style.cssText : undefined;
+      // block any animations/transitions so the element renders at its full dimensions
+      style.transitionDuration = '0s';
+      style.animationName = 'none';
+
+      // Let the stylesheet size the panel before the first measurement. Slot
+      // may have replaced or explicitly cleared either reference on the target.
+      const defaults =
+        heightRef.current === undefined
+          ? Object.entries(contentDimensions).filter(
+              ([property, value]) => style.getPropertyValue(property) === value,
+            )
+          : [];
+      for (const [property] of defaults) {
+        style.removeProperty(property);
+      }
+
       const rect = node.getBoundingClientRect();
       heightRef.current = rect.height;
       widthRef.current = rect.width;
-
-      // kick off any animations/transitions that were originally set up if it isn't the initial mount
-      if (!isMountAnimationPreventedRef.current) {
-        node.style.transitionDuration = originalStylesRef.current.transitionDuration!;
-        node.style.animationName = originalStylesRef.current.animationName!;
+      for (const [property, value] of defaults) {
+        style.setProperty(property, value);
       }
 
-      setIsPresent(present);
+      if (!context.open) {
+        isMountAnimationPreventedRef.current = false;
+      }
+      const suppressAnimation = preventMountAnimation || isMountAnimationPreventedRef.current;
+      if (inlineStyles !== undefined) {
+        style.cssText = inlineStyles;
+        if (
+          suppressAnimation &&
+          !Array.from(style).some(
+            (property) => property === 'animation-name' || property === 'animation',
+          )
+        ) {
+          style.animationName = 'none';
+          suppressedAnimationNodeRef.current = node;
+        }
+      } else {
+        style.animationName = animationName ?? (suppressAnimation ? 'none' : '');
+      }
+      style.transitionDuration = isMountAnimationPreventedRef.current
+        ? '0s'
+        : originalTransitionDurationRef.current;
+      style.setProperty('--radix-collapsible-measured-height', `${rect.height}px`);
+      style.setProperty('--radix-collapsible-measured-width', `${rect.width}px`);
     }
     /**
      * depends on `context.open` because it will change to `false`
@@ -207,7 +265,27 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
      * animation end (so when close finishes). This allows us to
      * retrieve the dimensions *before* closing.
      */
-  }, [context.open, present]);
+  }, [animation, animationName, context.open, present, preventMountAnimation, props.asChild]);
+
+  useLayoutEffect(() => {
+    if (ref.current && isPresent !== present) {
+      setIsPresent(present);
+    }
+  }, [isPresent, present]);
+
+  useLayoutEffect(() => {
+    // The measurement at the end of a close restarts the exit animation. That is only visible if
+    // the content is still displayed (eg. `display: flex`, which overrides the `hidden` attribute),
+    // so skip to its end.
+    if (!isOpen && hasExitPlayedRef.current) {
+      for (const animation of getRunningAnimations(ref.current)) {
+        // `finish` throws if the animation is infinite
+        if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) {
+          animation.finish();
+        }
+      }
+    }
+  }, [isOpen]);
 
   return (
     <Primitive.div
@@ -218,9 +296,14 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
       {...contentProps}
       ref={composedRefs}
       style={{
-        [`--radix-collapsible-content-height` as any]:
+        // Clear the inactive declaration before setting the active shorthand or longhand.
+        ...(animation
+          ? { animationName: undefined }
+          : { animation: undefined, animationName: preventMountAnimation ? 'none' : '' }),
+        ...contentDimensions,
+        [`--radix-collapsible-measured-height` as any]:
           height !== undefined ? `${height}px` : undefined,
-        [`--radix-collapsible-content-width` as any]:
+        [`--radix-collapsible-measured-width` as any]:
           width !== undefined ? `${width}px` : undefined,
         ...props.style,
       }}
@@ -234,6 +317,14 @@ const CollapsibleContentImpl = /* @__PURE__ */ React.forwardRef<
 
 function getState(open?: boolean) {
   return open ? 'open' : 'closed';
+}
+
+function getRunningAnimations(node: HTMLElement | null) {
+  // not available in jsdom
+  const animations = node?.getAnimations?.() ?? [];
+  return animations.filter(
+    (animation) => 'animationName' in animation && animation.playState === 'running',
+  );
 }
 
 export {

@@ -1,6 +1,6 @@
 {
   "name": "@radix-ui/react-focus-guards",
-  "version": "1.2.2",
+  "version": "1.2.4",
   "license": "MIT",
   "source": "./src/index.ts",
   "main": "./src/index.ts",
@@ -37,6 +37,9 @@
     "types:check:pkg": "tsc --noEmit -p tsconfig.lib.json",
     "types:check:test": "tsc --noEmit -p tsconfig.test.json",
     "build": "radix-build"
+  },
+  "dependencies": {
+    "@radix-ui/utils": "workspace:*"
   },
   "devDependencies": {
     "@repo/builder": "workspace:*",

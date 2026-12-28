@@ -3,13 +3,13 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { useFocusGuards, FocusGuards } from './focus-guards';
 
-function Guarded() {
-  useFocusGuards();
+function Guarded({ ownerDocument }: { ownerDocument?: Document | null }) {
+  useFocusGuards(ownerDocument);
   return null;
 }
 
-function getGuards() {
-  return document.querySelectorAll('[data-radix-focus-guard]');
+function getGuards(doc: Document = document) {
+  return doc.querySelectorAll('[data-radix-focus-guard]');
 }
 
 // Regression tests for https://github.com/radix-ui/primitives/issues/2812
@@ -97,6 +97,50 @@ describe('useFocusGuards', () => {
     expect(getGuards()).toHaveLength(2);
     expect(document.body.lastElementChild).toBe(end);
     portal.remove();
+  });
+
+  it('injects and cleans up guards in the provided ownerDocument without touching the main document', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+
+    const { rerender, unmount } = render(<Guarded ownerDocument={null} />);
+    expect(getGuards(document)).toHaveLength(0);
+    expect(getGuards(iframeDocument)).toHaveLength(0);
+
+    rerender(<Guarded ownerDocument={iframeDocument} />);
+    const iframeGuards = getGuards(iframeDocument);
+    expect(getGuards(document)).toHaveLength(0);
+    expect(iframeGuards).toHaveLength(2);
+    expect(iframeDocument.body.firstElementChild).toBe(iframeGuards[0]);
+    expect(iframeDocument.body.lastElementChild).toBe(iframeGuards[1]);
+
+    unmount();
+    expect(getGuards(iframeDocument)).toHaveLength(0);
+    iframe.remove();
+  });
+
+  it('tracks guard counts independently per document', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+
+    const { rerender } = render(
+      <>
+        <Guarded ownerDocument={document} />
+        <Guarded ownerDocument={iframeDocument} />
+      </>,
+    );
+    expect(getGuards(document)).toHaveLength(2);
+    expect(getGuards(iframeDocument)).toHaveLength(2);
+
+    rerender(<Guarded ownerDocument={document} />);
+    expect(getGuards(document)).toHaveLength(2);
+    expect(getGuards(iframeDocument)).toHaveLength(0);
+
+    rerender(<></>);
+    expect(getGuards(document)).toHaveLength(0);
+    iframe.remove();
   });
 });
 

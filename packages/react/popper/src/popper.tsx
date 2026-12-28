@@ -14,9 +14,10 @@ import * as ArrowPrimitive from '@radix-ui/react-arrow';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { Primitive } from '@radix-ui/react-primitive';
-import { useCallbackRef } from '@radix-ui/react-use-callback-ref';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
-import { useSize } from '@radix-ui/react-use-size';
+import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
+import { useSize } from '@radix-ui/utils/react/use-size';
+import { getOwnerWindow } from '@radix-ui/utils/dom';
 
 import type { Placement, Middleware } from '@floating-ui/react-dom';
 import type { Scope } from '@radix-ui/react-context';
@@ -265,7 +266,7 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
       altBoundary: hasExplicitBoundaries,
     };
 
-    const { refs, floatingStyles, placement, isPositioned, middlewareData } = useFloating({
+    const { refs, floatingStyles, placement, isPositioned, middlewareData, update } = useFloating({
       // default to `fixed` strategy so users don't have to pick and we also avoid focus scroll issues
       strategy: 'fixed',
       placement: desiredPlacement,
@@ -335,6 +336,14 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
       };
     }, [placement, setPlacementState]);
 
+    const prevDirRef = React.useRef(props.dir);
+    useLayoutEffect(() => {
+      if (prevDirRef.current !== props.dir) {
+        prevDirRef.current = props.dir;
+        update();
+      }
+    }, [props.dir, update]);
+
     const [placedSide, placedAlign] = getSideAndAlignFromPlacement(placement);
 
     const handlePlaced = useCallbackRef(onPlaced);
@@ -350,7 +359,7 @@ const PopperContent = /* @__PURE__ */ React.forwardRef<PopperContentElement, Pop
 
     const [contentZIndex, setContentZIndex] = React.useState<string>();
     useLayoutEffect(() => {
-      if (content) setContentZIndex(window.getComputedStyle(content).zIndex);
+      if (content) setContentZIndex(getOwnerWindow(content).getComputedStyle(content).zIndex);
     }, [content]);
 
     return (
@@ -484,8 +493,8 @@ function isNotNull<T>(value: T | null): value is T {
 const transformOrigin = (options: { arrowWidth: number; arrowHeight: number }): Middleware => ({
   name: 'transformOrigin',
   options,
-  fn(data) {
-    const { placement, rects, middlewareData } = data;
+  async fn(data) {
+    const { placement, rects, middlewareData, elements, platform } = data;
 
     const cannotCenterArrow = middlewareData.arrow?.centerOffset !== 0;
     const isArrowHidden = cannotCenterArrow;
@@ -493,7 +502,21 @@ const transformOrigin = (options: { arrowWidth: number; arrowHeight: number }): 
     const arrowHeight = isArrowHidden ? 0 : options.arrowHeight;
 
     const [placedSide, placedAlign] = getSideAndAlignFromPlacement(placement);
-    const noArrowAlign = { start: '0%', center: '50%', end: '100%' }[placedAlign];
+    const isVertical = placedSide === 'top' || placedSide === 'bottom';
+    const isRtl = Boolean(await platform.isRTL?.(elements.floating));
+    const alignPercentage = (
+      isRtl && isVertical
+        ? { start: '100%', center: '50%', end: '0%' }
+        : { start: '0%', center: '50%', end: '100%' }
+    )[placedAlign];
+    // Without an arrow, keep the origin attached to the unshifted alignment point.
+    // Preserve the existing fallback when an arrow cannot be centered.
+    const alignmentShift = middlewareData.arrow
+      ? 0
+      : (middlewareData.shift?.[isVertical ? 'x' : 'y'] ?? 0);
+    const noArrowAlign = alignmentShift
+      ? `calc(${alignPercentage} - ${alignmentShift}px)`
+      : alignPercentage;
 
     const arrowXCenter = (middlewareData.arrow?.x ?? 0) + arrowWidth / 2;
     const arrowYCenter = (middlewareData.arrow?.y ?? 0) + arrowHeight / 2;

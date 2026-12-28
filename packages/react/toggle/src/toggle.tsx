@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useControllableState } from '@radix-ui/react-use-controllable-state';
+import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
 import { Primitive } from '@radix-ui/react-primitive';
 import { composeEventHandlers } from '@radix-ui/utils/dom';
 

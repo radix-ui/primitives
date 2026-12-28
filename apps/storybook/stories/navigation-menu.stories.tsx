@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import { NavigationMenu, Direction } from 'radix-ui';
 import styles from './navigation-menu.stories.module.css';
 import type { Meta, StoryObj } from '@storybook/react-webpack5';
@@ -228,6 +229,73 @@ type SubmenusStory = StoryObj<{
   submenuActivationMode?: NavigationMenu.NavigationMenuSubProps['activationMode'];
   submenuDisableToggle?: boolean;
 }>;
+
+export const ViewportBelowTrigger = () => {
+  const [wrapped, setWrapped] = React.useState(false);
+  const [fixed, setFixed] = React.useState(false);
+  const [portaled, setPortaled] = React.useState(false);
+  const viewport = (
+    <NavigationMenu.Viewport
+      data-testid="viewport"
+      className={styles.belowTriggerViewport}
+      style={fixed ? { position: 'fixed' } : undefined}
+    />
+  );
+
+  const renderedViewport = portaled ? (
+    ReactDOM.createPortal(viewport, document.body)
+  ) : wrapped ? (
+    <div className={styles.belowTriggerWrapper}>{viewport}</div>
+  ) : (
+    viewport
+  );
+
+  return (
+    <StoryFrame>
+      <NavigationMenu.Root className={styles.belowTriggerRoot}>
+        <NavigationMenu.List className={styles.mainList}>
+          {[
+            { name: 'Products', width: 300 },
+            { name: 'Company', width: 120 },
+            { name: 'Developers', width: 200 },
+          ].map(({ name, width }) => (
+            <NavigationMenu.Item key={name}>
+              <TriggerWithIndicator>{name}</TriggerWithIndicator>
+              <NavigationMenu.Content className={styles.belowTriggerContent} style={{ width }}>
+                <LinkGroup bordered={false} items={['Aliquam porttitor', 'Pellentesque']} />
+              </NavigationMenu.Content>
+            </NavigationMenu.Item>
+          ))}
+        </NavigationMenu.List>
+        {renderedViewport}
+      </NavigationMenu.Root>
+      <label>
+        <input
+          type="checkbox"
+          checked={wrapped}
+          onChange={(event) => setWrapped(event.currentTarget.checked)}
+        />
+        Wrap viewport
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={fixed}
+          onChange={(event) => setFixed(event.currentTarget.checked)}
+        />
+        Fixed viewport
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={portaled}
+          onChange={(event) => setPortaled(event.currentTarget.checked)}
+        />
+        Portal viewport
+      </label>
+    </StoryFrame>
+  );
+};
 
 export const Submenus = {
   argTypes: {

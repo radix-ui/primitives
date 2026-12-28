@@ -876,6 +876,86 @@ describe('createCollection', () => {
       expect(labelsOf(latestMap)).toEqual(['c', 'a', 'b']);
     });
 
+    it('reorders items in the same commit that moves them in the DOM', () => {
+      let latestMap: TestCollectionDict | undefined;
+      function List({ items }: { items: string[] }) {
+        return (
+          <TestCollection.Provider scope={undefined}>
+            <TestCollection.Slot scope={undefined}>
+              <ul>
+                {items.map((item) => (
+                  <TestCollection.ItemSlot key={item} scope={undefined} label={item}>
+                    <li>{item}</li>
+                  </TestCollection.ItemSlot>
+                ))}
+              </ul>
+            </TestCollection.Slot>
+            <CollectionSpy onRender={(map) => (latestMap = map)} />
+          </TestCollection.Provider>
+        );
+      }
+      const { rerender } = render(<List items={['a', 'b', 'c']} />);
+      rerender(<List items={['c', 'b', 'a']} />);
+      // Not awaited, so the mutation observer has not been notified yet.
+      expect(labelsOf(latestMap)).toEqual(['c', 'b', 'a']);
+    });
+
+    it('reorders items in the same commit when only the list inside the provider rerenders', () => {
+      let latestMap: TestCollectionDict | undefined;
+      function List() {
+        const [items, setItems] = React.useState(['a', 'b', 'c']);
+        return (
+          <>
+            <button type="button" onClick={() => setItems(['c', 'b', 'a'])}>
+              reverse
+            </button>
+            <TestCollection.Slot scope={undefined}>
+              <ul>
+                {items.map((item) => (
+                  <TestCollection.ItemSlot key={item} scope={undefined} label={item}>
+                    <li>{item}</li>
+                  </TestCollection.ItemSlot>
+                ))}
+              </ul>
+            </TestCollection.Slot>
+          </>
+        );
+      }
+      render(
+        <TestCollection.Provider scope={undefined}>
+          <List />
+          <CollectionSpy onRender={(map) => (latestMap = map)} />
+        </TestCollection.Provider>,
+      );
+      fireEvent.click(screen.getByText('reverse'));
+      // Not awaited, so the mutation observer has not been notified yet.
+      expect(labelsOf(latestMap)).toEqual(['c', 'b', 'a']);
+    });
+
+    it('reorders and removes items in the same commit', () => {
+      let latestMap: TestCollectionDict | undefined;
+      function List({ items }: { items: string[] }) {
+        return (
+          <TestCollection.Provider scope={undefined}>
+            <TestCollection.Slot scope={undefined}>
+              <ul>
+                {items.map((item) => (
+                  <TestCollection.ItemSlot key={item} scope={undefined} label={item}>
+                    <li>{item}</li>
+                  </TestCollection.ItemSlot>
+                ))}
+              </ul>
+            </TestCollection.Slot>
+            <CollectionSpy onRender={(map) => (latestMap = map)} />
+          </TestCollection.Provider>
+        );
+      }
+      const { rerender } = render(<List items={['a', 'b', 'c', 'd']} />);
+      rerender(<List items={['d', 'c', 'a']} />);
+      // Not awaited, so the mutation observer has not been notified yet.
+      expect(labelsOf(latestMap)).toEqual(['d', 'c', 'a']);
+    });
+
     it('reorders nested items when their wrappers move in the DOM', async () => {
       let latestMap: TestCollectionDict | undefined;
       function List({ items }: { items: string[] }) {

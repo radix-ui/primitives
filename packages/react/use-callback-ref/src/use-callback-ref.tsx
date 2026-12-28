@@ -11,6 +11,7 @@ const useReactInsertionEffect = (React as any)[' useInsertionEffect '.trim().toS
  * A custom hook that converts a callback to a ref to avoid triggering
  * re-renders when passed as a prop or avoid re-executing effects when passed as
  * a dependency.
+ * @deprecated
  */
 export function useCallbackRef<T extends AnyFunction>(callback: T | undefined): T {
   const callbackRef = React.useRef<AnyFunction | undefined>(callback);

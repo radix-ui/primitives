@@ -1,6 +1,7 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
 import {
@@ -412,6 +413,43 @@ describe('Select ref stability', () => {
   });
 });
 
+describe('given a Select in a form that cancels its reset', () => {
+  afterEach(cleanup);
+
+  it('should keep its value', async () => {
+    const onValueChange = vi.fn();
+    const { container } = render(
+      <form onReset={(event) => event.preventDefault()}>
+        {/* Keep the content open so the items (and their selection state) stay mounted. */}
+        <SelectTest
+          name="fruit"
+          defaultValue="apple"
+          onValueChange={onValueChange}
+          open
+          onOpenChange={() => {}}
+        />
+        <button type="reset">Reset</button>
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+    const select = container.querySelector('select')!;
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+
+    await act(async () => fireEvent.click(banana));
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+
+    await act(async () => fireEvent.click(screen.getByText('Reset')));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(apple).toHaveAttribute('data-state', 'unchecked');
+    expect(banana).toHaveAttribute('data-state', 'checked');
+    expect(select.value).toBe('banana');
+    expect(new FormData(form).get('fruit')).toBe('banana');
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('given a Select in a form that is reset', () => {
   afterEach(cleanup);
 
@@ -564,6 +602,275 @@ describe('given a Select in a form that is reset', () => {
       expect(apple).toHaveAttribute('data-state', 'checked');
       expect(banana).toHaveAttribute('data-state', 'unchecked');
     });
+  });
+});
+
+describe('given an uncontrolled Select in a form with an action', () => {
+  afterEach(cleanup);
+
+  function ActionForm() {
+    const [saved, formAction] = React.useActionState(
+      (_previous: string, formData: FormData) => String(formData.get('fruit')),
+      'apple',
+    );
+    return (
+      <form action={formAction}>
+        {/* Keep the content open so the items (and their selection state) stay mounted. */}
+        <SelectTest name="fruit" defaultValue={saved} open onOpenChange={() => {}} />
+        <output data-testid="saved">{saved}</output>
+        <button type="submit">Save</button>
+      </form>
+    );
+  }
+
+  it('should keep the `defaultValue` saved by the action after the form resets', async () => {
+    const { container } = render(<ActionForm />);
+    const form = container.querySelector('form')!;
+
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+    await act(async () => fireEvent.click(banana));
+    await act(async () => fireEvent.click(screen.getByText('Save')));
+    await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('banana'));
+
+    expect(apple).toHaveAttribute('data-state', 'unchecked');
+    expect(banana).toHaveAttribute('data-state', 'checked');
+    expect(new FormData(form).get('fruit')).toBe('banana');
+  });
+
+  it('should keep the `defaultValue` saved by each action after the form resets', async () => {
+    const { container } = render(<ActionForm />);
+    const form = container.querySelector('form')!;
+
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+    await act(async () => fireEvent.click(banana));
+    await act(async () => fireEvent.click(screen.getByText('Save')));
+    await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('banana'));
+
+    await act(async () => fireEvent.click(apple));
+    await act(async () => fireEvent.click(screen.getByText('Save')));
+    await waitFor(() => expect(screen.getByTestId('saved')).toHaveTextContent('apple'));
+
+    expect(apple).toHaveAttribute('data-state', 'checked');
+    expect(banana).toHaveAttribute('data-state', 'unchecked');
+    expect(new FormData(form).get('fruit')).toBe('apple');
+  });
+});
+
+describe('given an uncontrolled Select whose `defaultValue` changes', () => {
+  afterEach(cleanup);
+
+  function FormWithDefault({ defaultValue }: { defaultValue?: string }) {
+    return (
+      <form>
+        {/* Keep the content open so the items (and their selection state) stay mounted. */}
+        <SelectTest name="fruit" defaultValue={defaultValue} open onOpenChange={() => {}} />
+      </form>
+    );
+  }
+
+  it('should reset to the current `defaultValue`', async () => {
+    const { rerender, container } = render(<FormWithDefault defaultValue="apple" />);
+    rerender(<FormWithDefault defaultValue="banana" />);
+    const form = container.querySelector('form')!;
+
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+    expect(apple).toHaveAttribute('data-state', 'checked');
+
+    await act(async () => form.reset());
+    expect(apple).toHaveAttribute('data-state', 'unchecked');
+    expect(banana).toHaveAttribute('data-state', 'checked');
+    expect(new FormData(form).get('fruit')).toBe('banana');
+  });
+
+  it('should reset to the placeholder when `defaultValue` is removed', async () => {
+    const { rerender, container } = render(<FormWithDefault defaultValue="apple" />);
+    rerender(<FormWithDefault />);
+    const form = container.querySelector('form')!;
+
+    const trigger = screen.getByRole('combobox', { name: 'Choice', hidden: true });
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    expect(apple).toHaveAttribute('data-state', 'checked');
+
+    await act(async () => form.reset());
+    expect(apple).toHaveAttribute('data-state', 'unchecked');
+    expect(trigger).toHaveTextContent(PLACEHOLDER_TEXT);
+    expect(new FormData(form).get('fruit')).toBe('');
+  });
+
+  it('should reset the form value to the current `defaultValue` after the user selects it', async () => {
+    const { rerender, container } = render(<FormWithDefault defaultValue="apple" />);
+    const form = container.querySelector('form')!;
+
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+    await act(async () => fireEvent.click(banana));
+    rerender(<FormWithDefault defaultValue="banana" />);
+    expect(banana).toHaveAttribute('data-state', 'checked');
+
+    await act(async () => form.reset());
+    expect(apple).toHaveAttribute('data-state', 'unchecked');
+    expect(banana).toHaveAttribute('data-state', 'checked');
+    expect(new FormData(form).get('fruit')).toBe('banana');
+  });
+});
+
+describe('given a controlled Select with a `defaultValue` in a form', () => {
+  afterEach(cleanup);
+
+  it('should reset the form value to the value it was rendered with first', async () => {
+    const { container } = render(
+      <form>
+        {/* Keep the content open so the items (and their selection state) stay mounted. */}
+        <SelectTest
+          name="fruit"
+          value="apple"
+          defaultValue="banana"
+          onValueChange={() => {}}
+          open
+          onOpenChange={() => {}}
+        />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+
+    await act(async () => form.reset());
+    expect(apple).toHaveAttribute('data-state', 'checked');
+    expect(banana).toHaveAttribute('data-state', 'unchecked');
+    expect(new FormData(form).get('fruit')).toBe('apple');
+  });
+});
+
+describe('given a controlled Select in a form whose parent ignores the reset', () => {
+  afterEach(cleanup);
+
+  it('should keep the form value matching the selection', async () => {
+    const { rerender, container } = render(
+      <form>
+        {/* Keep the content open so the items (and their selection state) stay mounted. */}
+        <SelectTest
+          name="fruit"
+          value="apple"
+          onValueChange={() => {}}
+          open
+          onOpenChange={() => {}}
+        />
+      </form>,
+    );
+    rerender(
+      <form>
+        <SelectTest
+          name="fruit"
+          value="banana"
+          onValueChange={() => {}}
+          open
+          onOpenChange={() => {}}
+        />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+
+    const listbox = await screen.findByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+
+    await act(async () => form.reset());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(apple).toHaveAttribute('data-state', 'unchecked');
+    expect(banana).toHaveAttribute('data-state', 'checked');
+    expect(new FormData(form).get('fruit')).toBe('banana');
+  });
+
+  it('should match the selection as soon as the code that resets the form finishes', async () => {
+    const { rerender, container } = render(
+      <form>
+        <SelectTest name="fruit" value="apple" onValueChange={() => {}} />
+      </form>,
+    );
+    rerender(
+      <form>
+        <SelectTest name="fruit" value="banana" onValueChange={() => {}} />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+
+    await act(async () => {
+      form.reset();
+      await Promise.resolve();
+      expect(new FormData(form).get('fruit')).toBe('banana');
+    });
+  });
+});
+
+describe('given a controlled Select in a form that is submitted right after it resets', () => {
+  afterEach(cleanup);
+
+  it('should submit the selection when the parent ignores the reset', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      return new FormData(event.currentTarget).get('fruit');
+    });
+    const { rerender, container } = render(
+      <form onSubmit={onSubmit}>
+        <SelectTest name="fruit" value="apple" onValueChange={() => {}} />
+      </form>,
+    );
+    rerender(
+      <form onSubmit={onSubmit}>
+        <SelectTest name="fruit" value="banana" onValueChange={() => {}} />
+      </form>,
+    );
+    const form = container.querySelector('form')!;
+
+    await act(async () => {
+      form.reset();
+      form.requestSubmit();
+    });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveReturnedWith('banana');
+  });
+
+  it('should submit the reset value when the parent accepts the reset', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      return new FormData(event.currentTarget).get('fruit');
+    });
+    function ControlledSelect() {
+      const [value, setValue] = React.useState('apple');
+      return (
+        <>
+          <form onSubmit={onSubmit}>
+            <SelectTest name="fruit" value={value} onValueChange={setValue} />
+          </form>
+          <button type="button" onClick={() => setValue('banana')}>
+            Choose banana
+          </button>
+        </>
+      );
+    }
+    const { container } = render(<ControlledSelect />);
+    const form = container.querySelector('form')!;
+
+    await act(async () => fireEvent.click(screen.getByText('Choose banana')));
+    expect(new FormData(form).get('fruit')).toBe('banana');
+
+    await act(async () => {
+      form.reset();
+      form.requestSubmit();
+    });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveReturnedWith('apple');
   });
 });
 
@@ -778,6 +1085,126 @@ describe('given a Select containing a nested Select rendered into another docume
 
     consoleErrorMock.mockRestore();
     iframe.remove();
+  });
+});
+
+describe('given a Select rendered into a document from another window', () => {
+  afterEach(cleanupModal);
+
+  it('should restore its `defaultValue` when reset from an external form', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeBody = iframe.contentDocument!.body;
+    // jsdom does not implement `scrollIntoView` on the iframe's window either
+    const iframeWindow = iframe.contentWindow as Window & typeof globalThis;
+    iframeWindow.Element.prototype.scrollIntoView = () => {};
+
+    const { unmount } = render(
+      ReactDOM.createPortal(
+        <>
+          <form id="select-reset-form">
+            <button type="reset">Reset</button>
+          </form>
+          <Select.Root
+            name="fruit"
+            form="select-reset-form"
+            defaultValue="apple"
+            open
+            onOpenChange={() => {}}
+          >
+            <Select.Trigger aria-label="Choice">
+              <Select.Value />
+            </Select.Trigger>
+            <Select.Portal container={iframeBody}>
+              <Select.Content position="popper">
+                <Select.Viewport>
+                  <Select.Item value="apple">
+                    <Select.ItemText>Apple</Select.ItemText>
+                  </Select.Item>
+                  <Select.Item value="banana">
+                    <Select.ItemText>Banana</Select.ItemText>
+                  </Select.Item>
+                </Select.Viewport>
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+        </>,
+        iframeBody,
+      ),
+    );
+    await act(async () => {});
+    // The iframe has its own globals, like a `window.open` popup
+    expect(iframeBody.querySelector('form')).not.toBeInstanceOf(HTMLFormElement);
+
+    const listbox = within(iframeBody).getByRole('listbox', { hidden: true });
+    const apple = within(listbox).getByRole('option', { name: 'Apple' });
+    const banana = within(listbox).getByRole('option', { name: 'Banana' });
+    act(() => fireEvent.click(banana));
+    expect(banana).toHaveAttribute('data-state', 'checked');
+
+    act(() =>
+      fireEvent.click(within(iframeBody).getByRole('button', { name: 'Reset', hidden: true })),
+    );
+    expect(apple).toHaveAttribute('data-state', 'checked');
+    expect(banana).toHaveAttribute('data-state', 'unchecked');
+
+    unmount();
+    iframe.remove();
+  });
+
+  it('accounts for CSS zoom outside of the shadow root its content is in', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    // jsdom does not implement `scrollIntoView` on the iframe's window either
+    const iframeWindow = iframe.contentWindow as Window & typeof globalThis;
+    iframeWindow.Element.prototype.scrollIntoView = () => {};
+    const host = iframeDocument.createElement('div');
+    iframeDocument.body.append(host);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    expect(shadowRoot).not.toBeInstanceOf(ShadowRoot);
+    const container = iframeDocument.createElement('div');
+    shadowRoot.append(container);
+    // jsdom does not implement `zoom`
+    const originalGetComputedStyle = iframeWindow.getComputedStyle;
+    const getComputedStyleMock = vi
+      .spyOn(iframeWindow, 'getComputedStyle')
+      .mockImplementation((element, pseudoElement) => {
+        const styles = originalGetComputedStyle.call(iframeWindow, element, pseudoElement);
+        Object.defineProperty(styles, 'zoom', { value: element === host ? '2' : '1' });
+        return styles;
+      });
+
+    try {
+      const { unmount } = render(
+        <Select.Root defaultOpen defaultValue="apple">
+          <Select.Trigger aria-label="Choice">
+            <Select.Value />
+          </Select.Trigger>
+          <Select.Portal container={container}>
+            <Select.Content position="item-aligned" data-testid="content">
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+      );
+      await act(async () => {});
+
+      const content = shadowRoot.querySelector('[data-testid="content"]')!;
+      const contentMargin = 10;
+      expect(content.parentElement!.style.maxHeight).toBe(
+        `${iframeWindow.innerHeight / 2 - contentMargin * 2}px`,
+      );
+
+      unmount();
+    } finally {
+      getComputedStyleMock.mockRestore();
+      iframe.remove();
+    }
   });
 });
 
@@ -1010,6 +1437,196 @@ describe('Select.Content', () => {
   });
 });
 
+describe('given an outside pointer press (#3146)', () => {
+  afterEach(cleanupModal);
+
+  async function waitForOutsidePointerListener() {
+    // `DismissableLayer` registers its document `pointerdown` listener on the next tick
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+  }
+
+  it('stays open while the press is held and closes on release', async () => {
+    const onOpenChange = vi.fn();
+    render(
+      <>
+        <SelectTest defaultOpen onOpenChange={onOpenChange} />
+        <button type="button">outside</button>
+      </>,
+    );
+    await waitForOutsidePointerListener();
+    const outside = screen.getByText('outside');
+
+    fireEvent.pointerDown(outside, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    fireEvent.pointerUp(outside, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('stays open and does not select an item when released back inside the content', async () => {
+    const onOpenChange = vi.fn();
+    const onValueChange = vi.fn();
+    render(
+      <>
+        <SelectTest defaultOpen onOpenChange={onOpenChange} onValueChange={onValueChange} />
+        <button type="button">outside</button>
+      </>,
+    );
+    await waitForOutsidePointerListener();
+    const outside = screen.getByText('outside');
+    const item = screen.getByRole('option', { name: 'Banana' });
+
+    fireEvent.pointerDown(outside, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.pointerMove(item, { pointerId: 1, pointerType: 'mouse' });
+    fireEvent.pointerUp(item, { button: 0, pointerId: 1, pointerType: 'mouse' });
+
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('stays open when a captured touch release lands inside the content', async () => {
+    const onOpenChange = vi.fn();
+    render(
+      <>
+        <SelectTest defaultOpen onOpenChange={onOpenChange} />
+        <button type="button">outside</button>
+      </>,
+    );
+    await waitForOutsidePointerListener();
+    const outside = screen.getByText('outside');
+    const item = screen.getByRole('option', { name: 'Banana' });
+    // Implicit touch capture keeps `pointerup` targeted at the press target, so only a hit test
+    // of the release point finds the content. jsdom has no layout, so stub the hit test.
+    const elementFromPoint = vi.fn(() => item);
+    Object.defineProperty(document, 'elementFromPoint', {
+      value: elementFromPoint,
+      configurable: true,
+    });
+
+    try {
+      fireEvent.pointerDown(outside, { button: 0, pointerId: 1, pointerType: 'touch' });
+      fireEvent.pointerUp(outside, {
+        button: 0,
+        pointerId: 1,
+        pointerType: 'touch',
+        clientX: 10,
+        clientY: 20,
+      });
+    } finally {
+      delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+    }
+
+    expect(elementFromPoint).toHaveBeenCalledWith(10, 20);
+
+    // `DismissableLayer` reports the press on `click`, after it was released.
+    await act(async () => {
+      fireEvent.click(outside);
+    });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it.each(['touch', 'pen'])('closes when an outside %s press ends in a click', async (type) => {
+    const onOpenChange = vi.fn();
+    render(
+      <>
+        <SelectTest defaultOpen onOpenChange={onOpenChange} />
+        <button type="button">outside</button>
+      </>,
+    );
+    await waitForOutsidePointerListener();
+    const outside = screen.getByText('outside');
+
+    fireEvent.pointerDown(outside, { button: 0, pointerId: 1, pointerType: type });
+    fireEvent.pointerUp(outside, { button: 0, pointerId: 1, pointerType: type });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(outside);
+    });
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('stays open when the press is cancelled', async () => {
+    const onOpenChange = vi.fn();
+    render(
+      <>
+        <SelectTest defaultOpen onOpenChange={onOpenChange} />
+        <button type="button">outside</button>
+      </>,
+    );
+    await waitForOutsidePointerListener();
+    const outside = screen.getByText('outside');
+
+    fireEvent.pointerDown(outside, { button: 0, pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerCancel(outside, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerUp(outside, { button: 0, pointerId: 1, pointerType: 'touch' });
+
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('closes on press for non-primary buttons', async () => {
+    const onOpenChange = vi.fn();
+    render(
+      <>
+        <SelectTest defaultOpen onOpenChange={onOpenChange} />
+        <button type="button">outside</button>
+      </>,
+    );
+    await waitForOutsidePointerListener();
+
+    fireEvent.pointerDown(screen.getByText('outside'), {
+      button: 2,
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('calls `onPointerDownOutside` on press and stays open when it is prevented', async () => {
+    const onOpenChange = vi.fn();
+    const onPointerDownOutside = vi.fn((event: Event) => event.preventDefault());
+    render(
+      <>
+        <Select.Root defaultOpen onOpenChange={onOpenChange}>
+          <Select.Trigger aria-label="Choice">
+            <Select.Value placeholder={PLACEHOLDER_TEXT} />
+          </Select.Trigger>
+          <Select.Portal>
+            <Select.Content position="popper" onPointerDownOutside={onPointerDownOutside}>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>
+        <button type="button">outside</button>
+      </>,
+    );
+    await waitForOutsidePointerListener();
+    const outside = screen.getByText('outside');
+
+    fireEvent.pointerDown(outside, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    expect(onPointerDownOutside).toHaveBeenCalledTimes(1);
+
+    fireEvent.pointerUp(outside, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
 describe('Select.Viewport', () => {
   afterEach(cleanupModal);
 
@@ -1176,6 +1793,75 @@ describe('Select.Group', () => {
 
 describe('Select.Label', () => {
   afterEach(cleanupModal);
+
+  it('labels its group when it has a custom id', () => {
+    render(
+      <Select.Root defaultOpen>
+        <Select.Trigger>
+          <Select.Value placeholder="Pick one" />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content>
+            <Select.Viewport>
+              <Select.Group data-testid="group">
+                <Select.Label id="custom-label">Fruit</Select.Label>
+              </Select.Group>
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+
+    expect(screen.getByText('Fruit')).toHaveAttribute('id', 'custom-label');
+    expect(screen.getByTestId('group')).toHaveAttribute('aria-labelledby', 'custom-label');
+  });
+
+  it('labels its group with the id of its child when `asChild` is set', () => {
+    render(
+      <Select.Root defaultOpen>
+        <Select.Trigger>
+          <Select.Value placeholder="Pick one" />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content>
+            <Select.Viewport>
+              <Select.Group data-testid="group">
+                <Select.Label asChild>
+                  <article id="child-label">Fruit</article>
+                </Select.Label>
+              </Select.Group>
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+
+    expect(screen.getByText('Fruit')).toHaveAttribute('id', 'child-label');
+    expect(screen.getByTestId('group')).toHaveAttribute('aria-labelledby', 'child-label');
+  });
+
+  it('is not referenced by its group when it is not rendered', () => {
+    render(
+      <Select.Root defaultOpen>
+        <Select.Trigger>
+          <Select.Value placeholder="Pick one" />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content>
+            <Select.Viewport>
+              <Select.Group data-testid="group">
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Group>
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+
+    expect(screen.getByTestId('group')).not.toHaveAttribute('aria-labelledby');
+  });
 
   it('spreads props it does not consume onto the element it renders', () => {
     const ref = React.createRef<HTMLDivElement>();
@@ -2210,6 +2896,222 @@ describe('bubble input change events', () => {
     expect(screen.getByRole('combobox', { name: 'Choice' })).toHaveTextContent('Banana');
     expect(onFormChange).not.toHaveBeenCalled();
   });
+
+  describe('aria-hidden and focus ordering (#4250)', () => {
+    afterEach(() => {
+      cleanupModal();
+    });
+
+    it('does not aria-hide an element that contains activeElement while opening via keyboard', async () => {
+      const user = userEvent.setup();
+      const hiddenElementsHoldingFocus: Element[] = [];
+
+      const observer = new MutationObserver((mutations) => {
+        for (const mutation of mutations) {
+          if (
+            mutation.type === 'attributes' &&
+            mutation.attributeName === 'aria-hidden' &&
+            mutation.target instanceof Element &&
+            mutation.target.getAttribute('aria-hidden') === 'true'
+          ) {
+            if (document.activeElement && mutation.target.contains(document.activeElement)) {
+              hiddenElementsHoldingFocus.push(mutation.target);
+            }
+          }
+        }
+      });
+
+      observer.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['aria-hidden'],
+        subtree: true,
+      });
+
+      render(
+        <section data-testid="container">
+          <SelectTest />
+        </section>,
+      );
+
+      const trigger = screen.getByRole('combobox', { name: 'Choice' });
+      trigger.focus();
+      expect(document.activeElement).toBe(trigger);
+
+      await user.keyboard('{Enter}');
+      await screen.findByRole('listbox');
+
+      observer.disconnect();
+
+      expect(hiddenElementsHoldingFocus).toEqual([]);
+    });
+
+    it('aria-hides outside content and focuses content when an empty item-aligned select opens', async () => {
+      const user = userEvent.setup();
+
+      render(
+        <section data-testid="container">
+          <Select.Root>
+            <Select.Trigger aria-label="Choice">
+              <Select.Value placeholder={PLACEHOLDER_TEXT} />
+            </Select.Trigger>
+            <Select.Portal>
+              <Select.Content position="item-aligned">
+                <Select.Viewport />
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+        </section>,
+      );
+
+      const trigger = screen.getByRole('combobox', { name: 'Choice' });
+      trigger.focus();
+      await user.keyboard('{Enter}');
+      const listbox = await screen.findByRole('listbox');
+
+      await waitFor(() => {
+        expect(screen.getByTestId('container').closest('[aria-hidden="true"]')).not.toBeNull();
+      });
+      expect(document.activeElement).toBe(listbox);
+      expect(listbox.parentElement?.style.top).not.toBe('');
+      expect(listbox.parentElement?.style.left).not.toBe('');
+      expect(listbox.parentElement?.style.maxHeight).not.toBe('');
+    });
+
+    it('clamps empty item-aligned select wrapper inside the viewport on long pages', async () => {
+      const user = userEvent.setup();
+
+      render(
+        <section data-testid="container">
+          <Select.Root>
+            <Select.Trigger aria-label="Choice">
+              <Select.Value placeholder={PLACEHOLDER_TEXT} />
+            </Select.Trigger>
+            <Select.Portal>
+              <Select.Content position="item-aligned">
+                <Select.Viewport />
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+        </section>,
+      );
+
+      const trigger = screen.getByRole('combobox', { name: 'Choice' });
+      vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+        top: 2000,
+        bottom: 2030,
+        left: 50,
+        right: 150,
+        width: 100,
+        height: 30,
+        x: 50,
+        y: 2000,
+        toJSON: () => ({}),
+      });
+
+      trigger.focus();
+      await user.keyboard('{Enter}');
+      const listbox = await screen.findByRole('listbox');
+      const wrapper = listbox.parentElement!;
+
+      await waitFor(() => {
+        expect(screen.getByTestId('container').closest('[aria-hidden="true"]')).not.toBeNull();
+      });
+      const expectedMaxTop = window.innerHeight - 20;
+      expect(parseFloat(wrapper.style.top)).toBeLessThanOrEqual(expectedMaxTop);
+      expect(wrapper.style.left).toBe('50px');
+      expect(wrapper.style.maxHeight).toBe(`${expectedMaxTop}px`);
+    });
+
+    it('focuses newly added items when items are added to an open empty item-aligned select', async () => {
+      const user = userEvent.setup();
+
+      function DynamicSelect({ items }: { items: string[] }) {
+        return (
+          <section data-testid="container">
+            <Select.Root>
+              <Select.Trigger aria-label="Choice">
+                <Select.Value placeholder={PLACEHOLDER_TEXT} />
+              </Select.Trigger>
+              <Select.Portal>
+                <Select.Content position="item-aligned">
+                  <Select.Viewport>
+                    {items.map((item) => (
+                      <Select.Item key={item} value={item.toLowerCase()}>
+                        <Select.ItemText>{item}</Select.ItemText>
+                      </Select.Item>
+                    ))}
+                  </Select.Viewport>
+                </Select.Content>
+              </Select.Portal>
+            </Select.Root>
+          </section>
+        );
+      }
+
+      const { rerender } = render(<DynamicSelect items={[]} />);
+
+      const trigger = screen.getByRole('combobox', { name: 'Choice' });
+      trigger.focus();
+      await user.keyboard('{Enter}');
+      const listbox = await screen.findByRole('listbox');
+
+      await waitFor(() => {
+        expect(screen.getByTestId('container').closest('[aria-hidden="true"]')).not.toBeNull();
+      });
+      expect(document.activeElement).toBe(listbox);
+
+      rerender(<DynamicSelect items={['Apple', 'Banana']} />);
+      const apple = await screen.findByRole('option', { name: 'Apple' });
+
+      expect(screen.getByTestId('container').closest('[aria-hidden="true"]')).not.toBeNull();
+      await waitFor(() => {
+        expect(document.activeElement).toBe(apple);
+      });
+    });
+
+    it('shows Select.ScrollDownButton without scrolling when overflowing items load into an open empty item-aligned select', async () => {
+      const user = userEvent.setup();
+
+      function DynamicSelect({ items }: { items: string[] }) {
+        return (
+          <Select.Root>
+            <Select.Trigger aria-label="Choice">
+              <Select.Value placeholder={PLACEHOLDER_TEXT} />
+            </Select.Trigger>
+            <Select.Portal>
+              <Select.Content position="item-aligned">
+                <Select.Viewport>
+                  {items.map((item) => (
+                    <Select.Item key={item} value={item.toLowerCase()}>
+                      <Select.ItemText>{item}</Select.ItemText>
+                    </Select.Item>
+                  ))}
+                </Select.Viewport>
+                <Select.ScrollDownButton data-testid="scroll-down-button" />
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+        );
+      }
+
+      const { rerender } = render(<DynamicSelect items={[]} />);
+
+      const trigger = screen.getByRole('combobox', { name: 'Choice' });
+      trigger.focus();
+      await user.keyboard('{Enter}');
+      await screen.findByRole('listbox');
+
+      expect(screen.queryByTestId('scroll-down-button')).toBeNull();
+
+      const viewport = document.querySelector('[data-radix-select-viewport]')!;
+      Object.defineProperty(viewport, 'scrollHeight', { configurable: true, get: () => 1000 });
+      Object.defineProperty(viewport, 'clientHeight', { configurable: true, get: () => 200 });
+
+      rerender(<DynamicSelect items={['Apple', 'Banana']} />);
+
+      expect(await screen.findByTestId('scroll-down-button')).toBeInTheDocument();
+    });
+  });
 });
 
 function cleanupModal() {
@@ -2248,5 +3150,213 @@ describe('disabling an open select', () => {
     fireEvent.pointerDown(banana, { pointerType: 'mouse' });
     fireEvent.pointerUp(banana, { pointerType: 'mouse' });
     expect(onValueChange).toHaveBeenCalledWith('banana');
+  });
+});
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/2417
+describe('given a Select in a disabled fieldset', () => {
+  afterEach(cleanupModal);
+
+  it('does not open', () => {
+    const onOpenChange = vi.fn();
+    render(
+      <fieldset disabled>
+        <SelectTest onOpenChange={onOpenChange} />
+      </fieldset>,
+    );
+    const trigger = screen.getByRole('combobox', { name: 'Choice' });
+    trigger.hasPointerCapture = () => false;
+
+    expect(trigger).toBeDisabled();
+    expect(trigger).toHaveAttribute('data-disabled');
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('opens once the fieldset is enabled', () => {
+    const { rerender } = render(
+      <fieldset disabled>
+        <SelectTest />
+      </fieldset>,
+    );
+    const trigger = screen.getByRole('combobox', { name: 'Choice' });
+    trigger.hasPointerCapture = () => false;
+
+    rerender(
+      <fieldset>
+        <SelectTest />
+      </fieldset>,
+    );
+    expect(trigger).toBeEnabled();
+    expect(trigger).not.toHaveAttribute('data-disabled');
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('disables the options when the fieldset is disabled while open', () => {
+    const onValueChange = vi.fn();
+    const { rerender } = render(
+      <fieldset>
+        <SelectTest defaultOpen onValueChange={onValueChange} />
+      </fieldset>,
+    );
+
+    rerender(
+      <fieldset disabled>
+        <SelectTest defaultOpen onValueChange={onValueChange} />
+      </fieldset>,
+    );
+    const banana = screen.getByRole('option', { name: 'Banana' });
+    expect(banana).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.keyDown(banana, { key: 'Enter' });
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('Select inside Shadow DOM', () => {
+  afterEach(cleanupModal);
+
+  it('navigates items with ArrowDown, ArrowUp, and typeahead inside a shadow root', async () => {
+    const shadowHost = document.createElement('div');
+    document.body.append(shadowHost);
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const appRoot = document.createElement('div');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(appRoot, portalContainer);
+
+    try {
+      const rendered = render(
+        <Select.Root defaultOpen>
+          <Select.Trigger>
+            <Select.Value placeholder="Pick a fruit" />
+          </Select.Trigger>
+          <Select.Portal container={portalContainer}>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+                <Select.Item value="apricot">
+                  <Select.ItemText>Apricot</Select.ItemText>
+                </Select.Item>
+                <Select.Item value="banana">
+                  <Select.ItemText>Banana</Select.ItemText>
+                </Select.Item>
+                <Select.Item value="cherry">
+                  <Select.ItemText>Cherry</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+        { container: appRoot },
+      );
+
+      const listbox = shadowRoot.querySelector('[role="listbox"]') as HTMLElement;
+      expect(listbox).not.toBeNull();
+      const options = Array.from(shadowRoot.querySelectorAll('[role="option"]')) as HTMLElement[];
+      expect(options).toHaveLength(4);
+
+      // ArrowDown from content should focus the first option, not jump to the last
+      fireEvent.keyDown(listbox, { key: 'ArrowDown' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(options[0]));
+
+      // Subsequent ArrowDown moves one item forward
+      fireEvent.keyDown(options[0]!, { key: 'ArrowDown' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(options[1]));
+
+      // ArrowUp moves one item back
+      fireEvent.keyDown(options[1]!, { key: 'ArrowUp' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(options[0]));
+
+      // Repeating typeahead character cycles through matching items inside the shadow root
+      fireEvent.keyDown(options[0]!, { key: 'a' });
+      await waitFor(() => expect(shadowRoot.activeElement).toBe(options[1]));
+
+      rendered.unmount();
+    } finally {
+      shadowHost.remove();
+    }
+  });
+});
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/4274
+describe('touch interactions on Select.Trigger (#4274)', () => {
+  afterEach(cleanupModal);
+
+  it('keeps outside pointer events disabled until click on a second touch tap', async () => {
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox', { name: 'Choice' });
+    trigger.hasPointerCapture = () => false;
+
+    // First tap opens the select on click.
+    fireEvent.pointerDown(trigger, { pointerType: 'touch' });
+    fireEvent.pointerUp(trigger, { pointerType: 'touch' });
+    fireEvent.click(trigger);
+
+    await waitFor(() => expect(screen.getByRole('listbox')).toBeInTheDocument());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.body.style.pointerEvents).toBe('none');
+
+    // Second tap starts with pointerdown outside (hit-tested to documentElement while body has pointer-events: none).
+    fireEvent.pointerDown(document.documentElement, { pointerType: 'touch' });
+    fireEvent.pointerUp(document.documentElement, { pointerType: 'touch' });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(document.body.style.pointerEvents).toBe('none');
+
+    // Dismissal happens on click, after hit-testing has already missed the trigger.
+    await act(async () => {
+      fireEvent.click(document.documentElement);
+    });
+
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('does not dismiss on pointerup when a second touch tap moves more than 10px from the opening tap', async () => {
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox', { name: 'Choice' });
+    trigger.hasPointerCapture = () => false;
+
+    // First tap at x=10 opens the select on click.
+    fireEvent.pointerDown(trigger, { pointerType: 'touch', pageX: 10, pageY: 10 });
+    fireEvent.pointerUp(trigger, { pointerType: 'touch', pageX: 10, pageY: 10 });
+    fireEvent.click(trigger, { pageX: 10, pageY: 10 });
+
+    await waitFor(() => expect(screen.getByRole('listbox')).toBeInTheDocument());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    // Second tap at x=60 (>10px away) with slight finger movement must not close on pointerup before click.
+    fireEvent.pointerDown(document.documentElement, {
+      pointerType: 'touch',
+      pageX: 60,
+      pageY: 10,
+    });
+    fireEvent.pointerMove(document.documentElement, {
+      pointerType: 'touch',
+      pageX: 61,
+      pageY: 10,
+    });
+    fireEvent.pointerUp(document.documentElement, {
+      pointerType: 'touch',
+      pageX: 61,
+      pageY: 10,
+    });
+
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(document.body.style.pointerEvents).toBe('none');
+
+    await act(async () => {
+      fireEvent.click(document.documentElement, { pageX: 61, pageY: 10 });
+    });
+
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 });

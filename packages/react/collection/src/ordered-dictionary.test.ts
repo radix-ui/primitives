@@ -740,6 +740,66 @@ describe('OrderedDict', () => {
     });
   });
 
+  describe('index-based access after mutations', () => {
+    it('reflects deletions made after an index was read', () => {
+      const dict = new OrderedDict([
+        ['a', 1],
+        ['b', 2],
+        ['c', 3],
+      ]);
+      expect(dict.keyAt(1)).toBe('b');
+
+      dict.delete('b');
+
+      expect(dict.keyAt(1)).toBe('c');
+      expect(dict.indexOf('b')).toBe(-1);
+      expect(dict.indexOf('c')).toBe(1);
+      expect(dict.at(-1)).toBe(3);
+    });
+
+    it('moves a key to the end when it is deleted and set again', () => {
+      const dict = new OrderedDict([
+        ['a', 1],
+        ['b', 2],
+        ['c', 3],
+      ]);
+      expect(dict.indexOf('a')).toBe(0);
+
+      dict.delete('a');
+      dict.set('a', 4);
+
+      expect(dict.indexOf('a')).toBe(2);
+      expect(dict.last()).toEqual(['a', 4]);
+      expect([...dict.keys()]).toEqual(['b', 'c', 'a']);
+    });
+
+    it('reflects keys set after an index was read', () => {
+      const dict = new OrderedDict([['a', 1]]);
+      expect(dict.last()).toEqual(['a', 1]);
+
+      dict.set('b', 2);
+      dict.set('a', 3);
+
+      expect(dict.last()).toEqual(['b', 2]);
+      expect(dict.first()).toEqual(['a', 3]);
+    });
+
+    it('reflects keys set after clearing', () => {
+      const dict = new OrderedDict([
+        ['a', 1],
+        ['b', 2],
+      ]);
+      expect(dict.keyAt(0)).toBe('a');
+
+      dict.clear();
+      expect(dict.keyAt(0)).toBeUndefined();
+
+      dict.set('c', 3);
+      expect(dict.keyAt(0)).toBe('c');
+      expect(dict.keyAt(1)).toBeUndefined();
+    });
+  });
+
   describe('deleteAt', () => {
     it('deletes the entry at a non-negative index', () => {
       const dict = new OrderedDict([
