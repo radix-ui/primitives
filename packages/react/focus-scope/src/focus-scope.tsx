@@ -6,6 +6,7 @@ import { arrayRemove } from '@radix-ui/utils/array';
 import {
   getNextTabbableCandidates,
   getOwnerDocument,
+  getOwnerWindow,
   getRootActiveElement,
   getTabbableCandidates,
   getTabbableEdges,
@@ -136,7 +137,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
       [container],
     );
 
-    const focusScope = React.useRef({
+    const focusScope = React.useRef<FocusScopeAPI>({
       paused: false,
       pause() {
         this.paused = true;
@@ -158,6 +159,11 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
       if (!trapped || !container) {
         return;
       }
+
+      const scopeContainer = container;
+      const ownerDocument = getOwnerDocument(scopeContainer);
+      const ownerWindow = getOwnerWindow(scopeContainer);
+      let hasPendingFocusRecovery = false;
 
       // Guards the synchronous focus restoration below against re-entrancy:
       // focusing the last focused element can synchronously trigger focus
@@ -190,6 +196,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
 
         const target = event.target as HTMLElement | null;
         if (isTargetInScope(target)) {
+          hasPendingFocusRecovery = false;
           lastFocusedElementRef.current = target;
         } else {
           restoreFocus();
@@ -231,31 +238,36 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
 
       // When the focused element gets removed from the DOM, browsers move
       // focus back to the document.body. In this case, we move focus to the
-      // container to keep focus trapped correctly.
+      // container to keep focus trapped. Wait for the document to regain
+      // focus so an iframe does not take focus from another pane.
       function handleMutations(mutations: MutationRecord[]) {
-        if (!container) {
-          return;
-        }
-
-        const focusedElement = getRootActiveElement(container);
-        if (focusedElement !== getOwnerDocument(container).body) {
+        if (getRootActiveElement(scopeContainer) !== ownerDocument.body) {
           return;
         }
 
         // The body is also the active element while focus is moving between
-        // two elements, so if the last focused element is still in the scope,
-        // the focus wasn't lost and we leave it alone.
+        // two elements. An active scope can use its last focused element to
+        // distinguish that transition from lost focus. A paused scope may
+        // still remember a mounted trigger after a nested scope unmounts.
         //
         // See: https://github.com/radix-ui/primitives/issues/2436
-        if (isTargetInScope(lastFocusedElementRef.current)) {
+        if (!focusScope.paused && isTargetInScope(lastFocusedElementRef.current)) {
           return;
         }
 
-        for (const mutation of mutations) {
-          if (mutation.removedNodes.length > 0) {
-            focus(container);
-            return;
-          }
+        if (mutations.some((mutation) => mutation.removedNodes.length > 0)) {
+          hasPendingFocusRecovery = true;
+          recoverFocus();
+        }
+      }
+
+      function recoverFocus() {
+        if (!hasPendingFocusRecovery || focusScope.paused || !ownerDocument.hasFocus()) {
+          return;
+        }
+        hasPendingFocusRecovery = false;
+        if (getRootActiveElement(scopeContainer) === ownerDocument.body) {
+          focus(scopeContainer);
         }
       }
 
@@ -269,23 +281,26 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
 
       // Focus events that stay inside a shadow root don't reach the document,
       // so we listen on the root the container is rendered in
-      const rootNode = getRootNode(container);
-      const ownerDocument = getOwnerDocument(container);
+      const rootNode = getRootNode(scopeContainer);
       rootNode.addEventListener('focusin', handleFocusIn);
       rootNode.addEventListener('focusout', handleFocusOut);
       if (rootNode !== ownerDocument) {
         ownerDocument.addEventListener('focusin', handleDocumentFocusIn);
       }
+      ownerWindow.addEventListener('focus', recoverFocus);
+      focusScope.recoverFocus = recoverFocus;
       const mutationObserver = new MutationObserver(handleMutations);
-      mutationObserver.observe(container, { childList: true, subtree: true });
+      mutationObserver.observe(scopeContainer, { childList: true, subtree: true });
 
       return () => {
         rootNode.removeEventListener('focusin', handleFocusIn);
         rootNode.removeEventListener('focusout', handleFocusOut);
         ownerDocument.removeEventListener('focusin', handleDocumentFocusIn);
+        ownerWindow.removeEventListener('focus', recoverFocus);
+        focusScope.recoverFocus = undefined;
         mutationObserver.disconnect();
       };
-    }, [trapped, container, focusScope.paused, isTargetInScope]);
+    }, [trapped, container, focusScope, isTargetInScope]);
 
     React.useEffect(() => {
       let unmount: (() => void) | undefined;
@@ -350,7 +365,6 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
           // `focusin`, and the parent's trap reclaims focus on the former.
           const activate = () => {
             stopWaitingForFocus?.();
-            focusScope.resume();
             focusScopesStack.add(focusScope);
           };
           const handleFocusOut = (event: Event) => {
@@ -643,7 +657,12 @@ function focus(element?: HTMLElement | null, { select = false, preventScroll = t
  * FocusScope stack
  * -----------------------------------------------------------------------------------------------*/
 
-type FocusScopeAPI = { paused: boolean; pause(): void; resume(): void };
+type FocusScopeAPI = {
+  paused: boolean;
+  pause(): void;
+  resume(): void;
+  recoverFocus?: (() => void) | undefined;
+};
 const focusScopesStack = createFocusScopesStack();
 
 function createFocusScopesStack() {
@@ -664,7 +683,13 @@ function createFocusScopesStack() {
 
     remove(focusScope: FocusScopeAPI) {
       stack = arrayRemove(stack, focusScope);
-      stack[0]?.resume();
+      const previousScope = stack[0];
+      if (previousScope?.paused) {
+        previousScope.resume();
+        // Only retry recovery when returning to a previous scope. A scope added
+        // during focusout would otherwise interrupt the incoming focus change.
+        previousScope.recoverFocus?.();
+      }
     },
   };
 }
