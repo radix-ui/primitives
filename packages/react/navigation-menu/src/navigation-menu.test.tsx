@@ -3730,7 +3730,10 @@ describe('NavigationMenu.Indicator', () => {
 });
 
 describe('NavigationMenu.Viewport', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
   it('spreads props it does not consume onto the element it renders', () => {
     const ref = React.createRef<HTMLDivElement>();
@@ -3826,5 +3829,55 @@ describe('NavigationMenu.Viewport', () => {
     const viewport = screen.getByTestId('viewport');
     expect(viewport).toContainElement(screen.getByTestId('decoration'));
     expect(viewport).toContainElement(screen.getByRole('link', { name: 'Link' }));
+  });
+
+  describe('trigger position', () => {
+    function mockLayout(offsetLeft: number, offsetParent: Element | null = document.body) {
+      vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockReturnValue(offsetLeft);
+      vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(offsetParent);
+    }
+
+    const getLeft = () =>
+      screen.getByTestId('viewport').style.getPropertyValue('--radix-navigation-menu-trigger-left');
+
+    const Menu = (props: React.ComponentProps<typeof NavigationMenu.Root>) => (
+      <NavigationMenu.Root {...props}>
+        <NavigationMenu.Viewport forceMount data-testid="viewport" />
+        <NavigationMenu.List data-testid="list">
+          <NavigationMenu.Item value="one">
+            <NavigationMenu.Trigger>Trigger</NavigationMenu.Trigger>
+          </NavigationMenu.Item>
+        </NavigationMenu.List>
+      </NavigationMenu.Root>
+    );
+
+    it('is set in a menu that is open on mount', () => {
+      mockLayout(40);
+      render(<Menu defaultValue="one" />);
+      expect(getLeft()).toBe('40px');
+    });
+
+    it('stays while the viewport is hidden, and changes when the same item opens again', () => {
+      mockLayout(40);
+      const { rerender } = render(<Menu value="one" />);
+
+      mockLayout(0, null);
+      rerender(<Menu value="" />);
+      fireEvent.scroll(screen.getByTestId('list'));
+      expect(getLeft()).toBe('40px');
+
+      mockLayout(90);
+      rerender(<Menu value="one" />);
+      expect(getLeft()).toBe('90px');
+    });
+
+    it('changes with the direction', () => {
+      mockLayout(40);
+      const { rerender } = render(<Menu value="one" dir="ltr" />);
+
+      mockLayout(90);
+      rerender(<Menu value="one" dir="rtl" />);
+      expect(getLeft()).toBe('90px');
+    });
   });
 });
