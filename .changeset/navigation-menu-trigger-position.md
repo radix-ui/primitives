@@ -3,4 +3,8 @@
 'radix-ui': minor
 ---
 
-Added `--radix-navigation-menu-trigger-left`, `--radix-navigation-menu-trigger-top`, `--radix-navigation-menu-trigger-width` and `--radix-navigation-menu-trigger-height` to `NavigationMenu.Viewport`, so that the viewport can be placed relative to the active trigger. The position is relative to the viewport's containing block (including `position: fixed` and portaled viewports).
+Added CSS custom properties to `NavigationMenu.Viewport` to expose the position of the active trigger, relative to the viewport's containing block.
+ - `--radix-navigation-menu-trigger-left`
+ - `--radix-navigation-menu-trigger-top`
+ - `--radix-navigation-menu-trigger-width`
+ - `--radix-navigation-menu-trigger-height`
