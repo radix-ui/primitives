@@ -17,7 +17,7 @@ import { useSize, type Size } from '@radix-ui/utils/react/use-size';
 import { Primitive } from '@radix-ui/react-primitive';
 import { createCollection } from '@radix-ui/react-collection';
 import type { Scope } from '@radix-ui/react-context';
-import { clamp } from '@radix-ui/utils/math';
+import { clamp, linearScale, valueToPercent } from '@radix-ui/utils/math';
 
 const Orientation = {
   Vertical: 'vertical',
@@ -734,7 +734,7 @@ const SliderRange = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderRang
     const composedRefs = useComposedRefs(forwardedRef, ref);
     const valuesCount = context.values.length;
     const ends = context.values.map((value, index) => {
-      const percent = convertValueToPercentage(value, context.min, context.max);
+      const percent = valueToPercent(value, context.min, context.max);
       const thumbSize = context.thumbSizes[index]?.[orientation.size];
       // `edge` thumbs are drawn away from their percentage to stay within the
       // slider, so the range ends at their centers instead.
@@ -747,7 +747,7 @@ const SliderRange = /* @__PURE__ */ React.forwardRef<HTMLSpanElement, SliderRang
     // With a single thumb, the range fills from `origin` to the thumb.
     if (valuesCount < 2) {
       ends.push({
-        percent: convertValueToPercentage(origin ?? context.min, context.min, context.max),
+        percent: valueToPercent(origin ?? context.min, context.min, context.max),
         offset: 0,
       });
     }
@@ -822,8 +822,7 @@ function SliderThumbProvider(props: ScopedProps<SliderThumbProviderProps>) {
   const value = context.values[index] as number | undefined;
   const resolvedName =
     name ?? (context.name ? context.name + (context.values.length > 1 ? '[]' : '') : undefined);
-  const percent =
-    value === undefined ? 0 : convertValueToPercentage(value, context.min, context.max);
+  const percent = value === undefined ? 0 : valueToPercent(value, context.min, context.max);
 
   React.useEffect(() => {
     if (thumb) {
@@ -1075,13 +1074,6 @@ function getNextSortedValues(prevValues: number[] = [], nextValue: number, atInd
   return nextValues.sort((a, b) => a - b);
 }
 
-function convertValueToPercentage(value: number, min: number, max: number) {
-  const maxSteps = max - min;
-  const percentPerStep = 100 / maxSteps;
-  const percentage = percentPerStep * (value - min);
-  return clamp(percentage, [0, 100]);
-}
-
 /**
  * Returns a label for each thumb when there are two or more thumbs
  */
@@ -1305,15 +1297,6 @@ function hasMinStepsBetweenValues(values: number[], minStepsBetweenValues: numbe
     return actualMinStepsBetweenValues >= minStepsBetweenValues - tolerance;
   }
   return true;
-}
-
-// https://github.com/tmcw-up-for-adoption/simple-linear-scale/blob/master/index.js
-function linearScale(input: readonly [number, number], output: readonly [number, number]) {
-  return (value: number) => {
-    if (input[0] === input[1] || output[0] === output[1]) return output[0];
-    const ratio = (output[1] - output[0]) / (input[1] - input[0]);
-    return output[0] + ratio * (value - input[0]);
-  };
 }
 
 function getDecimalCount(value: number) {

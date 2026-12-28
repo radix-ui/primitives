@@ -9,7 +9,7 @@ import { useDirection } from '@radix-ui/react-direction';
 import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 import { composeEventHandlers, getOwnerDocument, getOwnerWindow } from '@radix-ui/utils/dom';
 import { IS_DEVELOPMENT } from '@radix-ui/utils/is-development';
-import { clamp } from '@radix-ui/utils/math';
+import { clamp, linearScale } from '@radix-ui/utils/math';
 import { warning } from '@radix-ui/utils/warning';
 import { useStateMachine } from './use-state-machine.js';
 
@@ -1104,15 +1104,6 @@ function getThumbOffsetFromScroll(scrollPos: number, sizes: Sizes, dir: Directio
   const scrollWithoutMomentum = clamp(scrollPos, scrollClampRange as [number, number]);
   const interpolate = linearScale([0, maxScrollPos], [0, maxThumbPos]);
   return interpolate(scrollWithoutMomentum);
-}
-
-// https://github.com/tmcw-up-for-adoption/simple-linear-scale/blob/master/index.js
-function linearScale(input: readonly [number, number], output: readonly [number, number]) {
-  return (value: number) => {
-    if (input[0] === input[1] || output[0] === output[1]) return output[0];
-    const ratio = (output[1] - output[0]) / (input[1] - input[0]);
-    return output[0] + ratio * (value - input[0]);
-  };
 }
 
 function isScrollingWithinScrollbarBounds(scrollPos: number, maxScrollPos: number) {

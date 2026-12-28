@@ -12,8 +12,7 @@ interface ElementIdOptions {
    */
   id: string | undefined;
   /**
-   * The id to use when the part doesn't have one of its own. This has to be
-   * passed in because `@radix-ui/react-id` depends on this package.
+   * The id to use when the part doesn't have one of its own.
    */
   generatedId: string;
   asChild: boolean | undefined;
