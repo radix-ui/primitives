@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import { NavigationMenu, Direction } from 'radix-ui';
 import styles from './navigation-menu.stories.module.css';
 import type { Meta, StoryObj } from '@storybook/react-webpack5';
@@ -231,8 +232,22 @@ type SubmenusStory = StoryObj<{
 
 export const ViewportBelowTrigger = () => {
   const [wrapped, setWrapped] = React.useState(false);
+  const [fixed, setFixed] = React.useState(false);
+  const [portaled, setPortaled] = React.useState(false);
   const viewport = (
-    <NavigationMenu.Viewport data-testid="viewport" className={styles.belowTriggerViewport} />
+    <NavigationMenu.Viewport
+      data-testid="viewport"
+      className={styles.belowTriggerViewport}
+      style={fixed ? { position: 'fixed' } : undefined}
+    />
+  );
+
+  const renderedViewport = portaled ? (
+    ReactDOM.createPortal(viewport, document.body)
+  ) : wrapped ? (
+    <div className={styles.belowTriggerWrapper}>{viewport}</div>
+  ) : (
+    viewport
   );
 
   return (
@@ -252,7 +267,7 @@ export const ViewportBelowTrigger = () => {
             </NavigationMenu.Item>
           ))}
         </NavigationMenu.List>
-        {wrapped ? <div className={styles.belowTriggerWrapper}>{viewport}</div> : viewport}
+        {renderedViewport}
       </NavigationMenu.Root>
       <label>
         <input
@@ -261,6 +276,22 @@ export const ViewportBelowTrigger = () => {
           onChange={(event) => setWrapped(event.currentTarget.checked)}
         />
         Wrap viewport
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={fixed}
+          onChange={(event) => setFixed(event.currentTarget.checked)}
+        />
+        Fixed viewport
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={portaled}
+          onChange={(event) => setPortaled(event.currentTarget.checked)}
+        />
+        Portal viewport
       </label>
     </StoryFrame>
   );
