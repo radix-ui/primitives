@@ -17,7 +17,6 @@ const UPDATE_DEPTH_ERROR = 'Maximum update depth exceeded';
  */
 const KNOWN_FAILURES = new Set<PrimitiveName>([
   'Avatar',
-  'Checkbox',
   'Menubar',
   'NavigationMenu',
   'RadioGroup',

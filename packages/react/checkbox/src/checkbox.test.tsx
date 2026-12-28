@@ -1612,6 +1612,44 @@ describe('Checkbox.unstable_BubbleInput', () => {
   });
 });
 
+describe('given a Checkbox outside of a form', () => {
+  afterEach(cleanup);
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4339
+  it('should mount in a single commit', () => {
+    let commitCount = 0;
+    render(
+      <React.Profiler
+        id="checkbox"
+        onRender={() => {
+          commitCount++;
+        }}
+      >
+        <Checkbox.Root defaultChecked>
+          <Checkbox.Indicator />
+        </Checkbox.Root>
+      </React.Profiler>,
+    );
+    expect(commitCount).toBe(1);
+  });
+
+  it('should match the size of the trigger when it renders a bubble input', () => {
+    const offsetWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(16);
+    const offsetHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(18);
+    render(
+      <Checkbox.unstable_Provider>
+        <Checkbox.unstable_Trigger />
+        <Checkbox.unstable_BubbleInput data-testid="bubble-input" />
+      </Checkbox.unstable_Provider>,
+    );
+    const input = screen.getByTestId('bubble-input');
+    expect(input.style.width).toBe('16px');
+    expect(input.style.height).toBe('18px');
+    offsetWidth.mockRestore();
+    offsetHeight.mockRestore();
+  });
+});
+
 describe('given a Checkbox in a disabled fieldset', () => {
   afterEach(cleanup);
 

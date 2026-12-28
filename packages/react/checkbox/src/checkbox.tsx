@@ -6,6 +6,7 @@ import { useFieldsetDisabled } from '@radix-ui/utils/react/use-fieldset-disabled
 import { useSyncAfterFormReset } from '@radix-ui/utils/react/use-sync-after-form-reset';
 import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
 import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
 import { useSize } from '@radix-ui/utils/react/use-size';
 import { Presence } from '@radix-ui/react-presence';
@@ -30,7 +31,7 @@ type CheckboxContextValue<State extends CheckedState | boolean = CheckedState> =
   setChecked: React.Dispatch<React.SetStateAction<State | boolean>>;
   disabled: boolean | undefined;
   control: HTMLButtonElement | null;
-  setControl: React.Dispatch<React.SetStateAction<HTMLButtonElement | null>>;
+  onControlChange: (control: HTMLButtonElement | null) => void;
   name: string | undefined;
   form: string | undefined;
   value: string | number | readonly string[];
@@ -92,10 +93,30 @@ function CheckboxProvider<State extends CheckedState = CheckedState>(
   // native checkbox.
   const [initialChecked] = React.useState(checked);
   const resetChecked = checkedProp === undefined ? (defaultChecked ?? false) : initialChecked;
+  const [bubbleInput, setBubbleInput] = React.useState<HTMLInputElement | null>(null);
+
+  // The trigger is only kept in state if it affects what we render. Otherwise
+  // every checkbox would render again as soon as it mounts.
+  // See: https://github.com/radix-ui/primitives/issues/4339
   const [control, setControl] = React.useState<HTMLButtonElement | null>(null);
+  const controlRef = React.useRef<HTMLButtonElement | null>(null);
+  const needsControl = !!form || !!bubbleInput;
+  const handleControlChange = useCallbackRef((element: HTMLButtonElement | null) => {
+    controlRef.current = element;
+    const isInFormOrFieldset = !!element?.closest('form, fieldset');
+    if (!element || needsControl || isInFormOrFieldset) {
+      setControl(element);
+    }
+  });
+  // The `form` prop and the bubble input can be added after the trigger mounts
+  useLayoutEffect(() => {
+    if (needsControl) {
+      setControl(controlRef.current);
+    }
+  }, [needsControl]);
+
   const isFieldsetDisabled = useFieldsetDisabled(control);
   const disabled = disabledProp || isFieldsetDisabled;
-  const [bubbleInput, setBubbleInput] = React.useState<HTMLInputElement | null>(null);
   // The latest user click on the trigger. The bubble input dispatches the click
   // to the form once React has handled it, whether or not `checked` changes in
   // the same render.
@@ -111,7 +132,7 @@ function CheckboxProvider<State extends CheckedState = CheckedState>(
     disabled: disabled,
     setChecked: setChecked,
     control: control,
-    setControl: setControl,
+    onControlChange: handleControlChange,
     name: name,
     form: form,
     value: value,
@@ -159,14 +180,14 @@ const CheckboxTrigger = /* @__PURE__ */ React.forwardRef<HTMLButtonElement, Chec
       checked,
       required,
       form,
-      setControl,
+      onControlChange,
       setChecked,
       onUserClick,
       isFormControl,
       bubbleInput,
       resetChecked,
     } = useCheckboxContext(TRIGGER_NAME, __scopeCheckbox);
-    const composedRefs = useComposedRefs(forwardedRef, setControl);
+    const composedRefs = useComposedRefs(forwardedRef, onControlChange);
 
     const handleReset = useCallbackRef(() => setChecked(resetChecked));
     React.useEffect(() => {
