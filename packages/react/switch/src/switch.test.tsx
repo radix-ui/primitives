@@ -1037,6 +1037,44 @@ describe('Switch.unstable_BubbleInput', () => {
   });
 });
 
+describe('given a Switch outside of a form', () => {
+  afterEach(cleanup);
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4339
+  it('should mount in a single commit', () => {
+    let commitCount = 0;
+    render(
+      <React.Profiler
+        id="switch"
+        onRender={() => {
+          commitCount++;
+        }}
+      >
+        <Switch.Root defaultChecked>
+          <Switch.Thumb />
+        </Switch.Root>
+      </React.Profiler>,
+    );
+    expect(commitCount).toBe(1);
+  });
+
+  it('should match the size of the trigger when it renders a bubble input', () => {
+    const offsetWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(16);
+    const offsetHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(18);
+    render(
+      <Switch.unstable_Provider>
+        <Switch.unstable_Trigger />
+        <Switch.unstable_BubbleInput data-testid="bubble-input" />
+      </Switch.unstable_Provider>,
+    );
+    const input = screen.getByTestId('bubble-input');
+    expect(input.style.width).toBe('16px');
+    expect(input.style.height).toBe('18px');
+    offsetWidth.mockRestore();
+    offsetHeight.mockRestore();
+  });
+});
+
 describe('given a Switch in a disabled fieldset', () => {
   afterEach(cleanup);
 

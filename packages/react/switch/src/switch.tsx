@@ -12,6 +12,7 @@ import { useComposedRefs } from '@radix-ui/react-compose-refs';
 import { createContextScope } from '@radix-ui/react-context';
 import { useCallbackRef } from '@radix-ui/utils/react/use-callback-ref';
 import { useControllableState } from '@radix-ui/utils/react/use-controllable-state';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
 import { useSize } from '@radix-ui/utils/react/use-size';
 import { Primitive } from '@radix-ui/react-primitive';
@@ -33,7 +34,7 @@ interface SwitchContextValue {
   setChecked: React.Dispatch<React.SetStateAction<boolean>>;
   disabled: boolean | undefined;
   control: HTMLButtonElement | null;
-  setControl: React.Dispatch<React.SetStateAction<HTMLButtonElement | null>>;
+  onControlChange: (control: HTMLButtonElement | null) => void;
   name: string | undefined;
   form: string | undefined;
   value: string | number | readonly string[];
@@ -90,10 +91,30 @@ function SwitchProvider(props: ScopedProps<SwitchProviderProps>) {
   // native checkbox.
   const [initialChecked] = React.useState(checked);
   const resetChecked = checkedProp === undefined ? (defaultChecked ?? false) : initialChecked;
+  const [bubbleInput, setBubbleInput] = React.useState<HTMLInputElement | null>(null);
+
+  // The trigger is only kept in state if it affects what we render. Otherwise
+  // every switch would render again as soon as it mounts.
+  // See: https://github.com/radix-ui/primitives/issues/4339
   const [control, setControl] = React.useState<HTMLButtonElement | null>(null);
+  const controlRef = React.useRef<HTMLButtonElement | null>(null);
+  const needsControl = !!form || !!bubbleInput;
+  const handleControlChange = useCallbackRef((element: HTMLButtonElement | null) => {
+    controlRef.current = element;
+    const isInFormOrFieldset = !!element?.closest('form, fieldset');
+    if (!element || needsControl || isInFormOrFieldset) {
+      setControl(element);
+    }
+  });
+  // The `form` prop and the bubble input can be added after the trigger mounts
+  useLayoutEffect(() => {
+    if (needsControl && control !== controlRef.current) {
+      setControl(controlRef.current);
+    }
+  }, [needsControl, control]);
+
   const isFieldsetDisabled = useFieldsetDisabled(control);
   const disabled = disabledProp || isFieldsetDisabled;
-  const [bubbleInput, setBubbleInput] = React.useState<HTMLInputElement | null>(null);
   // The latest user click on the trigger. The bubble input dispatches the click
   // to the form once React has handled it, whether or not `checked` changes in
   // the same render.
@@ -110,7 +131,7 @@ function SwitchProvider(props: ScopedProps<SwitchProviderProps>) {
     setChecked,
     disabled,
     control,
-    setControl,
+    onControlChange: handleControlChange,
     name,
     form,
     value,
@@ -155,14 +176,14 @@ const SwitchTrigger = /* @__PURE__ */ React.forwardRef<HTMLButtonElement, Switch
       disabled,
       checked,
       required,
-      setControl,
+      onControlChange,
       setChecked,
       onUserClick,
       isFormControl,
       bubbleInput,
       resetChecked,
     } = useSwitchContext(TRIGGER_NAME, __scopeSwitch);
-    const composedRefs = useComposedRefs(forwardedRef, setControl);
+    const composedRefs = useComposedRefs(forwardedRef, onControlChange);
 
     const handleReset = useCallbackRef(() => setChecked(resetChecked));
     React.useEffect(() => {
