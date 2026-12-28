@@ -51,6 +51,20 @@ export const Basic = () => {
   );
 };
 
+export const NestedWithoutAutoFocus = () => {
+  const [showHint, setShowHint] = React.useState(true);
+
+  return (
+    <FocusScope.Root trapped>
+      <input aria-label="Parent input" onBlur={() => setShowHint(false)} />
+      <FocusScope.Root trapped onMountAutoFocus={(event) => event.preventDefault()}>
+        <input aria-label="Child input" />
+        {showHint && <span>Hint</span>}
+      </FocusScope.Root>
+    </FocusScope.Root>
+  );
+};
+
 export const Multiple = () => {
   const [trapped1, setTrapped1] = React.useState(false);
   const [trapped2, setTrapped2] = React.useState(false);

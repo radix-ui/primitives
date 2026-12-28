@@ -103,7 +103,6 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
     const [container, setContainer] = React.useState<HTMLElement | null>(null);
     const onMountAutoFocus = useCallbackRef(onMountAutoFocusProp);
     const onUnmountAutoFocus = useCallbackRef(onUnmountAutoFocusProp);
-    const onResume = React.useRef<(() => void) | undefined>(undefined);
     const lastFocusedElementRef = React.useRef<HTMLElement | null>(null);
     const unmountTimerRef = React.useRef<number | undefined>(undefined);
     const composedRefs = useComposedRefs(forwardedRef, setContainer);
@@ -138,14 +137,13 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
       [container],
     );
 
-    const focusScope = React.useRef({
+    const focusScope = React.useRef<FocusScopeAPI>({
       paused: false,
       pause() {
         this.paused = true;
       },
       resume() {
         this.paused = false;
-        onResume.current?.();
       },
     }).current;
 
@@ -290,7 +288,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
         ownerDocument.addEventListener('focusin', handleDocumentFocusIn);
       }
       ownerWindow.addEventListener('focus', recoverFocus);
-      onResume.current = recoverFocus;
+      focusScope.recoverFocus = recoverFocus;
       const mutationObserver = new MutationObserver(handleMutations);
       mutationObserver.observe(scopeContainer, { childList: true, subtree: true });
 
@@ -299,7 +297,7 @@ const FocusScope = /* @__PURE__ */ React.forwardRef<FocusScopeElement, FocusScop
         rootNode.removeEventListener('focusout', handleFocusOut);
         ownerDocument.removeEventListener('focusin', handleDocumentFocusIn);
         ownerWindow.removeEventListener('focus', recoverFocus);
-        onResume.current = undefined;
+        focusScope.recoverFocus = undefined;
         mutationObserver.disconnect();
       };
     }, [trapped, container, focusScope, isTargetInScope]);
@@ -659,7 +657,12 @@ function focus(element?: HTMLElement | null, { select = false, preventScroll = t
  * FocusScope stack
  * -----------------------------------------------------------------------------------------------*/
 
-type FocusScopeAPI = { paused: boolean; pause(): void; resume(): void };
+type FocusScopeAPI = {
+  paused: boolean;
+  pause(): void;
+  resume(): void;
+  recoverFocus?: (() => void) | undefined;
+};
 const focusScopesStack = createFocusScopesStack();
 
 function createFocusScopesStack() {
@@ -680,7 +683,13 @@ function createFocusScopesStack() {
 
     remove(focusScope: FocusScopeAPI) {
       stack = arrayRemove(stack, focusScope);
-      stack[0]?.resume();
+      const previousScope = stack[0];
+      if (previousScope?.paused) {
+        previousScope.resume();
+        // Only retry recovery when returning to a previous scope. A scope added
+        // during focusout would otherwise interrupt the incoming focus change.
+        previousScope.recoverFocus?.();
+      }
     },
   };
 }

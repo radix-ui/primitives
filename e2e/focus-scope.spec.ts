@@ -67,6 +67,24 @@ test.describe('FocusScope', () => {
     await expect(small).toBeFocused();
   });
 
+  test('focuses the clicked input when a paused nested scope loses a node', async ({ page }) => {
+    await visitStoryById(page, 'utilities-focusscope--nested-without-auto-focus');
+    const parent = page.getByLabel('Parent input');
+    const child = page.getByLabel('Child input');
+    const hint = page.getByText('Hint', { exact: true });
+    await expect(parent).toBeFocused();
+    await expect(hint).toBeVisible();
+
+    // Remove the hint while focus is on the body and the child scope is paused.
+    await parent.blur();
+    await expect(hint).toHaveCount(0);
+    await parent.focus();
+    await expect(parent).toBeFocused();
+
+    await child.click();
+    await expect(child).toBeFocused();
+  });
+
   // Regression test for https://github.com/radix-ui/primitives/issues/4261
   test('a dialog in an unfocused iframe defers recovery after its popover unmounts', async ({
     page,

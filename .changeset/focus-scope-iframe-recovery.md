@@ -1,5 +1,6 @@
 ---
 "@radix-ui/react-focus-scope": patch
+"radix-ui": patch
 ---
 
-Defer focus recovery after a focused element is removed from an unfocused document, so dialogs in iframes do not steal focus from another pane. Restore the focus trap when the document regains focus without overriding an already focused control, and respect paused focus scopes.
+Fixed an issue where a dialog in an unfocused iframe could steal focus from another pane when its focused element was removed.
