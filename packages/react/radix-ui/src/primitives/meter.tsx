@@ -6,14 +6,14 @@
 
 import * as React from 'react';
 import { createContext, createContextScope } from '@radix-ui/react-context';
-import { useId } from '@radix-ui/react-id';
 import { Primitive } from '@radix-ui/react-primitive';
 import { useIsHydrated } from '@radix-ui/react-use-is-hydrated';
-import { useLayoutEffect } from '@radix-ui/react-use-layout-effect';
 import { VISUALLY_HIDDEN_STYLES } from '@radix-ui/react-visually-hidden';
-import { clamp } from '@radix-ui/utils/math';
+import { clamp, valueToPercent } from '@radix-ui/utils/math';
+import { useId } from '@radix-ui/utils/react/use-id';
+import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 import type { Scope } from '@radix-ui/react-context';
-import { getRadixDataAttributes } from '@radix-ui/utils/dom';
+import { getRadixDataAttributes, toValidId } from '@radix-ui/utils/dom';
 
 /* -------------------------------------------------------------------------------------------------
  * Meter
@@ -46,12 +46,12 @@ interface MeterProps extends PrimitiveDivProps {
   value: number;
   /**
    * The minimum value.
-   * @default 0
+   * @defaultValue 0
    */
   min?: number | undefined;
   /**
    * The maximum value.
-   * @default 100
+   * @defaultValue 100
    */
   max?: number | undefined;
   /**
@@ -95,10 +95,8 @@ const Meter = /* @__PURE__ */ React.forwardRef<MeterElement, MeterProps>(functio
   const [labelId, setLabelId] = React.useState<string | undefined>(undefined);
   const formatLocale = useFormatLocale(locale);
 
-  // `clamp` handles infinity, but NaN needs an explicit fallback before
-  // normalizing range outputs.
-  const rawPercentage = valueToPercent(valueProp, min, max);
-  const percentageValue = clamp(Number.isNaN(rawPercentage) ? 0 : rawPercentage, [0, 100]);
+  const percentageValue = valueToPercent(valueProp, min, max);
+  // `clamp` handles infinity, but NaN needs an explicit fallback.
   const clampedValue = clamp(Number.isNaN(valueProp) ? min : valueProp, [min, max]);
 
   // Format the clamped value so visible and accessible text stay in sync with
@@ -372,16 +370,6 @@ function resolveLabelId(
   return toValidId(idProp) || generatedId || undefined;
 }
 
-function toValidId(value: unknown) {
-  if (typeof value === 'number') {
-    return String(value);
-  }
-  if (typeof value === 'string' && value !== '') {
-    return value;
-  }
-  return undefined;
-}
-
 function useFormatLocale(locale: Intl.LocalesArgument | undefined) {
   const isHydrated = useIsHydrated();
   // The server can't know the visitor's locale, so format with a fixed one
@@ -406,10 +394,6 @@ function formatNumber(
   options?: Intl.NumberFormatOptions,
 ) {
   return new Intl.NumberFormat(locale, options).format(value);
-}
-
-function valueToPercent(value: number, min: number, max: number) {
-  return ((value - min) * 100) / (max - min);
 }
 
 export {

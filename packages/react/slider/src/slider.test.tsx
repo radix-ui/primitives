@@ -2878,6 +2878,20 @@ describe('Slider.Range', () => {
     expect(onClick).toHaveBeenCalled();
   });
 
+  it('produces finite positions when min equals max', () => {
+    render(
+      <Slider.Root defaultValue={[5]} min={5} max={5}>
+        <Slider.Track>
+          <Slider.Range data-testid="range" />
+        </Slider.Track>
+      </Slider.Root>,
+    );
+
+    const range = screen.getByTestId('range');
+    expect(range.style.left).toBe('0%');
+    expect(range.style.right).toBe('100%');
+  });
+
   describe('origin', () => {
     function renderRange(props: React.ComponentProps<typeof Slider.Root>, origin?: number) {
       render(
