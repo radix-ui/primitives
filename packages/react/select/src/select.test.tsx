@@ -1,6 +1,15 @@
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { assertStableComposedRef } from '@repo/test-utils/ref-stability';
@@ -3694,4 +3703,790 @@ describe('given a closed Select in a shadow root', () => {
       shadowHost.remove();
     }
   });
+});
+
+describe('given a closed Select and a mouse press on its trigger', () => {
+  afterEach(cleanupModal);
+
+  it('reports the open once for a press, release and click', () => {
+    const onOpenChange = vi.fn();
+    render(<SelectTest onOpenChange={onOpenChange} />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.pointerUp(trigger, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.click(trigger, { detail: 1 });
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it.each([
+    ['middle', 1],
+    ['right', 2],
+  ])('does not open on the press of the %s button', (_name, button) => {
+    const onOpenChange = vi.fn();
+    render(<SelectTest onOpenChange={onOpenChange} />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, { button, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.pointerUp(trigger, { button, pointerId: 1, pointerType: 'mouse' });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it.each(['shiftKey', 'altKey', 'metaKey'])('opens on a press while `%s` is held', (modifier) => {
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, {
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      [modifier]: true,
+    });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('asks a controlled select to open without opening it', () => {
+    const onOpenChange = vi.fn();
+    render(<SelectTest open={false} onOpenChange={onOpenChange} />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.pointerUp(trigger, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.click(trigger, { detail: 1 });
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+});
+
+describe('given a closed Select and a touch or pen press on its trigger', () => {
+  afterEach(cleanupModal);
+
+  it.each(['touch', 'pen'])('reports the open once for a %s tap', (pointerType) => {
+    const onOpenChange = vi.fn();
+    render(<SelectTest onOpenChange={onOpenChange} />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType });
+    fireEvent.pointerUp(trigger, { button: 0, pointerId: 1, pointerType });
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    fireEvent.click(trigger, { detail: 1 });
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+  });
+
+  it.each(['touch', 'pen'])(
+    'does not open when a %s press is released away from the trigger',
+    (pointerType) => {
+      const onOpenChange = vi.fn();
+      render(<SelectTest onOpenChange={onOpenChange} />);
+      const trigger = screen.getByRole('combobox');
+      trigger.hasPointerCapture = () => false;
+
+      fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType });
+      fireEvent.pointerUp(document.body, { button: 0, pointerId: 1, pointerType });
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(['touch', 'pen'])(
+    'opens on a click with no pointer press after a %s press was canceled',
+    (pointerType) => {
+      render(<SelectTest />);
+      const trigger = screen.getByRole('combobox');
+      trigger.hasPointerCapture = () => false;
+
+      fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType });
+      fireEvent.pointerCancel(trigger, { pointerId: 1, pointerType });
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+      fireEvent.click(trigger, { detail: 0 });
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+    },
+  );
+
+  it('does not open on a tap when the consumer prevents the default of the click', () => {
+    render(
+      <Select.Root>
+        <Select.Trigger aria-label="Choice" onClick={(event) => event.preventDefault()}>
+          <Select.Value placeholder={PLACEHOLDER_TEXT} />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content>
+            <Select.Viewport>
+              <Select.Item value="apple">
+                <Select.ItemText>Apple</Select.ItemText>
+              </Select.Item>
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerUp(trigger, { button: 0, pointerId: 1, pointerType: 'touch' });
+    fireEvent.click(trigger, { detail: 1 });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+});
+
+describe('given a closed Select and a pointer press sent by a screen reader', () => {
+  afterEach(cleanupModal);
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('waits for the click when a touch press has no size', () => {
+    const onOpenChange = vi.fn();
+    render(<SelectTest onOpenChange={onOpenChange} />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, {
+      button: 0,
+      height: 0,
+      pointerId: 1,
+      pointerType: 'touch',
+      width: 0,
+    });
+    fireEvent.pointerUp(trigger, {
+      button: 0,
+      height: 0,
+      pointerId: 1,
+      pointerType: 'touch',
+      width: 0,
+    });
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    fireEvent.click(trigger, { detail: 1 });
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('opens on a mouse press with a size of one pixel and no pressure outside Android', () => {
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, {
+      button: 0,
+      detail: 0,
+      height: 1,
+      pointerId: 1,
+      pointerType: 'mouse',
+      pressure: 0,
+      width: 1,
+    });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('waits for the click on a TalkBack press with a size of one pixel and no pressure', () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36',
+    );
+    const onOpenChange = vi.fn();
+    render(<SelectTest onOpenChange={onOpenChange} />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    const pointerDown = createEvent.pointerDown(trigger, {
+      button: 0,
+      detail: 0,
+      height: 1,
+      pointerId: 1,
+      pointerType: 'mouse',
+      pressure: 0,
+      width: 1,
+    });
+    // jsdom rejects its own window as `view` in the event's init.
+    Object.defineProperty(pointerDown, 'view', { value: window });
+    fireEvent(trigger, pointerDown);
+    const pointerUp = createEvent.pointerUp(trigger, {
+      button: 0,
+      detail: 0,
+      height: 1,
+      pointerId: 1,
+      pointerType: 'mouse',
+      pressure: 0,
+      width: 1,
+    });
+    // jsdom rejects its own window as `view` in the event's init.
+    Object.defineProperty(pointerUp, 'view', { value: window });
+    fireEvent(trigger, pointerUp);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    fireEvent.click(trigger, { detail: 1 });
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('opens on a mouse press with no size on Android', () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36',
+    );
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    const pointerDown = createEvent.pointerDown(trigger, {
+      button: 0,
+      height: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      pressure: 0.5,
+      width: 0,
+    });
+    // jsdom rejects its own window as `view` in the event's init.
+    Object.defineProperty(pointerDown, 'view', { value: window });
+    fireEvent(trigger, pointerDown);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('opens on a mouse press with pressure on Android', () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36',
+    );
+    render(<SelectTest />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    const pointerDown = createEvent.pointerDown(trigger, {
+      button: 0,
+      detail: 0,
+      height: 1,
+      pointerId: 1,
+      pointerType: 'mouse',
+      pressure: 0.5,
+      width: 1,
+    });
+    // jsdom rejects its own window as `view` in the event's init.
+    Object.defineProperty(pointerDown, 'view', { value: window });
+    fireEvent(trigger, pointerDown);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+});
+
+describe('given a disabled Select', () => {
+  afterEach(cleanupModal);
+
+  it('does not open on the press of a mouse', () => {
+    const onOpenChange = vi.fn();
+    render(<SelectTest disabled onOpenChange={onOpenChange} />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.pointerUp(trigger, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.click(trigger, { detail: 1 });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it.each(['touch', 'pen'])('does not open on a %s tap', (pointerType) => {
+    const onOpenChange = vi.fn();
+    render(<SelectTest disabled onOpenChange={onOpenChange} />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType });
+    fireEvent.pointerUp(trigger, { button: 0, pointerId: 1, pointerType });
+    fireEvent.click(trigger, { detail: 1 });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('does not open on a click with no pointer press', () => {
+    const onOpenChange = vi.fn();
+    render(<SelectTest disabled onOpenChange={onOpenChange} />);
+    const trigger = screen.getByRole('combobox');
+
+    fireEvent.click(trigger, { detail: 0 });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('opens on the press of a mouse once it is enabled', () => {
+    const { rerender } = render(<SelectTest disabled />);
+    const trigger = screen.getByRole('combobox');
+    trigger.hasPointerCapture = () => false;
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    rerender(<SelectTest />);
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 2, pointerType: 'mouse' });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+});
+
+describe('given a closed Select in a shadow root and a press on its trigger', () => {
+  afterEach(cleanupModal);
+
+  it('opens on the press of a mouse', () => {
+    const shadowHost = document.createElement('div');
+    document.body.append(shadowHost);
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const appRoot = document.createElement('div');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(appRoot, portalContainer);
+
+    try {
+      const rendered = render(
+        <Select.Root>
+          <Select.Trigger>
+            <Select.Value placeholder="Pick a fruit" />
+          </Select.Trigger>
+          <Select.Portal container={portalContainer}>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+        { container: appRoot },
+      );
+      const trigger = shadowRoot.querySelector('[role="combobox"]') as HTMLElement;
+      trigger.hasPointerCapture = () => false;
+
+      fireEvent.pointerDown(trigger, {
+        button: 0,
+        composed: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+      });
+      expect(shadowRoot.querySelector('[role="listbox"]')).not.toBeNull();
+
+      rendered.unmount();
+    } finally {
+      shadowHost.remove();
+    }
+  });
+
+  it.each(['touch', 'pen'])('opens on the click that ends a %s press', (pointerType) => {
+    const shadowHost = document.createElement('div');
+    document.body.append(shadowHost);
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const appRoot = document.createElement('div');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(appRoot, portalContainer);
+
+    try {
+      const rendered = render(
+        <Select.Root>
+          <Select.Trigger>
+            <Select.Value placeholder="Pick a fruit" />
+          </Select.Trigger>
+          <Select.Portal container={portalContainer}>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+        { container: appRoot },
+      );
+      const trigger = shadowRoot.querySelector('[role="combobox"]') as HTMLElement;
+      trigger.hasPointerCapture = () => false;
+
+      fireEvent.pointerDown(trigger, { button: 0, composed: true, pointerId: 1, pointerType });
+      fireEvent.pointerUp(trigger, { button: 0, composed: true, pointerId: 1, pointerType });
+      expect(shadowRoot.querySelector('[role="listbox"]')).toBeNull();
+
+      fireEvent.click(trigger, { composed: true, detail: 1 });
+      expect(shadowRoot.querySelector('[role="listbox"]')).not.toBeNull();
+
+      rendered.unmount();
+    } finally {
+      shadowHost.remove();
+    }
+  });
+
+  it('waits for the click when a screen reader sends a pointer press with no size', () => {
+    const shadowHost = document.createElement('div');
+    document.body.append(shadowHost);
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const appRoot = document.createElement('div');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(appRoot, portalContainer);
+
+    try {
+      const rendered = render(
+        <Select.Root>
+          <Select.Trigger>
+            <Select.Value placeholder="Pick a fruit" />
+          </Select.Trigger>
+          <Select.Portal container={portalContainer}>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+        { container: appRoot },
+      );
+      const trigger = shadowRoot.querySelector('[role="combobox"]') as HTMLElement;
+      trigger.hasPointerCapture = () => false;
+
+      fireEvent.pointerDown(trigger, {
+        button: 0,
+        composed: true,
+        height: 0,
+        pointerId: 1,
+        pointerType: 'mouse',
+        width: 0,
+      });
+      expect(shadowRoot.querySelector('[role="listbox"]')).toBeNull();
+
+      fireEvent.click(trigger, { composed: true, detail: 1 });
+      expect(shadowRoot.querySelector('[role="listbox"]')).not.toBeNull();
+
+      rendered.unmount();
+    } finally {
+      shadowHost.remove();
+    }
+  });
+
+  it('opens on a click with no pointer press after a press that was released outside the shadow root', () => {
+    const shadowHost = document.createElement('div');
+    document.body.append(shadowHost);
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const appRoot = document.createElement('div');
+    const portalContainer = document.createElement('div');
+    shadowRoot.append(appRoot, portalContainer);
+
+    try {
+      const rendered = render(
+        <Select.Root>
+          <Select.Trigger>
+            <Select.Value placeholder="Pick a fruit" />
+          </Select.Trigger>
+          <Select.Portal container={portalContainer}>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+        { container: appRoot },
+      );
+      const trigger = shadowRoot.querySelector('[role="combobox"]') as HTMLElement;
+      trigger.hasPointerCapture = () => false;
+
+      fireEvent.pointerDown(trigger, {
+        button: 0,
+        composed: true,
+        ctrlKey: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+      });
+      fireEvent.pointerUp(document.body, {
+        button: 0,
+        ctrlKey: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+      });
+      expect(shadowRoot.querySelector('[role="listbox"]')).toBeNull();
+
+      fireEvent.click(trigger, { composed: true, detail: 0 });
+      expect(shadowRoot.querySelector('[role="listbox"]')).not.toBeNull();
+
+      rendered.unmount();
+    } finally {
+      shadowHost.remove();
+    }
+  });
+});
+
+describe('given a closed Select in an iframe and a press on its trigger', () => {
+  afterEach(cleanupModal);
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('opens on the press of a mouse', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    const appRoot = iframeDocument.createElement('div');
+    iframeDocument.body.append(appRoot);
+    // jsdom does not implement `scrollIntoView` on the iframe's window either
+    (iframe.contentWindow as Window & typeof globalThis).Element.prototype.scrollIntoView =
+      () => {};
+
+    try {
+      const rendered = render(
+        <Select.Root>
+          <Select.Trigger>
+            <Select.Value placeholder="Pick a fruit" />
+          </Select.Trigger>
+          <Select.Portal container={iframeDocument.body}>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+        { container: appRoot },
+      );
+      const trigger = iframeDocument.querySelector('[role="combobox"]') as HTMLElement;
+      trigger.hasPointerCapture = () => false;
+
+      fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType: 'mouse' });
+      expect(iframeDocument.querySelector('[role="listbox"]')).not.toBeNull();
+
+      rendered.unmount();
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it.each(['touch', 'pen'])('opens on the click that ends a %s press', (pointerType) => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    const appRoot = iframeDocument.createElement('div');
+    iframeDocument.body.append(appRoot);
+    // jsdom does not implement `scrollIntoView` on the iframe's window either
+    (iframe.contentWindow as Window & typeof globalThis).Element.prototype.scrollIntoView =
+      () => {};
+
+    try {
+      const rendered = render(
+        <Select.Root>
+          <Select.Trigger>
+            <Select.Value placeholder="Pick a fruit" />
+          </Select.Trigger>
+          <Select.Portal container={iframeDocument.body}>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+        { container: appRoot },
+      );
+      const trigger = iframeDocument.querySelector('[role="combobox"]') as HTMLElement;
+      trigger.hasPointerCapture = () => false;
+
+      fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType });
+      fireEvent.pointerUp(trigger, { button: 0, pointerId: 1, pointerType });
+      expect(iframeDocument.querySelector('[role="listbox"]')).toBeNull();
+
+      fireEvent.click(trigger, { detail: 1 });
+      expect(iframeDocument.querySelector('[role="listbox"]')).not.toBeNull();
+
+      rendered.unmount();
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('does not open when a touch press is released away from the trigger', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    const appRoot = iframeDocument.createElement('div');
+    iframeDocument.body.append(appRoot);
+    // jsdom does not implement `scrollIntoView` on the iframe's window either
+    (iframe.contentWindow as Window & typeof globalThis).Element.prototype.scrollIntoView =
+      () => {};
+
+    try {
+      const rendered = render(
+        <Select.Root>
+          <Select.Trigger>
+            <Select.Value placeholder="Pick a fruit" />
+          </Select.Trigger>
+          <Select.Portal container={iframeDocument.body}>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+        { container: appRoot },
+      );
+      const trigger = iframeDocument.querySelector('[role="combobox"]') as HTMLElement;
+      trigger.hasPointerCapture = () => false;
+
+      fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType: 'touch' });
+      fireEvent.pointerUp(iframeDocument.body, { button: 0, pointerId: 1, pointerType: 'touch' });
+      expect(iframeDocument.querySelector('[role="listbox"]')).toBeNull();
+
+      fireEvent.click(trigger, { detail: 0 });
+      expect(iframeDocument.querySelector('[role="listbox"]')).not.toBeNull();
+
+      rendered.unmount();
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('opens on a click with no pointer press', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    const appRoot = iframeDocument.createElement('div');
+    iframeDocument.body.append(appRoot);
+    // jsdom does not implement `scrollIntoView` on the iframe's window either
+    (iframe.contentWindow as Window & typeof globalThis).Element.prototype.scrollIntoView =
+      () => {};
+
+    try {
+      const rendered = render(
+        <Select.Root>
+          <Select.Trigger>
+            <Select.Value placeholder="Pick a fruit" />
+          </Select.Trigger>
+          <Select.Portal container={iframeDocument.body}>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+        { container: appRoot },
+      );
+      const trigger = iframeDocument.querySelector('[role="combobox"]') as HTMLElement;
+
+      fireEvent.click(trigger, { detail: 0 });
+      expect(iframeDocument.querySelector('[role="listbox"]')).not.toBeNull();
+
+      rendered.unmount();
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it('waits for the click on a TalkBack press when only the iframe reports Android', () => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument!;
+    const appRoot = iframeDocument.createElement('div');
+    iframeDocument.body.append(appRoot);
+    // jsdom does not implement `scrollIntoView` on the iframe's window either
+    (iframe.contentWindow as Window & typeof globalThis).Element.prototype.scrollIntoView =
+      () => {};
+    vi.spyOn(iframe.contentWindow!.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36',
+    );
+
+    try {
+      const rendered = render(
+        <Select.Root>
+          <Select.Trigger>
+            <Select.Value placeholder="Pick a fruit" />
+          </Select.Trigger>
+          <Select.Portal container={iframeDocument.body}>
+            <Select.Content>
+              <Select.Viewport>
+                <Select.Item value="apple">
+                  <Select.ItemText>Apple</Select.ItemText>
+                </Select.Item>
+              </Select.Viewport>
+            </Select.Content>
+          </Select.Portal>
+        </Select.Root>,
+        { container: appRoot },
+      );
+      const trigger = iframeDocument.querySelector('[role="combobox"]') as HTMLElement;
+      trigger.hasPointerCapture = () => false;
+
+      fireEvent.pointerDown(trigger, {
+        button: 0,
+        detail: 0,
+        height: 1,
+        pointerId: 1,
+        pointerType: 'mouse',
+        pressure: 0,
+        view: iframe.contentWindow,
+        width: 1,
+      });
+      expect(iframeDocument.querySelector('[role="listbox"]')).toBeNull();
+
+      fireEvent.click(trigger, { detail: 1 });
+      expect(iframeDocument.querySelector('[role="listbox"]')).not.toBeNull();
+
+      rendered.unmount();
+    } finally {
+      iframe.remove();
+    }
+  });
+});
+
+describe('given a closed Select and a key press on its trigger', () => {
+  afterEach(cleanupModal);
+
+  it.each([' ', 'Enter', 'ArrowDown', 'ArrowUp'])('opens once on the `%s` key', (key) => {
+    const onOpenChange = vi.fn();
+    render(<SelectTest onOpenChange={onOpenChange} />);
+    const trigger = screen.getByRole('combobox');
+
+    fireEvent.keyDown(trigger, { key });
+    fireEvent.keyUp(trigger, { key });
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it.each(['Escape', 'Tab', 'Home'])('does not open on the `%s` key', (key) => {
+    const onOpenChange = vi.fn();
+    render(<SelectTest onOpenChange={onOpenChange} />);
+    const trigger = screen.getByRole('combobox');
+
+    fireEvent.keyDown(trigger, { key });
+    fireEvent.keyUp(trigger, { key });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it.each([' ', 'Enter', 'ArrowDown', 'ArrowUp'])(
+    'does not open on the `%s` key when disabled',
+    (key) => {
+      const onOpenChange = vi.fn();
+      render(<SelectTest disabled onOpenChange={onOpenChange} />);
+      const trigger = screen.getByRole('combobox');
+
+      fireEvent.keyDown(trigger, { key });
+      fireEvent.keyUp(trigger, { key });
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    },
+  );
 });

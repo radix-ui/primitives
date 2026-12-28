@@ -510,6 +510,18 @@ test.describe('Select touch dismissal', () => {
     await visitStory(page, 'select--with-scroll-area');
   });
 
+  test('stays closed when a touch that starts on the trigger becomes a swipe', async ({ page }) => {
+    const trigger = page.getByRole('combobox');
+
+    await touchSwipe(page, trigger, 'toTop', 60);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+
+    // A tap still opens the select after the swipe.
+    await trigger.tap();
+    await expect(page.getByRole('listbox')).toBeVisible();
+  });
+
   test('closes and stays closed on a second tap over the trigger', async ({ page }) => {
     const trigger = page.getByRole('combobox');
     const box = (await trigger.boundingBox())!;
