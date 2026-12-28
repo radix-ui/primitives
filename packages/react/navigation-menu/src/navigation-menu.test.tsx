@@ -443,6 +443,37 @@ describe('NavigationMenuSub disableToggle', () => {
 });
 
 // Regression tests for https://github.com/radix-ui/primitives/issues/3963
+describe('NavigationMenu updates on mount', () => {
+  afterEach(cleanup);
+
+  // Regression test for https://github.com/radix-ui/primitives/issues/4339
+  it('should mount in a single commit while closed', () => {
+    let commitCount = 0;
+    render(
+      <React.Profiler
+        id="navigation-menu"
+        onRender={() => {
+          commitCount++;
+        }}
+      >
+        <NavigationMenu.Root>
+          <NavigationMenu.List>
+            <NavigationMenu.Item value="one">
+              <NavigationMenu.Trigger>{TRIGGER_TEXT}</NavigationMenu.Trigger>
+              <NavigationMenu.Content>
+                <NavigationMenu.Link href="#">{CONTENT_TEXT}</NavigationMenu.Link>
+              </NavigationMenu.Content>
+            </NavigationMenu.Item>
+            <NavigationMenu.Indicator />
+          </NavigationMenu.List>
+          <NavigationMenu.Viewport />
+        </NavigationMenu.Root>
+      </React.Profiler>,
+    );
+    expect(commitCount).toBe(1);
+  });
+});
+
 describe('NavigationMenu ref stability', () => {
   afterEach(cleanup);
 
@@ -3997,6 +4028,47 @@ describe('NavigationMenu.Viewport', () => {
       await waitFor(() => {
         expect(viewport.style.getPropertyValue('--radix-navigation-menu-trigger-top')).toBe('18px');
       });
+    });
+
+    it('measures a portaled viewport from the container the first time the menu opens', () => {
+      const portalContainer = document.createElement('div');
+      document.body.appendChild(portalContainer);
+
+      try {
+        const PortaledMenu = ({ value }: { value: string }) => (
+          <NavigationMenu.Root value={value}>
+            <NavigationMenu.List>
+              <NavigationMenu.Item value="one">
+                <NavigationMenu.Trigger>Trigger</NavigationMenu.Trigger>
+              </NavigationMenu.Item>
+            </NavigationMenu.List>
+            {ReactDOM.createPortal(
+              <NavigationMenu.Viewport forceMount data-testid="viewport" />,
+              portalContainer,
+            )}
+          </NavigationMenu.Root>
+        );
+
+        const { rerender } = render(<PortaledMenu value="" />);
+
+        // The offsets give a different position than the bounding rects. They are only used for a
+        // viewport inside the menu.
+        const trigger = screen.getByRole('button', { name: 'Trigger' });
+        const viewport = screen.getByTestId('viewport');
+        vi.spyOn(trigger, 'offsetParent', 'get').mockReturnValue(document.body);
+        vi.spyOn(trigger, 'offsetLeft', 'get').mockReturnValue(5);
+        vi.spyOn(viewport, 'offsetParent', 'get').mockReturnValue(portalContainer);
+        vi.spyOn(portalContainer, 'offsetParent', 'get').mockReturnValue(document.body);
+        vi.spyOn(portalContainer, 'getBoundingClientRect').mockReturnValue(
+          new DOMRect(20, 10, 400, 300),
+        );
+        vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 50, 80, 30));
+
+        rerender(<PortaledMenu value="one" />);
+        expect(getLeft()).toBe('80px');
+      } finally {
+        portalContainer.remove();
+      }
     });
 
     it('computes trigger position relative to the container for a portaled viewport', async () => {
