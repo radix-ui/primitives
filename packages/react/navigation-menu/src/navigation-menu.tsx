@@ -149,8 +149,6 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
       activationMode = ActivationMode.Automatic,
       ...NavigationMenuProps
     } = props;
-    const [navigationMenu, setNavigationMenu] = React.useState<NavigationMenuElement | null>(null);
-    const composedRef = useComposedRefs(forwardedRef, setNavigationMenu);
     const direction = useDirection(dir);
     const openTimerRef = React.useRef(0);
     const closeTimerRef = React.useRef(0);
@@ -180,6 +178,10 @@ const NavigationMenu = /* @__PURE__ */ React.forwardRef<NavigationMenuElement, N
       defaultProp: defaultValue ?? '',
       caller: NAVIGATION_MENU_NAME,
     });
+    const [navigationMenu, handleNavigationMenuChange] = useElementOnceOpen<NavigationMenuElement>(
+      Boolean(value),
+    );
+    const composedRef = useComposedRefs(forwardedRef, handleNavigationMenuChange);
 
     const startCloseTimer = React.useCallback(() => {
       window.clearTimeout(closeTimerRef.current);
@@ -399,7 +401,9 @@ const NavigationMenuProvider: React.FC<NavigationMenuProviderProps> = (
   } = props;
   const [viewport, setViewport] = React.useState<NavigationMenuViewportElement | null>(null);
   const [viewportContent, setViewportContent] = React.useState<Map<string, ContentData>>(new Map());
-  const [indicatorTrack, setIndicatorTrack] = React.useState<HTMLDivElement | null>(null);
+  const [indicatorTrack, handleIndicatorTrackChange] = useElementOnceOpen<HTMLDivElement>(
+    Boolean(value),
+  );
 
   return (
     <NavigationMenuProviderImpl
@@ -415,7 +419,7 @@ const NavigationMenuProvider: React.FC<NavigationMenuProviderProps> = (
       viewport={viewport}
       onViewportChange={setViewport}
       indicatorTrack={indicatorTrack}
-      onIndicatorTrackChange={setIndicatorTrack}
+      onIndicatorTrackChange={handleIndicatorTrackChange}
       onTriggerEnter={useCallbackRef(onTriggerEnter)}
       onTriggerLeave={useCallbackRef(onTriggerLeave)}
       onContentEnter={useCallbackRef(onContentEnter)}
@@ -1831,6 +1835,32 @@ function observeResize(
     mutations?.disconnect();
     resizeObserver.disconnect();
   };
+}
+
+/**
+ * Returns an element once the menu has opened, and a callback ref to attach to
+ * it. A closed menu doesn't render anything that depends on the element, so
+ * storing it any sooner would render every menu again as soon as it mounts.
+ *
+ * See: https://github.com/radix-ui/primitives/issues/4339
+ */
+function useElementOnceOpen<T extends HTMLElement>(open: boolean) {
+  const elementRef = React.useRef<T | null>(null);
+  const [element, setElement] = React.useState<T | null>(null);
+  const handleElementChange = useCallbackRef((node: T | null) => {
+    elementRef.current = node;
+    if (open || !node) {
+      setElement(node);
+    }
+  });
+
+  useLayoutEffect(() => {
+    if (open) {
+      setElement(elementRef.current);
+    }
+  }, [open]);
+
+  return [element, handleElementChange] as const;
 }
 
 function useResizeObserver(
