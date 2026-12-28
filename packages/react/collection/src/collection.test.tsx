@@ -533,6 +533,26 @@ describe('createCollection', () => {
       expect(container.firstElementChild).toBe(screen.getByTestId('list'));
     });
 
+    // Regression test for https://github.com/radix-ui/primitives/issues/4339
+    it('mounts in a single commit', () => {
+      let commitCount = 0;
+      render(
+        <React.Profiler
+          id="collection"
+          onRender={() => {
+            commitCount++;
+          }}
+        >
+          <TestCollection.Provider scope={undefined}>
+            <TestCollection.Slot scope={undefined}>
+              <ul />
+            </TestCollection.Slot>
+          </TestCollection.Provider>
+        </React.Profiler>,
+      );
+      expect(commitCount).toBe(1);
+    });
+
     it('forwards its ref to the child element', () => {
       const ref = React.createRef<HTMLElement>();
       render(
@@ -980,6 +1000,80 @@ describe('createCollection', () => {
       rerender(<List items={['b', 'c', 'a']} />);
       await act(async () => {});
       expect(labelsOf(latestMap)).toEqual(['b', 'c', 'a']);
+    });
+
+    it('reorders items that move without the slot rerendering', async () => {
+      let latestMap: TestCollectionDict | undefined;
+      function Items() {
+        const [items, setItems] = React.useState(['a', 'b', 'c']);
+        return (
+          <>
+            <button type="button" onClick={() => setItems(['c', 'b', 'a'])}>
+              reverse
+            </button>
+            {items.map((item) => (
+              <TestCollection.ItemSlot key={item} scope={undefined} label={item}>
+                <div />
+              </TestCollection.ItemSlot>
+            ))}
+          </>
+        );
+      }
+      render(
+        <TestCollection.Provider scope={undefined}>
+          <TestCollection.Slot scope={undefined}>
+            <div>
+              <Items />
+            </div>
+          </TestCollection.Slot>
+          <CollectionSpy onRender={(map) => (latestMap = map)} />
+        </TestCollection.Provider>,
+      );
+      fireEvent.click(screen.getByText('reverse'));
+      await act(async () => {});
+      expect(labelsOf(latestMap)).toEqual(['c', 'b', 'a']);
+    });
+
+    it('reorders items that move after the collection element is replaced', async () => {
+      let latestMap: TestCollectionDict | undefined;
+      function Items() {
+        const [items, setItems] = React.useState(['a', 'b', 'c']);
+        return (
+          <>
+            <button type="button" onClick={() => setItems(['c', 'b', 'a'])}>
+              reverse
+            </button>
+            {items.map((item) => (
+              <TestCollection.ItemSlot key={item} scope={undefined} label={item}>
+                <div />
+              </TestCollection.ItemSlot>
+            ))}
+          </>
+        );
+      }
+      function List({ asSection }: { asSection: boolean }) {
+        return (
+          <TestCollection.Provider scope={undefined}>
+            <TestCollection.Slot scope={undefined}>
+              {asSection ? (
+                <section>
+                  <Items />
+                </section>
+              ) : (
+                <div>
+                  <Items />
+                </div>
+              )}
+            </TestCollection.Slot>
+            <CollectionSpy onRender={(map) => (latestMap = map)} />
+          </TestCollection.Provider>
+        );
+      }
+      const { rerender } = render(<List asSection={false} />);
+      rerender(<List asSection />);
+      fireEvent.click(screen.getByText('reverse'));
+      await act(async () => {});
+      expect(labelsOf(latestMap)).toEqual(['c', 'b', 'a']);
     });
 
     it('keeps the same map when the DOM changes without reordering items', async () => {
