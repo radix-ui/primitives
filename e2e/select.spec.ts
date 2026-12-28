@@ -96,6 +96,27 @@ test.describe('Select', () => {
     await expect(nextItem).toBeInViewport({ ratio: 1 });
   });
 
+  test('stays closed when Space is pressed during a typeahead search', async ({ page }) => {
+    const trigger = page.getByLabel(/choose a size/);
+    await trigger.focus();
+    await page.keyboard.press('l');
+    await page.keyboard.press('Space');
+
+    await expect(trigger).toContainText('Large');
+    await expect(page.getByRole('listbox')).toBeHidden();
+  });
+
+  test('focuses the trigger without opening when its label is clicked', async ({ page }) => {
+    const trigger = page.getByLabel(/choose a size/);
+    await page.getByText('choose a size:').click({ position: { x: 5, y: 5 } });
+
+    await expect(trigger).toBeFocused();
+    await expect(page.getByRole('listbox')).toBeHidden();
+
+    await trigger.click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+  });
+
   test.describe('given a select inside a form', () => {
     test('should submit and react to changes', async ({ page }) => {
       // submit without change
@@ -487,6 +508,18 @@ test.describe('Select (shadow DOM)', () => {
 test.describe('Select touch dismissal', () => {
   test.beforeEach(async ({ page }) => {
     await visitStory(page, 'select--with-scroll-area');
+  });
+
+  test('stays closed when a touch that starts on the trigger becomes a swipe', async ({ page }) => {
+    const trigger = page.getByRole('combobox');
+
+    await touchSwipe(page, trigger, 'toTop', 60);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+
+    // A tap still opens the select after the swipe.
+    await trigger.tap();
+    await expect(page.getByRole('listbox')).toBeVisible();
   });
 
   test('closes and stays closed on a second tap over the trigger', async ({ page }) => {

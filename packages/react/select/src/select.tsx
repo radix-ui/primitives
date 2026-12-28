@@ -11,6 +11,7 @@ import {
   isShadowRoot,
 } from '@radix-ui/utils/dom';
 import { useFieldsetDisabled } from '@radix-ui/utils/react/use-fieldset-disabled';
+import { useMenuTrigger } from '@radix-ui/utils/react/use-menu-trigger';
 import { useSyncAfterFormReset } from '@radix-ui/utils/react/use-sync-after-form-reset';
 import { createCollection } from '@radix-ui/react-collection';
 import { useComposedRefs } from '@radix-ui/react-compose-refs';
@@ -368,9 +369,7 @@ const SelectTrigger = /* @__PURE__ */ React.forwardRef<SelectTriggerElement, Sel
     const popperScope = usePopperScope(__scopeSelect);
     const context = useSelectContext(TRIGGER_NAME, __scopeSelect);
     const isDisabled = context.disabled || disabled;
-    const composedRefs = useComposedRefs(forwardedRef, context.onTriggerChange);
     const getItems = useCollection(__scopeSelect);
-    const pointerTypeRef = React.useRef<React.PointerEvent['pointerType']>('touch');
 
     const [searchRef, handleTypeaheadSearch, resetTypeahead] = useTypeaheadSearch((search) => {
       const enabledItems = getItems().filter((item) => !item.disabled);
@@ -396,6 +395,20 @@ const SelectTrigger = /* @__PURE__ */ React.forwardRef<SelectTriggerElement, Sel
       }
     };
 
+    const menuTrigger = useMenuTrigger({
+      disabled: isDisabled,
+      onActivate: (event, { pointerType }) => {
+        if (pointerType === 'mouse') {
+          handleOpen(event as React.PointerEvent);
+          // prevent trigger from stealing focus from the active item after opening.
+          event.preventDefault();
+        } else if (!context.open) {
+          handleOpen();
+        }
+      },
+    });
+    const composedRefs = useComposedRefs(forwardedRef, context.onTriggerChange, menuTrigger.ref);
+
     return (
       <PopperPrimitive.Anchor asChild {...popperScope}>
         <Primitive.button
@@ -420,31 +433,15 @@ const SelectTrigger = /* @__PURE__ */ React.forwardRef<SelectTriggerElement, Sel
             // because we are preventing default in `onPointerDown` so effectively
             // this only runs for a label "click"
             event.currentTarget.focus();
-
-            // Open on click when using a touch or pen device
-            if (pointerTypeRef.current !== 'mouse' && !context.open) {
-              handleOpen();
-            }
+            menuTrigger.onClick(event);
           })}
-          onPointerDown={composeEventHandlers(triggerProps.onPointerDown, (event) => {
-            pointerTypeRef.current = event.pointerType;
-
-            // prevent implicit pointer capture
-            // https://www.w3.org/TR/pointerevents3/#implicit-pointer-capture
-            const target = event.target as HTMLElement;
-            if (target.hasPointerCapture(event.pointerId)) {
-              target.releasePointerCapture(event.pointerId);
-            }
-
-            // only call handler if it's the left button (mousedown gets triggered by all mouse buttons)
-            // but not when the control key is pressed (avoiding MacOS right click); also not for touch
-            // devices because that would open the menu on scroll. (pen devices behave as touch on iOS).
-            if (event.button === 0 && event.ctrlKey === false && event.pointerType === 'mouse') {
-              handleOpen(event);
-              // prevent trigger from stealing focus from the active item after opening.
-              event.preventDefault();
-            }
-          })}
+          onPointerDown={composeEventHandlers(
+            triggerProps.onPointerDown,
+            menuTrigger.onPointerDown,
+            // The trigger needs to see a press that the consumer prevented, so
+            // that the click that follows doesn't open the select either.
+            { checkForDefaultPrevented: false },
+          )}
           onKeyDown={composeEventHandlers(triggerProps.onKeyDown, (event) => {
             const isTypingAhead = searchRef.current !== '';
             const isModifierKey = event.ctrlKey || event.altKey || event.metaKey;
@@ -452,7 +449,11 @@ const SelectTrigger = /* @__PURE__ */ React.forwardRef<SelectTriggerElement, Sel
               context.hasConsumerStoppedPropagationRef.current = event.isPropagationStopped();
               handleTypeaheadSearch(event.key);
             }
-            if (isTypingAhead && event.key === ' ') return;
+            if (isTypingAhead && event.key === ' ') {
+              // Without this the button would click when the key is released.
+              event.preventDefault();
+              return;
+            }
             if (OPEN_KEYS.includes(event.key)) {
               handleOpen();
               event.preventDefault();
