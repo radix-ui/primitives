@@ -2,6 +2,7 @@
 '@radix-ui/react-checkbox': patch
 '@radix-ui/react-collection': patch
 '@radix-ui/react-menu': patch
+'@radix-ui/react-roving-focus': patch
 'radix-ui': patch
 ---
 
@@ -11,3 +12,6 @@ Fixed a maximum update depth error when mounting components one at a time in a l
 - `ContextMenu`
 - `DropdownMenu`
 - `Menubar`
+- `Tabs`
+- `ToggleGroup`
+- `Toolbar`
