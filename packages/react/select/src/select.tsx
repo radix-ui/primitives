@@ -36,6 +36,7 @@ import { useLayoutEffect } from '@radix-ui/utils/react/use-layout-effect';
 import { VISUALLY_HIDDEN_STYLES } from '@radix-ui/react-visually-hidden';
 import { hideOthers } from '@radix-ui/utils/aria-hidden';
 import { clamp } from '@radix-ui/utils/math';
+import { useLabelId } from '@radix-ui/utils/react/use-label-id';
 import { RemoveScroll } from 'react-remove-scroll';
 
 import type { Scope } from '@radix-ui/react-context';
@@ -1522,7 +1523,10 @@ const SelectViewport = /* @__PURE__ */ React.forwardRef<SelectViewportElement, S
 
 const GROUP_NAME = 'SelectGroup';
 
-type SelectGroupContextValue = { id: string };
+type SelectGroupContextValue = {
+  labelId: string | undefined;
+  setLabelId: React.Dispatch<React.SetStateAction<string | undefined>>;
+};
 
 const [SelectGroupContextProvider, useSelectGroupContext] =
   createSelectContext<SelectGroupContextValue>(GROUP_NAME);
@@ -1533,10 +1537,10 @@ interface SelectGroupProps extends PrimitiveDivProps {}
 const SelectGroup = /* @__PURE__ */ React.forwardRef<SelectGroupElement, SelectGroupProps>(
   function SelectGroup(props: ScopedProps<SelectGroupProps>, forwardedRef) {
     const { __scopeSelect, ...groupProps } = props;
-    const groupId = useId();
+    const [labelId, setLabelId] = React.useState<string | undefined>(undefined);
     return (
-      <SelectGroupContextProvider scope={__scopeSelect} id={groupId}>
-        <Primitive.div role="group" aria-labelledby={groupId} {...groupProps} ref={forwardedRef} />
+      <SelectGroupContextProvider scope={__scopeSelect} labelId={labelId} setLabelId={setLabelId}>
+        <Primitive.div role="group" aria-labelledby={labelId} {...groupProps} ref={forwardedRef} />
       </SelectGroupContextProvider>
     );
   },
@@ -1553,9 +1557,18 @@ interface SelectLabelProps extends PrimitiveDivProps {}
 
 const SelectLabel = /* @__PURE__ */ React.forwardRef<SelectLabelElement, SelectLabelProps>(
   function SelectLabel(props: ScopedProps<SelectLabelProps>, forwardedRef) {
-    const { __scopeSelect, ...labelProps } = props;
+    const { __scopeSelect, id: idProp, ...labelProps } = props;
     const groupContext = useSelectGroupContext(LABEL_NAME, __scopeSelect);
-    return <Primitive.div id={groupContext.id} {...labelProps} ref={forwardedRef} />;
+    const generatedId = useId();
+    const id = useLabelId({
+      id: idProp,
+      generatedId,
+      asChild: labelProps.asChild,
+      children: labelProps.children,
+      labelId: groupContext.labelId,
+      setLabelId: groupContext.setLabelId,
+    });
+    return <Primitive.div id={id} {...labelProps} ref={forwardedRef} />;
   },
 );
 

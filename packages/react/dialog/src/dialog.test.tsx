@@ -382,6 +382,59 @@ describe('aria-labelledby / aria-describedby references', () => {
     expect(content).toHaveAttribute('aria-describedby', 'first-description');
   });
 
+  it('should reference the ids of `Title` and `Description` children when `asChild` is set', () => {
+    const rendered = render(
+      <Dialog.Root defaultOpen>
+        <Dialog.Content>
+          <Dialog.Title asChild>
+            <h3 id="child-title">Title</h3>
+          </Dialog.Title>
+          <Dialog.Description asChild>
+            <div id="child-description">Description</div>
+          </Dialog.Description>
+        </Dialog.Content>
+      </Dialog.Root>,
+    );
+    const content = rendered.getByRole('dialog');
+    expect(rendered.getByText('Title')).toHaveAttribute('id', 'child-title');
+    expect(content).toHaveAttribute('aria-labelledby', 'child-title');
+    expect(rendered.getByText('Description')).toHaveAttribute('id', 'child-description');
+    expect(content).toHaveAttribute('aria-describedby', 'child-description');
+  });
+
+  it('should reference a rendered `Title` while one replaces another', () => {
+    const consoleWarnMock = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const Test = ({ titleIds }: { titleIds: string[] }) => (
+      <Dialog.Root defaultOpen>
+        <Dialog.Content>
+          {titleIds.map((titleId) => (
+            <Dialog.Title key={titleId} id={titleId}>
+              {titleId}
+            </Dialog.Title>
+          ))}
+        </Dialog.Content>
+      </Dialog.Root>
+    );
+
+    const rendered = render(<Test titleIds={['first']} />);
+    const content = rendered.getByRole('dialog');
+
+    rendered.rerender(<Test titleIds={['first', 'second']} />);
+    expect(rendered.getByText('first')).toHaveAttribute('id', 'first');
+    expect(rendered.getByText('second')).toHaveAttribute('id', 'second');
+    expect(content).toHaveAttribute('aria-labelledby', 'second');
+
+    // The second title is removed again before the first one is
+    rendered.rerender(<Test titleIds={['first']} />);
+    expect(content).toHaveAttribute('aria-labelledby', 'first');
+
+    rendered.rerender(<Test titleIds={['first', 'second']} />);
+    rendered.rerender(<Test titleIds={['second']} />);
+    expect(rendered.getByText('second')).toHaveAttribute('id', 'second');
+    expect(content).toHaveAttribute('aria-labelledby', 'second');
+    consoleWarnMock.mockRestore();
+  });
+
   it('should keep custom id references across React strict mode remounts', () => {
     const rendered = render(
       <React.StrictMode>

@@ -262,6 +262,92 @@ describe('Title and Description', () => {
     expect(content).toHaveAttribute('aria-labelledby', rendered.getByText(TITLE_TEXT).id);
     expect(content).toHaveAttribute('aria-describedby', rendered.getByText(DESCRIPTION_TEXT).id);
   });
+
+  it('should reference a Title and Description with custom ids', () => {
+    const rendered = render(
+      <Popover.Root>
+        <Popover.Trigger>{TRIGGER_TEXT}</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content>
+            <Popover.Title id="custom-title">{TITLE_TEXT}</Popover.Title>
+            <Popover.Description id="custom-description">{DESCRIPTION_TEXT}</Popover.Description>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    const content = openContent(rendered);
+    expect(rendered.getByText(TITLE_TEXT)).toHaveAttribute('id', 'custom-title');
+    expect(content).toHaveAttribute('aria-labelledby', 'custom-title');
+    expect(rendered.getByText(DESCRIPTION_TEXT)).toHaveAttribute('id', 'custom-description');
+    expect(content).toHaveAttribute('aria-describedby', 'custom-description');
+  });
+
+  it('should reference the ids of Title and Description children when `asChild` is set', () => {
+    const rendered = render(
+      <Popover.Root>
+        <Popover.Trigger>{TRIGGER_TEXT}</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content>
+            <Popover.Title asChild>
+              <h3 id="child-title">{TITLE_TEXT}</h3>
+            </Popover.Title>
+            <Popover.Description asChild>
+              <div id="child-description">{DESCRIPTION_TEXT}</div>
+            </Popover.Description>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    const content = openContent(rendered);
+    expect(rendered.getByText(TITLE_TEXT)).toHaveAttribute('id', 'child-title');
+    expect(content).toHaveAttribute('aria-labelledby', 'child-title');
+    expect(rendered.getByText(DESCRIPTION_TEXT)).toHaveAttribute('id', 'child-description');
+    expect(content).toHaveAttribute('aria-describedby', 'child-description');
+  });
+
+  it('should reference every rendered Description with unique ids', () => {
+    const rendered = render(
+      <Popover.Root>
+        <Popover.Trigger>{TRIGGER_TEXT}</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content>
+            <Popover.Description>First description</Popover.Description>
+            <Popover.Description>Second description</Popover.Description>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    );
+    const content = openContent(rendered);
+    const firstDescription = rendered.getByText('First description');
+    const secondDescription = rendered.getByText('Second description');
+    expect(firstDescription.id).not.toBe(secondDescription.id);
+    expect(content).toHaveAttribute(
+      'aria-describedby',
+      `${firstDescription.id} ${secondDescription.id}`,
+    );
+  });
+
+  it('should stop referencing a Title and Description once they unmount', () => {
+    const Test = ({ showText }: { showText: boolean }) => (
+      <Popover.Root defaultOpen>
+        <Popover.Trigger>{TRIGGER_TEXT}</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content>
+            {showText ? <Popover.Title>{TITLE_TEXT}</Popover.Title> : null}
+            {showText ? <Popover.Description>{DESCRIPTION_TEXT}</Popover.Description> : null}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+    );
+    const rendered = render(<Test showText />);
+    const content = rendered.getByRole('dialog');
+    expect(content).toHaveAttribute('aria-labelledby');
+    expect(content).toHaveAttribute('aria-describedby');
+
+    rendered.rerender(<Test showText={false} />);
+    expect(content).not.toHaveAttribute('aria-labelledby');
+    expect(content).not.toHaveAttribute('aria-describedby');
+  });
 });
 
 describe('given a Popover with `asChild` on the Content', () => {
