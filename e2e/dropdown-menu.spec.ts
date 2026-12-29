@@ -325,3 +325,30 @@ test.describe('DropdownMenu nested in Dialog', () => {
     await expect(page.getByText('Item one', { exact: true })).toHaveCount(0);
   });
 });
+
+// Regression tests for https://github.com/radix-ui/primitives/issues/3789
+test.describe('DropdownMenu with a submit button as an item', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitStory(page, 'dropdownmenu--submit-button-as-item');
+    await page.getByText('Open', { exact: true }).click();
+  });
+
+  test('submits the form once and closes when clicked', async ({ page }) => {
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page.getByText('Submitted: 1', { exact: true })).toBeVisible();
+  });
+
+  test('closes without submitting when a document listener prevents the click', async ({
+    page,
+  }) => {
+    await page.evaluate(() =>
+      document.addEventListener('click', (event) => event.preventDefault()),
+    );
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page.getByText('Submitted: 0', { exact: true })).toBeVisible();
+  });
+});

@@ -952,6 +952,32 @@ export const PreventClosing = () => (
   </div>
 );
 
+export const SubmitButtonAsItem = () => {
+  const [submitCount, setSubmitCount] = React.useState(0);
+  return (
+    <div style={{ textAlign: 'center', padding: 50 }}>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger className={styles.trigger}>Open</DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content className={styles.content} sideOffset={5}>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                setSubmitCount((count) => count + 1);
+              }}
+            >
+              <DropdownMenu.Item className={styles.item} asChild>
+                <button type="submit">Sign out</button>
+              </DropdownMenu.Item>
+            </form>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+      <p>Submitted: {submitCount}</p>
+    </div>
+  );
+};
+
 export const WithTooltip = () => (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '200vh' }}>
     <DropdownMenu.Root>

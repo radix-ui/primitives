@@ -1650,6 +1650,92 @@ describe('DropdownMenu.SubContent', () => {
   });
 });
 
+// Regression tests for https://github.com/radix-ui/primitives/issues/3789
+describe('given a submit button as an item', () => {
+  // Browsers run microtasks between the listeners of a real click, so React unmounts the closed
+  // menu before the form is submitted. Flushing in a late listener reproduces that order in jsdom.
+  const flushUpdates = () => ReactDOM.flushSync(() => {});
+
+  beforeEach(() => {
+    window.addEventListener('click', flushUpdates);
+  });
+
+  afterEach(() => {
+    window.removeEventListener('click', flushUpdates);
+    cleanupModal();
+  });
+
+  it('should submit the form once and close the menu', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    render(
+      <DropdownMenu.Root defaultOpen>
+        <DropdownMenu.Trigger>Open</DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content>
+            <form onSubmit={onSubmit}>
+              <DropdownMenu.Item asChild>
+                <button type="submit">Sign out</button>
+              </DropdownMenu.Item>
+            </form>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>,
+    );
+
+    const item = screen.getByRole('menuitem', { name: 'Sign out' });
+    item.click();
+
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect((onSubmit.mock.calls[0]![0].nativeEvent as SubmitEvent).submitter).toBe(item);
+  });
+
+  it('should not submit the form when the click is prevented', () => {
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    render(
+      <DropdownMenu.Root defaultOpen>
+        <DropdownMenu.Trigger>Open</DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content>
+            <form onSubmit={onSubmit}>
+              <DropdownMenu.Item asChild onClick={(event) => event.preventDefault()}>
+                <button type="submit">Sign out</button>
+              </DropdownMenu.Item>
+            </form>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>,
+    );
+
+    screen.getByRole('menuitem', { name: 'Sign out' }).click();
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('should close the menu without submitting when an ancestor prevents the click', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <div onClick={(event) => event.preventDefault()}>
+          <DropdownMenu.Root defaultOpen>
+            <DropdownMenu.Trigger type="button">Open</DropdownMenu.Trigger>
+            <DropdownMenu.Content>
+              <DropdownMenu.Item asChild>
+                <button type="submit">Save</button>
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+        </div>
+      </form>,
+    );
+
+    screen.getByRole('menuitem', { name: 'Save' }).click();
+
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
 // Regression tests for https://github.com/radix-ui/primitives/issues/4371
 describe('reopening while content is still mounted', () => {
   afterEach(cleanupModal);
